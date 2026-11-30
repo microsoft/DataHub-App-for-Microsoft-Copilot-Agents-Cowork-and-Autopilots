@@ -291,12 +291,22 @@ def test_get_throttling_honours_retry_after_without_mutating_journal(tmp_path):
     assert len(session.calls) == 2 and not c.journal.path.exists()
 
 
-def test_unsafe_paging_url_never_receives_credentials(tmp_path):
+@pytest.mark.parametrize(("url", "audience"), [
+    ("https://example.test/records", "https://graph.microsoft.com"),
+    ("https://graph.microsoft.com/v1.0/users", "https://graph.microsoft.com"),
+    ("https://manage.office.com/api/v1.0/another/activity/feed/content", "https://manage.office.com"),
+    ("https://manage.office.com.example.test/records", "https://manage.office.com"),
+    ("https://example.test/manage.office.com/records", "https://manage.office.com"),
+    ("https://manage.office.com@example.test/records", "https://manage.office.com"),
+    ("https://graph.microsoft.com.example.test/records", "https://graph.microsoft.com"),
+    ("https://example.test/graph.microsoft.com/records", "https://graph.microsoft.com"),
+    ("https://graph.microsoft.com@example.test/records", "https://graph.microsoft.com"),
+])
+def test_unsafe_paging_url_never_receives_credentials(tmp_path, url, audience):
     c, session = collector(tmp_path, [])
-    for url in ("https://example.test/records", "https://graph.microsoft.com/v1.0/users",
-                "https://manage.office.com/api/v1.0/another/activity/feed/content"):
-        with pytest.raises(ValueError, match="Refusing"):
-            c.request("GET", url, "https://manage.office.com" if "manage.office.com" in url else "https://graph.microsoft.com")
+    c.get_token = lambda _: pytest.fail("Unsafe URL must be rejected before acquiring credentials")
+    with pytest.raises(ValueError, match="Refusing"):
+        c.request("GET", url, audience)
     assert not session.calls
 
 
