@@ -5,7 +5,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { GRAPH_APP_ID, MANAGEMENT_API_APP_ID, MANAGEMENT_API_ROLE, auditSource, permissionsFor, readsFeed } from '../catalog.js';
+import { GRAPH_APP_ID, MANAGEMENT_API_APP_ID, MANAGEMENT_API_ROLE, auditSource, permissionsFor, readsFeed, needsManagementFeed } from '../catalog.js';
 import { allowsAction, isPrivateVault, networkBlocked, ROLES } from '../clients/azure.js';
 import { adminConsentUrl, apiPermissionsUrl, resolveAppRoles } from '../clients/graph.js';
 import { secretMode } from '../config.js';
@@ -105,7 +105,7 @@ export async function graphRoles(ctx) {
  * @returns {Promise<{ sp: any, roles: { id: string, value: string }[] } | null>}
  */
 export async function managementRoles(ctx) {
-  if (!readsFeed(auditSource(ctx.config))) return null;
+  if (!needsManagementFeed(ctx.config)) return null;
   if (!ctx.managementRoles) {
     const { api, ui } = ctx;
     let sp = await api.graph.findServicePrincipal(MANAGEMENT_API_APP_ID).catch(() => null);
@@ -972,9 +972,9 @@ export function adminPack(ctx) {
     '  ROLE=$(az ad sp show --id $GRAPH --query "appRoles[?value==\'$P\'].id | [0]" -o tsv)',
     '  if [ -n "$ROLE" ]; then az ad app permission add --id "$APP_ID" --api $GRAPH --api-permissions "$ROLE=Role" -o none; else echo "Skipped $P: not in this tenant yet"; fi',
     'done',
-    ...(readsFeed(source)
+    ...(needsManagementFeed(config)
       ? [
-          '# The audit load reads Copilot interactions from the Office 365 Management Activity API.',
+          '# The selected audit loads read the Office 365 Management Activity API.',
           `MGMT=${MANAGEMENT_API_APP_ID}`,
           'az ad sp show --id $MGMT -o none 2>/dev/null || az ad sp create --id $MGMT -o none',
           `ROLE=$(az ad sp show --id $MGMT --query "appRoles[?value=='${MANAGEMENT_API_ROLE}'].id | [0]" -o tsv)`,
@@ -1008,10 +1008,11 @@ export function adminPack(ctx) {
     `Entra admin center > App registrations > New registration. Name it "${APP_NAME}", single tenant, no redirect URI.`,
     'Copy the Application (client) ID from its Overview page.',
     `API permissions > Add a permission > Microsoft Graph > Application permissions. Add: ${perms.join(', ')}.`,
-    ...(readsFeed(source)
+    ...(needsManagementFeed(config)
       ? [`API permissions > Add a permission > Office 365 Management APIs > Application permissions. Add: ${MANAGEMENT_API_ROLE}.`]
       : []),
     'Select "Grant admin consent" and confirm every permission shows "Granted".',
+    ...(config.modules.m365Usage ? ['M365 Usage Analytics also needs Purview auditing enabled. Some AI logs require licensing or pay-as-you-go; API consent does not enable those logs or billing. Older Graph history is opt-in separately.'] : []),
     mode === 'keyvault-admin' && kv.name
       ? `Certificates & secrets > New client secret (12 months). Copy its Value into Key Vault ${kv.name} > Secrets > Generate/Import, named ${kv.secretName}.`
       : 'Certificates & secrets > New client secret (12 months). Copy its Value.',

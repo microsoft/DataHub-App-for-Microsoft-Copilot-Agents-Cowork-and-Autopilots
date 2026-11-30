@@ -149,6 +149,7 @@ test('what to collect: the essentials are ticked and locked, every extra has a d
     ['core', true, 'Always collected'],
     ['orgData', true, 'Always collected'],
     ['m365Activity', true, false],
+    ['m365Usage', false, false],
     ['agent365', false, false],
     ['productFeedback', false, false],
     ['consumption', false, false],
@@ -161,7 +162,7 @@ test('what to collect: the essentials are ticked and locked, every extra has a d
   const asked = ui.checkbox('Tick the data you want.', choices);
   const id = ui.history().at(-1)?.id;
   assert.deepEqual(ui.history().at(-1)?.choices?.slice(0, 2).map((/** @type {any} */ ch) => [ch.checked, ch.disabled]), [[true, 'Always collected'], [true, 'Always collected']]);
-  ui.answer(id, [6]);
+  ui.answer(id, [choices.findIndex((ch) => ch.value === 'agentEvaluator')]);
   assert.deepEqual(await asked, ['core', 'orgData', 'agentEvaluator']);
   assert.equal(ui.history().at(-1)?.display, 'Copilot usage and licences, Org data, Agent Evaluator');
 

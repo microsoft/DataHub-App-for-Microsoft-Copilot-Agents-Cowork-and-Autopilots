@@ -296,6 +296,15 @@ sets the output to `dbo.copilot_org_data` and allows the overwrite, as it does o
 
 ## Optional tables
 
+### M365 Usage Analytics (Fabric only)
+
+`M365_Usage_Audit_Ingester` writes `m365_usage_events` (non-AI event ledger),
+`m365_usage_rollup` (daily operation aggregates), `ai_app_interactions`,
+`connected_ai_app_interactions` and `m365_usage_source_status`.
+They serve a separate optional report, not the main DataHub App model.
+The existing `m365_activity_daily` Graph usage-report table is unchanged.
+See the [source contract, counting and coverage rules](M365-USAGE.md#what-is-collected).
+
 ### 4. `agents_365`
 Landed into the Lakehouse by **`Copilot_Agent365_Registry_Ingester`** (the default — Graph app-only,
 runs unattended) or by `Copilot_Agent365_Lander` (CSV fallback → `dbo.agents_365`; Delta

@@ -26,7 +26,7 @@ export const ORG_VALUE_COLUMN = 'Access Org Value';
 /** The org attributes a scope can name, as the installer offers them. */
 export const ORG_ATTRIBUTES = /** @type {const} */ (['department', 'country']);
 /** @typedef {typeof ORG_ATTRIBUTES[number]} OrgAttribute */
-/** @typedef {'valuelens' | 'consumption' | 'agentEvaluator'} AccessModelKind */
+/** @typedef {'valuelens' | 'consumption' | 'agentEvaluator' | 'm365Usage'} AccessModelKind */
 
 /**
  * @typedef {object} AccessInventory
@@ -44,6 +44,13 @@ export const ORG_ATTRIBUTES = /** @type {const} */ (['department', 'country']);
  * @type {Record<AccessModelKind, AccessInventory>}
  */
 export const ACCESS_INVENTORY = {
+  m365Usage: {
+    org: { table: 'EntraUsers', key: 'userPrincipalName', attributes: { department: 'department', country: 'country' } },
+    viaOrg: ['M365Usage', 'M365UserStats', 'M365CopilotSessions'],
+    direct: [{ table: 'M365 ActiveDaysSummary', key: 'UserId' }],
+    allOnly: ['Coverage'],
+    open: ['Action Filter', 'RankWindow'],
+  },
   valuelens: {
     org: { table: 'Chat + Agent Org Data', key: 'PersonId', attributes: { department: 'Organization', country: 'country' } },
     viaOrg: ['Chat + Agent Interactions (Audit Logs)', 'M365 Activity', 'Org Attribute Source'],
@@ -104,7 +111,7 @@ export const ACCESS_INVENTORY = {
 };
 
 /** The M function each model reads its Lakehouse or SQL tables with. */
-const ACCESSOR = /** @type {Record<AccessModelKind, string>} */ ({ valuelens: 'FabricTable', consumption: 'GetTable', agentEvaluator: 'FabricTable' });
+const ACCESSOR = /** @type {Record<AccessModelKind, string>} */ ({ valuelens: 'FabricTable', consumption: 'GetTable', agentEvaluator: 'FabricTable', m365Usage: 'FabricTable' });
 
 /** Written by the Access Scope notebook (Fabric) or the jobs' publish step (Azure). */
 export const SOURCE_TABLES = /** @type {const} */ ({ scope: 'access_scope', people: 'access_people' });

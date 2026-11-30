@@ -36,6 +36,7 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
  * @property {AccessConfig} [access]  Who can view DataHub App. Absent until the installer has set it up.
  * @property {ConsumptionConfig} consumption
  * @property {AgentEvaluatorConfig} agentEvaluator
+ * @property {{ graphHistory: boolean, model: ModelConfig, lastRun?: { jobId: string, mode: string, days: number, graphHistory: boolean }, repairedInputs?: { jobId: string, activities: string[] } }} m365Usage
  * @property {ResourceGraphConfig} resourceGraph
  * @property {DataAgentConfig} dataAgent
  * @property {{ completed: string[], runFirstLoad?: boolean, reloadHistoryDays?: number, baseRevision?: string, approved?: boolean, uploads?: { token?: string, name: string }[] }} [setup] Browser setup draft progress; never contains secrets. runFirstLoad and reloadHistoryDays are kept only in the draft, never in the install record.
@@ -384,6 +385,8 @@ export const flowIdentity = (config) => (config.target !== 'azure' && config.upl
 export const MODEL_NAME = 'Analytics Hub Model';
 export const CONSUMPTION_MODEL_NAME = 'Analytics Hub Consumption Model';
 export const AGENT_EVALUATOR_MODEL_NAME = 'Analytics Hub Agent Evaluator Model';
+export const M365_USAGE_MODEL_NAME = 'Analytics Hub M365 Usage Model';
+export const M365_USAGE_REPORT_NAME = 'M365 Usage Analytics';
 export const REPORT_NAME = 'ValueLens';
 export const CONSUMPTION_REPORT_NAME = 'Consumption Central';
 export const AGENT_EVALUATOR_REPORT_NAME = 'Agent Evaluator';
@@ -408,6 +411,7 @@ export function emptyConfig() {
     azure: { tags: {}, deployments: [], outputs: {}, graphRoles: { assigned: [], pending: [] }, publicNetworkAccess: true, namePrefix: 'vlens' },
     consumption: { model: { name: CONSUMPTION_MODEL_NAME } },
     agentEvaluator: { environments: [], model: { name: AGENT_EVALUATOR_MODEL_NAME } },
+    m365Usage: { graphHistory: false, model: { name: M365_USAGE_MODEL_NAME } },
     resourceGraph: { managementGroup: '', agents: true, foundry: true },
     dataAgent: { name: DATA_AGENT_NAME },
   };
@@ -492,6 +496,7 @@ function normaliseConfig(raw, file) {
       ...(raw.azure?.status ? { status: { ...raw.azure.status } } : {}),
     },
     consumption: { ...(raw.consumption ?? {}), model: { ...base.consumption.model, ...(raw.consumption?.model ?? {}) } },
+    m365Usage: { ...(raw.m365Usage ?? {}), graphHistory: raw.m365Usage?.graphHistory === true, model: { ...base.m365Usage.model, ...(raw.m365Usage?.model ?? {}) } },
     agentEvaluator: {
       ...(raw.agentEvaluator ?? {}),
       environments: [...(raw.agentEvaluator?.environments ?? [])],

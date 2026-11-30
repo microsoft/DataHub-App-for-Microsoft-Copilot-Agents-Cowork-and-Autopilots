@@ -5,7 +5,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { rlsOn } from '../transform/access.js';
-import { auditSource, collectedLabels, ESSENTIAL_MODULES, graphHistoryOn, MANAGEMENT_API_ROLE, MODULES, notebooksFor, OPTIONAL_MODULES, permissionsFor, readsFeed } from '../catalog.js';
+import { auditSource, collectedLabels, ESSENTIAL_MODULES, graphHistoryOn, MANAGEMENT_API_ROLE, MODULES, notebooksFor, OPTIONAL_MODULES, permissionsFor, readsFeed, needsManagementFeed } from '../catalog.js';
 import { allowsAction, armLocation, validateVaultName } from '../clients/azure.js';
 import { TRANSCRIPT_ROLE } from '../clients/dataverse.js';
 import { APP_ROLES, CONSENT_ROLES } from '../clients/graph.js';
@@ -15,10 +15,11 @@ import { preflightChecks, reportPreflight } from '../prereqs.js';
 import { c } from '../ui.js';
 import { CURRENCIES, DEFAULT_CURRENCY, describeReporting, parseRate } from '../currency.js';
 import { estimateShort } from '../estimate.js';
-import { AGENT_EVALUATOR_MODEL_NAME, CONSUMPTION_MODEL_NAME, DATA_AGENT_NAME, flowIdentity, MODEL_NAME, secretMode } from '../config.js';
+import { AGENT_EVALUATOR_MODEL_NAME, CONSUMPTION_MODEL_NAME, M365_USAGE_MODEL_NAME, DATA_AGENT_NAME, flowIdentity, MODEL_NAME, secretMode } from '../config.js';
 import { MIN_NODE, nodeVersionOk } from './app.js';
 import { agentEvaluatorModelWanted, fabricReadRoleReview, planAgentEvaluator } from './agent-evaluator.js';
 import { AZURE_AI_ROLES, consumptionModelWanted, COWORK_DATAFLOW_NAME, planConsumption, planCowork } from './consumption.js';
+import { m365UsageModelWanted, validateM365UsageTarget } from './m365-usage.js';
 import { FLOW_NAMES, flowsSkipped, flowsWanted, planFlows } from './flows.js';
 import { adminPack, canWriteSecrets, checkExistingApp, MAX_SECRET_DAYS, NOTEBOOK_SECRET_DAYS, notebookSecretDays, reportAppCheck, ResumeLater, writeAdminPack } from './identity.js';
 import { planResourceGraph, resourceGraphGrants, resourceGraphKinds, resourceGraphOn, scopeName } from './resource-graph.js';
@@ -587,6 +588,11 @@ export async function plan(ctx, pre, section) {
       await planCowork(ctx);
     }
     config.modules = modulesFromSources(config.dataSources);
+    validateM365UsageTarget(config);
+    if (config.modules.m365Usage) {
+      ui.note('M365 Usage Analytics reads recent Management Activity feed content by default. Purview auditing and ActivityFeed.Read are required even if the core uses Graph. AI logs may require licensing or pay-as-you-go; the installer never enables billing.');
+      config.m365Usage.graphHistory = await ui.confirm('Also read older M365 Usage Analytics history with Graph audit search on backfill runs? This is separate from the core audit source and consumes shared tenant audit-query quotas.', config.m365Usage.graphHistory === true);
+    }
     if (config.modules.agentEvaluator) await planAgentEvaluator(ctx);
   }
 
@@ -1155,6 +1161,7 @@ export async function reserveNames(ctx) {
   if (sm.enabled && !sm.id) sm.name = model(sm, MODEL_NAME);
   if (sm.enabled && consumptionModelWanted(ctx) && !cc.model.id) cc.model.name = model(cc.model, CONSUMPTION_MODEL_NAME);
   if (sm.enabled && agentEvaluatorModelWanted(ctx) && !ae.model.id) ae.model.name = model(ae.model, AGENT_EVALUATOR_MODEL_NAME);
+  if (m365UsageModelWanted(ctx) && !config.m365Usage.model.id) config.m365Usage.model.name = model(config.m365Usage.model, M365_USAGE_MODEL_NAME);
   for (const w of reportsWanted(ctx)) {
     if (!w.model.report?.id) w.model.report = { ...w.model.report, name: pick(`Report:${modelKey(config, w.model)}`, reportItems, startFrom(w.model.report?.name, w.name), reportNames) };
   }
@@ -1296,6 +1303,7 @@ export function planReview(ctx, pre) {
     creates.push(modelItem(sm));
     if (consumptionModelWanted(ctx)) creates.push(modelItem(cc.model));
     if (agentEvaluatorModelWanted(ctx)) creates.push(modelItem(ae.model));
+    if (m365UsageModelWanted(ctx)) creates.push(modelItem(config.m365Usage.model));
     creates.push({
       kind: 'Connection',
       name: sm.connectionName ?? (f.workspaceId ? connectionName(f.workspaceId) : 'Analytics Hub SQL connection'),
@@ -1330,12 +1338,12 @@ export function planReview(ctx, pre) {
       detail: pre && !pre.canConsent ? 'You can\'t grant it yourself. You get a link for a Global Administrator or Privileged Role Administrator to approve.' : undefined,
     },
   ];
-  if (readsFeed(source)) {
+  if (needsManagementFeed(config)) {
     grants.push({
       who: appWho,
       what: `Office 365 Management APIs application permission: ${MANAGEMENT_API_ROLE}`,
       where: 'Your tenant, through admin consent',
-      detail: source === 'auto' ? 'Reads Copilot interactions from the Management Activity API when Microsoft Sentinel doesn\'t hold them.' : 'Reads Copilot interactions from the Management Activity API.',
+      detail: config.modules.m365Usage ? 'Required independently for M365 Usage Analytics. Purview auditing and appropriate licensing must already be enabled; no billing is changed.' : source === 'auto' ? 'Reads Copilot interactions from the Management Activity API when Microsoft Sentinel doesn\'t hold them.' : 'Reads Copilot interactions from the Management Activity API.',
     });
   }
   if (!kv.uri && mode === 'keyvault-admin') {
@@ -1458,6 +1466,7 @@ export async function confirmPlan(ctx, pre) {
     const evaluator = agentEvaluatorModelWanted(ctx) ? `, ${am.name} ${am.id ? '' : c.dim('(new)')}`.trimEnd() : '';
     const app = config.fabricApp.enabled ? `, and the DataHub App ${config.fabricApp.itemId ? '' : c.dim('(new)')}` : '';
     ui.info(`Power BI:    ${config.semanticModel.name} ${config.semanticModel.id ? '' : c.dim('(new)')}`.trimEnd() + consumption + evaluator + app.trimEnd());
+    if (m365UsageModelWanted(ctx)) ui.info(`M365 Usage:  ${config.m365Usage.model.name} (separate Import model; Graph history ${config.m365Usage.graphHistory ? 'on for backfills' : 'off'})`);
     const reports = reportsWanted(ctx).map((w) => `${w.model.report?.name ?? w.name} ${w.model.report?.id ? '' : c.dim('(new)')}`.trimEnd());
     if (reports.length) ui.info(`Reports:     ${reports.join(', ')}`);
     if (dataAgentWanted(ctx)) ui.info(`Ask:         ${config.dataAgent.name} ${config.dataAgent.id ? '' : c.dim('(new data agent)')}`.trimEnd());

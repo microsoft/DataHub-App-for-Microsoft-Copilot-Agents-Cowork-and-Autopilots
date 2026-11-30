@@ -12,6 +12,7 @@ import { rlsSettings } from '../transform/access.js';
 import { buildModel, datasourcePath, loadTemplateModel, PBISM } from '../transform/model.js';
 import { formatDuration } from '../ui.js';
 import { createItem, modelKey } from './fabric.js';
+import { m365UsageReady } from './m365-usage.js';
 import { addMonths, SECRET_LIFETIME_MONTHS } from './identity.js';
 import { addTrackedSecret, adoptAttempts, promoteSecret, removeRetired, settleFailedSecret } from './secrets.js';
 
@@ -89,6 +90,7 @@ export function pendingReloads(config) {
     config.semanticModel,
     config.modules?.consumption && !(azure && config.azure?.sampleData === true) && config.consumption?.model,
     config.modules?.agentEvaluator && !(azure && config.azure?.sampleData === true) && config.agentEvaluator?.model,
+    !azure && config.modules?.m365Usage && config.m365Usage?.model,
   ].filter((m) => !!m && !!m.id && !!m.reload).map((m) => /** @type {import('../config.js').ModelConfig} */ (m));
 }
 
@@ -432,6 +434,7 @@ export async function ensureModelConnection(ctx) {
     Object.assign(sm, { connectionId: conn.id, connectionName: name, secretExpires: secret.expires, bound: false });
     if (config.consumption?.model) config.consumption.model.bound = false;
     if (config.agentEvaluator?.model) config.agentEvaluator.model.bound = false;
+    if (config.m365Usage?.model) config.m365Usage.model.bound = false;
     // Saved with the record above; the secrets it replaces are then removed from the app.
     await promoteSecret(ctx, sm, objectId, secret.keyId);
   }
@@ -615,6 +618,10 @@ export async function refreshModel(ctx, opts = {}) {
   const sm = opts.model ?? config.semanticModel;
   const ws = /** @type {string} */ (config.fabric.workspaceId);
   if (!sm.id) throw new Error('There is no semantic model yet. Run the installer first.');
+  if (sm === config.m365Usage?.model && !(await m365UsageReady(ctx))) {
+    ui.warn(`${sm.name} was not refreshed: first run the pipeline successfully with M365 Usage Analytics, core audit, licences and org/access inputs enabled. Previous model data is preserved.`);
+    return { ok: false };
+  }
   // Azure models read the database through their data source credentials, not a Fabric connection.
   if (!sm.bound && config.target !== 'azure') {
     ui.warn(`${sm.name} isn't connected to the Lakehouse yet, so it can't refresh. Run the installer again to connect it.`);

@@ -19,7 +19,7 @@ export const UPLOAD_FOLDERS = [UPLOAD_DIR, FEEDBACK_DIR, AGENT365_DIR, WORKDAY_D
 export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 
 /** @typedef {'api' | 'csv' | 'skip'} SourceMode */
-/** @typedef {'core' | 'orgData' | 'workday' | 'm365Activity' | 'agent365' | 'productFeedback' | 'studioCredits' | 'coworkCredits' | 'azureAi' | 'agentEvaluator' | 'defender' | 'resourceGraph'} DataSourceId */
+/** @typedef {'core' | 'orgData' | 'workday' | 'm365Activity' | 'm365Usage' | 'agent365' | 'productFeedback' | 'studioCredits' | 'coworkCredits' | 'azureAi' | 'agentEvaluator' | 'defender' | 'resourceGraph'} DataSourceId */
 /** @typedef {Record<DataSourceId, SourceMode>} DataSourceModes */
 
 /**
@@ -78,6 +78,14 @@ export const DATA_SOURCES = [
     modes: ['api', 'skip'],
     defaultMode: 'api',
     page: 'M365 activity',
+  },
+  {
+    id: 'm365Usage',
+    label: 'M365 Usage Analytics (Fabric only)',
+    description: 'Selected Teams, Exchange, Office-file and AI audit operations, separate from Graph usage reports. Requires Purview auditing and ActivityFeed.Read. Some AI logs need licensing or pay-as-you-go; the installer never enables billing.',
+    modes: ['api', 'skip'],
+    defaultMode: 'skip',
+    hints: { api: 'Recent Management Activity feed by default. Older Graph history is a separate explicit choice. Missing logs or short coverage are unknown, not zero usage.' },
   },
   {
     id: 'agent365',
@@ -437,6 +445,7 @@ export function normaliseDataSources(saved, modules, consumption = {}, uploads =
         coworkCredits: modules.consumption ? 'csv' : 'skip',
         azureAi: modules.consumption && consumption.azureSubscriptionId ? 'api' : 'skip',
         agentEvaluator: modules.agentEvaluator ? 'api' : 'skip',
+        m365Usage: modules.m365Usage ? 'api' : 'skip',
         defender: modules.defender ? 'api' : 'skip',
       };
   const out = { ...defaultDataSources(), ...legacy };
@@ -464,6 +473,7 @@ export function modulesFromSources(ds) {
     productFeedback: on('productFeedback'),
     consumption: on('studioCredits') || on('coworkCredits') || on('azureAi'),
     agentEvaluator: on('agentEvaluator'),
+    m365Usage: ds.m365Usage === 'api',
     defender: on('defender'),
   };
 }

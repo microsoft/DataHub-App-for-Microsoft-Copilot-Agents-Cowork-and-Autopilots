@@ -13,7 +13,8 @@ import { AGENT_EVALUATOR_ACTIVITY, COWORK_DATAFLOW_ACTIVITY, COWORK_WRAPPER_ACTI
 import { c, formatDuration } from '../ui.js';
 import { emptyAuditHelp } from './audit-check.js';
 import { coworkConnections, coworkNextStep, coworkSignInSteps, VIVA_LOAD_FILE } from './consumption.js';
-import { agentEvaluatorOn, coworkDataflowOn, modelDeployed } from './fabric.js';
+import { agentEvaluatorOn, coworkDataflowOn, modelDeployed, m365UsageModelDeployed } from './fabric.js';
+import { M365_USAGE_ACTIVITY, M365_USAGE_REFRESH_ACTIVITY } from '../transform/pipeline.js';
 import { clearPendingHistory, fabricHistory, fabricJobGoing, recordPendingHistory } from './history-progress.js';
 import { modelRefreshes } from './model.js';
 
@@ -196,10 +197,19 @@ export async function runPipeline(ctx, opts) {
   const graphHistory = !!days && (opts.graphHistory ?? graphHistoryOn(config)) && readsFeed(auditSource(config));
   /** @type {Record<string, any> | undefined} */
   let parameters = days ? firstRunParameters(days, graphHistory) : undefined;
+  if (days && config.modules.m365Usage) parameters = {
+    ...parameters, M365UsageMode: config.m365Usage.graphHistory === true ? 'backfill' : 'incremental', M365UsageBackfillDays: days,
+    M365UsageGraphHistory: config.m365Usage.graphHistory === true,
+  };
   if (opts.skipCowork) parameters = { ...parameters, [SKIP_COWORK_PARAMETER]: true };
   const startedAt = ctx.now().toISOString();
   const url = await api.fabric.runJob(f.workspaceId, f.pipelineId, 'Pipeline', parameters ? { parameters } : undefined);
   const jobId = jobIdFrom(url);
+  if (config.modules.m365Usage) {
+    config.m365Usage.lastRun = { jobId, mode: days && config.m365Usage.graphHistory === true ? 'backfill' : 'incremental', days: days ?? config.history.days, graphHistory: !!days && config.m365Usage.graphHistory === true };
+    delete config.m365Usage.repairedInputs;
+    ctx.save();
+  }
   if (opts.first) {
     config.firstRun = { jobId, status: 'NotStarted', startedAt, ...(opts.skipCowork ? { coworkSkipped: true } : {}), ...(graphHistory ? { graphHistory: true } : {}) };
     ctx.save();
@@ -364,6 +374,8 @@ export function loadedBy(config, runs) {
   const needed = ['Run_Audit_Log_Ingester', 'Run_Audit_Log_Processor'];
   if (modelDeployed(config)) needed.push(REFRESH_ACTIVITY);
   if (agentEvaluatorOn(config)) needed.push(AGENT_EVALUATOR_ACTIVITY);
+  if (config.modules.m365Usage) needed.push(M365_USAGE_ACTIVITY);
+  if (m365UsageModelDeployed(config)) needed.push(M365_USAGE_REFRESH_ACTIVITY);
   return needed.every((name) => runs.get(name)?.status === 'Succeeded');
 }
 
@@ -508,6 +520,11 @@ export function printDataCheck(ctx, summary) {
     if (key === 'org' && t.rows) printDepartmentCoverage(ctx, Number(t.rows), t.withDepartment);
   }
   printIdentityMatch(ctx, summary?.identity);
+  if (ctx.config.modules.m365Usage) {
+    const sources = summary?.m365UsageSources;
+    if (!Array.isArray(sources) || !sources.length) ui.warn('M365 Usage Analytics: source coverage is unknown; run ingestion and inspect dbo.m365_usage_source_status.');
+    else for (const row of sources) ui.info(`M365 Usage Analytics ${row.Source}: ${row.Status}; coverage ${row.CoverageDays ?? 'unknown'} days, core Copilot ${row.CopilotCoverageDays ?? 'unknown'} days; through ${row.Through ?? 'unknown'}. ${row.Detail ?? ''}`);
+  }
 }
 
 /** Below this share of people with a department, by-department views leave most people out. */
@@ -598,6 +615,8 @@ export async function status(ctx) {
   const sm = config.semanticModel;
   const cm = config.consumption?.model;
   const am = config.agentEvaluator?.model;
+  const um = config.m365Usage?.model;
+  if (um?.id) ui.info(`Model:     ${um.name}${config.modules.m365Usage ? (um.bound ? '' : ' (not connected to the Lakehouse yet)') : ' (disabled; data preserved)'}`);
   if (sm?.id) ui.info(`Model:     ${sm.name}${sm.bound ? '' : ' (not connected to the Lakehouse yet)'}`);
   if (cm?.id) ui.info(`Model:     ${cm.name}${cm.bound ? '' : ' (not connected to the Lakehouse yet)'}`);
   if (am?.id) ui.info(`Model:     ${am.name}${am.bound ? '' : ' (not connected to the Lakehouse yet)'}`);

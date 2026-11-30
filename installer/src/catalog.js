@@ -39,13 +39,18 @@ export const auditSource = (config) => {
 /** Whether the source reads the Office 365 Management Activity API (it needs ActivityFeed.Read). */
 export const readsFeed = (/** @type {AuditSource} */ source) => source === 'feed' || source === 'auto';
 
+/** Feed consent is independent of the core audit source for the Fabric-only add-on.
+ * @param {{ target?: string, audit?: { source?: string }, modules?: { m365Usage?: boolean } }} config
+ */
+export const needsManagementFeed = (config) => config.target !== 'azure' && (readsFeed(auditSource(config)) || config.modules?.m365Usage === true);
+
 /**
  * Whether backfill runs read the days the feed doesn't hold from the Graph audit search.
  * @param {{ target?: string, audit?: { source?: string, graphHistory?: boolean } }} config
  */
 export const graphHistoryOn = (config) => readsFeed(auditSource(config)) && config.audit?.graphHistory === true;
 
-/** @typedef {'core' | 'orgData' | 'm365Activity' | 'agent365' | 'productFeedback' | 'consumption' | 'agentEvaluator' | 'defender'} ModuleId */
+/** @typedef {'core' | 'orgData' | 'm365Activity' | 'm365Usage' | 'agent365' | 'productFeedback' | 'consumption' | 'agentEvaluator' | 'defender'} ModuleId */
 
 /**
  * @typedef {object} ModuleInfo
@@ -90,6 +95,16 @@ export const MODULES = {
     permissions: ['Reports.Read.All'],
     azure: { supported: true, graphRoles: ['Reports.Read.All', 'ReportSettings.Read.All'] },
     pipelineParameter: 'EnableM365Activity',
+  },
+  m365Usage: {
+    id: 'm365Usage',
+    label: 'M365 Usage Analytics',
+    description: 'From selected Teams, Exchange, Office-file and AI audit operations. Shows usage in a separate Fabric model and report. Requires Purview auditing and ActivityFeed.Read; some AI logs require licensing or pay-as-you-go. Billing is never enabled by the installer.',
+    required: false,
+    defaultOn: false,
+    permissions: [],
+    azure: { supported: false, graphRoles: [] },
+    pipelineParameter: 'EnableM365Usage',
   },
   agent365: {
     id: 'agent365',
@@ -150,9 +165,9 @@ export const MODEL_MODULES = /** @type {const} */ (['core', 'orgData', 'm365Acti
 export const ESSENTIAL_MODULES = /** @type {const} */ (['core', 'orgData']);
 
 /** Modules the Data sources screen can switch on, in order. */
-export const OPTIONAL_MODULES = /** @type {const} */ (['m365Activity', 'agent365', 'productFeedback', 'consumption', 'agentEvaluator', 'defender']);
+export const OPTIONAL_MODULES = /** @type {const} */ (['m365Activity', 'm365Usage', 'agent365', 'productFeedback', 'consumption', 'agentEvaluator', 'defender']);
 
-/** @typedef {'auditIngester' | 'licensedUsers' | 'processor' | 'dataCheck' | 'orgData' | 'm365Activity' | 'agent365Registry' | 'agent365Lander' | 'productFeedback' | 'refreshModel' | 'azureAi' | 'studioConsumption' | 'vivaConsumption' | 'agentTranscripts' | 'uploadRouter' | 'workdayLander' | 'loadStatus' | 'defender' | 'resourceGraph' | 'accessScope'} NotebookKey */
+/** @typedef {'auditIngester' | 'licensedUsers' | 'processor' | 'dataCheck' | 'orgData' | 'm365Activity' | 'm365Usage' | 'agent365Registry' | 'agent365Lander' | 'productFeedback' | 'refreshModel' | 'azureAi' | 'studioConsumption' | 'vivaConsumption' | 'agentTranscripts' | 'uploadRouter' | 'workdayLander' | 'loadStatus' | 'defender' | 'resourceGraph' | 'accessScope'} NotebookKey */
 
 /**
  * A text change the installer makes to its copy of a notebook. `find` must occur exactly once.
@@ -193,6 +208,15 @@ export const VIVA_LANDING = 'Files/landing/viva';
 
 /** @type {NotebookInfo[]} */
 export const NOTEBOOKS = [
+  {
+    key: 'm365Usage',
+    file: 'M365_Usage_Audit_Ingester.ipynb',
+    displayName: 'M365_Usage_Audit_Ingester',
+    module: 'm365Usage',
+    credentials: true,
+    parameters: ['MODE', 'BACKFILL_DAYS', 'GRAPH_FOR_HISTORY', 'TIME_BUDGET_MIN'],
+    placeholder: 'REPLACE_WITH_M365_USAGE_NOTEBOOK_ID',
+  },
   {
     key: 'auditIngester',
     file: 'Copilot_Audit_Log_Direct_Ingester.ipynb',
@@ -280,6 +304,10 @@ export const NOTEBOOKS = [
     credentials: false,
     parameters: ['PIPELINE_RUN_ID', 'PIPELINE_TRIGGER_TIME'],
     placeholder: null,
+    patches: [{
+      find: "    for rule in rules:\n        hits = [item for item, status in seen if status in rule['statuses']]",
+      replace: "    seen = [(item, 'ok' if status == 'complete' else status) for item, status in seen]\n    for rule in rules:\n        hits = [item for item, status in seen if status in rule['statuses']]",
+    }],
   },
   {
     key: 'm365Activity',
@@ -412,13 +440,14 @@ export const NOTEBOOKS = [
   },
 ];
 
-/** @typedef {{ orgData: boolean, m365Activity: boolean, agent365: boolean, productFeedback: boolean, consumption: boolean, agentEvaluator: boolean, defender?: boolean }} ModuleChoice */
+/** @typedef {{ orgData: boolean, m365Activity: boolean, m365Usage?: boolean, agent365: boolean, productFeedback: boolean, consumption: boolean, agentEvaluator: boolean, defender?: boolean }} ModuleChoice */
 
 /** @returns {ModuleChoice} */
 export function defaultModules() {
   return {
     orgData: MODULES.orgData.defaultOn,
     m365Activity: MODULES.m365Activity.defaultOn,
+    m365Usage: MODULES.m365Usage.defaultOn,
     agent365: MODULES.agent365.defaultOn,
     productFeedback: MODULES.productFeedback.defaultOn,
     consumption: MODULES.consumption.defaultOn,
@@ -433,7 +462,7 @@ export function defaultModules() {
  * @returns {ModuleChoice}
  */
 export function normaliseModules(choice) {
-  return { ...defaultModules(), ...(choice ?? {}), orgData: true };
+  return { ...defaultModules(), ...(choice ?? {}), orgData: true, m365Usage: choice?.m365Usage === true };
 }
 
 /**
@@ -454,6 +483,7 @@ export function enabledModules(modules) {
   const out = ['core'];
   if (modules.orgData) out.push('orgData');
   if (modules.m365Activity) out.push('m365Activity');
+  if (modules.m365Usage) out.push('m365Usage');
   if (modules.agent365) out.push('agent365');
   if (modules.productFeedback) out.push('productFeedback');
   if (modules.consumption) out.push('consumption');

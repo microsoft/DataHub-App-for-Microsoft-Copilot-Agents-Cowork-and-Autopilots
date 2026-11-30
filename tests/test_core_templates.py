@@ -16,8 +16,8 @@ TEMPLATES = (
 PAGE_COUNT = 16
 # Separate Consumption Central report shipped as an optional add-on in each path.
 ADDON = "Add Credit Consumption"
-# Separate reports from other repositories, shipped as optional add-ons.
-ADDONS = {ADDON, "Add Agent Evaluator"}
+# Separate reports packaged as optional add-ons.
+ADDONS = {ADDON, "Add Agent Evaluator", "Add M365 Usage"}
 HIDDEN_PAGES = {"licenseprioritisation"}
 VALUE_PAGE = "0a7ca92c179ad5909bba"
 VALUE_TOGGLES = ("Time Saved", "Value Table")

@@ -426,6 +426,7 @@ connected to its semantic models, so nobody has to open Power BI Desktop:
 | `ValueLens` | `Analytics Hub Model` | Always, with the reports |
 | `Consumption Central` | `Analytics Hub Consumption Model` | Credit consumption is on |
 | `Agent Evaluator` | `Analytics Hub Agent Evaluator Model` | Agent Evaluator is on, with an environment |
+| `M365 Usage Analytics` | `Analytics Hub M365 Usage Model` | M365 Usage Analytics is on (Fabric only) |
 
 Pages for sources you skip stay empty rather than failing. To leave the reports out, choose
 **Semantic model and the DataHub App** or **Semantic model only** for Power BI. An install
@@ -991,6 +992,46 @@ rewrite: Microsoft keeps 28 days of reports. The first refresh after installing,
 **Repair or change** adds the policy to an existing install, still loads all of it once. If you set the
 notebook's `RETAIN_DAYS`, make it 0 or at least 400: days it deletes within the last 12 months stay
 in the model until they're older than that.
+
+## M365 Usage Analytics (Fabric only)
+
+Select **M365 Usage Analytics** on **Data sources**. It is off by default, including
+upgrades, and is distinct from **Microsoft 365 activity** (Graph usage reports).
+The installer deploys `M365_Usage_Audit_Ingester`, and a separate Import model/report
+from `fabric/Add M365 Usage/M365 Usage Analytics - Fabric.pbit` when models/reports
+are selected. No new DataHub App pages, Azure collector or core model changes are made.
+An Azure install rejects this selection.
+
+The add-on reads selected Teams, Exchange, Office-file and AI audit operations through
+the Management Activity API. **ActivityFeed.Read is always required**, even if the core
+audit source is Graph. Purview auditing must already be enabled; some AI logs need
+additional licensing or pay-as-you-go. The installer does not enable billing.
+Module connections offers older Graph history separately (`m365Usage.graphHistory`,
+default `false`). Core `audit.source` and `audit.graphHistory` remain independent.
+Scheduled runs stay incremental; a backfill only enables add-on Graph history with
+that explicit choice. Without it, even a core backfill leaves this add-on in incremental
+mode: feed publication windows cannot prove older event coverage. Both collectors share
+tenant audit-query quotas and run sequentially.
+
+The new branch follows lane 1's main refresh (or processor), so its failure never
+blocks an otherwise valid main refresh. Its own refresh waits for successful ingestion,
+core audit/licence/org loads and enabled Workday/access enrichment. It reuses the refresh
+notebook's SQL-endpoint sync, with `CHECK_AUDIT_STATE=false`; missing required schemas
+fail rather than fabricating empty usage. Failed imports retain previous model data.
+Repair/standalone refresh also checks the latest successful input activities.
+Inspect `dbo.m365_usage_source_status` for `Source`, `Status`, `From`, `Through`, `Rows`,
+`Detail`, `CoverageDays` and `CopilotCoverageDays`; `Record_Load_Status` reports source
+outcomes and failed refreshes in `dbo.load_log`. Limited or unknown coverage is not
+proof of inactivity or a licence-reclaim recommendation.
+
+Org-scoped access secures EntraUsers, linked person facts and the disconnected
+M365 ActiveDaysSummary. The raw typed `FabricTable` adapter loads access tables;
+`M365Table` is not suitable for them. Role membership stays a Power BI portal task.
+Repair, report rebinding, connection-secret rotation, model replacement/reload tracking,
+viewer access and offline preview include the add-on. Disable removes scheduled work
+but preserves its notebook, model/report, tables and feed subscriptions. Uninstall removes
+workspace items only after explicit workspace-deletion confirmation; shared feed
+subscriptions are never stopped.
 
 ## Credit consumption
 

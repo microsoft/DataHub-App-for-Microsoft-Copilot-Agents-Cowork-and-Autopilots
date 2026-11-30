@@ -53,6 +53,7 @@ reports** is off (Microsoft 365 admin center → Settings → Org settings → S
 
 | Source | API? | Automated-pull permission | Manual-export role |
 |---|---|---|---|
+| **M365 Usage Analytics** (Fabric only) | Management Activity API; explicit Graph history | `ActivityFeed.Read` application permission and unified audit logging; `AuditLogsQuery.Read.All` for explicitly selected history. Optional AI logging can require separate Purview licensing/billing, which the installer never enables. | [Setup and limits](M365-USAGE.md) |
 | **Product feedback** (OCV / M365 Health) | ❌ export-only | None — there is no API. Landed by the Power Automate flow (Fabric), or dropped in the landing folder (Azure), then ingested. | Global Administrator or Reports Reader |
 | **Copilot Studio credits** | ✅ Power Platform licensing API (installer flow, the default) | The flow's Power Platform API connection (**HTTP with Microsoft Entra ID**, resource `https://api.powerplatform.com`) signs in as a **Power Platform Administrator**, **Billing Administrator** or **Global Administrator**. Per-user figures come from an undocumented route, best effort. | Power Platform Administrator, for the optional PPAC Licensing exports |
 | **Cowork credits** | ✅ Viva Insights query via Dataflow Gen2 | The person who signs in to the Dataflow needs the Viva Insights **Insights Analyst** role, and the query on Auto-refresh. | Insights Analyst, for the Consumption Dashboard export |

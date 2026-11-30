@@ -47,6 +47,7 @@ Do these in order. Each link has the steps.
    | Agent 365, Microsoft 365 activity, product feedback, Defender, Azure Resource Graph | [Optional notebooks](../fabric/notebooks/README.md#optional-notebooks), then turn each on in the [pipeline](../fabric/pipelines/README.md#optional-sources) |
    | Credit consumption | [Add Credit Consumption](../fabric/Add%20Credit%20Consumption/README.md) |
    | Agent Evaluator | [Add Agent Evaluator](../fabric/Add%20Agent%20Evaluator/README.md) |
+   | M365 Usage Analytics (Fabric only) | [Separate audit ingester and report](M365-USAGE.md#by-hand) |
    | Product feedback flow | [flows](../fabric/flows/README.md) |
    | Workday org data | [Workday org data](../fabric/notebooks/workday-org-data/README.md) |
 

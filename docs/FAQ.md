@@ -39,8 +39,10 @@ evaluation runs, and works in UTC. Hours and value are modelled, not measured. S
 - **Third-party AI** (ChatGPT Enterprise, Gemini, Claude): only with Purview pay-as-you-go, logged
   as `AIAppInteraction`.
 - **Consumer Copilot** (personal Microsoft accounts): not logged; outside the tenant.
-- **What the DataHub App reads:** `CopilotInteraction` records only, so `AIAppInteraction` activity
-  isn't included.
+- **What the core DataHub App reads:** `CopilotInteraction` records only.
+  The optional Fabric [M365 Usage Analytics](M365-USAGE.md) report separately collects allowlisted
+  M365 operations, `AIAppInteraction` and `ConnectedAIAppInteraction`. Other AI is not counted as
+  M365 Copilot licence usage.
 
 Source: [Audit logs for Copilot and AI applications](https://learn.microsoft.com/en-us/purview/audit-copilot).
 

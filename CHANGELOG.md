@@ -20,6 +20,12 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+**M365 Usage Analytics (optional, Fabric only).** The DataHub App installer can deploy a separate
+audit ingester and eight-page Power BI report/model. Off by default; Graph history requires its own
+opt-in. Events are replay-safe, other-AI records retain their identity, unobserved responses stay
+unknown, and licence/readiness signals require verified source coverage. The main model and Azure
+route are unchanged. See [setup and release-validation gates](docs/M365-USAGE.md).
+
 **Org-scoped access: Power BI role membership is now an administrator step.** The installer and
 the Access Scope notebook no longer assign Power BI role members. They load the scope data and
 refresh the models, and an administrator assigns membership in Power BI Service > semantic model >
