@@ -593,8 +593,9 @@ export function consumptionSummary(ctx) {
 
   const ds = config.dataSources;
   if (ds.studioCredits !== 'skip') {
-    const api = ds.studioCredits === 'api';
-    ui.info(c.bold('Copilot Studio credits') + c.dim(api ? '  (a daily flow reads the licensing API)' : '  (upload the exports)'));
+    const api = ds.studioCredits === 'api' || ds.studioCredits === 'reports';
+    const source = ds.studioCredits === 'reports' ? '  (reports preview and licensing flows)' : api ? '  (a daily flow reads the licensing API)' : '  (upload the exports)';
+    ui.info(c.bold('Copilot Studio credits') + c.dim(source));
     if (api) {
       ui.info('  1. Sign in to the flow and turn it on: see Power Automate flows.');
       ui.note(`     Optional: drop the Power Platform admin center exports in ${UPLOAD_DIR}. They add user emails and the exact prepaid split, and win for the months they cover.`);

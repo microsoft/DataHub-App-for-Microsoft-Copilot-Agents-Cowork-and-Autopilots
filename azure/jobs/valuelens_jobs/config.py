@@ -25,6 +25,7 @@ class Settings:
     sql_reader_name: str = ""
     sql_reader_client_id: str = ""
     sample_data: bool = False
+    cost_management: bool = False
     azure_ai_subscription: str = ""
     payg_subscriptions: tuple = ()
     drop_site_id: str = ""
@@ -79,6 +80,7 @@ class Settings:
             sql_reader_name=env.get("VALUELENS_SQL_READER_NAME", ""),
             sql_reader_client_id=env.get("VALUELENS_SQL_READER_CLIENT_ID", ""),
             sample_data=(env.get("VALUELENS_SAMPLE_DATA") or "").strip().lower() in ("true", "1", "yes"),
+            cost_management=_bool(env, "VALUELENS_COST_MANAGEMENT", False),
             azure_ai_subscription=(env.get("VALUELENS_AZURE_AI_SUBSCRIPTION") or "").strip(),
             payg_subscriptions=tuple(s.strip() for s in (env.get("VALUELENS_PAYG_SUBSCRIPTIONS") or "").split(",")
                                      if s.strip()),

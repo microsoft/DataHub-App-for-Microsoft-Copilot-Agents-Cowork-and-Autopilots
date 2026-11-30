@@ -1156,6 +1156,14 @@ class FakeSpark:
             entries.append(entry)
         return sorted(entries, key=lambda e: e.name)
 
+    def exists(self, path):
+        prefix = path.rstrip("/") + "/"
+        return any(p.startswith(prefix) for p in self.files)
+
+    def head(self, path, max_bytes=None):
+        value = self.files[path]
+        return value if max_bytes is None else value[:max_bytes]
+
 
 class FakeDeltaTable:
     def __init__(self, spark, name, alias=None):
@@ -1298,7 +1306,7 @@ MODULES = {"pyspark.sql.functions": module("pyspark.sql.functions", **FUNCTIONS)
 MODULES["pyspark.sql"] = module("pyspark.sql", functions=MODULES["pyspark.sql.functions"])
 MODULES["pyspark"] = module("pyspark", sql=MODULES["pyspark.sql"])
 MODULES["delta"] = module("delta", tables=MODULES["delta.tables"])
-REAL_MODULES = {"re", "time", "json", "math", "urllib.parse"}
+REAL_MODULES = {"base64", "csv", "gzip", "io", "re", "time", "json", "math", "urllib.parse"}
 
 
 def fake_import(name, globals=None, locals=None, fromlist=(), level=0):
@@ -1553,6 +1561,20 @@ def old_cells(cells):
     for marker, after, before, code in EXPORT_SWAPS:
         i = find(old, marker)
         old[i] = swap(old[i], after, before, code)
+    i = find(old, "api_raw = read(*PAT_API_AGENT, api=True)")
+    protected_reports = (
+        '    if spark.catalog.tableExists(TBL_AGENT_DAILY):\n'
+        '        stored = (spark.table(TBL_AGENT_DAILY).select("usage_date", "source_file").distinct().collect())\n'
+        '        report_covered_days = {r["usage_date"] for r in stored\n'
+        '                              if r["source_file"] and r["source_file"].startswith(REPORT_SOURCE_PREFIX)}\n'
+        '        if report_covered_days:\n'
+        '            daily = daily.where(~F.col("usage_date").isin(*report_covered_days))\n'
+    )
+    if old[i].count(protected_reports) != 1:
+        raise AssertionError("the report-precedence guard is not where the oracle expects it")
+    old[i] = old[i].replace(protected_reports, "")
+    i = find(old, 'ENABLE_COST_MANAGEMENT = False')
+    old[i] = old[i].replace('ENABLE_COST_MANAGEMENT = False  # Microsoft Graph beta; requires CopilotCostManagement.Read.All.\n', '')
     return old
 
 
@@ -1575,7 +1597,7 @@ def compiled(cells, version):
 CODE = {"new": compiled(NEW_CELLS, "new"), "old": compiled(OLD_CELLS, "old")}
 
 
-def run(spark, version, day, fail_at=None, at=time(6), settings=None):
+def run(spark, version, day, fail_at=None, at=time(6), settings=None, include_reports=False):
     """Runs the cells at `at` (UTC) on `day`, as `version`:
       "new"     the notebook, once.
       "old"     the oracle: ORACLE_COMMIT, loading each export file on its own, oldest first, with SNAPSHOT_MONTH
@@ -1587,9 +1609,18 @@ def run(spark, version, day, fail_at=None, at=time(6), settings=None):
     CLOCK.now = spark.now
     spark.writes, spark.output, spark.history = [], [], []
     scope = {"__builtins__": BUILTINS, "__name__": "__main__", "spark": spark,
-             "notebookutils": SimpleNamespace(fs=SimpleNamespace(ls=spark.ls)),
+             "notebookutils": SimpleNamespace(fs=SimpleNamespace(ls=spark.ls, exists=spark.exists, head=spark.head)),
              "print": lambda *args, **kwargs: spark.output.append(" ".join(map(str, args)))}
     cells = dict(CODE["new" if version == "new" else "old"])
+    report_preflight = find(NEW_CELLS, "def latest_report_pair()")
+    report_write = find(NEW_CELLS, "report_months = set()")
+    if include_reports:
+        if version != "new":
+            raise ValueError("the report cells are only run against the current notebook")
+        for i in (report_preflight, report_write):
+            name = f"<new cell {i}>"
+            linecache.cache[name] = (len(NEW_CELLS[i]), None, NEW_CELLS[i].splitlines(True), name)
+            cells[i] = compile(NEW_CELLS[i], name, "exec")
 
     def execute(i):
         spark.cell = i
@@ -1620,6 +1651,10 @@ def run(spark, version, day, fail_at=None, at=time(6), settings=None):
         else:
             for i in RUN_ORDER:
                 execute(i)
+                if include_reports and i == RUN_ORDER[1]:
+                    execute(report_preflight)
+            if include_reports:
+                execute(report_write)
     except Exception as e:
         error, tb = e, traceback.format_exc()
     spark.cell = None
@@ -1732,6 +1767,8 @@ ENVIRONMENTS = {PRODUCTION: ("Production", 600.0), SANDBOX: ("Sandbox", 250.0), 
 EXPORT_PLAN = "d9a3f581-2e6c-4b07-8f4d-63c1b0e7a2f5"
 API_PLAN = "00000000-0000-0000-0000-000000000000"
 API, API_USERS = "ppac-api", "ppac-api-users"
+REPORT_SOURCE_PREFIX = "ppac-reports:"
+REPORT_TENANT_SOURCE = "ppac-reports"
 MCS = "MCSMessages"
 
 
@@ -1948,6 +1985,23 @@ def land_api(spark, run_day, days=10, skip=(), usage=USAGE):
     land(spark, f"StudioApiEntitlement_{stamp(run_day)}.csv", api_entitlement_file(run_day))
 
 
+def report_pair(day):
+    """A complete, one-day Power Platform report pair overlapping the licensing API window."""
+    feature = csv_text(
+        ("ConsumptionDate", "ResourceID", "ResourceName", "ResourceType", "Product", "ScenarioName", "Feature",
+         "Channel", "EnvironmentID", "EnvironmentName", "BilledCredits", "NonBilledCredits", "LLMModel",
+         "ToolUsed", "KnowledgeSources"),
+        [(day.isoformat(), HELP_DESK.id, HELP_DESK.name, "Agent", "Copilot Studio", "scenario",
+          HELP_DESK.feature, HELP_DESK.channel, PRODUCTION, "Production", 12, 2, "GPT-4o", "Search", "Docs")])
+    billing = csv_text(
+        ("BilledDate", "EnvironmentID", "EnvironmentName", "EntitlementID", "BillingPolicyId",
+         "AllocatedCapacityPackCredits", "CapacityPackCreditsConsumed", "PayGoConsumedQuantity"),
+        [(day.isoformat(), PRODUCTION, "Production", "report-plan", "report-policy", 600, 7, 3),
+         (day.isoformat(), SANDBOX, "Sandbox", "report-plan", "report-policy", 250, 5, 1)])
+    return json.dumps({"startDate": day.isoformat(), "endDate": day.isoformat(),
+                       "feature": feature, "billing": billing})
+
+
 def add(spark, table, **values):
     """Adds a row to a stored table, NULL in every column not given."""
     t = spark.tables[table]
@@ -2157,7 +2211,9 @@ class Structure(unittest.TestCase):
         text = oracle_text()
         if text is None:
             self.skipTest(f"git can't show {ORACLE_COMMIT} here")
-        self.assertEqual(OLD_CELLS, notebook_cells(text))
+        added_cells = {find(NEW_CELLS, "def latest_report_pair("), find(NEW_CELLS, "report_months = set()"),
+                       find(NEW_CELLS, "if ENABLE_COST_MANAGEMENT:")}
+        self.assertEqual([cell for i, cell in enumerate(OLD_CELLS) if i not in added_cells], notebook_cells(text))
 
     def test_each_old_write_site_is_the_code_at_the_oracle_commit(self):
         text = oracle_text()
@@ -2176,14 +2232,18 @@ class Structure(unittest.TestCase):
 
     def test_every_code_cell_runs_but_the_summary_which_writes_nothing(self):
         skipped = [i for i, c in enumerate(NEW_CELLS) if c is not None and i not in RUN_ORDER]
-        self.assertEqual(len(skipped), 1)
-        summary = NEW_CELLS[skipped[0]]
+        added_cells = {find(NEW_CELLS, "def latest_report_pair("), find(NEW_CELLS, "report_months = set()"),
+                       find(NEW_CELLS, "if ENABLE_COST_MANAGEMENT:")}
+        self.assertTrue(added_cells.issubset(skipped))
+        summary_cells = set(skipped) - added_cells
+        self.assertEqual(len(summary_cells), 1)
+        summary = NEW_CELLS[summary_cells.pop()]
         self.assertIn(SUMMARY_MARKER, summary)
         for write in ("saveAsTable", "DeltaTable", "delete(", "merge(", "replace_rows(", "write_export("):
             self.assertNotIn(write, summary)
 
     def test_nothing_merges_or_reads_the_month_from_a_setting_any_more(self):
-        code = "\n".join(c for c in NEW_CELLS if c is not None)
+        code = "\n".join(c for c in NEW_CELLS if c is not None and "if ENABLE_COST_MANAGEMENT:" not in c)
         for gone in ("def merge(", "merge(", "drop_api_rows", "date.today(", "whenMatched"):
             self.assertNotIn(gone, code)
         self.assertIsNone(re.search(r"^\s*SNAPSHOT_MONTH\s*=", code, re.MULTILINE))
@@ -2370,6 +2430,74 @@ class Cases(unittest.TestCase):
                 self.assertTrue(sources(r.after[version], TENANT)[API_USERS])
                 self.assertEqual([w for w in result.writes if w[0] in API_CELLS],
                                  [(CELL["sum"], TENANT, "replaceWhere")])
+
+
+class StudioReportPrecedence(unittest.TestCase):
+    def test_last_good_reports_beat_licensing_and_exports_beat_both(self):
+        run_day, report_day = date(2026, 6, 24), date(2026, 6, 23)
+        report_name = ("StudioReportsPreview_202606240101010000000_"
+                       "12345678-1234-1234-1234-123456789abc.json")
+        export_name = agent_export_name(run_day)
+        spark = FakeSpark()
+        land_api(spark, run_day, days=10)
+        land(spark, report_name, report_pair(report_day), datetime.combine(run_day, time(5)))
+        land(spark, tenant_export_name(run_day),
+             tenant_export(report_day, report_day, envs={SANDBOX}), datetime.combine(run_day, time(5, 1)))
+        land(spark, export_name, agent_export(agents=[HELP_DESK]), datetime.combine(run_day, time(5, 2)))
+
+        result = run(spark, "new", run_day, include_reports=True)
+        self.assertIsNone(result.error, result.tb)
+        report_daily = rows_of(spark, AGENT_DAILY, usage_date=report_day, agent_id=HELP_DESK.id)
+        self.assertEqual([(r["source_file"], r["billed_credit"]) for r in report_daily],
+                         [(f"{REPORT_SOURCE_PREFIX}{report_name.removeprefix('StudioReportsPreview_').removesuffix('.json')}",
+                           12.0)])
+        self.assertEqual(sources(spark, AGENT_MONTHLY, snapshot_month=JUNE), Counter({export_name: 1}))
+        report_tenant = rows_of(spark, TENANT, usage_date=report_day, environment_id=PRODUCTION)
+        self.assertEqual({r["source_file"] for r in report_tenant}, {REPORT_TENANT_SOURCE})
+        self.assertEqual(sum(r["prepaid_consumed"] for r in report_tenant), 7.0)
+        self.assertEqual(sum(r["payg_consumed"] for r in report_tenant), 3.0)
+        export_tenant = rows_of(spark, TENANT, usage_date=report_day, environment_id=SANDBOX)
+        self.assertEqual({r["source_file"] for r in export_tenant}, {tenant_export_name(run_day)})
+
+        before_invalid = snapshot(spark)
+        spark.files[f"{LANDING_DIR}/{report_name}"] = '{"startDate":"2026-06-23"}'
+        invalid = run(spark, "new", run_day, include_reports=True)
+        self.assertIsInstance(invalid.error, ValueError)
+        self.assertIn("complete preview report pair", str(invalid.error))
+        self.assertEqual(invalid.writes, [])
+        self.assertEqual(snapshot(spark), before_invalid)
+
+        del spark.files[f"{LANDING_DIR}/{report_name}"]
+        next_result = run(spark, "new", run_day, include_reports=True)
+        self.assertIsNone(next_result.error, next_result.tb)
+        report_daily = rows_of(spark, AGENT_DAILY, usage_date=report_day, agent_id=HELP_DESK.id)
+        self.assertEqual([(r["source_file"], r["billed_credit"]) for r in report_daily],
+                         [(f"{REPORT_SOURCE_PREFIX}{report_name.removeprefix('StudioReportsPreview_').removesuffix('.json')}",
+                           12.0)])
+        report_tenant = rows_of(spark, TENANT, usage_date=report_day, environment_id=PRODUCTION)
+        self.assertEqual({r["source_file"] for r in report_tenant}, {REPORT_TENANT_SOURCE})
+        self.assertEqual(sum(r["prepaid_consumed"] for r in report_tenant), 7.0)
+        self.assertEqual(sum(r["payg_consumed"] for r in report_tenant), 3.0)
+        self.assertEqual(sources(spark, AGENT_MONTHLY, snapshot_month=JUNE), Counter({export_name: 1}))
+        self.assertEqual({r["source_file"] for r in rows_of(spark, TENANT, usage_date=report_day,
+                                                            environment_id=SANDBOX)},
+                         {tenant_export_name(run_day)})
+
+        empty_pair = json.loads(report_pair(report_day))
+        empty_pair["feature"] = empty_pair["feature"].splitlines()[0] + "\n"
+        spark.files[f"{LANDING_DIR}/{report_name}"] = json.dumps(empty_pair)
+        empty_result = run(spark, "new", run_day, include_reports=True)
+        self.assertIsNone(empty_result.error, empty_result.tb)
+        self.assertIn("an empty preview report", "\n".join(empty_result.output))
+        report_daily = rows_of(spark, AGENT_DAILY, usage_date=report_day, agent_id=HELP_DESK.id)
+        self.assertEqual([(r["source_file"], r["billed_credit"]) for r in report_daily],
+                         [(f"{REPORT_SOURCE_PREFIX}{report_name.removeprefix('StudioReportsPreview_').removesuffix('.json')}",
+                           12.0)])
+        report_tenant = rows_of(spark, TENANT, usage_date=report_day, environment_id=PRODUCTION)
+        self.assertEqual({r["source_file"] for r in report_tenant}, {REPORT_TENANT_SOURCE})
+        self.assertEqual(sum(r["prepaid_consumed"] for r in report_tenant), 7.0)
+        self.assertEqual(sum(r["payg_consumed"] for r in report_tenant), 3.0)
+        self.assertEqual(sources(spark, AGENT_MONTHLY, snapshot_month=JUNE), Counter({export_name: 1}))
 
 
 class Cell14(unittest.TestCase):

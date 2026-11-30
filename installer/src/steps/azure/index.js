@@ -81,7 +81,7 @@ export const TEAMS_CLIENTS = [
 ];
 const ARM = JSON.parse(readFileSync(new URL('../../azure/main.arm.json', import.meta.url), 'utf8'));
 export const REQUIRED_ARM_PARAMETERS = [
-  'location', 'sqlLocation', 'namePrefix', 'installId', 'tags', 'imageRegistry', 'imageTag', 'imageRegistryResourceId', 'runSchedule', 'runSteps', 'sampleData', 'sqlAdminLogin', 'sqlAdminObjectId',
+  'location', 'sqlLocation', 'namePrefix', 'installId', 'tags', 'imageRegistry', 'imageTag', 'imageRegistryResourceId', 'runSchedule', 'runSteps', 'sampleData', 'copilotCostManagement', 'sqlAdminLogin', 'sqlAdminObjectId',
   'sqlAdminPrincipalType', 'sqlMinCapacity', 'sqlMaxCapacity', 'sqlAutoPauseDelayMinutes', 'sqlUseFreeLimit', 'sqlFreeLimitExhaustionBehavior', 'publicNetworkAccess', 'privateDnsZoneMode', 'privateDnsZonesResourceGroupId', 'deployWeb',
   'webMinReplicas', 'webClientId', 'webAppIdUri', 'webAccess', 'modules', 'auditHistoryDays', 'powerBiWorkspaceId', 'semanticModels', 'sqlReaderName', 'sqlReaderClientId',
   'azureAiSubscriptionId', 'paygSubscriptionIds', 'dropSiteId', 'dropDriveId', 'dropFolder', 'argManagementGroup', 'argAgents', 'argFoundry', 'workdayOutputTable', 'workdayAllowBaseOverwrite', 'reportingCurrency', 'exchangeRate',
@@ -662,7 +662,7 @@ const joinList = (/** @type {string[]} */ names) => (names.length < 3 ? names.jo
 const withThe = (/** @type {string} */ name) => (name.startsWith('the ') ? name : `the ${name}`);
 
 /** Microsoft Graph application permissions the jobs' managed identity needs. @param {import('../../config.js').InstallConfig} config */
-export const azureGraphRoles = (config) => [...azureGraphRolesFor(config.modules), ...(azureReadsDrop(config) && azureDropsToSharePoint(config.azure) ? ['Sites.Selected'] : [])];
+export const azureGraphRoles = (config) => [...azureGraphRolesFor(config.modules), ...(config.modules.consumption && config.dataSources.copilotCost === 'api' && !config.azure?.sampleData ? ['CopilotCostManagement.Read.All'] : []), ...(azureReadsDrop(config) && azureDropsToSharePoint(config.azure) ? ['Sites.Selected'] : [])];
 
 /**
  * The Agent 365 registry on Azure: its CSV export, which you drop where the jobs read it. Asks nothing;
@@ -746,6 +746,7 @@ export async function planAzureConsumption(ctx, subs) {
   if (config.modules.consumption && az.sampleData) ui.note('Demo mode leaves credit consumption out for now. Once you switch to your tenant\'s data, the installer deploys the Consumption Central model and collects credit consumption.');
   if (!azureConsumptionOn(config)) {
     ds.studioCredits = 'skip';
+    ds.copilotCost = 'skip';
     ds.coworkCredits = 'skip';
     ds.azureAi = 'skip';
     return;
@@ -753,16 +754,17 @@ export async function planAzureConsumption(ctx, subs) {
   ui.heading('Credit consumption');
   // Ticked with no source picked yet (a new install, or ticked again after being off or in demo mode):
   // start from the recommended sources.
-  const fresh = ds.studioCredits === 'skip' && ds.coworkCredits === 'skip' && ds.azureAi === 'skip';
+  const fresh = ds.studioCredits === 'skip' && ds.copilotCost === 'skip' && ds.coworkCredits === 'skip' && ds.azureAi === 'skip';
   if (ds.coworkCredits === 'api') ui.warn('On Azure, Cowork credits come from the Consumption Dashboard\'s CSV export; the Viva Insights Dataflow (coworkCredits=api) is Fabric only for now.');
-  const studio = fresh ? 'api' : ds.studioCredits === 'csv' || ds.studioCredits === 'skip' ? ds.studioCredits : 'api';
+  const studio = fresh ? 'api' : ds.studioCredits;
   const cowork = fresh ? 'csv' : ds.coworkCredits === 'skip' ? 'skip' : 'csv';
   if (!asksAdvanced(ctx)) {
     ds.studioCredits = studio;
     ds.coworkCredits = cowork;
   } else {
     ds.studioCredits = await ui.select('Where should Copilot Studio credits come from?', [
-      { name: 'Power Platform licensing API (recommended)', value: 'api', description: 'A daily Power Automate flow, signed in as you, saves them for the jobs. The first run loads about six months.' },
+      { name: 'New API: Power Platform reports (preview)', value: 'reports', description: 'Needs Power Automate Premium and a Global, Power Platform or Dynamics 365 administrator signed in to Power Platform for Admins V2. The existing licensing flow also runs.' },
+      { name: 'Existing Power Platform licensing API', value: 'api', description: 'A daily Power Automate flow, signed in as you, saves them for the jobs. The first run loads about six months.' },
       { name: 'CSV exports', value: 'csv', description: `Drop the Power Platform admin center's Copilot Studio exports in the ${AZURE_LANDING_DIRS.studio} folder yourself.` },
       { name: 'Leave Copilot Studio out', value: 'skip' },
     ], studio);
@@ -770,16 +772,20 @@ export async function planAzureConsumption(ctx, subs) {
       { name: 'CSV export', value: 'csv', description: `Drop the Consumption Dashboard's Viva Insights export in the ${AZURE_LANDING_DIRS.viva} folder.` },
       { name: 'Leave Cowork out', value: 'skip' },
     ], cowork);
+    ds.copilotCost = await ui.select('Microsoft Graph Copilot Cost Management (beta)', [
+      { name: 'New API: collect credit balance and aggregate usage (beta)', value: 'api', description: 'Requires admin consent for the broad CopilotCostManagement.Read.All application permission. It does not provide person-level Cowork credits; the shipped model and app do not yet display these tables. Beta APIs are not supported for production.' },
+      { name: 'Leave out', value: 'skip' },
+    ], ds.copilotCost);
   }
   // Azure has no Data sources screen: Azure AI is the subscription question below. Left out already
   // (--data azureAi=skip, or an earlier run), it defaults to staying out, so --yes keeps it out.
   if (!fresh && ds.azureAi === 'skip') config.consumption.azureSubscriptionId = '';
   ds.azureAi = 'api';
   await planConsumption(ctx, /** @type {import('../plan.js').Preflight} */ (/** @type {unknown} */ ({ subscriptions: subs })));
-  if ([ds.studioCredits, ds.coworkCredits, ds.azureAi].every((mode) => mode === 'skip')) {
+  if ([ds.studioCredits, ds.copilotCost, ds.coworkCredits, ds.azureAi].every((mode) => mode === 'skip')) {
     ui.warn('Copilot Studio, Cowork and Azure AI are all left out, so credit consumption collects nothing, and the next run starts from the recommended sources again. To leave it out, untick Credit consumption.');
   }
-  if (config.uploads.flowIdentity === 'app' && ds.studioCredits === 'api') ui.warn('--flow-identity app is Fabric only for now, so it\'s ignored: on Azure the Studio flow signs in as you, because the jobs\' managed identity has no secret a flow can sign in with.');
+  if (config.uploads.flowIdentity === 'app' && ['api', 'reports'].includes(ds.studioCredits)) ui.warn('--flow-identity app is Fabric only for now, so it\'s ignored: on Azure the Studio flow signs in as you, because the jobs\' managed identity has no secret a flow can sign in with.');
   await planFlows(ctx);
 }
 
@@ -1148,6 +1154,9 @@ async function stopOnUntaggedCollisions(ctx, deployment) {
 /** @param {Ctx} ctx @param {{ pass: 1 | 2 }} o */
 export async function azureDeployment(ctx, o) {
   const { config, user } = ctx;
+  if (config.schedule.enabled === false) {
+    throw new Error('Deploying with schedules disabled is supported only for Fabric, not Azure.');
+  }
   const az = /** @type {import('../../config.js').AzureConfig} */ (config.azure ?? {});
   const sql = plannedSql(az, /** @type {LiveSql} */ (await liveSqlSettings(ctx).catch(() => ({}))));
   const params = {
@@ -1155,6 +1164,7 @@ export async function azureDeployment(ctx, o) {
     tags: param({ ...(az.tags ?? {}), 'valuelens-install-id': az.installId }), imageRegistry: param(az.images?.registry || DEFAULT_IMAGE_REGISTRY), imageTag: param(imageTag(az)),
     imageRegistryResourceId: param(az.images?.registryResourceId ?? ''),
     runSchedule: param(azureCron(config.schedule)), runSteps: param('collect,process,publish,refresh'), sampleData: param(az.sampleData === true),
+    copilotCostManagement: param(azureConsumptionOn(config) && config.dataSources.copilotCost === 'api'),
     // The jobs' managed identity stays the Entra admin (empty = identity) so migrate can run DDL.
     // The SQL reader only gets db_datareader, created by SID from sqlReaderClientId.
     sqlAdminLogin: param(''), sqlAdminObjectId: param(''), sqlAdminPrincipalType: param('Application'),
@@ -1614,8 +1624,9 @@ export async function confirmAzurePlan(ctx, pre) {
   if (azureWorkdayOn(config)) ui.info(`Workday:     CSV export, in ${azureDropLabel(az, AZURE_LANDING_DIRS.workday)}`);
   if (azureConsumptionOn(config)) {
     const ds = config.dataSources;
-    const studio = { api: 'Power Platform licensing API (daily flow)', csv: 'CSV exports', skip: 'Left out' }[ds.studioCredits] ?? ds.studioCredits;
+    const studio = { api: 'Power Platform licensing API (daily flow)', reports: 'Power Platform reports preview and licensing fallback', csv: 'CSV exports', skip: 'Left out' }[ds.studioCredits] ?? ds.studioCredits;
     ui.info(`Studio:      ${studio}${ds.studioCredits === 'skip' ? '' : `, in ${azureDropLabel(az)}`}`);
+    ui.info(`Copilot cost: ${ds.copilotCost === 'api' ? 'Microsoft Graph Cost Management (beta; aggregate totals, not person-level Cowork)' : 'Left out'}`);
     ui.info(`Cowork:      ${ds.coworkCredits === 'csv' ? 'CSV export' : 'Left out'}`);
     ui.info(`Azure AI:    ${ds.azureAi === 'api' && config.consumption.azureSubscriptionId ? config.consumption.azureSubscriptionName ?? config.consumption.azureSubscriptionId : 'Left out'}`);
   }
@@ -1648,6 +1659,9 @@ export async function confirmAzurePlan(ctx, pre) {
  *   reloaded or (waiting) didn't finish.
  */
 export async function installAzure(ctx, opts) {
+  if (ctx.config.schedule.enabled === false) {
+    throw new Error('Installing with schedules disabled is supported only for Fabric, not Azure.');
+  }
   const { ui, config, api } = ctx;
   const az = /** @type {import('../../config.js').AzureConfig} */ (config.azure ??= {});
   az.installId ??= randomUUID();

@@ -37,24 +37,27 @@ import {
   PPAPI,
   STORAGE_RESOURCE,
   STUDIO_FLOW_NAME,
+  STUDIO_REPORTS_FLOW_NAME,
   studioFlowDefinition,
+  studioReportsFlowDefinition,
 } from '../transform/flows.js';
 import { c } from '../ui.js';
 import { UPLOAD_DIR } from '../uploads.js';
 import { ensureWorkspaceRole } from './model.js';
 
 /** @typedef {import('../install.js').Ctx} Ctx */
-/** @typedef {'feedback' | 'studio' | 'agents'} FlowKind */
+/** @typedef {'feedback' | 'studio' | 'studioReports' | 'agents'} FlowKind */
 
 const MAKER = 'https://make.powerautomate.com/';
 export const FLOW_FILES = /** @type {Record<FlowKind, string>} */ ({
   feedback: 'analytics-hub-feedback-flow.json',
   studio: 'analytics-hub-studio-credits-flow.json',
+  studioReports: 'analytics-hub-studio-reports-flow.json',
   agents: 'analytics-hub-agent-inventory-flow.json',
 });
 
 /** @type {Record<FlowKind, string>} */
-export const FLOW_NAMES = { feedback: FEEDBACK_FLOW_NAME, studio: STUDIO_FLOW_NAME, agents: AGENT_INVENTORY_FLOW_NAME };
+export const FLOW_NAMES = { feedback: FEEDBACK_FLOW_NAME, studio: STUDIO_FLOW_NAME, studioReports: STUDIO_REPORTS_FLOW_NAME, agents: AGENT_INVENTORY_FLOW_NAME };
 
 /** @param {import('../config.js').InstallConfig} config @returns {FlowKind[]} */
 const flowsChosen = (config) => {
@@ -64,7 +67,8 @@ const flowsChosen = (config) => {
   const unreachable = azure && config.azure?.publicNetworkAccess === false && !azureDropsToSharePoint(config.azure);
   return [
     ...(!azure && config.dataSources.productFeedback === 'api' ? /** @type {const} */ (['feedback']) : []),
-    ...(config.dataSources.studioCredits === 'api' && (!azure || (!!config.modules.consumption && !sample)) ? /** @type {const} */ (['studio']) : []),
+    ...(['api', 'reports'].includes(config.dataSources.studioCredits) && (!azure || (!!config.modules.consumption && !sample)) ? /** @type {const} */ (['studio']) : []),
+    ...(config.dataSources.studioCredits === 'reports' && (!azure || (!!config.modules.consumption && !sample)) ? /** @type {const} */ (['studioReports']) : []),
     ...(config.dataSources.resourceGraph === 'api' && config.resourceGraph?.agents !== false && !sample && !unreachable ? /** @type {const} */ (['agents']) : []),
   ];
 };
@@ -226,6 +230,11 @@ export function flowDefinitions(config, tenantId) {
       description: `Saves Copilot Studio credits from the Power Platform licensing API to ${where} each day. Created by the Analytics Hub installer.`,
       definition: nameByConnection(studioFlowDefinition(t, schedule), t),
     },
+    studioReports: {
+      name: STUDIO_REPORTS_FLOW_NAME,
+      description: 'Saves Power Platform Copilot Credits preview reports alongside the existing licensing flow.',
+      definition: nameByConnection(studioReportsFlowDefinition(t, schedule), t),
+    },
     agents: {
       name: AGENT_INVENTORY_FLOW_NAME,
       description: `Saves the Power Platform inventory of Copilot Studio agents, environments and agent flows to ${inventoryWhere} each day, for when Azure Resource Graph won't return agents. The inventory API takes delegated sign-ins only, so its connection signs in as a Power Platform or Global Reader-type administrator. Created by the Analytics Hub installer.`,
@@ -269,6 +278,15 @@ export async function ensureFlows(ctx) {
   const dv = up.flowEnvironment ? api.dataverse(up.flowEnvironment.url) : undefined;
   up.flowIds ??= {};
   up.flowSignatures ??= {};
+  if (config.schedule.enabled === false) {
+    for (const kind of kinds) {
+      const id = up.flowIds[kind];
+      if (!id) continue;
+      if (!dv) throw new Error(`Cannot verify that ${FLOW_NAMES[kind]} is off.`);
+      const existing = await dv.getFlow(id);
+      if (existing && existing.statecode !== 0) throw new Error(`${FLOW_NAMES[kind]} must be turned off before continuing.`);
+    }
+  }
   for (const kind of kinds) {
     const { name, description, definition } = defs[kind];
     const signature = signatureOf(definition);
@@ -283,6 +301,11 @@ export async function ensureFlows(ctx) {
         } else {
           if (id) ui.warn(`The flow ${name} was deleted. Creating it again.`);
           up.flowIds[kind] = await dv.createFlow({ name, description, clientdata: flowClientData(definition) });
+          if (config.schedule.enabled === false) {
+            ctx.save();
+            const created = await dv.getFlow(up.flowIds[kind]);
+            if (!created || created.statecode !== 0) throw new Error(`Could not verify that ${name} was created off.`);
+          }
           ui.ok(`Created the flow ${name}, turned off until it is signed in to its connections`);
         }
         up.flowSignatures[kind] = signature;
@@ -290,12 +313,13 @@ export async function ensureFlows(ctx) {
         ctx.save();
         continue;
       } catch (err) {
+        if (config.schedule.enabled === false) throw err;
         ui.warn(`Couldn't create the flow ${name} in ${up.flowEnvironment?.name ?? up.flowEnvironment?.url} (${/** @type {Error} */ (err).message}).`);
       }
     }
     writeFlowFile(ctx, kind, name, definition);
   }
-  const on = await connectFlows(ctx);
+  const on = config.schedule.enabled === false ? new Set() : await connectFlows(ctx);
   // The steps for whatever is still off, here rather than only on the Done page.
   const off = kinds.filter((k) => up.flowIds?.[k] && !up.flowFiles?.[k] && !on.has(k) && !flowConnected(config, k));
   const env = up.flowEnvironment;
@@ -711,6 +735,7 @@ export function connectionSteps(config, kind) {
         : `${CONNECTORS.storage.label}: Base Resource URL ${ONELAKE_DFS}, Resource URI ${STORAGE_RESOURCE}. Sign in as someone with Contributor or higher on ${workspace}. Its actions end in "via OneLake".`) +
     (flowIdentity(config) === 'app' || azureDropsToSharePoint(config.azure) ? '' : orPick(CONNECTORS.storage.name));
   if (kind === 'feedback') return [`${CONNECTORS.outlook.label}: sign in as the mailbox the export is emailed to.`, storage];
+  if (kind === 'studioReports') return [`${CONNECTORS.powerPlatformAdmin.label}: sign in as a Global, Power Platform or Dynamics 365 administrator.`, storage];
   const ppApi = `${CONNECTORS.entra.label}: Base Resource URL and Resource URI ${PPAPI}.`;
   const ppActions = `Its actions end in "via Power Platform API".${orPick(CONNECTORS.entra.name)}`;
   if (kind === 'agents') {
@@ -754,10 +779,10 @@ function flowSteps(ctx, kind, link) {
   ui.info(`  ${n++}. Open it: ${link}`);
   ui.info(`  ${n++}. Allow pop-ups for make.powerautomate.com: each sign-in opens one. Sign in on the first action for each connection below, then pick that connection on its other actions.`);
   for (const step of connectionSteps(config, kind)) ui.info(`  ${n++}. ${step}`);
-  ui.info(`  ${n++}. Save, then turn it on.`);
+  ui.info(`  ${n++}. ${config.schedule.enabled === false ? 'Save and leave it off.' : 'Save, then turn it on.'}`);
   if (kind === 'feedback') ui.info(`  ${n++}. ${feedbackExportStep}`);
   else if (kind === 'agents') ui.note('     It runs daily, an hour before the pipeline. The collector reads its newest file only when Azure Resource Graph returns no agents.');
-  else {
+  else if (config.schedule.enabled !== false) {
     ui.info(`  ${n++}. To load about six months now rather than at its first daily run, click Run. Or use "${commandLine('run')}", which offers to run it before the pipeline.`);
     ui.note('     After that it runs daily, an hour before the pipeline.');
   }

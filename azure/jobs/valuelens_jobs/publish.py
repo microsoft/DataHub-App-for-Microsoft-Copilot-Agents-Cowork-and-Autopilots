@@ -73,6 +73,9 @@ CONSUMPTION = CONSUMPTION_CURATED + CONSUMPTION_RAW
 for _name in CONSUMPTION:
     TARGETS[_name] = Target(_name, f"{'curated' if _name in CONSUMPTION_CURATED else 'raw'}/{_name}",
                             CONSUMPTION_PARTITIONED.get(_name), incremental=False)
+COST_MANAGEMENT = ["copilot_cost_service_daily", "copilot_cost_funding_monthly", "copilot_cost_balance"]
+for _name in COST_MANAGEMENT:
+    TARGETS[_name] = Target(_name, f"raw/{_name}", incremental=False)
 # Defender (module `defender`): the two daily tables are published day by day, the rest replaced each run.
 # They are plain imports in the model, so rewritten days never force an incremental refresh.
 DEFENDER_PARTITIONED = {"defender_shadow_ai_daily": "Day", "defender_shadow_ai_totals_daily": "Day"}

@@ -18,8 +18,8 @@ export const UPLOAD_FOLDERS = [UPLOAD_DIR, FEEDBACK_DIR, AGENT365_DIR, WORKDAY_D
 /** Largest file the installer uploads. Bigger exports go through OneLake File Explorer or the Lakehouse. */
 export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 
-/** @typedef {'api' | 'csv' | 'skip'} SourceMode */
-/** @typedef {'core' | 'orgData' | 'workday' | 'm365Activity' | 'agent365' | 'productFeedback' | 'studioCredits' | 'coworkCredits' | 'azureAi' | 'agentEvaluator' | 'defender' | 'resourceGraph'} DataSourceId */
+/** @typedef {'api' | 'reports' | 'csv' | 'skip'} SourceMode */
+/** @typedef {'core' | 'orgData' | 'workday' | 'm365Activity' | 'agent365' | 'productFeedback' | 'studioCredits' | 'copilotCost' | 'coworkCredits' | 'azureAi' | 'agentEvaluator' | 'defender' | 'resourceGraph'} DataSourceId */
 /** @typedef {Record<DataSourceId, SourceMode>} DataSourceModes */
 
 /**
@@ -115,19 +115,33 @@ export const DATA_SOURCES = [
     id: 'studioCredits',
     label: 'Copilot Studio credits',
     description: 'Copilot Studio credits by day, environment, agent and user, from the Power Platform licensing API.',
-    modes: ['api', 'csv', 'skip'],
+    modes: ['reports', 'api', 'csv', 'skip'],
     defaultMode: 'skip',
     page: 'Consumption Central',
     group: CREDIT_GROUP,
-    modeLabels: { api: 'Connected (Power Automate flow)', csv: 'Upload CSV only' },
+    modeLabels: { api: 'Existing licensing API (Power Automate)', reports: 'New API: Power Platform reports (preview)', csv: 'Upload CSV only' },
     hints: {
       api: 'A daily Power Automate flow reads the licensing API. Needs Power Automate Premium for whoever signs in to the flow; you sign in to its connections once. Exports are optional and win for the months they cover.',
+      reports: 'Preview; requires Power Automate Premium and a Global, Power Platform or Dynamics 365 administrator to sign in to Power Platform for Admins V2. The existing licensing flow also runs; exports take precedence.',
       csv: 'Upload the exports each month. No flow.',
     },
     export: {
       where: 'Power Platform admin center > Licensing > Products > Copilot Studio. Download the Summary, Environments and Agents exports (EntitlementConsumption*_MCSMessages*.csv).',
       url: 'https://admin.powerplatform.microsoft.com/',
       files: 'Up to three CSVs a month. A new file replaces the last one of the same kind.',
+    },
+  },
+  {
+    id: 'copilotCost',
+    label: 'Copilot Cost Management (beta)',
+    description: 'Tenant credit balance and aggregate service and funding usage from Microsoft Graph beta.',
+    modes: ['api', 'skip'],
+    defaultMode: 'skip',
+    page: 'Consumption Central',
+    group: CREDIT_GROUP,
+    modeLabels: { api: 'New API: Graph Cost Management (beta; aggregate totals, not person-level Cowork)' },
+    hints: {
+      api: 'Requires administrator consent for the broad CopilotCostManagement.Read.All application permission. Collects tenant balance and aggregate usage, not person-level Cowork credits. The shipped model and app do not yet display these tables. Beta APIs are not supported for production use.',
     },
   },
   {
@@ -186,7 +200,7 @@ export const DATA_SOURCES = [
 ];
 
 export const DATA_SOURCE_IDS = /** @type {DataSourceId[]} */ (DATA_SOURCES.map((s) => s.id));
-export const MODE_LABELS = /** @type {Record<SourceMode, string>} */ ({ api: 'Connected (API)', csv: 'Upload CSV', skip: 'Skip' });
+export const MODE_LABELS = /** @type {Record<SourceMode, string>} */ ({ api: 'Connected (API)', reports: 'Reports preview', csv: 'Upload CSV', skip: 'Skip' });
 
 /** @param {DataSourceId} id */
 export const dataSource = (id) => /** @type {DataSourceInfo} */ (DATA_SOURCES.find((s) => s.id === id));
@@ -462,7 +476,7 @@ export function modulesFromSources(ds) {
     m365Activity: on('m365Activity'),
     agent365: on('agent365'),
     productFeedback: on('productFeedback'),
-    consumption: on('studioCredits') || on('coworkCredits') || on('azureAi'),
+    consumption: on('studioCredits') || on('copilotCost') || on('coworkCredits') || on('azureAi'),
     agentEvaluator: on('agentEvaluator'),
     defender: on('defender'),
   };

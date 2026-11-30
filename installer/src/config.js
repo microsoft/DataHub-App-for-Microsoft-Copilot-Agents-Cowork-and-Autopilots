@@ -25,7 +25,7 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
  * @property {{ source: import('./catalog.js').AuditSource, graphHistory?: boolean }} audit  Where the audit load reads Copilot interactions. New installs use `feed`; a record without it keeps `graph`. `graphHistory`: backfill runs read the days the source doesn't hold from the Graph audit search.
  * @property {import('./transform/pipeline.js').TenantScale} [scale]  The answer to "About how many people work in your organisation?", asked in placement on both targets. On Fabric it sizes the loads (standard when absent); on Azure, the sizing setup recommends. Until it's answered, the installer starts from the people counted.
  * @property {import('./currency.js').ReportingConfig} [reporting]  The currency the Value page reports in until one is saved in the app. Asked for when absent.
- * @property {{ frequency: 'daily' | 'weekly', time: string, weekday: string, timeZone: string }} schedule
+ * @property {{ frequency: 'daily' | 'weekly', time: string, weekday: string, timeZone: string, enabled?: boolean }} schedule
  * @property {{ appId?: string, objectId?: string, servicePrincipalId?: string, displayName?: string, secretExpires?: string, secretKeyId?: string, retiredSecretKeyIds?: string[], pendingSecretKeyIds?: string[], secretAttempts?: { ref: string, at: string }[], existing?: boolean, adminPack?: string, secretDays?: number }} app  pendingSecretKeyIds: notebook secrets created by a run that hadn't finished writing them. secretAttempts: notebook secrets asked of Entra whose key ID isn't saved yet; the ref is in the secret's name. secretDays: how long a secret kept in the notebooks lasts (--secret-days). 90 when absent.
  * @property {{ subscriptionId?: string, resourceGroup?: string, name?: string, id?: string, uri?: string, location?: string, secretName: string, existing?: boolean, rbac?: boolean, private?: boolean, secretSetAt?: string, mode?: SecretMode, handoff?: SecretHandoff } & import('./steps/secrets.js').SecretSlot} keyVault  The secret* fields track the app secrets made for the vault (see steps/secrets.js); previousSecretKeyIds are replaced ones left on the app until they expire.
  * @property {{ capacityId?: string, workspaceId?: string, workspaceName?: string, lakehouseId?: string, lakehouseName?: string, notebooks: Partial<Record<import('./catalog.js').NotebookKey, string>>, notebookNames?: Partial<Record<import('./catalog.js').NotebookKey, string>>, notebookHashes?: Partial<Record<import('./catalog.js').NotebookKey, string>>, pipelineId?: string, pipelineName?: string, pipelineModules?: string, pipelineVersion?: number, scheduleId?: string, vaultEndpointId?: string, deployedRouter?: string, secretInNotebooks?: boolean, createdWorkspace?: boolean, pendingItems?: Record<string, { name: string, ref: string, at?: string, operation?: string }>, transcriptAccess?: FabricTranscriptAccess[] }} fabric  pendingItems: the name and description ref of each item being created, and when, so a run stopped mid-create finds that item again and nothing else. operation: Fabric's URL for the create once it accepted it, to ask how it went. transcriptAccess: each Dataverse environment where the installer gave the app the role that reads every transcript.
@@ -133,11 +133,11 @@ export const flowIdentity = (config) => (config.target !== 'azure' && config.upl
  * @property {boolean} [folders]  The drop folder and the folders the loads read exist in the Lakehouse.
  * @property {FlowIdentity} [flowIdentity]  Who the flows write to OneLake as. Default user.
  * @property {FlowEnvironment} [flowEnvironment]  The Power Platform environment the flows are created in.
- * @property {Partial<Record<'feedback' | 'studio' | 'agents', string>>} [flowIds]  The flows, once created.
- * @property {Partial<Record<'feedback' | 'studio' | 'agents', string>>} [flowSignatures]  What each created flow was built from.
- * @property {Partial<Record<'feedback' | 'studio' | 'agents', string>>} [flowFiles]  Where a flow was written when it couldn't be created.
+ * @property {Partial<Record<'feedback' | 'studio' | 'studioReports' | 'agents', string>>} [flowIds]  The flows, once created.
+ * @property {Partial<Record<'feedback' | 'studio' | 'studioReports' | 'agents', string>>} [flowSignatures]  What each created flow was built from.
+ * @property {Partial<Record<'feedback' | 'studio' | 'studioReports' | 'agents', string>>} [flowFiles]  Where a flow was written when it couldn't be created.
  * @property {Record<string, string>} [flowConnections]  The connections the installer made for the flows, by connection reference.
- * @property {Partial<Record<'feedback' | 'studio' | 'agents', string>>} [flowsConnected]  The flow IDs the installer signed in and turned on.
+ * @property {Partial<Record<'feedback' | 'studio' | 'studioReports' | 'agents', string>>} [flowsConnected]  The flow IDs the installer signed in and turned on.
  */
 
 /**

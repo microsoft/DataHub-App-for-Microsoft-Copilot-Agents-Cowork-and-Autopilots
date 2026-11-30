@@ -437,6 +437,17 @@ test('wording: the plan says to keep the PC awake, just before Go ahead', async 
   assert.match(az.text(), new RegExp(literal(KEEP_AWAKE)));
 });
 
+test('Fabric plan identifies a named new app and a disabled schedule', async () => {
+  const ui = fakeUi({ answers: [true] });
+  const t = fakeCtx({ ui: ui.ui });
+  delete t.config.app.appId;
+  t.config.app.displayName = 'Isolated collector';
+  t.config.schedule.enabled = false;
+  assert.equal(await confirmPlan(t.ctx), true);
+  assert.match(ui.text(), /App: +Isolated collector \(new\)/);
+  assert.match(ui.text(), /Schedule: +Daily at .* \(disabled\)/);
+});
+
 test('wording: in Cloud Shell the plan says to keep the tab open, not the PC awake', async () => {
   const before = process.env[CLOUD_SHELL_ENV];
   process.env[CLOUD_SHELL_ENV] = '1';

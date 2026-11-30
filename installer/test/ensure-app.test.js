@@ -104,3 +104,16 @@ test('ensureApp: an app the installer made keeps the old messages, with no extra
   await assert.rejects(ensureApp(refused.ctx), /403 Forbidden/);
   assert.equal(refused.calls.filter((c) => c === 'findServicePrincipal').length, 1, 'no waiting');
 });
+
+test('ensureApp: a new registration uses its requested display name', async () => {
+  const t = setup({ sp: [{ id: 'sp-new', appId: APP }] });
+  delete t.config.app.appId;
+  t.config.app.displayName = 'Isolated test collector';
+  t.ctx.api.graph.createApplication = async (name) => {
+    t.calls.push(`createApplication ${name}`);
+    return { id: 'obj-new', appId: APP, displayName: name };
+  };
+  await ensureApp(t.ctx);
+  assert.ok(t.calls.includes('createApplication Isolated test collector'));
+  assert.equal(t.config.app.displayName, 'Isolated test collector');
+});

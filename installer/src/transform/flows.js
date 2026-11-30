@@ -16,6 +16,7 @@ import { UPLOAD_DIR } from '../uploads.js';
 
 export const FEEDBACK_FLOW_NAME = 'Analytics Hub - Product feedback';
 export const STUDIO_FLOW_NAME = 'Analytics Hub - Copilot Studio credits';
+export const STUDIO_REPORTS_FLOW_NAME = 'Analytics Hub - Copilot Studio reports preview';
 export const AGENT_INVENTORY_FLOW_NAME = 'Analytics Hub - Agent inventory';
 /** Where the agent inventory flow saves on a Lakehouse; the notebook reads the newest file there. */
 export const AGENT_INVENTORY_DIR = 'Files/arg_inventory';
@@ -54,13 +55,14 @@ const ANY = ['Succeeded', 'Failed', 'Skipped', 'TimedOut'];
  * @property {string} label  What the user sees.
  */
 
-/** @type {Record<'outlook' | 'keyVault' | 'entra' | 'storage' | 'sharePoint', Connector>} */
+/** @type {Record<'outlook' | 'keyVault' | 'entra' | 'storage' | 'sharePoint' | 'powerPlatformAdmin', Connector>} */
 export const CONNECTORS = {
   outlook: { name: 'shared_office365', api: 'shared_office365', label: 'Office 365 Outlook' },
   keyVault: { name: 'shared_keyvault', api: 'shared_keyvault', label: 'Azure Key Vault' },
   entra: { name: 'shared_webcontents', api: 'shared_webcontents', label: 'HTTP with Microsoft Entra ID (preauthorized), for the Power Platform API' },
   storage: { name: 'shared_webcontents_storage', api: 'shared_webcontents', label: 'HTTP with Microsoft Entra ID (preauthorized), for OneLake' },
   sharePoint: { name: 'shared_sharepointonline', api: 'shared_sharepointonline', label: 'SharePoint' },
+  powerPlatformAdmin: { name: 'shared_powerplatformadminv2', api: 'shared_powerplatformadminv2', label: 'Power Platform for Admins V2' },
 };
 
 /** @param {string} name  A connection reference key. */
@@ -396,6 +398,196 @@ function ppApi(path, body) {
           : { 'request/method': 'POST', 'request/url': `${PPAPI}${path}`, 'request/headers': { 'Content-Type': 'application/json' }, 'request/body': body },
       authentication: "@parameters('$authentication')",
     },
+  };
+}
+
+/**
+ * Collect the two preview reports together. A failed or incomplete pair is never saved.
+ * @param {FlowTarget} t
+ * @param {{ time: string, timeZone: string }} schedule
+ */
+export function studioReportsFlowDefinition(t, schedule) {
+  /** @param {string} name @param {string} value @param {string} [after] */
+  const init = (name, value, after) => ({
+    type: 'InitializeVariable',
+    runAfter: after ? { [after]: ['Succeeded'] } : {},
+    inputs: { variables: [{ name, type: 'string', value }] },
+  });
+  /** @param {string} action @param {string} name */
+  const header = (action, name) =>
+    `coalesce(outputs('${action}')?['headers']?['${name}'], outputs('${action}')?['headers']?['${name.toLowerCase()}'], '')`;
+  /** @param {string} action */
+  const validDelay = (action) => {
+    const h = `string(${header(action, 'Retry-After')})`;
+    return `@greater(int(if(isInt(${h}), ${h}, '0')), 0)`;
+  };
+  /** @param {string} message */
+  const fail = (message) => ({
+    type: 'Terminate', runAfter: {},
+    inputs: { runStatus: 'Failed', runError: { code: 'ReportNotReady', message } },
+  });
+  /** @param {string} operationId @param {Record<string, string>} parameters */
+  const reportCall = (operationId, parameters) => ({
+    type: 'OpenApiConnection',
+    inputs: {
+      host: host(CONNECTORS.powerPlatformAdmin, operationId),
+      parameters,
+      authentication: "@parameters('$authentication')",
+      retryPolicy: { type: 'none' },
+    },
+  });
+  /** @type {Record<string, any>} */
+  const actions = {
+    Anchor: init('Anchor', "@{formatDateTime(utcNow(), 'yyyy-MM-dd')}"),
+    From_date: init('FromDate', "@{formatDateTime(addDays(variables('Anchor'), -14), 'yyyy-MM-dd')}", 'Anchor'),
+    To_date: init('ToDate', "@{formatDateTime(addDays(variables('Anchor'), -1), 'yyyy-MM-dd')}", 'From_date'),
+    Run_id: init('RunId', "@{formatDateTime(utcNow(), 'yyyyMMddHHmmssfffffff')}_@{guid()}", 'To_date'),
+    Feature_status: init('FeatureStatus', 'Running', 'Run_id'),
+    Billing_status: init('BillingStatus', 'Running', 'Feature_status'),
+  };
+  const secret = secretStep(t, { Billing_status: ['Succeeded'] });
+  Object.assign(actions, secret.actions);
+  let after = Object.keys(secret.next)[0];
+  for (const [label, report] of [['Feature', 'FeatureDetailsPerResource'], ['Billing', 'BillingDetailsPerEnvironment']]) {
+    const submit = `Submit_${label}`;
+    const check = `Check_${label}_submission`;
+    const initialWait = `Initial_${label}_wait`;
+    const poll = `Poll_${label}`;
+    const record = `Record_${label}_status`;
+    const until = `Until_${label}_ready`;
+    const terminal = `Check_${label}_result`;
+    const download = `Download_${label}`;
+    const status = `${label}Status`;
+    const fileName = `${label}FileName`;
+    const operationId = `last(split(uriPath(${header(submit, 'Location')}), '/'))`;
+    const completedSubmission = `and(equals(outputs('${submit}')?['statusCode'], 200), equals(body('${submit}')?['status'], 'Succeeded'), not(empty(body('${submit}')?['fileName'])))`;
+    const acceptedSubmission = `and(equals(outputs('${submit}')?['statusCode'], 202), startsWith(toLower(string(${header(submit, 'Location')})), 'https://api.powerplatform.com/'), not(empty(${operationId})), ${validDelay(submit).slice(1)})`;
+    actions[`${label}_file_name`] = init(fileName, '', 'Run_id');
+    actions[submit] = {
+      ...reportCall('GenerateLicensingReport', {
+        ReportName: report, 'api-version': LICENSING_VERSION,
+        'body/startDate': "@variables('FromDate')", 'body/endDate': "@variables('ToDate')",
+        'body/granularity': 'Daily',
+      }),
+      runAfter: { [after]: ['Succeeded'], [`${label}_file_name`]: ['Succeeded'] },
+    };
+    actions[check] = {
+      type: 'If', runAfter: { [submit]: ['Succeeded'] },
+      expression: `@or(${completedSubmission}, ${acceptedSubmission})`,
+      actions: {},
+      else: { actions: { [`Fail_${label}_submission`]: fail('The report submission did not return a completed file or a valid operation URL and positive Retry-After. Inspect the run before retrying.') } },
+    };
+    actions[`Record_${label}_submission`] = {
+      type: 'SetVariable', runAfter: { [check]: ['Succeeded'] },
+      inputs: {
+        name: status,
+        value: `@if(equals(outputs('${submit}')?['statusCode'], 200), body('${submit}')?['status'], 'Running')`,
+      },
+    };
+    actions[`${label}_submission_file`] = {
+      type: 'SetVariable', runAfter: { [`Record_${label}_submission`]: ['Succeeded'] },
+      inputs: {
+        name: fileName,
+        value: `@if(equals(outputs('${submit}')?['statusCode'], 200), body('${submit}')?['fileName'], '')`,
+      },
+    };
+    actions[initialWait] = {
+      type: 'If', runAfter: { [`${label}_submission_file`]: ['Succeeded'] },
+      expression: `@equals(variables('${status}'), 'Running')`,
+      actions: {
+        [`Wait_${label}_initial_retry`]: {
+          type: 'Wait', runAfter: {},
+          inputs: { interval: { count: `@int(${header(submit, 'Retry-After')})`, unit: 'Second' } },
+        },
+      },
+      else: { actions: {} },
+    };
+    actions[until] = {
+      type: 'Until', runAfter: { [initialWait]: ['Succeeded'] },
+      expression: `@not(equals(variables('${status}'), 'Running'))`,
+      limit: { count: 120, timeout: 'PT2H' },
+      operationOptions: 'FailWhenLimitsReached',
+      actions: {
+        [poll]: {
+          ...reportCall('GetLicensingReportOperation', {
+            ReportName: report, OperationId: `@${operationId}`, 'api-version': LICENSING_VERSION,
+          }),
+          runAfter: {},
+        },
+        [record]: {
+          type: 'SetVariable', runAfter: { [poll]: ['Succeeded'] },
+          inputs: { name: status, value: `@coalesce(body('${poll}')?['status'], 'InvalidStatus')` },
+        },
+        [`Record_${label}_poll_failure`]: {
+          type: 'SetVariable', runAfter: { [poll]: ['Failed', 'TimedOut'] },
+          inputs: { name: status, value: 'PollFailed' },
+        },
+        [`Record_${label}_file_name`]: {
+          type: 'SetVariable', runAfter: { [record]: ['Succeeded'] },
+          inputs: {
+            name: fileName,
+            value: `@if(equals(variables('${status}'), 'Succeeded'), coalesce(body('${poll}')?['fileName'], ''), '')`,
+          },
+        },
+        [`Wait_if_${label}_running`]: {
+          type: 'If', runAfter: { [`Record_${label}_file_name`]: ['Succeeded'] },
+          expression: `@equals(variables('${status}'), 'Running')`,
+          actions: {
+            [`Check_${label}_retry`]: {
+              type: 'If', runAfter: {}, expression: validDelay(poll),
+              actions: {
+                [`${label}_poll_delay`]: {
+                  type: 'Wait', runAfter: {},
+                  inputs: { interval: { count: `@int(${header(poll, 'Retry-After')})`, unit: 'Second' } },
+                },
+              },
+              else: {
+                actions: {
+                  [`${label}_invalid_retry`]: {
+                    type: 'SetVariable', runAfter: {}, inputs: { name: status, value: 'InvalidRetryAfter' },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+    actions[terminal] = {
+      type: 'If', runAfter: { [until]: ['Succeeded'] },
+      expression: `@and(equals(variables('${status}'), 'Succeeded'), not(empty(variables('${fileName}'))))`,
+      actions: {},
+      else: { actions: { [`Fail_${label}_result`]: fail('The report did not succeed with a file name. Inspect the operation before retrying.') } },
+    };
+    actions[download] = {
+      ...reportCall('DownloadLicensingReportFile', {
+        ReportName: report, FileName: `@variables('${fileName}')`, 'api-version': LICENSING_VERSION,
+      }),
+      runAfter: { [terminal]: ['Succeeded'] }, runtimeConfiguration: SECURE,
+    };
+    after = download;
+  }
+  actions.Package_reports = {
+    type: 'Compose', runAfter: { [after]: ['Succeeded'] },
+    inputs: {
+      startDate: "@variables('FromDate')", endDate: "@variables('ToDate')",
+      feature: "@body('Download_Feature')", billing: "@body('Download_Billing')",
+    },
+    runtimeConfiguration: SECURE,
+  };
+  Object.assign(actions, saveFile(t, 'Save_reports', t.dropDir ?? 'Files/landing/studio',
+    "StudioReportsPreview_@{variables('RunId')}.json", "@{string(outputs('Package_reports'))}",
+    { Package_reports: ['Succeeded'] }, 'application/json'));
+  return {
+    $schema: SCHEMA, contentVersion: '1.0.0.0', parameters: PARAMETERS,
+    triggers: {
+      Daily: {
+        type: 'Recurrence',
+        recurrence: { frequency: 'Day', interval: 1, timeZone: schedule.timeZone, schedule: hourBefore(schedule.time) },
+        runtimeConfiguration: { concurrency: { runs: 1 } },
+      },
+    },
+    actions,
   };
 }
 

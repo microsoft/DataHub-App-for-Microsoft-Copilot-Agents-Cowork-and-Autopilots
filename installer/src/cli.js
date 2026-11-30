@@ -75,7 +75,7 @@ Options:
                        install: every history load does. Fabric only
   --out <dir>          With preview: where to write (default ./valuelens-preview). With
                        --support-bundle: the folder for the support file (default: this folder)
-  --data <id=mode>     With install: how a source arrives, api, csv or skip. Repeat it or use
+  --data <id=mode>     With install: how a source arrives, api, reports, csv or skip. Repeat it or use
                        commas, e.g. --data productFeedback=flow,agent365=api. flow is the
                        Power Automate flow, the api mode of productFeedback and studioCredits.
                        Sources: ${DATA_SOURCE_IDS.join(', ')}
