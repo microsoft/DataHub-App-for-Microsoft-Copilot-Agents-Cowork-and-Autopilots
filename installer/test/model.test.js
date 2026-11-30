@@ -7,7 +7,7 @@ import { notebooksFor } from '../src/catalog.js';
 import { emptyConfig } from '../src/config.js';
 import { modelDeployed, notebookSettings, pipelineSignature } from '../src/steps/fabric.js';
 import { prepareNotebook } from '../src/transform/notebook.js';
-import { AUDIT_TABLE, buildAgentEvaluatorModel, buildModel, datasourcePath, decodeText, loadTemplateModel, mParameter, mString, ORG_ATTRIBUTE_SOURCE, readTemplateModel, setMParameter, verifyOrgAttributeSource } from '../src/transform/model.js';
+import { AUDIT_TABLE, buildAgentEvaluatorModel, buildConsumptionModel, buildModel, datasourcePath, decodeText, loadTemplateModel, mParameter, mString, ORG_ATTRIBUTE_SOURCE, readTemplateModel, setMParameter, verifyOrgAttributeSource } from '../src/transform/model.js';
 import { buildPipeline, findActivity, REFRESH_ACTIVITY } from '../src/transform/pipeline.js';
 import { listZip, readZipEntry } from '../src/transform/zip.js';
 import { fakeCtx, realSources } from './fakes.js';
@@ -80,6 +80,32 @@ test('readTemplateModel takes the model from DataModelSchema and drops its name'
   const bim = readTemplateModel(pbit);
   assert.deepEqual(bim, { compatibilityLevel: 1600, model: { tables: [{ name: 'T' }] } });
   assert.throws(() => readTemplateModel(makeZip({ DataModelSchema: { data: Buffer.from('{"model":{}}') } })), /no data model/);
+});
+
+test('consumption template exposes the distinct optional Cost Management grains on both backends', () => {
+  const file = /** @type {string} */ (realSources().consumptionModelFile);
+  const pbit = readFileSync(file);
+  const source = readTemplateModel(pbit);
+  const pending = JSON.parse(decodeText(readZipEntry(pbit, 'UnappliedChanges')));
+  const expected = [
+    ['Copilot Cost Service Usage', 'copilot_cost_service_daily', ['Usage Date', 'Service', 'Consumed Quantity', 'Unit']],
+    ['Copilot Cost Funding Usage', 'copilot_cost_funding_monthly', ['Usage Month', 'Funding Class', 'Consumed Quantity', 'Unit', 'Latest Source Date Time']],
+    ['Copilot Cost Balance', 'copilot_cost_balance', ['Snapshot At', 'Billing Method', 'Purchased Quantity', 'Consumed Quantity', 'Remaining Quantity', 'Unit', 'Last Modified Date Time']],
+  ];
+  for (const server of ['endpoint.datawarehouse.fabric.microsoft.com', 'endpoint.database.windows.net']) {
+    const deployed = buildConsumptionModel(source, { server, database: 'data' });
+    for (const [name, table, columns] of expected) {
+      const modelTable = deployed.model.tables.find((t) => t.name === name);
+      assert.deepEqual(modelTable.columns.map((/** @type {any} */ c) => c.sourceColumn), columns);
+      const expression = [].concat(modelTable.partitions[0].source.expression).join('\n');
+      assert.ok(expression.includes(`GetTable("${table}")`));
+      assert.ok(expression.includes('if Raw = null then #table('));
+      assert.ok(!expression.includes('MissingField.UseNull'), 'incompatible source schema must fail');
+      const query = pending.queries.find((/** @type {any} */ q) => q.name === name);
+      assert.equal(query.text.join('\n'), expression);
+      assert.equal(query.lineageTag, modelTable.lineageTag);
+    }
+  }
 });
 
 test('the real template: source parameters filled, optional pages switched, template untouched', () => {

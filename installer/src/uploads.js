@@ -29,6 +29,7 @@ export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
  * @property {string} description
  * @property {SourceMode[]} modes  In order of preference: the API first when there is one.
  * @property {SourceMode} defaultMode
+ * @property {SourceMode} [optInMode]  First choice when explicitly enabling a skipped optional source.
  * @property {boolean} [locked]  The dashboard is built on it, so it can't be skipped.
  * @property {{ where: string, url: string, files: string }} [export]  Where the admin downloads the CSV.
  * @property {SourceMode[]} [exportModes]  The modes that still need the export. Default csv.
@@ -117,6 +118,7 @@ export const DATA_SOURCES = [
     description: 'Copilot Studio credits by day, environment, agent and user, from the Power Platform licensing API.',
     modes: ['reports', 'api', 'csv', 'skip'],
     defaultMode: 'skip',
+    optInMode: 'reports',
     page: 'Consumption Central',
     group: CREDIT_GROUP,
     modeLabels: { api: 'Existing licensing API (Power Automate)', reports: 'New API: Power Platform reports (preview)', csv: 'Upload CSV only' },
@@ -137,11 +139,12 @@ export const DATA_SOURCES = [
     description: 'Tenant credit balance and aggregate service and funding usage from Microsoft Graph beta.',
     modes: ['api', 'skip'],
     defaultMode: 'skip',
+    optInMode: 'api',
     page: 'Consumption Central',
     group: CREDIT_GROUP,
     modeLabels: { api: 'New API: Graph Cost Management (beta; aggregate totals, not person-level Cowork)' },
     hints: {
-      api: 'Requires administrator consent for the broad CopilotCostManagement.Read.All application permission. Collects tenant balance and aggregate usage, not person-level Cowork credits. The shipped model and app do not yet display these tables. Beta APIs are not supported for production use.',
+      api: 'Requires administrator consent for the broad CopilotCostManagement.Read.All application permission. The model and app show tenant balance and aggregate usage separately, not person-level Cowork credits. Beta APIs are not supported for production use.',
     },
   },
   {
@@ -512,6 +515,7 @@ export function routerSignaturesJson(ds) {
  * @property {{ value: SourceMode, label: string, hint?: string }[]} modes
  * @property {SourceMode} mode
  * @property {boolean} locked
+ * @property {SourceMode} [optInMode]
  * @property {boolean} uploadable  A CSV can be uploaded for it.
  * @property {string} [page]
  * @property {{ where: string, url: string, files: string }} [export]
@@ -532,6 +536,7 @@ export function sourceCards(ds) {
     modes: s.modes.map((m) => ({ value: m, label: modeLabel(s, m), ...(s.hints?.[m] ? { hint: s.hints[m] } : {}) })),
     mode: s.modes.includes(ds[s.id]) ? ds[s.id] : s.defaultMode,
     locked: !!s.locked,
+    ...(s.optInMode ? { optInMode: s.optInMode } : {}),
     uploadable: UPLOADABLE_SOURCES.includes(s.id),
     ...(s.page ? { page: s.page } : {}),
     ...(s.group ? { group: s.group } : {}),

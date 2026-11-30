@@ -890,6 +890,7 @@ PUTS = [  # The page's other puts, as it has them: what's run, with yours filled
     ("put sqlLocation <region>", "put sqlLocation ukwest", "param sqlLocation = 'ukwest'"),
     (dataset("model", "Analytics Hub Model"), None, "var model = 'model-1'"),
     ("put sampleData true", None, "param sampleData = true"),
+    ("put copilotCostManagement true", None, "param copilotCostManagement = true"),
     ("put askMode create", None, "param askMode = 'create'"),
     ("put auditHistoryDays 90", None, "param auditHistoryDays = 90"),
     ("put runSchedule '0 6 * * *'", None, "param runSchedule = '0 6 * * *'"),

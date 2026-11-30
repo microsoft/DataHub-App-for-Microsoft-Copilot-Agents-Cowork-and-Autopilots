@@ -762,20 +762,30 @@ export async function planAzureConsumption(ctx, subs) {
     ds.studioCredits = studio;
     ds.coworkCredits = cowork;
   } else {
+    let studioDefault = studio;
+    if (fresh) {
+      ui.note('Power Platform reports are in preview and need Power Automate Premium and a Global, Power Platform or Dynamics 365 administrator signed in to Power Platform for Admins V2.');
+      if (await ui.confirm('Try the preview Power Platform reports for Copilot Studio?', false)) studioDefault = 'reports';
+    }
     ds.studioCredits = await ui.select('Where should Copilot Studio credits come from?', [
       { name: 'New API: Power Platform reports (preview)', value: 'reports', description: 'Needs Power Automate Premium and a Global, Power Platform or Dynamics 365 administrator signed in to Power Platform for Admins V2. The existing licensing flow also runs.' },
       { name: 'Existing Power Platform licensing API', value: 'api', description: 'A daily Power Automate flow, signed in as you, saves them for the jobs. The first run loads about six months.' },
       { name: 'CSV exports', value: 'csv', description: `Drop the Power Platform admin center's Copilot Studio exports in the ${AZURE_LANDING_DIRS.studio} folder yourself.` },
       { name: 'Leave Copilot Studio out', value: 'skip' },
-    ], studio);
+    ], studioDefault);
     ds.coworkCredits = await ui.select('Cowork credits', [
       { name: 'CSV export', value: 'csv', description: `Drop the Consumption Dashboard's Viva Insights export in the ${AZURE_LANDING_DIRS.viva} folder.` },
       { name: 'Leave Cowork out', value: 'skip' },
     ], cowork);
+    let costDefault = ds.copilotCost;
+    if (costDefault === 'skip') {
+      ui.note('Graph Cost Management is beta and requires admin consent for the broad CopilotCostManagement.Read.All application permission. The model and app show aggregate totals separately, not person-level Cowork credits.');
+      if (await ui.confirm('Enable Graph Cost Management aggregate collection?', false)) costDefault = 'api';
+    }
     ds.copilotCost = await ui.select('Microsoft Graph Copilot Cost Management (beta)', [
-      { name: 'New API: collect credit balance and aggregate usage (beta)', value: 'api', description: 'Requires admin consent for the broad CopilotCostManagement.Read.All application permission. It does not provide person-level Cowork credits; the shipped model and app do not yet display these tables. Beta APIs are not supported for production.' },
+      { name: 'New API: collect credit balance and aggregate usage (beta)', value: 'api', description: 'Requires admin consent for the broad CopilotCostManagement.Read.All application permission. It does not provide person-level Cowork credits; aggregate totals are shown separately. Beta APIs are not supported for production.' },
       { name: 'Leave out', value: 'skip' },
-    ], ds.copilotCost);
+    ], costDefault);
   }
   // Azure has no Data sources screen: Azure AI is the subscription question below. Left out already
   // (--data azureAi=skip, or an earlier run), it defaults to staying out, so --yes keeps it out.

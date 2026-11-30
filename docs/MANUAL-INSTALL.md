@@ -58,8 +58,10 @@ to the collector app registration and grants admin consent. It also permits acce
 organizational data. In `Ingest_Studio`, set `ENABLE_COST_MANAGEMENT = True` and run the notebook
 with its existing app credentials. The separate `copilot_cost_*` tables keep daily service usage,
 monthly funding usage and balance snapshots at their original grains; don't add them to the
-overlapping Studio or Cowork totals. The shipped report template doesn't include these tables;
-they require separate model and app wiring. The Graph beta API isn't supported for production.
+overlapping Studio or Cowork totals. The consumption template exposes these aggregates separately;
+the DataHub App shows them in the Consumption overview without applying person-level filters.
+With org-scoped access enabled, only viewers with an `all` scope can see them. The Graph beta API
+isn't supported for production.
 
 ### Copilot Studio reports (preview)
 
@@ -376,9 +378,8 @@ grant_cost_management
 
 Run `put copilotCostManagement true`, then redeploy as in step 5. The permission is broad and
 admin consent is required; the Graph beta API isn't supported for production. The three
-`copilot_cost_*` SQL tables retain separate daily, monthly and snapshot grains. The shipped model
-and app do not yet display these tables; model wiring and end-to-end validation are required
-before release.
+`copilot_cost_*` SQL tables retain separate daily, monthly and snapshot grains. The consumption
+model and DataHub App display these separately from person-level Cowork data.
 
 **Check it.** `az containerapp job execution list -g $RG -n job-vlens-run -o table` shows
 **Succeeded**, and the app shows data. If not, see [Troubleshooting](TROUBLESHOOTING.md).

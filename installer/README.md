@@ -890,9 +890,9 @@ per-user figures come from an undocumented API route, so they're best effort. Ex
 accepted: for a month an export covers, its figures are used, and they add users' email
 addresses, the M365 Copilot licence flag and the exact prepaid split.
 
-The new credit APIs are opt-in previews. The Graph Cost Management source collects aggregate
-credit tables separately from person-level Cowork data; the shipped model and app do not yet
-display those tables. Model wiring and end-to-end validation are required before release.
+The new credit APIs are opt-in previews. The Graph Cost Management source collects and displays
+tenant-wide credit aggregates separately from person-level Cowork data. Its service, funding and
+balance figures overlap and must not be added together.
 
 ### Commands
 

@@ -191,6 +191,8 @@ test('credit sources: grouped under Credit consumption, next to each other, with
   const cost = cards.find((c) => c.id === 'copilotCost');
   assert.equal(studio?.mode, 'skip');
   assert.equal(cost?.mode, 'skip');
+  assert.equal(studio?.optInMode, 'reports');
+  assert.equal(cost?.optInMode, 'api');
   assert.match(studio?.modes[0].label ?? '', /New API.*preview/);
   assert.match(studio?.modes[0].hint ?? '', /Power Automate Premium.*administrator/);
   assert.match(cost?.modes[0].label ?? '', /New API.*beta/);

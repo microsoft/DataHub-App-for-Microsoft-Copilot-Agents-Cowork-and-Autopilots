@@ -26,6 +26,7 @@ import { consumptionConnection } from "@/queries/shared";
 import { AzureStage } from "./azure-stage";
 import { BudgetRunwayStage } from "./budget-runway-stage";
 import { CoworkStage } from "./cowork-stage";
+import { CopilotCostStage } from "./copilot-cost-stage";
 import { OverviewStage } from "./overview-stage";
 import { useConsumptionSummary, useConsumptionTable } from "./data";
 import { RatesBar } from "./rates-bar";
@@ -77,11 +78,14 @@ function ConsumptionPage() {
 
     if (sources.row && !hasConsumptionData(sources.row)) {
         return (
-            <SourceEmpty
-                {...SOURCE}
-                title="No consumption yet"
-                description="Consumption Central is connected, but its model holds no Cowork, Copilot Studio or Azure usage. Once its lakehouse is loaded and the model refreshes, this page fills in."
-            />
+            <div className="flex flex-col gap-800">
+                <SourceEmpty
+                    {...SOURCE}
+                    title="No consumption yet"
+                    description="Consumption Central is connected, but its model holds no Cowork, Copilot Studio or Azure usage. Once its lakehouse is loaded and the model refreshes, this page fills in."
+                />
+                {show("consumption-overview") && <CopilotCostStage />}
+            </div>
         );
     }
 
@@ -91,6 +95,7 @@ function ConsumptionPage() {
             {optionsBusy && optionsResult.error && <QueryError message={optionsResult.error} onRetry={optionsResult.refetch} />}
             {!inPack && <RatesBar azureCurrency={azureCurrency} />}
             {show("consumption-overview") && <OverviewStage />}
+            {show("consumption-overview") && <CopilotCostStage />}
             {show("consumption-overview") && <CrossVendorPanel page="consumption" />}
             {show("budget-runway") && <BudgetRunwayStage options={options} azure={azure} sources={sources.row} />}
             {show("cowork-credits") && <CoworkStage options={options} rates={rates} />}

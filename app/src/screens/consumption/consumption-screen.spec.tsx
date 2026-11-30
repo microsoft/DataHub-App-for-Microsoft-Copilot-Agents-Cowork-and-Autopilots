@@ -26,6 +26,7 @@ vi.mock("@/components/commercial-terms-provider", () => ({
     CommercialTermsProvider: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("./overview-stage", () => ({ OverviewStage: () => <h2>Consumption overview</h2> }));
+vi.mock("./copilot-cost-stage", () => ({ CopilotCostStage: () => null }));
 
 afterEach(() => {
     vi.clearAllMocks();

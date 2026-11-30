@@ -416,6 +416,32 @@ test('Azure credit consumption ticked with no source picked yet starts from Stud
   }
 });
 
+test('Azure preview opt-ins preselect the new APIs while unselected sources stay off', async () => {
+  for (const enabled of [false, true]) {
+    const u = fakeUi({ yesTo: enabled ? [
+      'Try the preview Power Platform reports for Copilot Studio?',
+      'Enable Graph Cost Management aggregate collection?',
+    ] : [] });
+    const selects = [];
+    const select = u.ui.select;
+    u.ui.select = async (message, choices, def) => {
+      selects.push({ message, def });
+      return select(message, choices, def);
+    };
+    const { ctx, config } = fakeCtx({ ui: u.ui, discovery: oneEnvironment });
+    withAzureConsumption(config);
+    Object.assign(config, { dataSources: emptyConfig().dataSources, consumption: emptyConfig().consumption, uploads: emptyConfig().uploads });
+    ctx.advanced = true;
+    await planAzureConsumption(ctx, []);
+    assert.equal(selects.find((q) => q.message === 'Where should Copilot Studio credits come from?')?.def, enabled ? 'reports' : 'api');
+    assert.equal(selects.find((q) => q.message === 'Microsoft Graph Copilot Cost Management (beta)')?.def, enabled ? 'api' : 'skip');
+    assert.equal(config.dataSources.studioCredits, enabled ? 'reports' : 'api');
+    assert.equal(config.dataSources.copilotCost, enabled ? 'api' : 'skip');
+    assert.match(u.text(), /Power Automate Premium.*administrator/);
+    assert.match(u.text(), /CopilotCostManagement.Read.All.*not person-level/);
+  }
+});
+
 test('Azure Cost Management opt-in sets the job parameter and its Graph role', async () => {
   const { ctx, config } = fakeCtx();
   withAzureConsumption(config);
