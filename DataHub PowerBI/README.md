@@ -23,8 +23,15 @@ when you open it. Do not commit a populated PBIX to this repository.
 4. Review the rate assumptions, then choose **Load**. Each refresh loads full
    history; incremental refresh is off by default.
 5. Sign in with an authorised organisational account that can read the SQL tables.
-6. Check the Overview, Adoption, Credits and Cost pages. Save the populated report
-   locally as a **PBIX**, not back into this repository.
+6. Check Overview, Adoption, Tasks & Value and Optimise Investment as well as
+   Credits and Cost. With curated audit activity, the value pages should show
+   results, not filter errors. Save the populated report locally as a **PBIX**,
+   not back into this repository.
+
+If you opened an earlier template and the value pages report filter errors,
+check the Data pane for `Chat + Agent Interactions (Audit Logs)`. If the table
+is missing, open the updated **PBIT** and enter your lakehouse details again.
+Refreshing the old PBIX cannot recreate a missing query.
 
 For source coverage, parameter values, page descriptions, org filtering,
 refresh and sharing, see the **[Power BI instruction guide](../docs/POWER-BI-GUIDE.md)**.

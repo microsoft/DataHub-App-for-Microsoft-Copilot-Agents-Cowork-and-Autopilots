@@ -52,6 +52,23 @@ def fixture(pending=True, override=None):
 
 
 class DataHubPowerBIDefaultTests(unittest.TestCase):
+    def test_distributed_template_loads_audit_query_in_desktop(self):
+        template = Path(__file__).resolve().parents[1] / "DataHub PowerBI" / "DataHub PowerBI Template.pbit"
+        name = "Chat + Agent Interactions (Audit Logs)"
+        with zipfile.ZipFile(template) as archive:
+            model = json.loads(archive.read("DataModelSchema"))["model"]
+            table, = (t for t in model["tables"] if t["name"] == name)
+            partition, = table["partitions"]
+            self.assertEqual(partition["source"]["type"], "m")
+            order, = (a["value"] for a in model["annotations"] if a["name"] == "PBI_QueryOrder")
+            self.assertIn(name, json.loads(order))
+            if "UnappliedChanges" in archive.namelist():
+                queries = json.loads(archive.read("UnappliedChanges"))["queries"]
+                query, = (q for q in queries if q["name"] == name)
+                self.assertFalse(query["loadAsTableDisabled"])
+                self.assertEqual(query["lineageTag"], table["lineageTag"])
+                self.assertEqual(RESTORE.text(query["text"]), RESTORE.text(partition["source"]["expression"]))
+
     def test_restores_both_query_copies_preserving_everything_else(self):
         original = fixture()
         rebuilt, changed, label_removed = RESTORE.build(original)
