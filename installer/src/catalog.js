@@ -532,6 +532,7 @@ export function permissionsFor(modules, dataSources, source = 'graph') {
     for (const p of MODULES[id].permissions) set.add(p);
   }
   if (source === 'auto') set.add(SENTINEL_PERMISSION);
+  if (modules.consumption && dataSources?.copilotCost === 'api') set.add('CopilotCostManagement.Read.All');
   return [...set].sort();
 }
 

@@ -5,7 +5,7 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { notebooksFor } from '../src/catalog.js';
+import { notebooksFor, permissionsFor } from '../src/catalog.js';
 import { applyDataFlags, main, parseCli } from '../src/cli.js';
 import { emptyConfig } from '../src/config.js';
 import { install } from '../src/install.js';
@@ -122,10 +122,22 @@ test('parseDataFlags: comma-separated or repeated; unknown sources and modes are
   assert.deepEqual(parseDataFlags(['productFeedback=csv,agent365=api', 'workday=CSV']), { productFeedback: 'csv', agent365: 'api', workday: 'csv' });
   assert.throws(() => parseDataFlags(['nope=csv']), /unknown source "nope"/);
   assert.deepEqual(parseDataFlags(['productFeedback=flow', 'studioCredits=FLOW']), { productFeedback: 'api', studioCredits: 'api' });
+  assert.deepEqual(parseDataFlags(['studioCredits=reports']), { studioCredits: 'reports' });
+  assert.deepEqual(parseDataFlags(['copilotCost=api']), { copilotCost: 'api' });
   assert.throws(() => parseDataFlags(['agent365=flow']), /agent365 can be api or csv or skip, not "flow"/);
   assert.throws(() => parseDataFlags(['productFeedback=email']), /productFeedback can be api or csv or skip or flow, not "email"/);
   assert.throws(() => parseDataFlags(['workday=api']), /workday can be csv or skip, not "api"/);
   assert.throws(() => parseDataFlags(['core=skip']), /core can be api/);
+});
+
+test('Copilot Cost Management requests application consent only when selected', () => {
+  const config = emptyConfig();
+  config.modules.consumption = true;
+  assert.ok(!permissionsFor(config.modules, config.dataSources).includes('CopilotCostManagement.Read.All'));
+  config.dataSources.copilotCost = 'api';
+  assert.ok(permissionsFor(config.modules, config.dataSources).includes('CopilotCostManagement.Read.All'));
+  config.modules.consumption = false;
+  assert.ok(!permissionsFor(config.modules, config.dataSources).includes('CopilotCostManagement.Read.All'));
 });
 
 test('normaliseDataSources: an old record is read from its modules; locked sources stay on', () => {
@@ -149,7 +161,7 @@ test('normaliseDataSources: a record with the Studio flow on reads as the api mo
   assert.equal(normaliseDataSources({ studioCredits: 'csv' }, none, {}, {}).studioCredits, 'csv');
   assert.equal(normaliseDataSources({ studioCredits: 'skip' }, none, {}, { studioFlow: true }).studioCredits, 'skip');
   const card = DATA_SOURCES.find((s) => s.id === 'studioCredits');
-  assert.deepEqual(card?.modes, ['api', 'csv', 'skip'], 'Connected first');
+  assert.deepEqual(card?.modes, ['reports', 'api', 'csv', 'skip'], 'the new preview API is listed first');
 });
 
 test('product feedback: the Power Automate route is its own mode; a record with the email flow on reads as it', () => {
@@ -167,13 +179,56 @@ test('credit sources: grouped under Credit consumption, next to each other, with
   const cards = sourceCards(defaultDataSources());
   const grouped = cards.filter((c) => c.group === CREDIT_GROUP).map((c) => c.id);
   assert.equal(CREDIT_GROUP, 'Credit consumption');
-  assert.deepEqual(grouped, ['studioCredits', 'coworkCredits', 'azureAi']);
+  assert.deepEqual(grouped, ['studioCredits', 'copilotCost', 'coworkCredits', 'azureAi']);
   const at = cards.findIndex((c) => c.id === 'studioCredits');
-  assert.deepEqual(cards.slice(at, at + 3).map((c) => c.id), grouped, 'one run of cards, so one heading');
+  assert.deepEqual(cards.slice(at, at + grouped.length).map((c) => c.id), grouped, 'one run of cards, so one heading');
   assert.equal(cards.find((c) => c.id === 'core')?.group, undefined);
   const hint = (/** @type {string} */ id) => cards.find((c) => c.id === id)?.modes.find((m) => m.value === 'api')?.hint ?? '';
   assert.match(hint('studioCredits'), /Power Automate Premium/);
+  assert.match(hint('copilotCost'), /CopilotCostManagement.Read.All/);
   assert.match(hint('coworkCredits'), /Viva Insights analyst/);
+  const studio = cards.find((c) => c.id === 'studioCredits');
+  const cost = cards.find((c) => c.id === 'copilotCost');
+  assert.equal(studio?.mode, 'skip');
+  assert.equal(cost?.mode, 'skip');
+  assert.equal(studio?.optInMode, 'reports');
+  assert.equal(cost?.optInMode, 'api');
+  assert.match(studio?.modes[0].label ?? '', /New API.*preview/);
+  assert.match(studio?.modes[0].hint ?? '', /Power Automate Premium.*administrator/);
+  assert.match(cost?.modes[0].label ?? '', /New API.*beta/);
+  assert.match(cost?.modes[0].hint ?? '', /not person-level Cowork/);
+});
+
+test('Fabric data sources prompt keeps preview choices off until selected and preserves saved choices', async () => {
+  for (const saved of [
+    { studioCredits: 'skip', copilotCost: 'skip', coworkCredits: 'skip' },
+    { studioCredits: 'api', copilotCost: 'skip', coworkCredits: 'csv' },
+    { studioCredits: 'reports', copilotCost: 'api', coworkCredits: 'api' },
+  ]) {
+    const u = fakeUi();
+    const { ctx, config } = fakeCtx({ ui: u.ui });
+    Object.assign(config.dataSources, saved);
+    /** @type {import('../src/uploads.js').SourceCard[]} */
+    const presented = [];
+    const sources = u.ui.sources;
+    u.ui.sources = async (message, cards, options) => {
+      presented.push(...cards);
+      return sources(message, cards, options);
+    };
+    await planDataSources(ctx);
+    const studio = presented.find((card) => card.id === 'studioCredits');
+    const cost = presented.find((card) => card.id === 'copilotCost');
+    assert.ok(studio);
+    assert.ok(cost);
+    assert.equal(studio.modes[0].value, 'reports');
+    assert.equal(cost.modes[0].value, 'api');
+    assert.equal(studio.mode, saved.studioCredits);
+    assert.equal(cost.mode, saved.copilotCost);
+    assert.deepEqual(
+      [config.dataSources.studioCredits, config.dataSources.copilotCost, config.dataSources.coworkCredits],
+      [saved.studioCredits, saved.copilotCost, saved.coworkCredits],
+    );
+  }
 });
 
 test('modulesFromSources, routedSources and routerWanted', () => {

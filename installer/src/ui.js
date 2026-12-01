@@ -259,10 +259,21 @@ export function createUi(opts = {}) {
         group = card.group;
         const fixed = card.locked || o.lockModes || card.modes.length === 1 || yes;
         if (!fixed) {
+          let selected = card.mode;
+          if (card.optInMode && selected === 'skip') {
+            const previewHint = modeHint(card, card.optInMode);
+            if (previewHint) line(`    ${c.dim(previewHint)}`);
+            const enabled = await confirm({ message: `Enable ${card.label}?`, default: false });
+            if (!enabled) {
+              line(`${c.green('✔')} ${card.label} ${c.cyan('Skip')}`);
+              continue;
+            }
+            selected = card.optInMode;
+          }
           modes[card.id] = await select({
             message: card.label,
             choices: card.modes.map((m) => ({ name: m.label, value: m.value, description: modeHint(card, m.value) })),
-            default: card.mode,
+            default: selected,
           });
         } else line(`${c.green('✔')} ${card.label} ${c.cyan(card.modes.find((m) => m.value === modes[card.id])?.label ?? MODE_LABELS[modes[card.id]])}`);
         if ((card.exportModes ?? ['csv']).includes(modes[card.id]) && card.export && !o.lockModes) line(`    ${c.dim(`Export: ${card.export.where} ${card.export.url}`)}`);

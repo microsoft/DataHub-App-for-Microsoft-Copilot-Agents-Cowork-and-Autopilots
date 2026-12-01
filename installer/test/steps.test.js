@@ -353,6 +353,20 @@ test('schedule: created, unchanged on re-run, updated when the time changes, ado
   assert.equal(adopt.config.fabric.scheduleId, 'theirs');
 });
 
+test('schedule: an isolated install creates and keeps the schedule disabled', async () => {
+  const fabric = fakeFabric();
+  const { ctx, config } = fakeCtx({ fabric: fabric.api });
+  config.fabric.pipelineId = 'pipe-1';
+  config.schedule.enabled = false;
+  await ensureSchedule(ctx);
+  assert.equal(fabric.schedules[0].enabled, false);
+  await ensureSchedule(ctx);
+  assert.deepEqual(fabric.calls, ['createSchedule']);
+  fabric.schedules.push({ id: 'other', enabled: true, configuration: {} });
+  await assert.rejects(ensureSchedule(ctx), /enabled schedule not owned/);
+  assert.deepEqual(fabric.calls, ['createSchedule']);
+});
+
 /**
  * @param {string[]} have  App role IDs already assigned.
  */

@@ -99,6 +99,17 @@ test('credit consumption on Azure: the job reads only what it was given access t
   assert.deepEqual(Object.keys(azureSemanticModels(config)), ['vl']);
 });
 
+test('Azure plan identifies both selected preview credit sources', async () => {
+  const ui = fakeUi();
+  const { ctx, config } = fakeCtx({ ui: ui.ui, graph: fakeAzureGraph().api, fabric: fakeFabric().api });
+  withAzureConsumption(config);
+  config.dataSources.studioCredits = 'reports';
+  config.dataSources.copilotCost = 'api';
+  assert.equal(await confirmAzurePlan(ctx), true);
+  assert.match(ui.text(), /Studio: +Power Platform reports preview and licensing fallback/);
+  assert.match(ui.text(), /Copilot cost: Microsoft Graph Cost Management \(beta; aggregate totals, not person-level Cowork\)/);
+});
+
 test('Azure Studio flow: signed in as the user, it writes to the landing container, or to SharePoint with private networking', () => {
   const { config } = fakeCtx();
   withAzureConsumption(config, { outputs: { storageAccountName: 'vlensst' } });
@@ -356,6 +367,37 @@ test('Azure install with credit consumption in demo mode leaves it all out', asy
 /** The one Power Platform environment the Studio flow can go in. */
 const oneEnvironment = { instances: async () => [{ Url: 'https://org1.crm.dynamics.com/', EnvironmentId: 'env-1', FriendlyName: 'Contoso' }] };
 
+test('Azure source prompts put preview APIs first without enabling them or changing saved sources', async () => {
+  for (const saved of [
+    { studioCredits: 'api', copilotCost: 'skip' },
+    { studioCredits: 'reports', copilotCost: 'api' },
+    { studioCredits: 'csv', copilotCost: 'skip' },
+  ]) {
+    const u = fakeUi();
+    const selects = [];
+    const select = u.ui.select;
+    u.ui.select = async (message, choices, def) => {
+      selects.push({ message, choices, def });
+      return select(message, choices, def);
+    };
+    const { ctx, config } = fakeCtx({ ui: u.ui, discovery: oneEnvironment });
+    withAzureConsumption(config);
+    Object.assign(config.dataSources, saved);
+    ctx.advanced = true;
+    await planAzureConsumption(ctx, []);
+    const studio = selects.find((q) => q.message === 'Where should Copilot Studio credits come from?');
+    const cost = selects.find((q) => q.message === 'Microsoft Graph Copilot Cost Management (beta)');
+    assert.equal(studio.choices[0].value, 'reports');
+    assert.match(studio.choices[0].description, /Power Automate Premium.*administrator/);
+    assert.equal(studio.def, saved.studioCredits);
+    assert.equal(cost.choices[0].value, 'api');
+    assert.match(cost.choices[0].description, /not provide person-level Cowork/);
+    assert.equal(cost.def, saved.copilotCost);
+    assert.equal(config.dataSources.studioCredits, saved.studioCredits);
+    assert.equal(config.dataSources.copilotCost, saved.copilotCost);
+  }
+});
+
 test('Azure credit consumption ticked with no source picked yet starts from Studio by the licensing API and Cowork by CSV', async () => {
   for (const advanced of [false, true]) {
     const u = fakeUi();
@@ -372,6 +414,43 @@ test('Azure credit consumption ticked with no source picked yet starts from Stud
     assert.equal(config.uploads.flowEnvironment?.url, 'https://org1.crm.dynamics.com', 'the Studio flow gets an environment');
     assert.equal(ds.azureAi, 'skip', 'no subscription to read Azure AI from');
   }
+});
+
+test('Azure preview opt-ins preselect the new APIs while unselected sources stay off', async () => {
+  for (const enabled of [false, true]) {
+    const u = fakeUi({ yesTo: enabled ? [
+      'Try the preview Power Platform reports for Copilot Studio?',
+      'Enable Graph Cost Management aggregate collection?',
+    ] : [] });
+    const selects = [];
+    const select = u.ui.select;
+    u.ui.select = async (message, choices, def) => {
+      selects.push({ message, def });
+      return select(message, choices, def);
+    };
+    const { ctx, config } = fakeCtx({ ui: u.ui, discovery: oneEnvironment });
+    withAzureConsumption(config);
+    Object.assign(config, { dataSources: emptyConfig().dataSources, consumption: emptyConfig().consumption, uploads: emptyConfig().uploads });
+    ctx.advanced = true;
+    await planAzureConsumption(ctx, []);
+    assert.equal(selects.find((q) => q.message === 'Where should Copilot Studio credits come from?')?.def, enabled ? 'reports' : 'api');
+    assert.equal(selects.find((q) => q.message === 'Microsoft Graph Copilot Cost Management (beta)')?.def, enabled ? 'api' : 'skip');
+    assert.equal(config.dataSources.studioCredits, enabled ? 'reports' : 'api');
+    assert.equal(config.dataSources.copilotCost, enabled ? 'api' : 'skip');
+    assert.match(u.text(), /Power Automate Premium.*administrator/);
+    assert.match(u.text(), /CopilotCostManagement.Read.All.*not person-level/);
+  }
+});
+
+test('Azure Cost Management opt-in sets the job parameter and its Graph role', async () => {
+  const { ctx, config } = fakeCtx();
+  withAzureConsumption(config);
+  config.dataSources.copilotCost = 'skip';
+  assert.equal((await azureDeployment(ctx, { pass: 1 })).properties.parameters.copilotCostManagement.value, false);
+  assert.ok(!azureGraphRoles(config).includes('CopilotCostManagement.Read.All'));
+  config.dataSources.copilotCost = 'api';
+  assert.equal((await azureDeployment(ctx, { pass: 1 })).properties.parameters.copilotCostManagement.value, true);
+  assert.ok(azureGraphRoles(config).includes('CopilotCostManagement.Read.All'));
 });
 
 test('Azure credit consumption keeps the sources picked before, and Cowork by the Viva Insights Dataflow becomes CSV with a warning', async () => {
@@ -438,6 +517,8 @@ test('Azure credit consumption: --data azureAi=skip on a first install keeps Azu
   assert.deepEqual((await run([], { studioCredits: 'csv', coworkCredits: 'csv', azureAi: 'api' })).modes, ['csv', 'csv', 'api']);
   // A fresh tick (nothing picked yet) does too.
   assert.deepEqual((await run([], { studioCredits: 'skip', coworkCredits: 'skip', azureAi: 'skip' })).modes, ['api', 'csv', 'api']);
+  // Selecting only the beta source is not an empty selection.
+  assert.deepEqual((await run([], { studioCredits: 'skip', copilotCost: 'api', coworkCredits: 'skip', azureAi: 'skip' })).modes, ['skip', 'skip', 'skip']);
 });
 
 /** @param {import('../src/config.js').InstallConfig} config @param {Partial<import('../src/config.js').AzureConfig>} [az] */

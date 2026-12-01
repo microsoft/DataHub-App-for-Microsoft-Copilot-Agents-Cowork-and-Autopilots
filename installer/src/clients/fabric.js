@@ -99,7 +99,7 @@ export function notebookJobParameters(params) {
 }
 
 /**
- * @typedef {{ frequency: 'daily' | 'weekly', time: string, weekday: string, timeZone: string }} ScheduleChoice
+ * @typedef {{ frequency: 'daily' | 'weekly', time: string, weekday: string, timeZone: string, enabled?: boolean }} ScheduleChoice
  */
 
 /**
@@ -120,7 +120,7 @@ export function scheduleBody(schedule, now = new Date()) {
     times: [schedule.time],
   };
   if (schedule.frequency === 'weekly') configuration.weekdays = [schedule.weekday];
-  return { enabled: true, configuration };
+  return { enabled: schedule.enabled !== false, configuration };
 }
 
 /** @param {import('../http.js').HttpClient} http */

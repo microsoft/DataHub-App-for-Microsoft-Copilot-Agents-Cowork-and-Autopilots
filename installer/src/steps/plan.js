@@ -1222,7 +1222,7 @@ export function planReview(ctx, pre) {
   const fa = config.fabricApp;
   const cc = config.consumption;
   const ae = config.agentEvaluator;
-  const appName = config.app.appId ? config.app.displayName ?? config.app.appId : APP_NAME;
+  const appName = config.app.displayName?.trim() || config.app.appId || APP_NAME;
   const withAzureAi = !!config.modules.consumption && !!cc.azureSubscriptionId;
   const withTranscripts = !!config.modules.agentEvaluator && ae.environments.length > 0;
   const notebooks = notebooksFor(config.modules, { semanticModel: !!sm.enabled, azureAi: withAzureAi, dataverse: withTranscripts, access: rlsOn(config), dataSources: config.dataSources });
@@ -1448,12 +1448,12 @@ export async function confirmPlan(ctx, pre) {
   if (uploads.length) ui.info(`Uploading:   ${uploads.map((u) => u.name).join(', ')}`);
   ui.info(`Workspace:   ${config.fabric.workspaceName ?? config.fabric.workspaceId} ${config.fabric.workspaceId ? '' : c.dim('(new)')}`);
   ui.info(`Lakehouse:   ${config.fabric.lakehouseName}`);
-  ui.info(`App:         ${config.app.appId ? config.app.appId : `${APP_NAME} ${c.dim('(new)')}`}`);
+  ui.info(`App:         ${config.app.appId ? config.app.appId : `${config.app.displayName ?? APP_NAME} ${c.dim('(new)')}`}`);
   const kvMode = secretMode(config);
   if (kvMode === 'notebook') ui.info(`Secret:      in the notebooks ${c.dim(`(no Key Vault: anyone with a role in the workspace can read it; lasts ${notebookSecretDays(config)} days)`)}`);
   else if (kvMode === 'keyvault-admin') ui.info(`Key Vault:   ${config.keyVault.name} ${c.dim('(a vault admin adds the secret)')}`);
   else ui.info(`Key Vault:   ${config.keyVault.name} ${config.keyVault.existing || config.keyVault.uri ? '' : c.dim(`(new, ${config.keyVault.rbac ? 'Azure RBAC' : 'access policies'})`)}`);
-  ui.info(`Schedule:    ${config.schedule.frequency === 'weekly' ? `${config.schedule.weekday}s` : 'Daily'} at ${config.schedule.time} ${config.schedule.timeZone}`);
+  ui.info(`Schedule:    ${config.schedule.frequency === 'weekly' ? `${config.schedule.weekday}s` : 'Daily'} at ${config.schedule.time} ${config.schedule.timeZone}${config.schedule.enabled === false ? ' (disabled)' : ''}`);
   const tenant = tenantLine(pre?.headcount, pre?.seats);
   if (tenant) ui.info(`Tenant:      ${tenant}`);
   ui.info(scaleLine(config.scale));

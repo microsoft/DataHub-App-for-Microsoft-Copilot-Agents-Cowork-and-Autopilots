@@ -49,6 +49,7 @@ export const isResumeLater = (err) => /** @type {Error | undefined} */ (err)?.na
 
 /** Permissions some tenants don't have yet, and what happens without them. Their module falls back gracefully. */
 export const OPTIONAL_PERMISSION_EFFECTS = {
+  'CopilotCostManagement.Read.All': 'The beta credit balance and usage reports cannot be collected.',
   'CopilotPackages.Read.All': 'The Agent 365 registry will fall back to its CSV export.',
   'ThreatHunting.Read.All': "Defender's device and agent probes will be skipped, and the audit load can't read Microsoft Sentinel.",
   'CloudApp-Discovery.Read.All': "Defender's Cloud Discovery probe will be skipped.",
@@ -501,8 +502,9 @@ export async function ensureApp(ctx) {
   } else {
     /** @type {any} */
     let application;
+    const name = app.displayName?.trim() || APP_NAME;
     try {
-      application = await api.graph.createApplication(APP_NAME, roles);
+      application = await api.graph.createApplication(name, roles);
     } catch (err) {
       if (!isStatus(err, 403)) throw err;
       throw new Error(
@@ -515,7 +517,7 @@ export async function ensureApp(ctx) {
     app.displayName = application.displayName;
     app.existing = false;
     ctx.save();
-    ui.ok(`Created app registration "${APP_NAME}" (${app.appId})`);
+    ui.ok(`Created app registration "${name}" (${app.appId})`);
     // A failure here is picked up by the next run, which adds what's missing to the saved app.
     if (mgmtRoles.length) {
       await api.graph.ensureRequiredAccess(application, mgmtRoles, MANAGEMENT_API_APP_ID).catch((/** @type {Error} */ err) => {

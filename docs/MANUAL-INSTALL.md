@@ -51,6 +51,43 @@ Do these in order. Each link has the steps.
    | Product feedback flow | [flows](../fabric/flows/README.md) |
    | Workday org data | [Workday org data](../fabric/notebooks/workday-org-data/README.md) |
 
+### Copilot Cost Management (beta)
+
+To collect the tenant credit balance and aggregate service and funding usage, an Entra
+administrator adds the Microsoft Graph **application** permission `CopilotCostManagement.Read.All`
+to the collector app registration and grants admin consent. It also permits access to sensitive
+organizational data. In `Ingest_Studio`, set `ENABLE_COST_MANAGEMENT = True` and run the notebook
+with its existing app credentials. The separate `copilot_cost_*` tables keep daily service usage,
+monthly funding usage and balance snapshots at their original grains; don't add them to the
+overlapping Studio or Cowork totals. The consumption template exposes these aggregates separately;
+the DataHub App shows them in the Consumption overview without applying person-level filters.
+With org-scoped access enabled, only viewers with an `all` scope can see them. The Graph beta API
+isn't supported for production.
+
+### Copilot Studio reports (preview)
+
+The Power Platform reports API is delegated-only, in public preview and unavailable in sovereign
+clouds. Keep the existing licensing flow and CSV exports as fallbacks. To create a separate
+scheduled flow by hand:
+
+1. Follow [Microsoft's report-flow tutorial](https://learn.microsoft.com/power-platform/admin/programmability-tutorial-download-copilot-credit-usage-reports)
+   using **Power Platform for Admins V2** and an **OAuth Connection** signed in by a Global,
+   Power Platform or Dynamics 365 administrator. Generate, poll and download both
+   `FeatureDetailsPerResource` and `BillingDetailsPerEnvironment`, with `Daily` granularity and
+   the previous 14 completed UTC days. Use the service's `Retry-After`, bounded polling and a
+   failed termination for missing headers, a failed operation or a missing filename.
+2. Only after both downloads succeed, compose a JSON object with `startDate` and `endDate` in
+   `YYYY-MM-DD` form and `feature` and `billing` holding the respective download bodies. Preserve
+   the connector's binary wrapper if present. Don't publish an incomplete pair.
+3. Save the object as `StudioReportsPreview_<timestamp>_<guid>.json`, where the UTC timestamp
+   has 21 digits (`yyyyMMddHHmmssfffffff`) and the GUID identifies that run. On Fabric, write to
+   `Files/landing/studio/` in the Lakehouse; on Azure, write to `studio/` in the landing container
+   or the configured SharePoint drop folder. Use a storage connection with write access.
+4. Run `Ingest_Studio` on Fabric or the Azure collection job after the flow finishes. A fresh
+   pair takes precedence over licensing data for the days it covers; exports still take
+   precedence. A stale or missing pair leaves the licensing source in use. A malformed pair fails
+   the load rather than being treated as zero.
+
 ## 3. Verify
 
 1. **The pipeline ran.** In Fabric, open **Monitor** > **Pipeline runs**. Check each activity, not
@@ -323,6 +360,27 @@ WEB=$(get webClientId); READER=$(get sqlReaderClientId); WS=$(get workspace); MI
    az rest -m POST -u $API/groups/$WS/datasets/$(get consumptionModel)/Default.UpdateParameters --resource $PBI -b "{\"updateDetails\": [{\"name\": \"FabricSQLEndpoint\", \"newValue\": \"$(out sqlServerFqdn)\"}, {\"name\": \"LakehouseName\", \"newValue\": \"$(out sqlDatabaseName)\"}]}"
    ```
 5. Run step 5 again, then step 6 for **Analytics Hub Consumption Model**. Share it as in step 7.
+
+**Copilot Cost Management (beta), on Azure.** After enabling credit consumption above, an Entra
+administrator assigns `CopilotCostManagement.Read.All` on Microsoft Graph to the jobs' managed
+identity. In the signed-in Cloud Shell session, after the setup block:
+
+```bash
+grant_cost_management() {
+  local GRAPH ROLE ASSIGNED
+  GRAPH=$(az ad sp show --id 00000003-0000-0000-c000-000000000000 --query id -o tsv) || return
+  ROLE=$(az ad sp show --id "$GRAPH" --query "appRoles[?value=='CopilotCostManagement.Read.All' && isEnabled==\`true\`].id | [0]" -o tsv) || return
+  [ -n "$ROLE" ] && [ -n "$MI" ] || { echo "The Graph role or jobs identity is unavailable."; return 1; }
+  ASSIGNED=$(az rest -u "https://graph.microsoft.com/v1.0/servicePrincipals/$MI/appRoleAssignments" --query "value[?resourceId=='$GRAPH' && appRoleId=='$ROLE'].id | [0]" -o tsv) || return
+  [ -n "$ASSIGNED" ] || az rest -m POST -u "https://graph.microsoft.com/v1.0/servicePrincipals/$MI/appRoleAssignments" -b "{\"principalId\":\"$MI\",\"resourceId\":\"$GRAPH\",\"appRoleId\":\"$ROLE\"}" -o none
+}
+grant_cost_management
+```
+
+Run `put copilotCostManagement true`, then redeploy as in step 5. The permission is broad and
+admin consent is required; the Graph beta API isn't supported for production. The three
+`copilot_cost_*` SQL tables retain separate daily, monthly and snapshot grains. The consumption
+model and DataHub App display these separately from person-level Cowork data.
 
 **Check it.** `az containerapp job execution list -g $RG -n job-vlens-run -o table` shows
 **Succeeded**, and the app shows data. If not, see [Troubleshooting](TROUBLESHOOTING.md).

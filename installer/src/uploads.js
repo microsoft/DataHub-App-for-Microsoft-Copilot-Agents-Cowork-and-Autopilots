@@ -18,8 +18,8 @@ export const UPLOAD_FOLDERS = [UPLOAD_DIR, FEEDBACK_DIR, AGENT365_DIR, WORKDAY_D
 /** Largest file the installer uploads. Bigger exports go through OneLake File Explorer or the Lakehouse. */
 export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 
-/** @typedef {'api' | 'csv' | 'skip'} SourceMode */
-/** @typedef {'core' | 'orgData' | 'workday' | 'm365Activity' | 'm365Usage' | 'agent365' | 'productFeedback' | 'studioCredits' | 'coworkCredits' | 'azureAi' | 'agentEvaluator' | 'defender' | 'resourceGraph'} DataSourceId */
+/** @typedef {'api' | 'reports' | 'csv' | 'skip'} SourceMode */
+/** @typedef {'core' | 'orgData' | 'workday' | 'm365Activity' | 'm365Usage' | 'agent365' | 'productFeedback' | 'studioCredits' | 'copilotCost' | 'coworkCredits' | 'azureAi' | 'agentEvaluator' | 'defender' | 'resourceGraph'} DataSourceId */
 /** @typedef {Record<DataSourceId, SourceMode>} DataSourceModes */
 
 /**
@@ -29,6 +29,7 @@ export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
  * @property {string} description
  * @property {SourceMode[]} modes  In order of preference: the API first when there is one.
  * @property {SourceMode} defaultMode
+ * @property {SourceMode} [optInMode]  First choice when explicitly enabling a skipped optional source.
  * @property {boolean} [locked]  The dashboard is built on it, so it can't be skipped.
  * @property {{ where: string, url: string, files: string }} [export]  Where the admin downloads the CSV.
  * @property {SourceMode[]} [exportModes]  The modes that still need the export. Default csv.
@@ -123,19 +124,35 @@ export const DATA_SOURCES = [
     id: 'studioCredits',
     label: 'Copilot Studio credits',
     description: 'Copilot Studio credits by day, environment, agent and user, from the Power Platform licensing API.',
-    modes: ['api', 'csv', 'skip'],
+    modes: ['reports', 'api', 'csv', 'skip'],
     defaultMode: 'skip',
+    optInMode: 'reports',
     page: 'Consumption Central',
     group: CREDIT_GROUP,
-    modeLabels: { api: 'Connected (Power Automate flow)', csv: 'Upload CSV only' },
+    modeLabels: { api: 'Existing licensing API (Power Automate)', reports: 'New API: Power Platform reports (preview)', csv: 'Upload CSV only' },
     hints: {
       api: 'A daily Power Automate flow reads the licensing API. Needs Power Automate Premium for whoever signs in to the flow; you sign in to its connections once. Exports are optional and win for the months they cover.',
+      reports: 'Preview; requires Power Automate Premium and a Global, Power Platform or Dynamics 365 administrator to sign in to Power Platform for Admins V2. The existing licensing flow also runs; exports take precedence.',
       csv: 'Upload the exports each month. No flow.',
     },
     export: {
       where: 'Power Platform admin center > Licensing > Products > Copilot Studio. Download the Summary, Environments and Agents exports (EntitlementConsumption*_MCSMessages*.csv).',
       url: 'https://admin.powerplatform.microsoft.com/',
       files: 'Up to three CSVs a month. A new file replaces the last one of the same kind.',
+    },
+  },
+  {
+    id: 'copilotCost',
+    label: 'Copilot Cost Management (beta)',
+    description: 'Tenant credit balance and aggregate service and funding usage from Microsoft Graph beta.',
+    modes: ['api', 'skip'],
+    defaultMode: 'skip',
+    optInMode: 'api',
+    page: 'Consumption Central',
+    group: CREDIT_GROUP,
+    modeLabels: { api: 'New API: Graph Cost Management (beta; aggregate totals, not person-level Cowork)' },
+    hints: {
+      api: 'Requires administrator consent for the broad CopilotCostManagement.Read.All application permission. The model and app show tenant balance and aggregate usage separately, not person-level Cowork credits. Beta APIs are not supported for production use.',
     },
   },
   {
@@ -194,7 +211,7 @@ export const DATA_SOURCES = [
 ];
 
 export const DATA_SOURCE_IDS = /** @type {DataSourceId[]} */ (DATA_SOURCES.map((s) => s.id));
-export const MODE_LABELS = /** @type {Record<SourceMode, string>} */ ({ api: 'Connected (API)', csv: 'Upload CSV', skip: 'Skip' });
+export const MODE_LABELS = /** @type {Record<SourceMode, string>} */ ({ api: 'Connected (API)', reports: 'Reports preview', csv: 'Upload CSV', skip: 'Skip' });
 
 /** @param {DataSourceId} id */
 export const dataSource = (id) => /** @type {DataSourceInfo} */ (DATA_SOURCES.find((s) => s.id === id));
@@ -471,7 +488,7 @@ export function modulesFromSources(ds) {
     m365Activity: on('m365Activity'),
     agent365: on('agent365'),
     productFeedback: on('productFeedback'),
-    consumption: on('studioCredits') || on('coworkCredits') || on('azureAi'),
+    consumption: on('studioCredits') || on('copilotCost') || on('coworkCredits') || on('azureAi'),
     agentEvaluator: on('agentEvaluator'),
     m365Usage: ds.m365Usage === 'api',
     defender: on('defender'),
@@ -508,6 +525,7 @@ export function routerSignaturesJson(ds) {
  * @property {{ value: SourceMode, label: string, hint?: string }[]} modes
  * @property {SourceMode} mode
  * @property {boolean} locked
+ * @property {SourceMode} [optInMode]
  * @property {boolean} uploadable  A CSV can be uploaded for it.
  * @property {string} [page]
  * @property {{ where: string, url: string, files: string }} [export]
@@ -528,6 +546,7 @@ export function sourceCards(ds) {
     modes: s.modes.map((m) => ({ value: m, label: modeLabel(s, m), ...(s.hints?.[m] ? { hint: s.hints[m] } : {}) })),
     mode: s.modes.includes(ds[s.id]) ? ds[s.id] : s.defaultMode,
     locked: !!s.locked,
+    ...(s.optInMode ? { optInMode: s.optInMode } : {}),
     uploadable: UPLOADABLE_SOURCES.includes(s.id),
     ...(s.page ? { page: s.page } : {}),
     ...(s.group ? { group: s.group } : {}),

@@ -34,6 +34,8 @@ from urllib.parse import quote
 
 import duckdb
 
+from valuelens_core import studio_reports
+
 from ..dropfolder import open_dropfolder
 from .consumption import GUID, TableState, csv_header, match_files, read_csvs, sql_list, text
 
@@ -55,6 +57,7 @@ NEED_USER = [("User Id",), ("Agent Id",)]
 PAT_API_AGENT = ("StudioApiAgentDaily*.csv",)
 PAT_API_ENTITLEMENT = ("StudioApiEntitlement*.csv",)
 PAT_API_USER = ("StudioApiUserDaily*.csv",)
+REPORT_NAME = re.compile(r"^StudioReportsPreview_(\d{21}_[0-9a-fA-F-]{36})\.json$")
 
 TBL_TENANT = "studio_tenant_daily"
 TBL_AGENT = "studio_agent"
@@ -87,6 +90,15 @@ SCHEMAS = {
                       ("knowledge_sources", V), ("source_file", V)],
     TBL_USER_DAILY: [("usage_date", D), ("user_id", V), ("environment_id", V), ("agent_id", V), ("user_upn", V),
                      ("billed_credit", F), ("non_billed_credit", F), ("source_file", V)],
+}
+REPORT_DETAIL = "studio_report_agent_daily"
+REPORT_SOURCE_PREFIX = "ppac-reports:"
+REPORT_TENANT_SOURCE = "ppac-reports"
+REPORT_SCHEMA = {
+    REPORT_DETAIL: [("usage_date", D), ("agent_id", V), ("resource_type", V), ("product", V),
+                    ("scenario_name", V), ("billable_feature", V), ("channel", V), ("environment_id", V),
+                    ("agent_name", V), ("environment_name", V), ("billed_credit", F), ("non_billed_credit", F),
+                    ("llm_model", V), ("tool_used", V), ("knowledge_sources", V), ("source_file", V)]
 }
 TENANT_KEY = ["usage_date", "environment_id", "billing_plan_id", "capacity_type"]
 AGENT_KEY = ["snapshot_month", "agent_id", "billable_feature", "channel", "environment_id"]
@@ -280,7 +292,7 @@ class StudioIngest:
         if not self.state.exists(table):
             return
         match = " AND ".join(f"{table}.{k} IS NOT DISTINCT FROM s.{k}" for k in keys)
-        self.state.delete(table, f"source_file IN {API_SOURCES} AND EXISTS "
+        self.state.delete(table, f"(source_file IN {API_SOURCES} OR source_file = {text(REPORT_TENANT_SOURCE)}) AND EXISTS "
                                  f"(SELECT 1 FROM (SELECT DISTINCT {', '.join(keys)} FROM {source}) s WHERE {match})")
 
     def exports(self):
@@ -357,6 +369,113 @@ class StudioIngest:
         months = [r[0] for r in self.con.execute(f"SELECT DISTINCT snapshot_month FROM {src} ORDER BY 1").fetchall()]
         log.info("  snapshot month(s): %s", ", ".join(f"{m:%Y-%m}" for m in months))
 
+    def reports(self, pair):
+        if pair is None:
+            return
+        name, start, end, features, billing = pair
+        source = REPORT_SOURCE_PREFIX + REPORT_NAME.fullmatch(name).group(1)
+
+        def label(row, key):
+            value = row.get(key)
+            return value.strip() if value and value.strip() else None
+
+        self.con.execute("""CREATE TEMP TABLE report_features (
+            usage_date DATE, agent_id VARCHAR, resource_type VARCHAR, product VARCHAR, scenario_name VARCHAR,
+            billable_feature VARCHAR, channel VARCHAR, environment_id VARCHAR, agent_name VARCHAR,
+            environment_name VARCHAR, billed_credit DOUBLE, non_billed_credit DOUBLE, llm_model VARCHAR,
+            tool_used VARCHAR, knowledge_sources VARCHAR)""")
+        feature_rows = [(r["consumptiondate"], label(r, "resourceid"), label(r, "resourcetype"),
+                         label(r, "product"), label(r, "scenarioname"), label(r, "feature"),
+                         label(r, "channel"), label(r, "environmentid"), label(r, "resourcename"),
+                         label(r, "environmentname"), r["billedcredits"], r["nonbilledcredits"],
+                         label(r, "llmmodel"), label(r, "toolused"), label(r, "knowledgesources")) for r in features]
+        if feature_rows:
+            self.con.executemany("INSERT INTO report_features VALUES (" + ", ".join(["?"] * 15) + ")", feature_rows)
+        self.con.execute(f"""CREATE TEMP TABLE report_detail AS
+            SELECT usage_date, agent_id, resource_type, product, scenario_name, billable_feature, channel,
+                   environment_id, any_value(agent_name) AS agent_name,
+                   any_value(environment_name) AS environment_name, sum(billed_credit) AS billed_credit,
+                   sum(non_billed_credit) AS non_billed_credit, {_joined('llm_model')}, {_joined('tool_used')},
+                   {_joined('knowledge_sources')}, {text(source)} AS source_file
+            FROM report_features GROUP BY usage_date, agent_id, resource_type, product, scenario_name,
+                 billable_feature, channel, environment_id""")
+        self.con.execute(f"""CREATE TEMP TABLE report_daily AS
+            SELECT usage_date, agent_id, billable_feature, channel, environment_id,
+                   any_value(agent_name) AS agent_name, any_value(environment_name) AS environment_name,
+                   sum(billed_credit) AS billed_credit, sum(non_billed_credit) AS non_billed_credit,
+                   CAST(NULL AS DOUBLE) AS users, {_joined('llm_model')}, {_joined('tool_used')},
+                   {_joined('knowledge_sources')}, {text(source)} AS source_file
+            FROM report_detail GROUP BY usage_date, agent_id, billable_feature, channel, environment_id""")
+        self.con.execute("""CREATE TEMP TABLE report_billing (
+            usage_date DATE, environment_id VARCHAR, environment_name VARCHAR, entitlement_id VARCHAR,
+            billing_policy_id VARCHAR, allocated DOUBLE, prepaid DOUBLE, payg DOUBLE)""")
+        billing_rows = [(r["billeddate"], label(r, "environmentid"), label(r, "environmentname"),
+                         label(r, "entitlementid"), label(r, "billingpolicyid"),
+                         r["allocatedcapacitypackcredits"], r["capacitypackcreditsconsumed"],
+                         r["paygconsumedquantity"]) for r in billing]
+        if billing_rows:
+            self.con.executemany("INSERT INTO report_billing VALUES (?, ?, ?, ?, ?, ?, ?, ?)", billing_rows)
+        self.con.execute(f"""CREATE TEMP TABLE report_tenant AS
+            SELECT usage_date, environment_id, any_value(environment_name) AS environment_name, billing_plan_id,
+                   'Power Platform reports API' AS billing_plan_name, 'MCSMessages' AS capacity_type,
+                   max(allocated) AS entitled_quantity, sum(prepaid) AS prepaid_consumed,
+                   sum(payg) AS payg_consumed, '{REPORT_TENANT_SOURCE}' AS source_file
+            FROM (
+                SELECT usage_date, environment_id, environment_name, entitlement_id AS billing_plan_id,
+                       allocated, prepaid, 0.0 AS payg FROM report_billing WHERE prepaid <> 0 OR allocated IS NOT NULL
+                UNION ALL
+                SELECT usage_date, environment_id, environment_name, billing_policy_id AS billing_plan_id,
+                       NULL AS allocated, 0.0 AS prepaid, payg FROM report_billing WHERE payg <> 0
+            ) t
+            WHERE NOT EXISTS (SELECT 1 FROM {TBL_TENANT} x
+                WHERE (x.source_file IS NULL OR
+                       (x.source_file NOT IN {API_SOURCES} AND x.source_file <> {text(REPORT_TENANT_SOURCE)}))
+                  AND x.usage_date IS NOT DISTINCT FROM t.usage_date
+                  AND x.environment_id IS NOT DISTINCT FROM t.environment_id)
+            GROUP BY usage_date, environment_id, billing_plan_id""")
+        day_predicate = f"usage_date BETWEEN {text(start.isoformat())} AND {text(end.isoformat())}"
+        self.state.delete(REPORT_DETAIL, f"source_file = {text(source)}")
+        self.state.merge(REPORT_DETAIL, "report_detail", [*AGENT_DAILY_KEY, "resource_type", "product",
+                                                         "scenario_name", "source_file"])
+        self.state.delete(TBL_AGENT_DAILY, day_predicate)
+        self.state.merge(TBL_AGENT_DAILY, "report_daily", AGENT_DAILY_KEY)
+        self.state.delete(TBL_TENANT, f"{day_predicate} AND (source_file IN {API_SOURCES} OR "
+                                      f"source_file = {text(REPORT_TENANT_SOURCE)})")
+        self.state.merge(TBL_TENANT, "report_tenant", TENANT_KEY)
+
+        months = {r[0] for r in self.con.execute(f"""SELECT DISTINCT CAST(date_trunc('month', usage_date) AS DATE)
+            FROM {TBL_AGENT_DAILY} WHERE starts_with(source_file, ?)""", [REPORT_SOURCE_PREFIX]).fetchall()}
+        months.update((start.replace(day=1), end.replace(day=1)))
+        months -= self._covered(TBL_AGENT)
+        if months:
+            month_list = sql_list(month.isoformat() for month in sorted(months))
+            self.con.execute(f"""CREATE TEMP TABLE report_monthly AS
+                SELECT CAST(date_trunc('month', usage_date) AS DATE) AS snapshot_month, any_value(agent_name) AS agent_name,
+                       agent_id, product, billable_feature, sum(billed_credit) AS billed_credit,
+                       sum(non_billed_credit) AS non_billed_credit, channel, any_value(knowledge_sources) AS knowledge_sources,
+                       any_value(tool_used) AS tool_used, any_value(llm_model) AS llm_model, scenario_name,
+                       environment_id, any_value(environment_name) AS environment_name, '{API_SOURCE}' AS source_file
+                FROM (
+                    SELECT d.usage_date, d.agent_id, d.agent_name, 'Copilot Studio' AS product,
+                           CAST(NULL AS VARCHAR) AS scenario_name, d.billable_feature, d.channel, d.environment_id,
+                           d.environment_name, d.llm_model, d.tool_used, d.knowledge_sources,
+                           d.billed_credit, d.non_billed_credit
+                    FROM {TBL_AGENT_DAILY} d WHERE d.source_file = '{API_SOURCE}' OR d.source_file IS NULL
+                    UNION ALL
+                    SELECT r.usage_date, r.agent_id, r.agent_name, r.product, r.scenario_name, r.billable_feature,
+                           r.channel, r.environment_id, r.environment_name, r.llm_model, r.tool_used, r.knowledge_sources,
+                           r.billed_credit, r.non_billed_credit
+                    FROM {REPORT_DETAIL} r
+                    JOIN (SELECT DISTINCT usage_date, source_file FROM {TBL_AGENT_DAILY}) d
+                      ON r.usage_date = d.usage_date AND r.source_file = d.source_file
+                )
+                WHERE CAST(date_trunc('month', usage_date) AS DATE) IN ({month_list})
+                GROUP BY snapshot_month, agent_id, product, scenario_name, billable_feature, channel, environment_id""")
+            self.state.delete(TBL_AGENT, f"snapshot_month IN ({month_list}) AND source_file = '{API_SOURCE}'")
+            self.state.merge(TBL_AGENT, "report_monthly", AGENT_KEY)
+        self.summary["report_feature_rows"] = len(features)
+        self.summary["report_billing_rows"] = len(billing)
+
     def _n(self, table):
         return self.con.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
 
@@ -383,6 +502,11 @@ class StudioIngest:
                    {_dbl(c.opt('Non-billed credit'))} AS non_billed_credit, {_dbl(c.opt('Users'))} AS users
             FROM raw_api_agent""")
         self.con.execute("DELETE FROM api_rows WHERE usage_date IS NULL OR agent_id IS NULL")
+        if self.state.exists(TBL_AGENT_DAILY):
+            self.con.execute(f"""DELETE FROM api_rows WHERE EXISTS (
+                SELECT 1 FROM {TBL_AGENT_DAILY} r
+                WHERE starts_with(r.source_file, ?) AND r.usage_date = api_rows.usage_date)""",
+                             [REPORT_SOURCE_PREFIX])
 
         # The flow fills environment names from the environments API; the entitlement snapshot fills any it missed.
         e = self.read("raw_api_names", *PAT_API_ENTITLEMENT, api=True)
@@ -671,13 +795,27 @@ def ingest(store, files: dict, *, api=None, today: date | None = None, uploaded:
     today = today or datetime.now(timezone.utc).date()
     run_month = today.replace(day=1)
     months = backfill(files, folders, run_month, root)  # before anything is loaded, so a stop writes nothing
+    pair = None
+    reports = sorted((name for name in files if REPORT_NAME.fullmatch(name)), reverse=True)
+    if reports:
+        name = reports[0]
+        path = Path(files[name])
+        if path.stat().st_size > studio_reports.PACKAGE_LIMIT:
+            raise ValueError(f"{name} exceeds the preview report package limit")
+        start, end, features, billing = studio_reports.parse_pair(path.read_bytes(), today=today)
+        if not features or not billing:
+            log.warning("%s: preview report pair has an empty report; using the existing sources", name)
+        elif (today - end).days <= 3:
+            pair = (name, start, end, features, billing)
+        else:
+            log.warning("%s: preview report pair is stale; using the existing sources", name)
     if uploaded is None:
         uploaded = {rel: Path(p).stat().st_mtime for rel, p in files.items()}
     csvs = [rel for rel in files if rel.lower().endswith(".csv")]
     con = duckdb.connect()
     con.execute("SET TimeZone = 'UTC'")
     try:
-        state = TableState(con, store, SCHEMAS)
+        state = TableState(con, store, {**SCHEMAS, **REPORT_SCHEMA})
         state.load()
         run = StudioIngest(con, state, files, run_month, api=api, uploaded=uploaded, months=months, root=root)
         log.info("studio: %s CSV file(s) in the drop folder; run month %s (UTC)", len(csvs), f"{run_month:%Y-%m}")
@@ -685,6 +823,7 @@ def ingest(store, files: dict, *, api=None, today: date | None = None, uploaded:
         run.api_agents()
         run.api_users()
         run.tenant_from_users()
+        run.reports(pair)
         written = state.save()
     finally:
         con.close()

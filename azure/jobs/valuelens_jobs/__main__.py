@@ -395,6 +395,10 @@ def collect(store, settings, api=None) -> dict:
         else:
             # As in Fabric: without the Azure AI subscription, Copilot pay-as-you-go isn't read either.
             log.info("collect azure_ai: VALUELENS_AZURE_AI_SUBSCRIPTION not set; Azure AI and PAYG skipped")
+        if settings.cost_management and not settings.sample_data:
+            from .collect.cost_management import collect_cost_management
+
+            jobs.append(("cost_management", collect_cost_management))
     if settings.has("agent365"):
         # Before resource_graph, which maps agents to their Agent 365 titles through this table.
         from .collect.agent365 import collect_agent365
@@ -434,9 +438,11 @@ def collect(store, settings, api=None) -> dict:
 
 
 def publish_targets(settings) -> list[str]:
-    from .publish import CONSUMPTION, DEFENDER, RESOURCE_GRAPH
+    from .publish import CONSUMPTION, COST_MANAGEMENT, DEFENDER, RESOURCE_GRAPH
 
     consumption = list(CONSUMPTION) if settings.has("consumption") else []
+    if settings.has("consumption") and settings.cost_management and not settings.sample_data:
+        consumption += list(COST_MANAGEMENT)
     if settings.has("resourceGraph") and not settings.sample_data:
         consumption += list(RESOURCE_GRAPH)
     if settings.sample_data:

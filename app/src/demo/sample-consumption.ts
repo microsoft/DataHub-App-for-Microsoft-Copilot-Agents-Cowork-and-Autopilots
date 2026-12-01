@@ -35,6 +35,7 @@ export const consumptionLast = allDates.at(-1)!;
 export function sampleConsumptionRows(query: string, columns: readonly string[]): unknown[][] | undefined {
     const names = columns.map(nameOf);
     const has = (...keys: string[]) => keys.every(key => names.includes(key));
+    if (query.includes("'Copilot Cost Service Usage'") && query.includes("'Copilot Cost Funding Usage'") && query.includes("'Copilot Cost Balance'")) return [];
     const output = (...records: RecordRow[]) => project(columns, records);
     const range = dateRange(query, "'Reporting Date'[Date]") ?? dateRange(query, "'CreditsWeekly'[MetricDate]") ?? dateRange(query);
     const inside = (value: string) => !range || nativeDate(value) >= range.from && nativeDate(value) <= range.to;
