@@ -107,6 +107,7 @@ against a workspace or a local SQL database.
 | [`docs/`](docs/) | The user pages. Published to the [wiki](https://github.com/microsoft/AnalyticsHub-Dashboard/wiki) on every change | Everyone |
 | [`installer/`](installer/) | `AnalyticsHubInstaller.exe`: sets up, repairs and updates Fabric or Azure installs | Fabric and Azure |
 | [`fabric/`](fabric/) | Notebooks, pipeline, flows and Power BI templates for Fabric. The installer deploys them | Fabric by hand, or to see what's deployed |
+| [`DataHub PowerBI/`](DataHub%20PowerBI/) | The multi-page DataHub Power BI template, connected manually to a DataHub lakehouse | Power BI users and contributors |
 | [`app/`](app/) | The DataHub App: a Fabric app item and the web app's front end on Azure | Fabric by hand, or developers |
 | [`azure/`](azure/) | Bicep, Container Apps jobs, SQL schema, web app and Teams package for Azure | Azure by hand, or developers |
 | [`core/`](core/) | `valuelens_core`, the Python shared by the Azure jobs and the Fabric Defender notebook | Developers |

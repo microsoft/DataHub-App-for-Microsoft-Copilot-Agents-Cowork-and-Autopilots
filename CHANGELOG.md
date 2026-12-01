@@ -20,6 +20,16 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+**New: DataHub Power BI template.** [`DataHub PowerBI/`](DataHub%20PowerBI/README.md) adds a
+single multi-page Power BI template that blends adoption and estimated value with credits, cost
+and spending-policy recommendations. Connect it manually to an existing DataHub Fabric lakehouse
+by entering its SQL endpoint and lakehouse name; the installer does not deploy it. Incremental
+refresh is off, so each refresh loads full history. The
+[instruction guide](docs/POWER-BI-GUIDE.md) covers parameters, pages, org filtering, sharing and
+how to turn incremental refresh on later. A helper,
+`scripts/Restore-DataHub-PowerBI-Defaults.py`, restores parameter defaults that a PBIT export
+cleared.
+
 **Org-scoped access: Power BI role membership is now an administrator step.** The installer and
 the Access Scope notebook no longer assign Power BI role members. They load the scope data and
 refresh the models, and an administrator assigns membership in Power BI Service > semantic model >
