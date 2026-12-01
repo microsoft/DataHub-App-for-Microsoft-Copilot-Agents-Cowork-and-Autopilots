@@ -1,0 +1,36 @@
+EVALUATE
+VAR ServiceRows =
+    SELECTCOLUMNS(
+        TOPN(250, 'Copilot Cost Service Usage', 'Copilot Cost Service Usage'[Usage Date], DESC, 'Copilot Cost Service Usage'[Service], ASC, 'Copilot Cost Service Usage'[Unit], ASC),
+        "Part", "Service",
+        "As Of", 'Copilot Cost Service Usage'[Usage Date],
+        "Category", 'Copilot Cost Service Usage'[Service],
+        "Unit", 'Copilot Cost Service Usage'[Unit],
+        "Consumed", 'Copilot Cost Service Usage'[Consumed Quantity],
+        "Purchased", BLANK(),
+        "Remaining", BLANK()
+    )
+VAR FundingRows =
+    SELECTCOLUMNS(
+        TOPN(250, 'Copilot Cost Funding Usage', 'Copilot Cost Funding Usage'[Usage Month], DESC, 'Copilot Cost Funding Usage'[Funding Class], ASC, 'Copilot Cost Funding Usage'[Unit], ASC),
+        "Part", "Funding",
+        "As Of", 'Copilot Cost Funding Usage'[Usage Month],
+        "Category", 'Copilot Cost Funding Usage'[Funding Class],
+        "Unit", 'Copilot Cost Funding Usage'[Unit],
+        "Consumed", 'Copilot Cost Funding Usage'[Consumed Quantity],
+        "Purchased", BLANK(),
+        "Remaining", BLANK()
+    )
+VAR BalanceRows =
+    SELECTCOLUMNS(
+        TOPN(250, 'Copilot Cost Balance', 'Copilot Cost Balance'[Snapshot At], DESC, 'Copilot Cost Balance'[Billing Method], ASC, 'Copilot Cost Balance'[Unit], ASC),
+        "Part", "Balance",
+        "As Of", 'Copilot Cost Balance'[Snapshot At],
+        "Category", 'Copilot Cost Balance'[Billing Method],
+        "Unit", 'Copilot Cost Balance'[Unit],
+        "Consumed", 'Copilot Cost Balance'[Consumed Quantity],
+        "Purchased", 'Copilot Cost Balance'[Purchased Quantity],
+        "Remaining", 'Copilot Cost Balance'[Remaining Quantity]
+    )
+RETURN
+    UNION(ServiceRows, FundingRows, BalanceRows)

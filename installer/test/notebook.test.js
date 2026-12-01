@@ -173,7 +173,7 @@ test('Studio consumption: per-user API files fill studio_user_daily, look up UPN
   assert.match(all, /an export covers this month, so the API user figures aren't used/);
   assert.match(all, /replace_rows\(umonthly, TBL_USER, f"\{date_in\('snapshot_month', user_months\)\} AND source_file = '\{API_SOURCE\}'"\)/);
   assert.match(all, /write_export\(user, TBL_USER, \["snapshot_month", "user_id", "agent_id"\], covers=\["snapshot_month"\]\)/, 'an export replaces the API rollup for its month');
-  assert.match(all, /api = f"t\.source_file IN \('\{API_SOURCE\}', '\{API_USER_SOURCE\}'\)"[\s\S]*?F\.expr\(f"\{same\(covers\)\} AND \{api\}"\)/, 'the export drops the API rows it covers in the same write');
+  assert.match(all, /api = f"t\.source_file IN \('\{API_SOURCE\}', '\{API_USER_SOURCE\}', '\{REPORT_TENANT_SOURCE\}'\)"[\s\S]*?F\.expr\(f"\{same\(covers\)\} AND \{api\}"\)/, 'the export drops covered licensing and reporting rows in the same write');
   // The per-user cell runs after the per-agent one, which it takes agent names from.
   assert.ok(all.indexOf('user_raw = read(') > all.indexOf('api_raw = read('));
 });

@@ -35,6 +35,8 @@ param runSteps string = 'collect,process,publish,refresh'
 
 @description('Demo mode: the run job publishes the bundled synthetic sample instead of collecting tenant data (VALUELENS_SAMPLE_DATA).')
 param sampleData bool = false
+@description('Collect the optional Microsoft Graph Copilot Cost Management beta data.')
+param copilotCostManagement bool = false
 
 @description('Entra principal that administers SQL. Defaults to the managed identity so the migrate job can create database users.')
 param sqlAdminLogin string = ''
@@ -277,6 +279,7 @@ module apps 'modules/containerapps.bicep' = {
     runSchedule: runSchedule
     runSteps: runSteps
     sampleData: sampleData
+    copilotCostManagement: copilotCostManagement
     storageAccountName: storage.outputs.name
     sqlServerFqdn: sql.outputs.serverFqdn
     sqlDatabaseName: sql.outputs.databaseName

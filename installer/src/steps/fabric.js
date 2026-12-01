@@ -533,6 +533,9 @@ export function notebookSettings(ctx, nb) {
   if (nb.key === 'accessScope') values = { MODE: 'all' };
   /** @type {Record<string, string> | undefined} */
   let expressions = nb.expressions;
+  if (nb.key === 'studioConsumption') {
+    expressions = { ...expressions, ENABLE_COST_MANAGEMENT: config.dataSources.copilotCost === 'api' ? 'True' : 'False' };
+  }
   if (nb.key === 'resourceGraph') {
     const rg = normaliseResourceGraph(config.resourceGraph);
     values = { MANAGEMENT_GROUP: rg.managementGroup ?? '' };
@@ -1131,7 +1134,7 @@ export function sameSchedule(existing, wanted) {
   const b = wanted.configuration;
   const list = (/** @type {any} */ v) => JSON.stringify([...(v ?? [])].sort());
   return (
-    existing?.enabled === true &&
+    existing?.enabled === wanted.enabled &&
     a.type === b.type &&
     a.localTimeZoneId === b.localTimeZoneId &&
     list(a.times) === list(b.times) &&
@@ -1153,14 +1156,17 @@ export async function ensureSchedule(ctx) {
   const wanted = scheduleBody(config.schedule, ctx.now());
   const schedules = await api.fabric.listSchedules(ws, pipelineId);
   const mine = schedules.find((s) => s.id === f.scheduleId);
+  if (wanted.enabled === false && schedules.some((schedule) => schedule.id !== f.scheduleId && schedule.enabled !== false)) {
+    throw new Error('The pipeline has an enabled schedule not owned by this install. Leave it off before continuing.');
+  }
 
   if (mine) {
     if (sameSchedule(mine, wanted)) {
-      ui.ok(`Schedule: ${describeSchedule(config.schedule)}`);
+      ui.ok(`Schedule: ${describeSchedule(config.schedule)}${wanted.enabled ? '' : ' (disabled)'}`);
       return;
     }
     await api.fabric.updateSchedule(ws, pipelineId, mine.id, wanted);
-    ui.ok(`Updated the schedule: ${describeSchedule(config.schedule)}`);
+    ui.ok(`Updated the schedule: ${describeSchedule(config.schedule)}${wanted.enabled ? '' : ' (disabled)'}`);
     return;
   }
   if (schedules.length) {
@@ -1172,5 +1178,10 @@ export async function ensureSchedule(ctx) {
   const created = await api.fabric.createSchedule(ws, pipelineId, wanted);
   f.scheduleId = created?.id;
   ctx.save();
-  ui.ok(`Scheduled ${describeSchedule(config.schedule)}`);
+  if (!wanted.enabled) {
+    if (!f.scheduleId) throw new Error('The pipeline schedule was created without an ID; cannot verify that it is disabled.');
+    const saved = (await api.fabric.listSchedules(ws, pipelineId)).find((schedule) => schedule.id === f.scheduleId);
+    if (!saved || saved.enabled !== false) throw new Error('Could not verify that the pipeline schedule was created disabled.');
+  }
+  ui.ok(`Scheduled ${describeSchedule(config.schedule)}${wanted.enabled ? '' : ' (disabled)'}`);
 }

@@ -890,6 +890,10 @@ per-user figures come from an undocumented API route, so they're best effort. Ex
 accepted: for a month an export covers, its figures are used, and they add users' email
 addresses, the M365 Copilot licence flag and the exact prepaid split.
 
+The new credit APIs are opt-in previews. The Graph Cost Management source collects and displays
+tenant-wide credit aggregates separately from person-level Cowork data. Its service, funding and
+balance figures overlap and must not be added together.
+
 ### Commands
 
 | To | Run |
@@ -898,6 +902,8 @@ addresses, the M365 Copilot licence flag and the exact prepaid split.
 | Upload exports during the install | `install --data productFeedback=csv --csv feedback.csv` |
 | Create the product feedback email flow | `install --data productFeedback=flow --flow-environment https://contoso.crm.dynamics.com` |
 | Read Copilot Studio credits with the flow | `install --data studioCredits=api --flow-environment https://contoso.crm.dynamics.com` |
+| Read preview Studio reports and keep the licensing fallback | `install --data studioCredits=reports --flow-environment https://contoso.crm.dynamics.com` |
+| Read aggregate Copilot Cost Management (Graph beta) | `install --data copilotCost=api` |
 | Have the flows write as the app, with its secret in Key Vault | `install --flow-identity app` |
 | Read Cowork credits with a Dataflow | `install --data coworkCredits=api --viva-partition <id> --viva-query <id>` |
 | Read agent configuration and Foundry from Resource Graph | `install --data resourceGraph=api --arg-management-group <id>` |
@@ -916,9 +922,9 @@ addresses, the M365 Copilot licence flag and the exact prepaid split.
 | Show each viewer only the orgs they're given (opt-in) | `access`, then **Turn on org-scoped access**. See [Org-scoped access](../docs/PERMISSIONS.md#org-scoped-access-row-level-security) |
 
 Source IDs for `--data`: `workday`, `m365Activity`, `agent365`, `productFeedback`,
-`studioCredits`, `coworkCredits`, `azureAi`, `agentEvaluator`, `defender`, `resourceGraph`. Modes:
-`api`, `csv` or `skip` (`defender` and `resourceGraph` take `api` or `skip`, and `workday` takes
-`csv` or `skip`).
+`studioCredits`, `copilotCost`, `coworkCredits`, `azureAi`, `agentEvaluator`, `defender`, `resourceGraph`. Modes:
+`api`, `csv` or `skip` (`studioCredits` also takes `reports`; `copilotCost`, `defender` and
+`resourceGraph` take `api` or `skip`, and `workday` takes `csv` or `skip`).
 For `productFeedback` and `studioCredits`, `flow` is the same as `api`. `--feedback-flow` still
 works: it's the same as `productFeedback=flow`.
 On Azure, `agent365` and `productFeedback` are `csv` or `skip`. `api` warns and uses the exports, as

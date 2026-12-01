@@ -10,6 +10,7 @@ import {
   CONNECT_POLL_MS,
   CONNECT_POLLS,
   CONNECTION_NAMES,
+  connectionSteps,
   ensureFlows,
   FEEDBACK_EXPORT_URL,
   FLOW_FILES,
@@ -45,6 +46,7 @@ import {
   STUDIO_FLOW_DAYS,
   STUDIO_FLOW_NAME,
   studioFlowDefinition,
+  studioReportsFlowDefinition,
 } from '../src/transform/flows.js';
 import { detectSource, UPLOAD_DIR } from '../src/uploads.js';
 import { fakeConnections, fakeCtx, fakeFabric, fakeUi } from './fakes.js';
@@ -86,6 +88,43 @@ const kindOf = (/** @type {string[]} */ headers) => {
   const d = detectSource(headers);
   return d.ok ? d.kind.kind : d.reason;
 };
+
+test('Studio preview reports wait for both report downloads before saving', () => {
+  for (const target of [USER, APP, { endpoint: '', sharePoint: { siteUrl: 'https://example.test', folder: '/reports' } }]) {
+    const def = studioReportsFlowDefinition(target, SCHEDULE);
+    assertWellFormed(def);
+    assert.ok(connectorsUsed(def).includes(CONNECTORS.powerPlatformAdmin.name));
+    for (const [label, report] of [['Feature', 'FeatureDetailsPerResource'], ['Billing', 'BillingDetailsPerEnvironment']]) {
+      assert.equal(def.actions[`Submit_${label}`].inputs.parameters.ReportName, report);
+      assert.equal(def.actions[`Submit_${label}`].inputs.host.operationId, 'GenerateLicensingReport');
+      const submissionCheck = def.actions[`Check_${label}_submission`];
+      assert.ok(submissionCheck.expression.includes(`equals(outputs('Submit_${label}')?['statusCode'], 200)`));
+      assert.ok(submissionCheck.expression.includes(`equals(body('Submit_${label}')?['status'], 'Succeeded')`));
+      assert.ok(submissionCheck.expression.includes(`body('Submit_${label}')?['fileName']`));
+      assert.ok(submissionCheck.expression.includes(`equals(outputs('Submit_${label}')?['statusCode'], 202)`));
+      assert.ok(submissionCheck.expression.includes('Retry-After'));
+      const submissionStatus = def.actions[`Record_${label}_submission`];
+      assert.equal(submissionStatus.inputs.value, `@if(equals(outputs('Submit_${label}')?['statusCode'], 200), body('Submit_${label}')?['status'], 'Running')`);
+      assert.ok(def.actions[`${label}_submission_file`].inputs.value.includes(`body('Submit_${label}')?['fileName']`));
+      const initialWait = def.actions[`Initial_${label}_wait`];
+      assert.equal(initialWait.type, 'If', 'an already-completed connector response must not wait or poll');
+      assert.match(initialWait.expression, /variables\('\w+Status'\).*Running/);
+      const until = def.actions[`Until_${label}_ready`];
+      assert.equal(until.operationOptions, 'FailWhenLimitsReached');
+      assert.equal(until.actions[`Poll_${label}`].inputs.host.operationId, 'GetLicensingReportOperation');
+      assert.ok(until.actions[`Record_${label}_file_name`].inputs.value.includes(`body('Poll_${label}')?['fileName']`));
+      assert.match(until.actions[`Wait_if_${label}_running`].actions[`Check_${label}_retry`].expression, /Retry-After/);
+      assert.equal(def.actions[`Download_${label}`].inputs.host.operationId, 'DownloadLicensingReportFile');
+      assert.equal(def.actions[`Download_${label}`].inputs.parameters.FileName, `@variables('${label}FileName')`);
+      assert.match(def.actions[`Check_${label}_result`].expression, new RegExp(`variables\\('${label}FileName'\\)`));
+    }
+    assert.deepEqual(def.actions.Submit_Billing.runAfter, {
+      Download_Feature: ['Succeeded'], Billing_file_name: ['Succeeded'],
+    });
+    assert.deepEqual(def.actions.Package_reports.runAfter, { Download_Billing: ['Succeeded'] });
+    assert.deepEqual(def.actions.Save_reports.runAfter, { Package_reports: ['Succeeded'] });
+  }
+});
 
 test('hourBefore: an hour before the pipeline, wrapping past midnight', () => {
   assert.deepEqual(hourBefore('02:30'), { hours: [1], minutes: [30] });
@@ -292,6 +331,17 @@ test('flowDefinitions: the user identity by default, the app on request', () => 
   const app = flowDefinitions(config, 'tenant-1').studio.definition;
   assert.deepEqual(connectorsUsed(app), [CONNECTORS.entra.name, CONNECTORS.keyVault.name].sort());
   assert.match(JSON.stringify(app), /"clientId":"app-1"/);
+});
+
+test('reports mode creates both the preview and the licensing fallback', () => {
+  const { config } = fakeCtx();
+  config.dataSources.studioCredits = 'reports';
+  assert.deepEqual(flowsWanted(config), ['studio', 'studioReports']);
+  const definitions = flowDefinitions(config, 'tenant-1');
+  assert.deepEqual(connectorsUsed(definitions.studioReports.definition),
+    [CONNECTORS.powerPlatformAdmin.name, CONNECTORS.storage.name].sort());
+  assert.match(JSON.stringify(definitions.studioReports.definition), /Files\/landing\/studio/);
+  assert.match(connectionSteps(config, 'studioReports')[0], /Power Platform for Admins V2/);
 });
 
 test('planFlows: no follow-up about the feedback flow, just the environment from the list', async () => {
@@ -924,6 +974,21 @@ test('ensureFlows: makes the two connections with their URLs, one sign-in link e
   await ensureFlows(ctx);
   assert.equal(conns.calls.length, calls, 'a flow that is on is left alone');
   assert.equal(pa.calls.filter((x) => x.startsWith('setConnections')).length, 1);
+});
+
+test('ensureFlows: disabled schedules leave flows off and do not touch connections', async () => {
+  const conns = fakeConnections({ signsIn: true });
+  const { ui, text } = fakeUi({ answers: ['check'] });
+  const { ctx, config, dv, pa } = connectCtx({ ui, conns });
+  config.schedule.enabled = false;
+  await ensureFlows(ctx);
+  assert.deepEqual(pa.calls, []);
+  assert.deepEqual(conns.calls, []);
+  assert.equal(dv.flows.get('flow-1').statecode, 0);
+  assert.match(text(), /Save and leave it off/);
+  dv.flows.get('flow-1').statecode = 1;
+  await assert.rejects(ensureFlows(ctx), /must be turned off/);
+  assert.deepEqual(pa.calls, []);
 });
 
 test('ensureFlows: "Do this later" leaves the flow off with its steps, and the next run binds the connections once signed in to', async () => {

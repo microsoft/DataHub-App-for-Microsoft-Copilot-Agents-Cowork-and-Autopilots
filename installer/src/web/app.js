@@ -1250,8 +1250,15 @@ function renderSources(item) {
   const wantsCsv = () => item.cards.some((c) => c.uploadable && modes[c.id] === 'csv');
   const card = (c) => {
     const where = h('p', { class: 'src-where' });
+    const optIn = c.optInMode && !c.locked && !item.lockModes;
+    const enable = optIn ? h('input', { type: 'checkbox', checked: c.mode !== 'skip' }) : null;
+    const radios = [];
     const paint = () => {
       const m = modes[c.id];
+      for (const radio of radios) {
+        radio.disabled = !!enable && !enable.checked;
+        radio.checked = radio.value === m;
+      }
       where.replaceChildren();
       const hint = item.lockModes ? null : c.modes.find((x) => x.value === m)?.hint;
       put(where, [
@@ -1264,18 +1271,24 @@ function renderSources(item) {
     };
     const choices = c.locked || item.lockModes || c.modes.length < 2
       ? h('span', { class: 'opt-tag' }, item.lockModes ? 'Upload CSV' : c.modes.find((m) => m.value === c.mode)?.label ?? 'Always on')
-      : h('fieldset', { class: 'src-modes', 'aria-label': `How ${c.label} arrives` }, c.modes.map((m) => {
+      : h('fieldset', { class: 'src-modes', 'aria-label': `How ${c.label} arrives` }, c.modes.filter((m) => !optIn || m.value !== 'skip').map((m) => {
         const input = h('input', { type: 'radio', name: `src${item.id}-${c.id}`, value: m.value, checked: m.value === c.mode });
+        radios.push(input);
         input.addEventListener('change', () => {
           modes[c.id] = m.value;
           paint();
         });
         return h('label', { class: 'src-mode' }, input, m.label);
       }));
+    if (enable) enable.addEventListener('change', () => {
+      modes[c.id] = enable.checked ? c.optInMode : 'skip';
+      paint();
+    });
     paints.push(paint);
     return h('div', { class: 'src', role: 'group', 'aria-label': c.label },
       h('div', { class: 'src-head' }, h('span', { class: 'src-name' }, c.label), c.locked ? h('span', { class: 'opt-tag' }, 'Always on') : null),
       c.description ? h('span', { class: 'opt-desc' }, c.description) : null,
+      enable ? h('label', { class: 'src-mode' }, enable, 'Enable collection') : null,
       c.locked ? null : choices, where);
   };
   const paints = [];
