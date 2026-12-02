@@ -20,6 +20,12 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+**Fix: the DataHub Power BI template no longer fails refresh when a source is missing.** Every
+table, core ones included, now loads empty with its expected columns when a lakehouse table or
+column is absent; for example, an older `agents_365` without `Creator Id` no longer stops refresh.
+Refresh still fails if the lakehouse has no `dbo` tables at all, so a wrong name or missing access
+stays visible.
+
 **New: DataHub Power BI template.** [`DataHub PowerBI/`](DataHub%20PowerBI/README.md) adds a
 single multi-page Power BI template that blends adoption and estimated value with credits, cost
 and spending-policy recommendations. Connect it manually to an existing DataHub Fabric lakehouse

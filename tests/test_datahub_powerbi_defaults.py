@@ -94,6 +94,40 @@ class DataHubPowerBIDefaultTests(unittest.TestCase):
         self.assertEqual(prompted[-2:], ["RangeStart", "RangeEnd"])
         self.assertEqual([t["name"] for t in model["tables"] if "refreshPolicy" in t], [])
 
+    def test_distributed_template_treats_every_source_as_optional(self):
+        template = Path(__file__).resolve().parents[1] / "DataHub PowerBI" / "DataHub PowerBI Template.pbit"
+        core = {
+            "Chat + Agent Interactions (Audit Logs)": "copilot_interactions_curated",
+            "Copilot Licensed": "copilot_licensed_users",
+            "Chat + Agent Org Data": "copilot_org_data",
+            "Org Attribute Source": "copilot_org_data",
+        }
+        with zipfile.ZipFile(template) as archive:
+            model = json.loads(archive.read("DataModelSchema"))["model"]
+            pending = {}
+            if "UnappliedChanges" in archive.namelist():
+                queries = json.loads(archive.read("UnappliedChanges"))["queries"]
+                pending = {q["name"]: RESTORE.text(q["text"]) for q in queries}
+        guarded = 0
+        for table in model["tables"]:
+            partition, = table["partitions"]
+            if partition["source"]["type"] != "m":
+                continue
+            guarded += 1
+            name, text = table["name"], RESTORE.text(partition["source"]["expression"])
+            self.assertTrue(text.rstrip().endswith("in\n    EnsureColumns"), name)
+            for column in table["columns"]:
+                if column.get("type", "data") == "data":
+                    self.assertIn('{"%s", ' % column["sourceColumn"], text, f"{name}: {column['name']}")
+            if name in core:
+                self.assertIn("__dboTables", text, name)
+                self.assertIn('List.Contains(__dboTables, "%s")' % core[name], text, name)
+            if pending:
+                self.assertEqual(pending[name], text, name)
+        self.assertGreater(guarded, 20)
+        agents, = (t for t in model["tables"] if t["name"] == "Agents 365")
+        self.assertIn("__withCreatorId", RESTORE.text(agents["partitions"][0]["source"]["expression"]))
+
     def test_restores_both_query_copies_preserving_everything_else(self):
         original = fixture()
         rebuilt, changed, label_removed = RESTORE.build(original)
