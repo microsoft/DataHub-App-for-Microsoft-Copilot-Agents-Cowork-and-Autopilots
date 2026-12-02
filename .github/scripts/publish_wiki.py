@@ -34,6 +34,7 @@ PAGES = {
     "docs/ARCHITECTURE.md": "Architecture-and-Costs",
     "docs/PERMISSIONS.md": "Permissions",
     "docs/APP-GUIDE.md": "App-Guide",
+    "docs/POWER-BI-GUIDE.md": "Power-BI-Guide",
     "docs/CUSTOMISE.md": "Customise",
     "docs/CUSTOMIZATION-AND-SECURITY.md": "Security-and-Privacy-Setup",
     "docs/METHODOLOGY.md": "Methodology",

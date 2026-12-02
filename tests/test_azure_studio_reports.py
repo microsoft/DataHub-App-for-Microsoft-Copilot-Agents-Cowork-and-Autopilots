@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import date, datetime, timezone
 
 import duckdb
 import pytest
@@ -139,8 +139,9 @@ def test_reports_outlast_licensing_fallbacks_and_exports_keep_precedence(tmp_pat
         encoding="utf-8")
     files = {NAME: report_file, api_file.name: api_file, tenant_export.name: tenant_export,
              agent_export.name: agent_export}
+    uploaded = {agent_export.name: datetime(2026, 11, 23, tzinfo=timezone.utc).timestamp()}
 
-    studio.ingest(store, files, today=TODAY)
+    studio.ingest(store, files, today=TODAY, uploaded=uploaded)
     valid_report = report_file.read_text(encoding="utf-8")
 
     def assert_precedence():
@@ -153,21 +154,44 @@ def test_reports_outlast_licensing_fallbacks_and_exports_keep_precedence(tmp_pat
         assert sum(row[1] for row in report_rows) == 7.0
         assert sum(row[2] for row in report_rows) == 3.0
         assert [row for row in tenant_rows if row[0] == tenant_export.name] == [(tenant_export.name, 9.0, 1.0)]
+        assert {row[0] for row in tenant_rows} == {tenant_export.name, studio.REPORT_TENANT_SOURCE}
 
     assert_precedence()
     before_invalid = {name: store.path(f"curated/{name}/part-0.parquet").read_bytes()
                       for name in (studio.TBL_TENANT, studio.TBL_AGENT_DAILY, studio.TBL_AGENT)}
     report_file.write_text('{"startDate":"2026-11-20"}', encoding="utf-8")
     with pytest.raises(ValueError, match="complete pair"):
-        studio.ingest(store, files, today=TODAY)
+        studio.ingest(store, files, today=TODAY, uploaded=uploaded)
     assert before_invalid == {name: store.path(f"curated/{name}/part-0.parquet").read_bytes()
                               for name in before_invalid}
     report_file.write_text(valid_report, encoding="utf-8")
 
     # Missing and empty pairs fall back to licensing data without replacing last-good reports.
-    studio.ingest(store, {name: path for name, path in files.items() if name != NAME}, today=TODAY)
+    studio.ingest(store, {name: path for name, path in files.items() if name != NAME},
+                  today=TODAY, uploaded=uploaded)
     assert_precedence()
     package["feature"] = package["feature"].splitlines()[0] + "\n"
     report_file.write_text(json.dumps(package), encoding="utf-8")
-    studio.ingest(store, files, today=TODAY)
+    studio.ingest(store, files, today=TODAY, uploaded=uploaded)
     assert_precedence()
+
+
+def test_agent_export_only_suppresses_api_for_its_upload_month(tmp_path):
+    store = LocalStore(tmp_path / "store")
+    report_file = report(tmp_path / NAME)
+    agent_export = tmp_path / "Agent.csv"
+    agent_export.write_text(
+        "Agent Name,Agent Id,Product,AI Feature/Billable Feature,Billed credit,Non-billed credit,Channel,"
+        "Knowledge Sources,Tool Used,LLM Model,Scenario Name,Environment Id,Environment Name\n"
+        "Agent,agent,Copilot Studio,chat,80,0,web,site,search,gpt-4o,exported,env,Environment\n",
+        encoding="utf-8")
+    files = {NAME: report_file, agent_export.name: agent_export}
+    uploaded = {agent_export.name: datetime(2026, 10, 23, tzinfo=timezone.utc).timestamp()}
+
+    for _ in range(2):
+        studio.ingest(store, files, today=TODAY, uploaded=uploaded)
+        assert rows(store, studio.TBL_AGENT, "snapshot_month, source_file, billed_credit") == [
+            (date(2026, 10, 1), agent_export.name, 80.0),
+            (date(2026, 11, 1), studio.API_SOURCE, 5.0),
+            (date(2026, 11, 1), studio.API_SOURCE, 7.0),
+        ]

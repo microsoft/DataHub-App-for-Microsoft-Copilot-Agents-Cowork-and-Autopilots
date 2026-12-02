@@ -26,6 +26,16 @@ opt-in. Events are replay-safe, other-AI records retain their identity, unobserv
 unknown, and licence/readiness signals require verified source coverage. The main model and Azure
 route are unchanged. See [setup and release-validation gates](docs/M365-USAGE.md).
 
+**New: DataHub Power BI template.** [`DataHub PowerBI/`](DataHub%20PowerBI/README.md) adds a
+single multi-page Power BI template that blends adoption and estimated value with credits, cost
+and spending-policy recommendations. Connect it manually to an existing DataHub Fabric lakehouse
+by entering its SQL endpoint and lakehouse name; the installer does not deploy it. Incremental
+refresh is off, so each refresh loads full history; the template is prewired, so turning it on
+needs no query edits. The [instruction guide](docs/POWER-BI-GUIDE.md) covers parameters, pages,
+org filtering, sharing and how to turn incremental refresh on. A helper,
+`scripts/Restore-DataHub-PowerBI-Defaults.py`, restores parameter defaults that a PBIT export
+cleared.
+
 **Org-scoped access: Power BI role membership is now an administrator step.** The installer and
 the Access Scope notebook no longer assign Power BI role members. They load the scope data and
 refresh the models, and an administrator assigns membership in Power BI Service > semantic model >
