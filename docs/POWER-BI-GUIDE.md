@@ -72,9 +72,11 @@ an imported snapshot does not query the lakehouse on every interaction.
 | GitHub Copilot | `github_ai_usage`, `github_user_map` |
 | Commercial assumptions | `commercial_terms` |
 
-Coverage depends on which feeds you have onboarded. Some missing-source paths
-produce empty tables; this does not mean every missing table or schema mismatch
-is supported. A blank visual is not proof of zero usage.
+Coverage depends on which feeds you have onboarded. Every source is optional: a
+missing table or column loads empty with the expected columns instead of failing
+refresh. Refresh still fails if the lakehouse has no `dbo` tables at all, which
+usually means a wrong lakehouse name or no access. A blank visual is not proof
+of zero usage.
 
 Use the [data dictionary](DATA-DICTIONARY.md), [Fabric ingestion guide](../fabric/notebooks/README.md)
 and [Viva query guide](VIVA-QUERY.md) for collection and schema requirements.
@@ -180,7 +182,8 @@ to make a template portable.
 |---|---|
 | Parameter defaults are blank in the PBIT prompt | Close the prompt, restore defaults, then reopen the template |
 | Server/database connection error | Use the SQL hostname and database name, not a Fabric URL; check sign-in and SQL read permission |
-| Missing table or column | Confirm the `dbo` table names and current ingestion schema |
+| SQL handshake or connection timeout | The network blocks the SQL endpoint: allow outbound TCP 1433 to it, or try another network |
+| Visuals blank after refresh | A table or column is missing and loaded empty; confirm the `dbo` table names and ingestion schema |
 | No credits, cost or feedback | Confirm the relevant feed, toggle and date coverage |
 | New org data is not reflected | Confirm SQL endpoint visibility, then run a full Desktop refresh |
 | A colleague cannot refresh a PBIX | Viewing the imported snapshot does not grant source permissions |

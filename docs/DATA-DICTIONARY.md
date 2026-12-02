@@ -30,9 +30,11 @@ exact column names below (casing and spaces matter).
 
 ## Tier model — core vs optional
 
-Optional sources must **degrade to an empty table with the correct columns** when absent, so the
-template never breaks. Each one is wrapped in `try … otherwise` and switched by its `Enable_*`
-parameter.
+Every source, core included, **degrades to an empty table with the correct columns** when absent,
+so a missing table or column never fails refresh. Core tables are recommended because most pages
+depend on them. Optional sources are also wrapped in `try … otherwise` and switched by their
+`Enable_*` parameter. If the lakehouse has no `dbo` tables at all (wrong name or no access), refresh
+still fails so the mistake is visible.
 
 | # | Dashboard table | Lakehouse Delta name | Tier | Fabric producer | SharePoint producer |
 | --- | --- | --- | --- | --- | --- |
