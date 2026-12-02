@@ -20,8 +20,9 @@ when you open it. Do not commit a populated PBIX to this repository.
 3. Open `DataHub PowerBI Template.pbit` and enter:
    - **Fabric SQL Endpoint:** the server hostname, not a browser URL or full connection string.
    - **Lakehouse Name:** the database/lakehouse containing the curated `dbo` tables.
-4. Review the rate assumptions, then choose **Load**. Each refresh loads full
-   history; incremental refresh is off by default.
+4. Review the rate assumptions, leave `RangeStart` and `RangeEnd` as they are,
+   then choose **Load**. Each refresh loads full history; incremental refresh is
+   off by default.
 5. Sign in with an authorised organisational account that can read the SQL tables.
 6. Check Overview, Adoption, Tasks & Value and Optimise Investment as well as
    Credits and Cost. With curated audit activity, the value pages should show

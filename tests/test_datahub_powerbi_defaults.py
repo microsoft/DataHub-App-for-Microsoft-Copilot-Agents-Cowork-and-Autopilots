@@ -69,6 +69,31 @@ class DataHubPowerBIDefaultTests(unittest.TestCase):
                 self.assertEqual(query["lineageTag"], table["lineageTag"])
                 self.assertEqual(RESTORE.text(query["text"]), RESTORE.text(partition["source"]["expression"]))
 
+    def test_distributed_template_prewires_incremental_refresh(self):
+        template = Path(__file__).resolve().parents[1] / "DataHub PowerBI" / "DataHub PowerBI Template.pbit"
+        audit = "Chat + Agent Interactions (Audit Logs)"
+        with zipfile.ZipFile(template) as archive:
+            model = json.loads(archive.read("DataModelSchema"))["model"]
+            pending = {}
+            if "UnappliedChanges" in archive.namelist():
+                queries = json.loads(archive.read("UnappliedChanges"))["queries"]
+                pending = {q["name"]: RESTORE.text(q["text"]) for q in queries}
+        applied = {e["name"]: RESTORE.text(e["expression"]) for e in model["expressions"]}
+        table, = (t for t in model["tables"] if t["name"] == audit)
+        partition, = table["partitions"]
+        applied[audit] = RESTORE.text(partition["source"]["expression"])
+        self.assertIn("[CreationDate] >= RangeStart and [CreationDate] < RangeEnd", applied[audit])
+        for name in ("RangeStart", "RangeEnd"):
+            self.assertTrue(applied[name].startswith(RESTORE.DEFAULTS[name] + " meta ["), name)
+            self.assertIn('Type="DateTime"', applied[name])
+        if pending:
+            for name in ("RangeStart", "RangeEnd", audit):
+                self.assertEqual(pending[name], applied[name], name)
+        order, = (json.loads(a["value"]) for a in model["annotations"] if a["name"] == "PBI_QueryOrder")
+        prompted = [n for n in order if "IsParameterQuery=true" in applied.get(n, "").replace(" ", "")]
+        self.assertEqual(prompted[-2:], ["RangeStart", "RangeEnd"])
+        self.assertEqual([t["name"] for t in model["tables"] if "refreshPolicy" in t], [])
+
     def test_restores_both_query_copies_preserving_everything_else(self):
         original = fixture()
         rebuilt, changed, label_removed = RESTORE.build(original)

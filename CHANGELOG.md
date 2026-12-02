@@ -24,9 +24,9 @@ Deployment instructions do **not** live here. They live in the READMEs:
 single multi-page Power BI template that blends adoption and estimated value with credits, cost
 and spending-policy recommendations. Connect it manually to an existing DataHub Fabric lakehouse
 by entering its SQL endpoint and lakehouse name; the installer does not deploy it. Incremental
-refresh is off, so each refresh loads full history. The
-[instruction guide](docs/POWER-BI-GUIDE.md) covers parameters, pages, org filtering, sharing and
-how to turn incremental refresh on later. A helper,
+refresh is off, so each refresh loads full history; the template is prewired, so turning it on
+needs no query edits. The [instruction guide](docs/POWER-BI-GUIDE.md) covers parameters, pages,
+org filtering, sharing and how to turn incremental refresh on. A helper,
 `scripts/Restore-DataHub-PowerBI-Defaults.py`, restores parameter defaults that a PBIT export
 cleared.
 

@@ -37,6 +37,8 @@ DEFAULTS = {
         '"Cost Centre; Cost Center; Department; Organisation; Organization; '
         'Business Unit; Business Area; Division"'
     ),
+    "RangeStart": "#datetime(2000, 1, 1, 0, 0, 0)",
+    "RangeEnd": "#datetime(2100, 1, 1, 0, 0, 0)",
 }
 LABEL_PREFIX = "MSIP_Label_"
 

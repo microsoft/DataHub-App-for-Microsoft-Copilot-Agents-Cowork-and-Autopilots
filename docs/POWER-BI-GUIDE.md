@@ -42,6 +42,8 @@ currency and billing period consistent.
 | GitHubEnterpriseSeatPrice | 39 | GitHub Enterprise seat-price assumption |
 | GroupBy_MaxValues | 80 | Org-attribute distinct-value cap; 0 disables the cap |
 | GroupBy_AlwaysKeep | See below | Org attributes retained regardless of the cap |
+| RangeStart | 1 Jan 2000 | Advanced: incremental refresh start; leave as is |
+| RangeEnd | 1 Jan 2100 | Advanced: incremental refresh end; leave as is |
 
 `GroupBy_AlwaysKeep` is a semicolon-separated list:
 
@@ -83,23 +85,31 @@ Incremental refresh is **off**. Every refresh reloads the full history, so data
 added by the installer or the manual notebooks, including backfills of older
 days, always appears.
 
-### Turn on incremental refresh later
+### Turn on incremental refresh
 
-Optional. Do this only after the full history has loaded and the report is published.
+Optional, for large tenants once the report works. The template already has the
+`RangeStart` and `RangeEnd` parameters and the audit-table filter they drive. The
+defaults load all history, so no query edits are needed.
 
-1. In Desktop, create two **Date/Time** parameters named `RangeStart` and `RangeEnd`.
-2. In the **Chat + Agent Interactions (Audit Logs)** query, open **Advanced Editor**
-   and replace `Filtered = Source,` with:
+1. Optional: to load less in Desktop, set `RangeStart` to a recent date in
+   **Transform data > Edit parameters**. After you publish, the service loads the
+   full archive window.
+2. Right-click **Chat + Agent Interactions (Audit Logs)** and choose
+   **Incremental refresh**. Turn it on, archive the history you want to keep
+   (for example 12 months), refresh the last 7 days, select
+   **Only refresh complete days**, then **Apply**.
+3. Publish, then refresh in the service. The first refresh loads the archive.
+   Republishing from Desktop removes the partitions; the next refresh reloads
+   everything.
+4. Scheduled refreshes reload only the last 7 days. After a backfill of older
+   days, import a copy of
+   [`ValueLens_Refresh_Model.ipynb`](../fabric/notebooks/ValueLens_Refresh_Model.ipynb),
+   set `WORKSPACE_ID`, `SEMANTIC_MODEL_ID` and `WRITE_MODE = 'overwrite'`, then
+   run it. This needs a Premium, Premium Per User or Fabric capacity workspace;
+   on Pro, republish instead.
 
-   ```powerquery
-   Filtered = Table.SelectRows(Source, each [CreationDate] >= RangeStart and [CreationDate] < RangeEnd),
-   ```
-
-3. Right-click the table, choose **Incremental refresh**, archive 12 months,
-   refresh the last 7 days, and select **Only refresh complete days**. Publish.
-4. After any later backfill of older days, run one refresh with
-   `applyRefreshPolicy` set to false (enhanced refresh API or XMLA endpoint).
-   Scheduled refreshes do not reload older partitions.
+Without a policy, keep the defaults: a narrower range loads only that range.
+With a policy, the model keeps only the archive window.
 
 ## Read the report
 
