@@ -10,6 +10,7 @@ import { defaultFilters, type FilterState } from "@/lib/filters";
 import {
     activationByOrg,
     activationSummary,
+    adoptionCoworkHours,
     adoptionSummary,
     adoptionSummarySpuw,
     adoptionTrend,
@@ -27,6 +28,7 @@ const modules = [
     { name: "activationByOrg", factory: activationByOrg, columns: liveColumns.activationByOrg },
     { name: "adoptionSummary", factory: adoptionSummary, columns: liveColumns.adoptionSummary },
     { name: "adoptionSummarySpuw", factory: adoptionSummarySpuw, columns: liveColumns.adoptionSummarySpuw },
+    { name: "adoptionCoworkHours", factory: adoptionCoworkHours, columns: liveColumns.adoptionCoworkHours },
     { name: "adoptionTrend", factory: adoptionTrend, columns: liveColumns.adoptionTrend },
     { name: "habitSummary", factory: habitSummary, columns: liveColumns.habitSummary },
     { name: "habitTrend", factory: habitTrend, columns: liveColumns.habitTrend },

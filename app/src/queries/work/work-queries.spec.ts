@@ -31,6 +31,11 @@ const modules = [
     { name: "topOutcome", factory: () => topOutcome(), columns: liveColumns.topOutcome },
     { name: "taskBreakdown", factory: () => taskBreakdown(), columns: liveColumns.taskBreakdown },
     {
+        name: "taskBreakdown (cowork)",
+        factory: () => taskBreakdown({ cowork: true }),
+        columns: liveColumns.taskBreakdownCowork,
+    },
+    {
         name: "surfaceUsage",
         factory: () => surfaceUsage({ lens: "surface" }),
         columns: liveColumns.surfaceUsage,
@@ -151,6 +156,7 @@ describe("work spec field references", () => {
             name: `taskBreakdown (${id})`,
             factory: () => taskBreakdown({ dimension: id }),
         })),
+        { name: "taskBreakdown (cowork)", factory: () => taskBreakdown({ cowork: true }) },
         ...(["surface", "model"] as const).flatMap((lens) =>
             workCohorts.map(({ id }) => ({
                 name: `surfaceUsage (${lens}, ${id})`,
@@ -199,6 +205,20 @@ describe("work spec field references", () => {
             const [, value] = spec.match(/"filter":"datum\.Dimension === '([^']+)'"/) ?? [];
             expect(query, `dimension "${value}" is never produced`).toContain(`"Dimension", "${value}"`);
         }
+        const cowork = taskBreakdown({ cowork: true });
+        const [, value] = JSON.stringify(cowork.vegaLiteSpec).match(/"filter":"datum\.Dimension === '([^']+)'"/) ?? [];
+        expect(cowork.query).toContain(`"Dimension", "${value}"`);
+    });
+
+    // Every Cowork row carries one behaviour, so the Cowork view groups by Cowork's own task category.
+    it("breaks Cowork down by Cowork task category, whatever lens was picked", () => {
+        for (const { id } of taskDimensions) {
+            const { query, vegaLiteSpec } = taskBreakdown({ dimension: id, cowork: true });
+            expect(query).toMatch(/SUMMARIZECOLUMNS\(\s*'Chat \+ Agent Interactions \(Audit Logs\)'\[Cowork Task Category\]/);
+            expect(query).not.toContain("Behavior_Enriched_Full");
+            expect(JSON.stringify(vegaLiteSpec)).toContain('"title":"Share of Cowork tasks"');
+        }
+        expect(JSON.stringify(taskBreakdown().vegaLiteSpec)).toContain('"title":"Share of all tasks"');
     });
 
     it("names the detailed-task lens Task Breakdown", () => {

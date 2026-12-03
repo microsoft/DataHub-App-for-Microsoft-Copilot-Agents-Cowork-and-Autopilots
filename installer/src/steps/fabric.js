@@ -535,6 +535,7 @@ export function notebookSettings(ctx, nb) {
   let expressions = nb.expressions;
   if (nb.key === 'studioConsumption') {
     expressions = { ...expressions, ENABLE_COST_MANAGEMENT: config.dataSources.copilotCost === 'api' ? 'True' : 'False' };
+    values = { ...(values ?? {}), COWORK_GROUP_IDS: config.dataSources.copilotCost === 'api' ? (config.consumption.coworkGroupIds ?? []).join(',') : '' };
   }
   if (nb.key === 'resourceGraph') {
     const rg = normaliseResourceGraph(config.resourceGraph);

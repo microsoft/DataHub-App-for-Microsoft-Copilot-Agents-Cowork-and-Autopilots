@@ -16,16 +16,22 @@ import {
     costValueBySource,
     costValueSpec,
     costValueWindow,
+    HOURS_PER_WEEK_COLUMN,
     organizationValue,
     ORGANIZATION_COLUMN,
     pairTable,
+    TASK_CATEGORY_COLUMN,
+    TASK_GROUP_COLUMN,
     TASK_LABEL_COLUMN,
+    toCoworkValueTree,
     toValueTaskTree,
+    VALUE_PER_WEEK_COLUMN,
     valueByTask,
     valueSummary,
     valueByHabit,
 } from "./index";
 import { liveColumns } from "./live-columns.fixture";
+import { coworkTaskRows } from "./cowork-task-rows.fixture";
 import { toDataTable } from "@/lib/to-data-table";
 import taskRows from "./__fixtures__/value-by-task.rows.json";
 
@@ -38,9 +44,32 @@ const modules = [
     { name: "costValueBySource", factory: () => costValueBySource(), columns: liveColumns.costValueBySource },
     { name: "costValueAgents", factory: () => costValueAgents(), columns: liveColumns.costValueAgents },
     { name: "valueByHabit", factory: () => valueByHabit(), columns: liveColumns.valueByHabit },
+    {
+        name: "valueSummaryCowork",
+        factory: () => valueSummary({ cowork: true }),
+        columns: liveColumns.valueSummaryCowork,
+    },
+    { name: "valueByTaskCowork", factory: () => valueByTask({ cowork: true }), columns: liveColumns.valueByTaskCowork },
+    {
+        name: "organizationValueCowork",
+        factory: () => organizationValue({ cowork: true }),
+        columns: liveColumns.organizationValueCowork,
+    },
 ];
 
-const specModules = [{ name: "valueByTask", factory: () => valueByTask() }];
+const specModules = [
+    {
+        name: "valueByTask",
+        factory: () => valueByTask(),
+        fields: () => Object.values(valueByTask().columnMetadata).map((def) => def.name),
+    },
+    {
+        // Cowork's chart reads the task table its tree builds, not the query's columns.
+        name: "valueByTaskCowork",
+        factory: () => valueByTask({ cowork: true }),
+        fields: () => toCoworkValueTree({ columns: [], rows: [] }, 1).tasks.columns.map((column) => column.name),
+    },
+];
 
 /** Characters `ColumnDef.name` strips from the original DAX column name. */
 function cleanColumnName(original: string): string {
@@ -98,6 +127,13 @@ describe("value query contract", () => {
         expect(query).not.toMatch(/TREATAS|'Effort Scenario'\[Scenario\]\s*=/);
     });
 
+    // The model's weekly measures count part weeks, and not all the same ones.
+    it("reads totals under Cowork, for the page to divide by its whole weeks", () => {
+        for (const factory of [valueSummary, valueByTask, organizationValue]) {
+            expect(factory({ cowork: true }).query).not.toMatch(/Per Week|Annualised/);
+        }
+    });
+
     it("reads hours and habit per person for the same last full month", () => {
         const { query } = valueByHabit();
         expect(query).toContain("[Last Full Month Start]");
@@ -124,11 +160,10 @@ describe("value query contract", () => {
 });
 
 describe("value spec field references", () => {
-    it.each(specModules)("$name only references columns the query returns", ({ factory }) => {
-        const { columnMetadata, vegaLiteSpec } = factory();
-        const available = new Set(Object.values(columnMetadata).map((def) => def.name));
+    it.each(specModules)("$name only references columns its chart data has", ({ factory, fields }) => {
+        const available = new Set(fields());
 
-        for (const field of collectFields(vegaLiteSpec)) {
+        for (const field of collectFields(factory().vegaLiteSpec)) {
             expect(available, `unknown field "${field}"`).toContain(field);
         }
     });
@@ -255,10 +290,70 @@ describe("value task tree", () => {
     });
 });
 
+describe("Cowork value tree", () => {
+    const WEEKS = 8;
+    const { columnMetadata } = valueByTask({ cowork: true });
+    const tableOf = (rows: Record<string, unknown>[]) =>
+        toDataTable(
+            {
+                columns: liveColumns.valueByTaskCowork.map((name) => ({ name })),
+                rows: rows.map((row) => liveColumns.valueByTaskCowork.map((name) => row[name])),
+            } as never,
+            columnMetadata,
+        );
+    const reshaped = coworkTaskRows(WEEKS);
+    const tree = toCoworkValueTree(tableOf(reshaped), WEEKS);
+    const captured = (taskRows as Record<string, unknown>[]).filter((row) => row["[Is Group Total]"] === false);
+    const grand = (taskRows as Record<string, unknown>[]).find((row) => row["[Is Grand Total]"] === true);
+
+    it("lists one row per Cowork task, with nothing nested", () => {
+        expect(tree.rows).toHaveLength(captured.length);
+        expect(tree.rows.some((row) => row._children !== undefined)).toBe(false);
+    });
+
+    it("divides each task's totals by the whole weeks", () => {
+        tree.rows.forEach((row, i) => {
+            const source = captured[i];
+            expect(row[TASK_LABEL_COLUMN]).toBe(source["Chat + Agent Interactions (Audit Logs)[Task Breakdown Category]"]);
+            expect(row[HOURS_PER_WEEK_COLUMN]).toBeCloseTo(source["[Expert Equivalent Hours Per Week]"] as number, 9);
+            expect(row[VALUE_PER_WEEK_COLUMN]).toBeCloseTo(source["[AI Assisted Value Per Week]"] as number, 9);
+        });
+    });
+
+    it("lifts the grand total into a one-row totals table, a week at a time", () => {
+        expect(tree.total?.rows).toHaveLength(1);
+        const [label, share, hours, value] = tree.total?.rows[0] ?? [];
+        expect(label).toBe("Total");
+        expect(share).toBe(grand?.["[Activity Share]"]);
+        expect(hours).toBeCloseTo(grand?.["[Expert Equivalent Hours Per Week]"] as number, 9);
+        expect(value).toBeCloseTo(grand?.["[AI Assisted Value Per Week]"] as number, 9);
+    });
+
+    it("names a blank task Not classified", () => {
+        const first = reshaped.findIndex((row) => row["[Is Grand Total]"] === false);
+        const blank = reshaped.map((row, i) =>
+            i === first ? { ...row, "Chat + Agent Interactions (Audit Logs)[Cowork Task Category]": "" } : row,
+        );
+        expect(toCoworkValueTree(tableOf(blank), WEEKS).rows[0][TASK_LABEL_COLUMN]).toBe("Not classified");
+    });
+
+    it("gives the time-saved chart each task under one Cowork group", () => {
+        const { columns, rows } = tree.tasks;
+        expect(columns.slice(0, 2).map((column) => column.name)).toEqual([TASK_GROUP_COLUMN, TASK_CATEGORY_COLUMN]);
+        expect(rows).toHaveLength(captured.length);
+        expect(new Set(rows.map((row) => row[0]))).toEqual(new Set(["Cowork"]));
+    });
+});
+
 describe("value list caps", () => {
     it.each([
         { name: "agentValue", query: () => agentValue().query, limit: AGENT_VALUE_LIMIT },
         { name: "organizationValue", query: () => organizationValue().query, limit: ORGANIZATION_VALUE_LIMIT },
+        {
+            name: "organizationValueCowork",
+            query: () => organizationValue({ cowork: true }).query,
+            limit: ORGANIZATION_VALUE_LIMIT,
+        },
     ])("$name caps its rows at the limit the subtitle names", ({ query, limit }) => {
         expect(query()).toMatch(new RegExp(`TOPN\\(\\s*${limit},`));
     });

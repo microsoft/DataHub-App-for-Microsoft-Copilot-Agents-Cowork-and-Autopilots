@@ -189,6 +189,7 @@ export const flowIdentity = (config) => (config.target !== 'azure' && config.upl
  * @property {boolean} [landing]  The landing folders exist.
  * @property {string} [vivaPartition]  The Viva Insights partition the Cowork credits Dataflow reads.
  * @property {string} [vivaQuery]  The Viva Insights query it reads.
+ * @property {string[]} [coworkGroupIds]  Entra groups Cowork is enabled for: the Cowork population when Cost Management can't list spending policies.
  * @property {string} [dataflowId]  The Cowork credits Dataflow.
  * @property {string} [dataflowName]
  * @property {string} [dataflowSignature]  What the deployed Dataflow definition was built from.

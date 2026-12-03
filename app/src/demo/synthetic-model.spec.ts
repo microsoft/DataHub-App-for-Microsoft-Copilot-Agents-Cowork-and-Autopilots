@@ -17,7 +17,7 @@ import { describeOrgAttribute, orgValueFilter, withOrgAttribute } from "@/lib/or
 import { glossary, signalImpact } from "@/queries/appendix";
 import { coworkCandidates, coworkReadinessSummary, coworkReadinessByOrg } from "@/queries/agents";
 import { activationSummary, activationByOrg } from "@/queries/adoption";
-import { workSummary } from "@/queries/work";
+import { workSummary, topOutcome } from "@/queries/work";
 
 type Query = { query: string; columnMetadata?: ColumnMetadataMap };
 function answer(source: Query, filters: string[] = []) {
@@ -137,6 +137,14 @@ describe("published synthetic sample adapter", () => {
             expect(sum(values, row => Number(row.Tasks))).toBe(13337);
             expect(sum(values, row => Number(row.Share))).toBeCloseTo(1);
         }
+    });
+    it("breaks Cowork's tasks down by Cowork task category and names its top task from them", () => {
+        const cowork = treatAs("'Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)]", ["Cowork"]);
+        const rows = objects(taskBreakdown({ cowork: true }), [cowork]);
+        expect(new Set(rows.map(row => row.Dimension))).toEqual(new Set(["Cowork task"]));
+        expect(sum(rows, row => Number(row.Tasks))).toBe(samples.activity.filter(row => row.cowork && row.prompt).length);
+        expect(sum(rows, row => Number(row.Share))).toBeCloseTo(1);
+        expect(rows.map(row => row.Category)).toContain(objects(topOutcome(), [cowork])[0]["Top Value Outcome"]);
     });
     it("keeps Cowork cards, table totals and allowance denominators coherent", () => {
         const summary = objects(coworkCreditsSummary())[0];

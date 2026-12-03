@@ -13,6 +13,7 @@ import { adoptUploadedRecord, cloudShellKeepsFiles, cloudShellRecordMessage, com
 import { runWizard } from './server.js';
 import { loadSources } from './sources.js';
 import { azureUploadError } from './steps/data-sources.js';
+import { parseGroupIds } from './steps/consumption.js';
 import { recordWorkspaceGone, staleRecordMessage } from './steps/fabric.js';
 import { SQL_SCALE_UP_COST, sqlFlagFabricError } from './steps/azure/index.js';
 import { AZURE_LARGE_TENANT_SQL_VCORES } from './seats.js';
@@ -97,6 +98,10 @@ Options:
   --viva-query <id>    With install: the Viva Insights partition and query the Cowork credits
                        Dataflow reads (needs coworkCredits=api). Fabric only: on Azure, Cowork
                        credits come from the Consumption Dashboard's CSV export
+  --cowork-groups <ids>
+                       With install: Entra group IDs Cowork is enabled for, comma-separated. The
+                       Cowork population when Cost Management can't list spending policies
+                       (needs copilotCost=api). none clears them
   --arg-management-group <id>
                        With install: the Azure management group Resource Graph reads agents
                        and Foundry from (needs resourceGraph=api). Default: the whole tenant
@@ -183,6 +188,7 @@ export function parseCli(argv, env = process.env) {
       'flow-identity': { type: 'string' },
       'viva-partition': { type: 'string' },
       'viva-query': { type: 'string' },
+      'cowork-groups': { type: 'string' },
       'arg-management-group': { type: 'string' },
       'no-arg-agents': { type: 'boolean' },
       'no-arg-foundry': { type: 'boolean' },
@@ -236,7 +242,7 @@ export function parseCli(argv, env = process.env) {
     secretDays = Number(values['secret-days']);
     if (!Number.isInteger(secretDays) || secretDays < 1 || secretDays > MAX_SECRET_DAYS) throw new Error(`--secret-days must be a whole number from 1 to ${MAX_SECRET_DAYS}.`);
   }
-  const installOnly = ['feedback-flow', 'studio-flow', 'flow-environment', 'flow-identity', 'viva-partition', 'viva-query', 'arg-management-group', 'no-arg-agents', 'no-arg-foundry', 'currency', 'exchange-rate', 'audit-source'].filter((k) => values[/** @type {'feedback-flow'} */ (k)] !== undefined);
+  const installOnly = ['feedback-flow', 'studio-flow', 'flow-environment', 'flow-identity', 'viva-partition', 'viva-query', 'cowork-groups', 'arg-management-group', 'no-arg-agents', 'no-arg-foundry', 'currency', 'exchange-rate', 'audit-source'].filter((k) => values[/** @type {'feedback-flow'} */ (k)] !== undefined);
   if ((values.data?.length || values.csv?.length || installOnly.length) && !['install', 'preview'].includes(command)) {
     throw new Error(`--data, --csv${installOnly.map((k) => ` and --${k}`).join('')} go with install. To add exports later, use upload.`);
   }
@@ -247,6 +253,8 @@ export function parseCli(argv, env = process.env) {
   for (const k of /** @type {const} */ (['viva-partition', 'viva-query'])) {
     if (values[k] !== undefined && !isVivaId(values[k])) throw new Error(`--${k} should be a GUID, as Viva Insights shows it.`);
   }
+  const coworkGroups = values['cowork-groups'] === undefined ? undefined : parseGroupIds(values['cowork-groups']);
+  if (coworkGroups?.error) throw new Error(`--cowork-groups: ${coworkGroups.error}`);
   const argManagementGroup = values['arg-management-group'] === undefined ? undefined : managementGroupId(values['arg-management-group']);
   if (argManagementGroup && !isManagementGroupId(argManagementGroup)) throw new Error('--arg-management-group should be a management group ID, as the Azure portal shows it under Management groups.');
   if (values['no-arg-agents'] && values['no-arg-foundry']) throw new Error('--no-arg-agents and --no-arg-foundry together leave Resource Graph nothing to read. Use --data resourceGraph=skip.');
@@ -326,6 +334,7 @@ export function parseCli(argv, env = process.env) {
     flowIdentity: /** @type {import('./config.js').FlowIdentity | undefined} */ (identity),
     vivaPartition: values['viva-partition']?.trim(),
     vivaQuery: values['viva-query']?.trim(),
+    coworkGroupIds: coworkGroups?.ids,
     argManagementGroup,
     argAgents: values['no-arg-agents'] ? false : undefined,
     argFoundry: values['no-arg-foundry'] ? false : undefined,
@@ -351,10 +360,10 @@ export function version() {
 }
 
 /**
- * Applies --data, the flow flags, the Viva IDs, the currency and the audit source to the install record's answers. The
+ * Applies --data, the flow flags, the Viva IDs, the Cowork groups, the currency and the audit source to the install record's answers. The
  * Data sources screen then opens with them, and --yes takes them as they are.
  * @param {import('./config.js').InstallConfig} config
- * @param {{ dataSources: Partial<import('./uploads.js').DataSourceModes>, feedbackFlow?: boolean, studioFlow?: boolean, flowEnvironment?: string, flowIdentity?: import('./config.js').FlowIdentity, vivaPartition?: string, vivaQuery?: string, argManagementGroup?: string, argAgents?: boolean, argFoundry?: boolean, currency?: string, exchangeRate?: number, auditSource?: import('./catalog.js').AuditSource, graphHistory?: boolean, command?: string }} args
+ * @param {{ dataSources: Partial<import('./uploads.js').DataSourceModes>, feedbackFlow?: boolean, studioFlow?: boolean, flowEnvironment?: string, flowIdentity?: import('./config.js').FlowIdentity, vivaPartition?: string, vivaQuery?: string, coworkGroupIds?: string[], argManagementGroup?: string, argAgents?: boolean, argFoundry?: boolean, currency?: string, exchangeRate?: number, auditSource?: import('./catalog.js').AuditSource, graphHistory?: boolean, command?: string }} args
  */
 export function applyDataFlags(config, args) {
   if (args.auditSource) config.audit = { source: args.auditSource, ...(config.audit?.graphHistory ? { graphHistory: true } : {}) };
@@ -371,6 +380,9 @@ export function applyDataFlags(config, args) {
   if (args.flowIdentity) config.uploads.flowIdentity = args.flowIdentity;
   if (args.vivaPartition) config.consumption.vivaPartition = args.vivaPartition;
   if (args.vivaQuery) config.consumption.vivaQuery = args.vivaQuery;
+  // --cowork-groups none clears them.
+  if (args.coworkGroupIds?.length) config.consumption.coworkGroupIds = args.coworkGroupIds;
+  else if (args.coworkGroupIds) delete config.consumption.coworkGroupIds;
   if (args.argManagementGroup !== undefined || args.argAgents !== undefined || args.argFoundry !== undefined) {
     const rg = (config.resourceGraph = normaliseResourceGraph(config.resourceGraph));
     if (args.argManagementGroup !== undefined && args.argManagementGroup !== rg.managementGroup) {

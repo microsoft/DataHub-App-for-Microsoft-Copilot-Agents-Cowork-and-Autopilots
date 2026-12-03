@@ -34,6 +34,7 @@ param semanticModels = string(union(
 // Extras: remove the // to use one, then redeploy.
 // param sampleData = true
 // param copilotCostManagement = false
+// param coworkGroupIds = ''
 // param askMode = 'create'
 // param auditHistoryDays = 90
 // param runSchedule = '0 3 * * *'

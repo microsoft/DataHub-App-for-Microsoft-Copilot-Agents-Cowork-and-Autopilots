@@ -43,7 +43,9 @@ export const liveColumns = {
         "[PAYG Cost]",
         "[Credits WoW]",
     ],
-    coworkWindowCost: ["[Credits]", "[Prepaid Credits]", "[Cost]"],
+    coworkWindowCost: ["[Credits]", "[Prepaid Credits]", "[Cost]", "[Cowork Credits]", "[Cowork Cost]"],
+    // Declared by the DAX: written after these columns were captured.
+    coworkCreditWeeks: ["[First Week]", "[Last Week]"],
     coworkByGroup: [
         "Group By[Group]",
         "Org[DisplayName]",

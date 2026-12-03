@@ -51,7 +51,7 @@ export function sampleConsumptionRows(query: string, columns: readonly string[])
     const selected = (email: string) => !orgs || orgs.includes(orgByEmail.get(email.toLowerCase()) ?? "(Unassigned)");
     const weekDates = [...new Set(source.PersonServiceCreditsMetrics.map(row => row.MetricDate))].sort();
     const cwPeriod = literals(query, "Cowork Period", "Period")?.[0];
-    const cwWindow = has("Credits Used", "Consuming Users") || has("Allowance Used", "Is Grand Total") || has("Prepaid Credits", "Cost");
+    const cwWindow = has("Credits Used", "Consuming Users") || has("Allowance Used", "Is Grand Total");
     const cwWeeks = cwPeriod ? Number(/\d+/.exec(cwPeriod)?.[0] ?? weekDates.length) : cwWindow ? 4 : weekDates.length;
     const cwFirst = weekDates[Math.max(0, weekDates.length - cwWeeks)];
     const stPeriod = literals(query, "Studio Period", "Period")?.[0];
@@ -105,6 +105,10 @@ export function sampleConsumptionRows(query: string, columns: readonly string[])
         "Studio Last Date": [...source.StudioTenantDaily.map(row => nativeDate(row["Usage Date"]))].sort().at(-1),
         "Azure Last Date": [...source.AzureSolutionSpend.map(row => row.UsageDate)].sort().at(-1),
     });
+    if (has("First Week", "Last Week") && names.length === 2) {
+        const weeks = source.PersonServiceCreditsMetrics.filter(row => row.ServiceName === "Cowork").map(row => nativeDate(row.MetricDate)).sort();
+        return output({ "First Week": weeks[0] ?? null, "Last Week": weeks.at(-1) ?? null });
+    }
     if (has("First Date", "Last Date") && names.length === 2) return output({ "First Date": consumptionFirst, "Last Date": consumptionLast });
     if (has("Cowork Rows", "Studio Rows", "Azure Rows") && names.length === 3) return output({
         "Cowork Rows": cowork.length, "Studio Rows": studio.length, "Azure Rows": azure.length,
@@ -135,7 +139,10 @@ export function sampleConsumptionRows(query: string, columns: readonly string[])
             "Prepaid Cost": ratio(sum(values, credits), cw) * prepaid * prepaidRate, "PAYG Cost": ratio(sum(values, credits), cw) * (cw - prepaid) * rate,
             "Credits WoW": null,
         })));
-    if (has("Credits", "Prepaid Credits", "Cost") && !has("Usage Date")) return output({ Credits: cw, "Prepaid Credits": prepaid, Cost: cwCost });
+    if (has("Credits", "Prepaid Credits", "Cost") && !has("Usage Date")) {
+        const coworkOnly = sum(cowork.filter(row => row.ServiceName === "Cowork"), credits);
+        return output({ Credits: cw, "Prepaid Credits": prepaid, Cost: cwCost, "Cowork Credits": coworkOnly, "Cowork Cost": ratio(coworkOnly, cw) * cwCost });
+    }
     if (has("Studio Cost", "Cowork Cost", "Subscriptions")) return output({ Rows: 0 });
     if (has("Usage Date", "Product", "Credits", "Cost")) return [];
     if (has("Credits Used", "Is Grand Total", "Policy")) {

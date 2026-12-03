@@ -70,6 +70,7 @@ export const liveColumns = {
         "[Agent SPUW]",
         "[Cowork SPUW]",
     ],
+    adoptionCoworkHours: ["[Cowork Hours]"],
     adoptionTrend: [
         "Chat + Agent Interactions (Audit Logs)[WeekStart]",
         "[Licensed]",

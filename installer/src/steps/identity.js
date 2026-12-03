@@ -49,7 +49,7 @@ export const isResumeLater = (err) => /** @type {Error | undefined} */ (err)?.na
 
 /** Permissions some tenants don't have yet, and what happens without them. Their module falls back gracefully. */
 export const OPTIONAL_PERMISSION_EFFECTS = {
-  'CopilotCostManagement.Read.All': 'The beta credit balance and usage reports cannot be collected.',
+  'CopilotCostManagement.Read.All': 'The beta credit balance, usage, Cowork population and Cowork credits cannot be collected.',
   'CopilotPackages.Read.All': 'The Agent 365 registry will fall back to its CSV export.',
   'ThreatHunting.Read.All': "Defender's device and agent probes will be skipped, and the audit load can't read Microsoft Sentinel.",
   'CloudApp-Discovery.Read.All': "Defender's Cloud Discovery probe will be skipped.",

@@ -39,6 +39,8 @@ export const liveColumns = {
     ],
     topOutcome: ["[Top Value Outcome]"],
     taskBreakdown: ["[Dimension]", "[Category]", "[Tasks]", "[Share]"],
+    // Authored contract: the same columns as taskBreakdown, grouped by Cowork Task Category.
+    taskBreakdownCowork: ["[Dimension]", "[Category]", "[Tasks]", "[Share]"],
     surfaceUsage: [
         "[Lens]",
         "[Category]",

@@ -15,12 +15,13 @@ import { Section } from "@/components/section";
 import { SegmentedControl } from "@/components/segmented-control";
 import { useReportingCurrency } from "@/hooks/reporting-currency";
 import { useThemeContext } from "@/hooks/theme.context";
-import { useOrgAttribute } from "@/hooks/filter.context";
+import { useFilterContext, useOrgAttribute } from "@/hooks/filter.context";
+import { formatWholeWeeks, useCoworkWeeks } from "@/hooks/use-cowork-weeks";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { SCENARIOS, useValueAssumptions } from "@/hooks/value-assumptions.context";
 import { gridHeight } from "@/lib/chart-height";
 import { currencySymbol } from "@/lib/currency";
-import { treatAs } from "@/lib/dax-filters";
+import { dateBetween, treatAs } from "@/lib/dax-filters";
 import { formatKpi } from "@/lib/format-kpi";
 import { columnHeat, heatRenderer } from "@/lib/heat";
 import { withIndefiniteArticle, withOrgAttribute } from "@/lib/org-attribute";
@@ -34,6 +35,8 @@ import {
     ORGANIZATION_VALUE_LIMIT,
     organizationValue,
     ORGANIZATION_COLUMN,
+    perWeek,
+    spanWeeks,
     valueSummary,
 } from "@/queries/value";
 import { TaskValueBreakdown } from "./task-value-breakdown";
@@ -60,41 +63,79 @@ function formatWholeCell(value: unknown): string {
     return formatKpi(asNumber(value), "whole");
 }
 
+/** Under Cowork, whether its whole weeks are known, still loading, missing or unreadable. Always ready outside Cowork. */
+type WeeksState = "ready" | "loading" | "none" | "error";
+
+/** As the model's [Projected Annualised Value]: a week's value, 52 times. */
+const WEEKS_PER_YEAR = 52;
+
 /**
  * The report's Estimated Value page, reworked as an explicit assumption model.
  *
  * The numbers are estimates of what the recorded work would have cost at the
  * chosen hourly rate, not booked savings. Value is read first in total, then
  * by Task Category, agent and organization so the assumptions stay visible.
+ * Under Activity = Cowork, Cowork's own value, a week at a time over the whole
+ * weeks Adoption and Cost vs value count, by Cowork task and organization.
  */
 export function EstimatedValueStage() {
     const { rate, setRate, scenario, setScenario } = useValueAssumptions();
     const [draftRate, setDraftRate] = useState(() => String(rate));
     const { theme } = useThemeContext();
     const org = useOrgAttribute();
+    const { filters, applicable } = useFilterContext();
+    const cowork = applicable.includes("audience") && filters.audience === "cowork";
+
+    const coworkWeeks = useCoworkWeeks(cowork);
+    const weeksError = cowork ? coworkWeeks.error : undefined;
+    // Under Cowork, nothing is read until its whole weeks are known.
+    const weeks = cowork && coworkWeeks.loaded ? coworkWeeks.weeks : undefined;
+    const weekCount = weeks ? spanWeeks(weeks) : undefined;
+    const span = weeks ? formatWholeWeeks(weeks) : undefined;
+    const weeksState: WeeksState = !cowork
+        ? "ready"
+        : weeksError !== undefined
+          ? "error"
+          : !coworkWeeks.loaded
+            ? "loading"
+            : weekCount
+              ? "ready"
+              : "none";
+    const detailShown = weeksState === "ready" || weeksState === "loading";
 
     const extra = useMemo(
         () => [
             treatAs("'Hourly Value'[Hourly Value]", [rate]),
             treatAs("'Effort Scenario'[Scenario]", [scenario]),
+            ...(weeks ? [dateBetween("'Calendar'[Date]", weeks.from, weeks.to)] : []),
         ],
-        [rate, scenario],
+        [rate, scenario, weeks],
     );
 
-    const summary = valueSummary();
+    const summary = valueSummary({ cowork });
+    // Cowork's totals wait for the weeks they're divided by.
+    const summaryAsked = !cowork || Boolean(weekCount);
     const summaryResult = useFilteredQuery(
-        { connection: summary.connection, query: summary.query, columnMetadata: summary.columnMetadata },
+        {
+            connection: summary.connection,
+            query: summaryAsked ? summary.query : "",
+            columnMetadata: summary.columnMetadata,
+        },
         { extra },
     );
+    // A kept answer to the other view's query has that view's columns, and a skipped query keeps its last answer.
+    const summaryAnswer =
+        summaryAsked && summaryResult.columnMetadata === summary.columnMetadata ? summaryResult.data : undefined;
     const agents = agentValue();
+    // The agents grid reads Agents activity only, so it's always empty under Cowork.
     const agentResult = useFilteredQuery(
-        { connection: agents.connection, query: agents.query, columnMetadata: agents.columnMetadata },
+        { connection: agents.connection, query: cowork ? "" : agents.query, columnMetadata: agents.columnMetadata },
         { extra },
     );
 
     const summaryRow = useMemo(
-        () => (summaryResult.data?.status === "success" ? toSummaryRow(summaryResult.data.table) : undefined),
-        [summaryResult.data],
+        () => (summaryAnswer?.status === "success" ? toSummaryRow(summaryAnswer.table) : undefined),
+        [summaryAnswer],
     );
     const agentTable = useMemo(
         () =>
@@ -108,6 +149,18 @@ export function EstimatedValueStage() {
     const prefix = currency.prefix;
     const agentHeight = agentTable ? gridHeight(agentTable.rows.length, { max: TABLE_MAX_HEIGHT }) : TABLE_MAX_HEIGHT;
     const assumption = `At ${prefix}${formatKpi(rate, "whole")} an hour, ${scenario.toLowerCase()} effort`;
+
+    // Under Cowork the summary holds totals over the whole weeks, so each weekly figure is counted here.
+    const assistedValue = readNumber(summaryRow, "[AI Assisted Value]");
+    const hoursPerWeek = cowork
+        ? perWeek(readNumber(summaryRow, "[Expert Equivalent Hours]"), weekCount)
+        : readNumber(summaryRow, "[Expert Equivalent Hours Per Week]");
+    const valuePerWeek = cowork ? perWeek(assistedValue, weekCount) : readNumber(summaryRow, "[AI Assisted Value Per Week]");
+    const annualised = !cowork
+        ? readNumber(summaryRow, "[Projected Annualised Value]")
+        : valuePerWeek === undefined
+          ? undefined
+          : valuePerWeek * WEEKS_PER_YEAR;
 
     const commitRate = () => {
         const parsed = Number.parseFloat(draftRate);
@@ -197,9 +250,16 @@ export function EstimatedValueStage() {
                 </div>
             }
         >
-            {summaryResult.data?.status === "error" ? (
-                <QueryError message={summaryResult.data.error.message} onRetry={summaryResult.refetch} />
-            ) : summaryResult.isLoading || !summaryResult.data ? (
+            {weeksError !== undefined ? (
+                <QueryError message={weeksError} onRetry={coworkWeeks.refetch} />
+            ) : weeksState === "none" ? (
+                <QueryEmpty
+                    title="No whole week"
+                    description="Needs a whole Sunday–Saturday week of Cowork activity in these dates."
+                />
+            ) : summaryAnswer?.status === "error" ? (
+                <QueryError message={summaryAnswer.error.message} onRetry={summaryResult.refetch} />
+            ) : weeksState === "loading" || summaryResult.isLoading || !summaryAnswer ? (
                 <div className="grid gap-300 md:grid-cols-2 xl:grid-cols-4">
                     <QueryLoading />
                     <QueryLoading />
@@ -213,105 +273,122 @@ export function EstimatedValueStage() {
                 />
             ) : (
                 <div className="grid gap-300 md:grid-cols-2 xl:grid-cols-4">
-                    <KpiCard
-                        label="Expert-equivalent hours per week"
-                        value={readNumber(summaryRow, "[Expert Equivalent Hours Per Week]")}
-                        format="hours"
-                    />
-                    <KpiCard
-                        label="AI assisted value"
-                        value={readNumber(summaryRow, "[AI Assisted Value]")}
-                        format="currency"
-                        prefix={prefix}
-                        emphasis
-                    />
-                    <KpiCard
-                        label="Annualised value"
-                        value={readNumber(summaryRow, "[Projected Annualised Value]")}
-                        format="currency"
-                        prefix={prefix}
-                    />
-                    <KpiCard
-                        label="Value per week"
-                        value={readNumber(summaryRow, "[AI Assisted Value Per Week]")}
-                        format="currency"
-                        prefix={prefix}
-                    />
+                    <KpiCard label="Expert-equivalent hours per week" value={hoursPerWeek} format="hours" />
+                    <KpiCard label="AI assisted value" value={assistedValue} format="currency" prefix={prefix} emphasis />
+                    <KpiCard label="Annualised value" value={annualised} format="currency" prefix={prefix} />
+                    <KpiCard label="Value per week" value={valuePerWeek} format="currency" prefix={prefix} />
                 </div>
             )}
 
             <p className="max-w-[68ch] text-[length:var(--text-300)] leading-300 text-muted-foreground">
-                {assumption}
+                {span ? `${assumption}, over ${span}. Same weeks as Cost vs value.` : assumption}
             </p>
 
-            <TaskValueBreakdown extra={extra} prefix={prefix} assumption={assumption} />
+            {detailShown && (
+                <TaskValueBreakdown
+                    extra={extra}
+                    prefix={prefix}
+                    assumption={assumption}
+                    cowork={cowork ? { weekCount, span: span ?? "" } : undefined}
+                />
+            )}
 
-            <div className="flex flex-col" style={{ height: agentHeight }}>
-                {agentResult.data?.status === "error" ? (
-                    <QueryError
-                        className="h-full"
-                        message={agentResult.data.error.message}
-                        onRetry={agentResult.refetch}
-                    />
-                ) : agentResult.isLoading || !agentTable ? (
-                    <QueryLoading className="h-full" />
-                ) : agentTable.rows.length === 0 ? (
-                    <QueryEmpty
-                        className="h-full"
-                        title="No agent value in this slice"
-                        description="The agents table is empty when the Activity filter is set to Copilot chat, or when no named agents have recorded sessions."
-                    />
-                ) : (
-                    <DataGrid
-                        columns={agentColumns}
-                        data={agentTable}
-                        defaultSort={[{ columnId: "AI Assisted Value", direction: "desc" }]}
-                        theme={theme}
-                        header={{
-                            title: "Agents",
-                            subtitle:
-                                agentTable.rows.length >= AGENT_VALUE_LIMIT
-                                    ? `Top ${AGENT_VALUE_LIMIT} agents by estimated value`
-                                    : "Named agents, highest estimated value first",
-                        }}
-                    />
-                )}
-            </div>
+            {!cowork && (
+                <div className="flex flex-col" style={{ height: agentHeight }}>
+                    {agentResult.data?.status === "error" ? (
+                        <QueryError
+                            className="h-full"
+                            message={agentResult.data.error.message}
+                            onRetry={agentResult.refetch}
+                        />
+                    ) : agentResult.isLoading || !agentTable ? (
+                        <QueryLoading className="h-full" />
+                    ) : agentTable.rows.length === 0 ? (
+                        <QueryEmpty
+                            className="h-full"
+                            title="No agent value in this slice"
+                            description="The agents table is empty when the Activity filter is set to Copilot chat, or when no named agents have recorded sessions."
+                        />
+                    ) : (
+                        <DataGrid
+                            columns={agentColumns}
+                            data={agentTable}
+                            defaultSort={[{ columnId: "AI Assisted Value", direction: "desc" }]}
+                            theme={theme}
+                            header={{
+                                title: "Agents",
+                                subtitle:
+                                    agentTable.rows.length >= AGENT_VALUE_LIMIT
+                                        ? `Top ${AGENT_VALUE_LIMIT} agents by estimated value`
+                                        : "Named agents, highest estimated value first",
+                            }}
+                        />
+                    )}
+                </div>
+            )}
 
-            <OnDemand
-                id="value-by-org"
-                label={`Show by ${org.noun}`}
-                note={`Active users, weekly hours and value for each ${org.noun}.`}
-            >
-                <OrganizationValue extra={extra} prefix={prefix} currencyCode={currency.code} />
-            </OnDemand>
+            {detailShown && (
+                <OnDemand
+                    id="value-by-org"
+                    label={`Show by ${org.noun}`}
+                    note={
+                        span
+                            ? `Active users, weekly hours and value for each ${org.noun}, over ${span}.`
+                            : `Active users, weekly hours and value for each ${org.noun}.`
+                    }
+                >
+                    <OrganizationValue
+                        extra={extra}
+                        prefix={prefix}
+                        currencyCode={currency.code}
+                        cowork={cowork ? { weekCount } : undefined}
+                    />
+                </OnDemand>
+            )}
         </Section>
     );
 }
 
-/** Value for each organization, summed across the whole population per org, so it waits for a click. */
+/**
+ * Value for each organization, summed across the whole population per org, so it waits for a click.
+ * Under Cowork, hours are its totals divided by the `weekCount` whole weeks; nothing is asked until those are known.
+ */
 function OrganizationValue({
     extra,
     prefix,
     currencyCode,
+    cowork,
 }: {
     extra: readonly string[];
     prefix: string;
     currencyCode: string | undefined;
+    cowork?: { weekCount: number | undefined };
 }) {
     const { theme } = useThemeContext();
     const org = useOrgAttribute();
-    const organizations = useMemo(() => withOrgAttribute(organizationValue(), org), [org]);
+    const coworkView = cowork !== undefined;
+    const weekCount = cowork?.weekCount;
+    const organizations = useMemo(
+        () => withOrgAttribute(organizationValue({ cowork: coworkView }), org),
+        [org, coworkView],
+    );
+    const asked = !coworkView || Boolean(weekCount);
     const organizationResult = useFilteredQuery(
-        { connection: organizations.connection, query: organizations.query },
+        {
+            connection: organizations.connection,
+            query: asked ? organizations.query : "",
+            columnMetadata: organizations.columnMetadata,
+        },
         { extra },
     );
+    const hoursColumn = coworkView ? "Expert Equivalent Hours" : "Expert Equivalent Hours Per Week";
+    // Read each answer with the metadata it was asked with: a kept answer may be for another org attribute.
+    const metadata = organizationResult.columnMetadata ?? organizations.columnMetadata;
+    // The other view's kept answer has the other hours column, and a skipped query keeps its last answer.
+    const answer = asked && metadata?.[`[${hoursColumn}]`] !== undefined ? organizationResult.data : undefined;
     const organizationTable = useMemo(
-        () =>
-            organizationResult.data?.status === "success"
-                ? toDataTable(organizationResult.data.table, organizations.columnMetadata)
-                : undefined,
-        [organizationResult.data, organizations.columnMetadata],
+        () => (answer?.status === "success" ? toDataTable(answer.table, metadata) : undefined),
+        [answer, metadata],
     );
     const organizationHeight = organizationTable
         ? gridHeight(organizationTable.rows.length, { max: TABLE_MAX_HEIGHT })
@@ -328,11 +405,14 @@ function OrganizationValue({
                 cellRenderer: formatWholeCell,
             },
             {
-                id: "Expert Equivalent Hours Per Week",
+                id: hoursColumn,
                 header: "Hours per week",
                 width: 136,
                 numericStyling: true,
-                cellRenderer: formatHoursCell,
+                // Dividing every row by the same weeks keeps the column's order.
+                cellRenderer: weekCount
+                    ? (value: unknown) => formatHoursCell(perWeek(asNumber(value), weekCount))
+                    : formatHoursCell,
             },
             {
                 id: "AI Assisted Value",
@@ -345,15 +425,15 @@ function OrganizationValue({
                 }),
             },
         ],
-        [prefix, currencyCode, org.label, organizationTable],
+        [prefix, currencyCode, org.label, organizationTable, hoursColumn, weekCount],
     );
 
     return (
         <div className="flex flex-col" style={{ height: organizationHeight }}>
-            {organizationResult.data?.status === "error" ? (
+            {answer?.status === "error" ? (
                 <QueryError
                     className="h-full"
-                    message={organizationResult.data.error.message}
+                    message={answer.error.message}
                     onRetry={organizationResult.refetch}
                 />
             ) : organizationResult.isLoading || !organizationTable ? (

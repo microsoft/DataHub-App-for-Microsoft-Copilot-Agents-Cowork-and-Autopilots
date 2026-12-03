@@ -5,7 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
-import { CONSUMPTION_COWORK, CONSUMPTION_COWORK_REPORTING } from "@/lib/filter-profiles";
+import { CONSUMPTION_COWORK, CONSUMPTION_COWORK_REPORTING, CONSUMPTION_METADATA } from "@/lib/filter-profiles";
 import type { VisualizationSpec } from "@microsoft/fabric-visuals";
 import type { DataTable } from "@microsoft/fabric-visuals-core";
 import { toRollupTree, type RollupTree } from "@/lib/rollup-tree";
@@ -19,6 +19,7 @@ import {
     TOTAL_COLUMN,
 } from "../shared";
 import byGroupQuery from "./cowork-by-group.dax?raw";
+import creditWeeksQuery from "./cowork-credit-weeks.dax?raw";
 import summaryQuery from "./cowork-credits-summary.dax?raw";
 import weeklyQuery from "./cowork-weekly.dax?raw";
 import weeklyCostSpec from "./cowork-weekly-cost.json";
@@ -79,15 +80,29 @@ const windowCostColumns: ColumnMetadataMap = {
     "[Credits]": { name: "Credits", displayName: "Credits used", format: FORMAT_CREDITS },
     "[Prepaid Credits]": { name: "Prepaid Credits", displayName: "Prepaid credits", format: FORMAT_CREDITS },
     "[Cost]": { name: "Cost", displayName: "Cost", format: FORMAT_MONEY },
+    "[Cowork Credits]": { name: "Cowork Credits", displayName: "Cowork credits", format: FORMAT_CREDITS },
+    "[Cowork Cost]": { name: "Cowork Cost", displayName: "Cowork cost", format: FORMAT_MONEY },
 };
 
 /**
  * Cowork's credits and cost over the dates the report's date filter sets,
  * priced with the Capacity Pack: up to the balance at the prepaid rate, the
  * rest at pay-as-you-go. The Combined page prices them all at pay-as-you-go.
+ * `Credits` and `Cost` count every service in the export, Work IQ too;
+ * `Cowork Credits` and `Cowork Cost` the Cowork service alone.
  */
 export function coworkWindowCost() {
     return { connection, filters: CONSUMPTION_COWORK_REPORTING, query: windowCostQuery, columnMetadata: windowCostColumns };
+}
+
+const creditWeeksColumns: ColumnMetadataMap = {
+    "[First Week]": { name: "First Week", displayName: "First week" },
+    "[Last Week]": { name: "Last Week", displayName: "Last week" },
+};
+
+/** The first and last weeks with Cowork-service credits, each as its week's start, whatever the filters. */
+export function coworkCreditWeeks() {
+    return { connection, filters: CONSUMPTION_METADATA, query: creditWeeksQuery, columnMetadata: creditWeeksColumns };
 }
 
 const GROUP_COLUMN = "Group ByGroup";

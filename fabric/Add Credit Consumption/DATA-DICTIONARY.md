@@ -3,7 +3,7 @@
 The nine Delta tables Consumption Central reads, and what each column means. A tenth,
 [`copilot_payg_spend`](#copilot_payg_spend), is read only by the model the Fabric installer deploys.
 `Ingest_Azure_AI` also writes the [Azure capacity, solution spend and reconciliation](#azure-capacity-solution-spend-and-reconciliation)
-tables.
+tables, and `Ingest_Studio` the [Cowork tables from Copilot Cost Management](#cowork-from-copilot-cost-management).
 
 If you build your own pipeline instead of using the notebooks, match this and the template works
 unchanged. The tables are deliberately close to the source exports — renamed to `snake_case` and
@@ -63,6 +63,92 @@ pricing is unaffected, because the limits already travel inline on the metrics r
 | `included_services` | string | e.g. `Cowork;WorkIQ` |
 
 **Load:** full replace. Small and slow-moving.
+
+---
+
+## Cowork from Copilot Cost Management
+
+`Ingest_Studio` writes these three tables when `ENABLE_COST_MANAGEMENT` is on, from the Microsoft Graph
+beta Copilot Cost Management API. With them, the Viva export is optional for Cowork; the Azure deployment
+writes the same tables. Every read comes before any write. Where a permission is missing, only the tables
+that need it are left as they were, and the run says which permission to grant. Any other failed Cowork read
+leaves all three as they were, with a warning; the other cost tables are still written.
+
+### `copilot_cost_policy`
+
+The tenant's spending policies. One row per policy.
+
+| Column | Type | Notes |
+|---|---|---|
+| `spending_policy_id` | string | |
+| `name` | string | |
+| `plan_limit` | double | Monthly (UTC calendar month) credit limit for the whole policy; null = unlimited |
+| `user_limit` | double | Per-person monthly cap; null = unlimited |
+| `included_services` | string | Enabled services, as Viva writes them, e.g. `Cowork;WorkIQ` |
+| `audience_type` | string | `allUsers` or `selectedGroups` |
+| `status` | string | `enabled`, `disabled`, `provisioning` or `provisioningFailed` |
+| `billing_methods` | string | e.g. `prepaidCredits,payAsYouGo` |
+| `cowork_enabled` | boolean | |
+| `workiq_enabled` | boolean | |
+| `member_count` | long | Members found this run; null where they weren't read, e.g. a disabled policy |
+| `snapshot_at` | timestamp | UTC |
+
+**Load:** full replace.
+
+### `cowork_policy_members`
+
+The Cowork population: the members of each enabled policy with Cowork enabled. A selected-groups policy's
+members are its groups' users, nested groups included; an all-users policy's are every enabled member
+(not guest) user. Disabled accounts are left out. **One row per person × policy.** When no policy can be
+read, or none has Cowork enabled, the members are those of the Cowork groups the installer set
+(`COWORK_GROUP_IDS`), with `source` = `groups`.
+
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | string | Entra object ID, lower case |
+| `user_principal_name` | string | Lower case; null where unknown |
+| `spending_policy_id` | string | Null for `groups` rows |
+| `group_id` | string | The group the person is a member through (the lowest ID if several); null for an all-users policy |
+| `source` | string | `api` (spending policies) or `groups` (the Cowork group IDs) |
+| `is_primary` | boolean | The policy the person's Cowork credits go to; one per person per run |
+| `first_seen_date` | date | First run that found the person in the policy |
+| `last_seen_date` | date | Last run that did |
+| `is_current` | boolean | Found by the latest run that read the members. These rows are the Cowork population. |
+
+**Merge key:** `user_id`, `spending_policy_id`, `source`. Rows a run doesn't find keep their history, with
+`is_current` false. A run that can't read the members leaves every row as it was.
+
+### `cowork_credits_api_weekly`
+
+Cowork and Work IQ credits per person, in `viva_credits_weekly`'s shape plus two columns.
+**One row per person × service × policy × week.** History starts at the first run, which reads 26 weeks
+back; each later run recomputes the weeks of the last 8 days.
+
+The API reports each person's credits per day across all services, and the tenant's credits per day per
+service. A person's credits for a service are their day's credits × that service's share of the
+tenant's day. Exact when the tenant used one service that day; otherwise an **estimate**
+(`is_estimate`), though summed over people each service keeps the tenant's split. A day with credits
+but no tenant service total goes to `service_id` `unattributed` (`Other`).
+
+| Column | Type | Notes |
+|---|---|---|
+| `person_id` | string | **Join key.** UPN in lower case; the Entra object ID where the UPN is unknown |
+| `user_principal_name` | string | |
+| `entra_id` | string | Entra object ID |
+| `people_historical_id` | string | Always null |
+| `service_id` | string | The API's service ID: `cowork`, `workIQ`, … |
+| `service_name` | string | Viva's names: `Cowork`, `WorkIQ`; any other service shows its ID |
+| `spending_policy_id` | string | The policy with the service enabled that the person's credits go to. All-zero GUID = usage outside any policy, as in Viva; null when the policies couldn't be read |
+| `metric_date` | date | Week start, a Sunday, as in Viva |
+| `session_count` | int | Split across services like the credits |
+| `spending_policy_limit` | long | The policy's monthly pool; null when unlimited |
+| `credits_used` | double | |
+| `user_limit` | long | Per-person cap, where the policy sets one |
+| `is_estimate` | boolean | True where any of the row's days was split across services |
+| `days_covered` | int | Days of the week whose usage was read, the same on every row of the week. A day the API has no data for isn't counted, and isn't taken as zero. |
+
+**Merge key:** `person_id`, `service_id`, `spending_policy_id`, `metric_date`. Each run replaces the
+weeks it recomputes.
 
 ---
 
@@ -453,11 +539,14 @@ report's context text on this page still describes the sample data.
 ```
 org_attributes ──────┬── user_principal_name ──── viva_credits_weekly.person_id
                      │                            (identified exports only)
+                     ├── user_principal_name ──── cowork_credits_api_weekly.person_id
                      ├── user_principal_name ──── github_user_map.user_principal_name
                      │                                   └── username ── github_ai_usage
                      └── user_principal_name ──── studio_user.user_email
 
 viva_credits_weekly ── spending_policy_id ─────── viva_spending_policy
+cowork_credits_api_weekly ── spending_policy_id ─ copilot_cost_policy
+cowork_policy_members ── spending_policy_id ───── copilot_cost_policy
 
 studio_tenant_daily ── environment_id ─────────── studio_agent.environment_id
 studio_agent ───────── agent_id ───────────────── studio_user.agent_id

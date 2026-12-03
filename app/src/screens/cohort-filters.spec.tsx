@@ -62,10 +62,10 @@ function card(label: string) {
 }
 
 describe.each([
-    ["Activation", ActivationStage, '"Licensed Total"'],
-    ["Adoption", AdoptionStage, '"Overall Users"'],
-    ["Tasks", TasksStage, '"All Tasks"'],
-] as const)("%s cohort KPIs", (_label, Stage, summaryMarker) => {
+    ["Activation", ActivationStage, '"Licensed Total"', false],
+    ["Adoption", AdoptionStage, '"Overall Users"', true],
+    ["Tasks", TasksStage, '"All Tasks"', true],
+] as const)("%s cohort KPIs", (_label, Stage, summaryMarker, coworkOnly) => {
     it("filters the summary with Cowork, combined filters and cleared filters instead of only highlighting", () => {
         function Page({ filters }: { filters: FilterState }) {
             return (
@@ -80,16 +80,25 @@ describe.each([
                 </FilterContext.Provider>
             );
         }
+        const overall = _label === "Adoption" ? "Overall" : "Everyone";
+        const unlicensed = _label === "Adoption" ? "Unlicensed chat" : "Unlicensed";
         const { rerender } = render(<Page filters={defaultFilters} />);
         expect(card("Cowork").getByText("Cowork")).toBeInTheDocument();
-        const initial = screen.getByText(_label === "Adoption" ? "Overall" : "Everyone").parentElement?.textContent;
+        const initial = screen.getByText(overall).parentElement?.textContent;
         const baseQuery = transport.queries.find(query => query.includes(summaryMarker));
         expect(baseQuery).toBeDefined();
 
         rerender(<Page filters={{ ...defaultFilters, audience: "cowork" }} />);
         const coworkQuery = transport.queries.filter(query => query.includes(summaryMarker)).at(-1);
         expect(coworkQuery).toContain('TREATAS({"Cowork"},');
-        expect(screen.getByText(_label === "Adoption" ? "Overall" : "Everyone").parentElement?.textContent).not.toBe(initial);
+        if (coworkOnly) {
+            // Cowork's own cards only: no everyone-else totals, and no unlicensed chat.
+            expect(card("Cowork").getByText("Cowork")).toBeInTheDocument();
+            expect(screen.queryByText(overall)).toBeNull();
+            expect(screen.queryByText(unlicensed)).toBeNull();
+        } else {
+            expect(screen.getByText(overall).parentElement?.textContent).not.toBe(initial);
+        }
 
         const person = samples.people.find(person => samples.activity.some(row => row.user === person.user && row.cowork))!;
         rerender(<Page filters={{
@@ -107,6 +116,6 @@ describe.each([
 
         rerender(<Page filters={defaultFilters} />);
         expect(transport.queries.filter(query => query.includes(summaryMarker)).at(-1)).toBe(baseQuery);
-        expect(screen.getByText(_label === "Adoption" ? "Overall" : "Everyone").parentElement?.textContent).toBe(initial);
+        expect(screen.getByText(overall).parentElement?.textContent).toBe(initial);
     });
 });

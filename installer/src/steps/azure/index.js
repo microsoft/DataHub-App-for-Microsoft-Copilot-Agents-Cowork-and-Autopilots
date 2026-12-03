@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { GRAPH_APP_ID, azureGraphRolesFor, collectedLabels, ESSENTIAL_MODULES, MODULES, OPTIONAL_MODULES } from '../../catalog.js';
+import { COST_MANAGEMENT_PERMISSIONS, GRAPH_APP_ID, azureGraphRolesFor, collectedLabels, ESSENTIAL_MODULES, MODULES, OPTIONAL_MODULES } from '../../catalog.js';
 import { semanticModelDefinition } from '../../clients/fabric.js';
 import { POWER_BI_APP_ID, adminConsentUrl, apiPermissionsUrl, resolveAppRoles } from '../../clients/graph.js';
 import { apiVersionResolver, armErrors, resourceIdParts, ROLES } from '../../clients/azure.js';
@@ -19,7 +19,7 @@ import { addTrackedSecret, promoteSecret, removeRetired } from '../secrets.js';
 import { manifestVersion, writeTeamsPackage } from '../../azure/teams.js';
 import { askToPublishTeamsApp, checkCatalogAccess, publishTeamsApp, removeTeamsApp, signInForTeamsApp, TEAMS_APP_PENDING, teamsAppPlanRow } from './teams-catalog.js';
 import { APP_ALIAS, CONSUMPTION_ALIAS, EVALUATOR_ALIAS } from '../app.js';
-import { AZURE_AI_ROLES, ensureAzureAiAccess, planConsumption } from '../consumption.js';
+import { AZURE_AI_ROLES, COST_MANAGEMENT_NOTE, ensureAzureAiAccess, planConsumption, planCoworkGroups } from '../consumption.js';
 import { AZURE_LANDING_DIRS, azureDropLabel, azureDropsToSharePoint, ensureFlows, flowsSummary, flowsWanted, offerStudioRun, planFlows } from '../flows.js';
 import { DEFAULT_CURRENCY } from '../../currency.js';
 import { askMoreHistory, askReportingCurrency, askTenantSize, editSchedule, historyChoices, keepAwake, planCosts, PRICING, reloadLine, scaleLine, sizedFor } from '../plan.js';
@@ -84,7 +84,7 @@ export const REQUIRED_ARM_PARAMETERS = [
   'location', 'sqlLocation', 'namePrefix', 'installId', 'tags', 'imageRegistry', 'imageTag', 'imageRegistryResourceId', 'runSchedule', 'runSteps', 'sampleData', 'copilotCostManagement', 'sqlAdminLogin', 'sqlAdminObjectId',
   'sqlAdminPrincipalType', 'sqlMinCapacity', 'sqlMaxCapacity', 'sqlAutoPauseDelayMinutes', 'sqlUseFreeLimit', 'sqlFreeLimitExhaustionBehavior', 'publicNetworkAccess', 'privateDnsZoneMode', 'privateDnsZonesResourceGroupId', 'deployWeb',
   'webMinReplicas', 'webClientId', 'webAppIdUri', 'webAccess', 'modules', 'auditHistoryDays', 'powerBiWorkspaceId', 'semanticModels', 'sqlReaderName', 'sqlReaderClientId',
-  'azureAiSubscriptionId', 'paygSubscriptionIds', 'dropSiteId', 'dropDriveId', 'dropFolder', 'argManagementGroup', 'argAgents', 'argFoundry', 'workdayOutputTable', 'workdayAllowBaseOverwrite', 'reportingCurrency', 'exchangeRate',
+  'azureAiSubscriptionId', 'paygSubscriptionIds', 'coworkGroupIds', 'dropSiteId', 'dropDriveId', 'dropFolder', 'argManagementGroup', 'argAgents', 'argFoundry', 'workdayOutputTable', 'workdayAllowBaseOverwrite', 'reportingCurrency', 'exchangeRate',
   'askMode', 'askEndpoint', 'askDeployment', 'askModelName', 'askModelVersion', 'askSku', 'askCapacity', 'askLocation',
   'dataverseEnvironments',
 ];
@@ -662,7 +662,7 @@ const joinList = (/** @type {string[]} */ names) => (names.length < 3 ? names.jo
 const withThe = (/** @type {string} */ name) => (name.startsWith('the ') ? name : `the ${name}`);
 
 /** Microsoft Graph application permissions the jobs' managed identity needs. @param {import('../../config.js').InstallConfig} config */
-export const azureGraphRoles = (config) => [...azureGraphRolesFor(config.modules), ...(config.modules.consumption && config.dataSources.copilotCost === 'api' && !config.azure?.sampleData ? ['CopilotCostManagement.Read.All'] : []), ...(azureReadsDrop(config) && azureDropsToSharePoint(config.azure) ? ['Sites.Selected'] : [])];
+export const azureGraphRoles = (config) => [...azureGraphRolesFor(config.modules), ...(config.modules.consumption && config.dataSources.copilotCost === 'api' && !config.azure?.sampleData ? COST_MANAGEMENT_PERMISSIONS : []), ...(azureReadsDrop(config) && azureDropsToSharePoint(config.azure) ? ['Sites.Selected'] : [])];
 
 /**
  * The Agent 365 registry on Azure: its CSV export, which you drop where the jobs read it. Asks nothing;
@@ -775,17 +775,18 @@ export async function planAzureConsumption(ctx, subs) {
     ], studioDefault);
     ds.coworkCredits = await ui.select('Cowork credits', [
       { name: 'CSV export', value: 'csv', description: `Drop the Consumption Dashboard's Viva Insights export in the ${AZURE_LANDING_DIRS.viva} folder.` },
-      { name: 'Leave Cowork out', value: 'skip' },
+      { name: 'Leave Cowork out', value: 'skip', description: 'Graph Cost Management, next, can collect Cowork credits instead.' },
     ], cowork);
     let costDefault = ds.copilotCost;
     if (costDefault === 'skip') {
-      ui.note('Graph Cost Management is beta and requires admin consent for the broad CopilotCostManagement.Read.All application permission. The model and app show aggregate totals separately, not person-level Cowork credits.');
-      if (await ui.confirm('Enable Graph Cost Management aggregate collection?', false)) costDefault = 'api';
+      ui.note(COST_MANAGEMENT_NOTE);
+      if (await ui.confirm('Enable Graph Cost Management collection?', false)) costDefault = 'api';
     }
     ds.copilotCost = await ui.select('Microsoft Graph Copilot Cost Management (beta)', [
-      { name: 'New API: collect credit balance and aggregate usage (beta)', value: 'api', description: 'Requires admin consent for the broad CopilotCostManagement.Read.All application permission. It does not provide person-level Cowork credits; aggregate totals are shown separately. Beta APIs are not supported for production.' },
+      { name: 'New API: credit balance, usage, Cowork population and credits (beta)', value: 'api', description: `Requires admin consent for ${COST_MANAGEMENT_PERMISSIONS.join(' and ')}. Cowork credits by person are estimated when someone also uses other Copilot services. Beta APIs are not supported for production.` },
       { name: 'Leave out', value: 'skip' },
     ], costDefault);
+    await planCoworkGroups(ctx);
   }
   // Azure has no Data sources screen: Azure AI is the subscription question below. Left out already
   // (--data azureAi=skip, or an earlier run), it defaults to staying out, so --yes keeps it out.
@@ -1256,6 +1257,7 @@ export function consumptionParameters(config) {
   return {
     azureAiSubscriptionId: param(on && config.dataSources.azureAi === 'api' && cc.azureAccess && cc.azureSubscriptionId ? cc.azureSubscriptionId : ''),
     paygSubscriptionIds: param(on && config.dataSources.azureAi === 'api' ? (cc.paygSubscriptions ?? []).filter((p) => p.access).map((p) => p.subscriptionId).join(',') : ''),
+    coworkGroupIds: param(on && config.dataSources.copilotCost === 'api' ? (cc.coworkGroupIds ?? []).join(',') : ''),
     dropSiteId: param(drop?.siteId ?? ''),
     dropDriveId: param(drop?.driveId ?? ''),
     dropFolder: param(drop?.drivePath ?? ''),
@@ -1636,7 +1638,7 @@ export async function confirmAzurePlan(ctx, pre) {
     const ds = config.dataSources;
     const studio = { api: 'Power Platform licensing API (daily flow)', reports: 'Power Platform reports preview and licensing fallback', csv: 'CSV exports', skip: 'Left out' }[ds.studioCredits] ?? ds.studioCredits;
     ui.info(`Studio:      ${studio}${ds.studioCredits === 'skip' ? '' : `, in ${azureDropLabel(az)}`}`);
-    ui.info(`Copilot cost: ${ds.copilotCost === 'api' ? 'Microsoft Graph Cost Management (beta; aggregate totals, not person-level Cowork)' : 'Left out'}`);
+    ui.info(`Copilot cost: ${ds.copilotCost === 'api' ? `Microsoft Graph Cost Management (beta; Cowork population and credits${config.consumption.coworkGroupIds?.length ? `, ${config.consumption.coworkGroupIds.length} fallback group${config.consumption.coworkGroupIds.length === 1 ? '' : 's'}` : ''})` : 'Left out'}`);
     ui.info(`Cowork:      ${ds.coworkCredits === 'csv' ? 'CSV export' : 'Left out'}`);
     ui.info(`Azure AI:    ${ds.azureAi === 'api' && config.consumption.azureSubscriptionId ? config.consumption.azureSubscriptionName ?? config.consumption.azureSubscriptionId : 'Left out'}`);
   }
