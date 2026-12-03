@@ -19,6 +19,7 @@ import {
     TOTAL_COLUMN,
 } from "../shared";
 import byGroupQuery from "./cowork-by-group.dax?raw";
+import creditSourcesQuery from "./cowork-credit-sources.dax?raw";
 import creditWeeksQuery from "./cowork-credit-weeks.dax?raw";
 import summaryQuery from "./cowork-credits-summary.dax?raw";
 import weeklyQuery from "./cowork-weekly.dax?raw";
@@ -103,6 +104,22 @@ const creditWeeksColumns: ColumnMetadataMap = {
 /** The first and last weeks with Cowork-service credits, each as its week's start, whatever the filters. */
 export function coworkCreditWeeks() {
     return { connection, filters: CONSUMPTION_METADATA, query: creditWeeksQuery, columnMetadata: creditWeeksColumns };
+}
+
+const creditSourcesColumns: ColumnMetadataMap = {
+    "[Viva First Week]": { name: "Viva First Week", displayName: "Viva first week" },
+    "[Viva Last Week]": { name: "Viva Last Week", displayName: "Viva last week" },
+    "[API First Week]": { name: "API First Week", displayName: "API first week" },
+    "[API Last Week]": { name: "API Last Week", displayName: "API last week" },
+};
+
+/**
+ * The weeks of Cowork-service credits each source supplies, as week starts:
+ * Viva Insights' export, and the Cost Management API's weeks after it. An
+ * older template, without CreditsWeekly[CreditsSource], reads Viva alone.
+ */
+export function coworkCreditSources() {
+    return { connection, filters: CONSUMPTION_METADATA, query: creditSourcesQuery, columnMetadata: creditSourcesColumns };
 }
 
 const GROUP_COLUMN = "Group ByGroup";

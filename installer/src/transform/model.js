@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { SETUP_DIR } from '../catalog.js';
 import { currencySymbol } from '../currency.js';
 import { addAccessScope } from './access.js';
+import { addCoworkMembers } from './cowork.js';
 import { addDefender } from './defender.js';
 import { addEvaluatorStatus, addLoadLog } from './load-log.js';
 import { addM365Activity } from './m365.js';
@@ -170,6 +171,7 @@ export function buildModel(template, settings) {
   addDefender(model, !!settings.modules.defender);
   addResourceGraph(model, !!settings.resourceGraph);
   addLoadLog(model);
+  addCoworkMembers(model);
   if (settings.currency) setCurrencySymbol(model, settings.currency);
   if (settings.access) addAccessScope(model, 'valuelens', settings.access);
   return { compatibilityLevel: template.compatibilityLevel, model };

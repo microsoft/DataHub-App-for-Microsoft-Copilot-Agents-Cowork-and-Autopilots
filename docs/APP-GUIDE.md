@@ -12,8 +12,13 @@ Screenshots use synthetic data. Every name in them is invented.
   Cohort KPI cards and their charts use the same applicable selections, including Activity = Cowork;
   selecting a cohort no longer only highlights its card. Clearing filters restores the default view.
 - **Cowork** appears alongside Licensed, Unlicensed and Agents in Activation and Task breakdown,
-  and retains its Adoption card. Activation shows existing Cowork users as a share of active users,
-  like the Agents card, not as licensed Cowork seats. Task breakdown uses existing Cowork tasks and users.
+  and retains its Adoption card. Activity = Cowork shows Cowork's figures alone: Activation counts
+  the members of Cowork spending policies (or the installer's Cowork groups) as Active, Inactive or
+  Outside a policy, Adoption hides Unlicensed chat and trends whole weeks, and Cost vs value sets
+  Cowork credits against Cowork hours. Activation's **How Cowork is counted** note gives the dates,
+  the source and how to compare with the Microsoft 365 admin center.
+- **Lists and notes** stay open or closed per page as you leave them. Download PDF and report packs
+  open everything.
 - **Group by** discovers the supplied org-data attributes, including constant, blank and custom
   columns, plus **User ID** for individual normalized user identifiers. No extra directory properties
   are collected. Existing viewer access restrictions still apply. New attributes become available

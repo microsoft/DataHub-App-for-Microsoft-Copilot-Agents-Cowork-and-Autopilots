@@ -20,6 +20,26 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+**Cowork view.** With Activity = Cowork, every page now shows Cowork's figures alone.
+
+- **Activation:** counts the members of spending policies with Cowork on, read from Copilot Cost
+  Management (beta), as Policy members. They're split into Active, Inactive and Outside a policy.
+  Without a policy, it uses the Cowork groups set with `install --cowork-groups <id>,<id>`.
+- **Adoption:** hides Unlicensed chat. Its trend shows whole Monday–Sunday weeks up to the last
+  complete day, with policy members alongside, so a part week no longer reads as a fall.
+- **Cost vs value:** sets Cowork credits against Cowork's expert-equivalent hours over whole weeks,
+  with no Microsoft 365 Copilot licences. The break-even now reads "Cowork covers its cost if each
+  hour is worth at least $X".
+- **Credits:** Consumption Central takes Cowork credits from Viva Insights for the weeks it covers
+  and from the Cost Management API after that, or for every week when there's no Viva export.
+- **How Cowork is counted:** a note on Activation gives each count's definition, the data's dates
+  and source, and how to compare with the Microsoft 365 admin center.
+- **Agents, Habit formation and Value by habit** keep Cowork's scope too.
+- **Lists and notes** stay open or closed per page.
+
+Cost Management now also needs `GroupMember.Read.All`. Update existing installs so they get the
+updated models, notebooks and app; on Azure this also adds migration `V013`.
+
 **Org-scoped access: Power BI role membership is now an administrator step.** The installer and
 the Access Scope notebook no longer assign Power BI role members. They load the scope data and
 refresh the models, and an administrator assigns membership in Power BI Service > semantic model >

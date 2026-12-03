@@ -681,6 +681,16 @@ The Fabric App gathers the report's pages into eight of its thirteen pages:
   people, matched to org data so the organisation filters apply.
 - **Unlicensed:** active unlicensed users ÷ (org population − licensed users).
 - **Agents:** active users who used an agent ÷ all active users.
+- **Cowork** (Activity = Cowork), once Copilot Cost Management (beta) has loaded the population:
+  - **Policy members:** the current members of spending policies with Cowork on or, where none can
+    be read, of the Cowork groups set in the installer. Only the organisation filters apply.
+  - **Active:** policy members with Cowork activity in the selection. **Inactive:** the rest. A
+    member without a UPN can't be matched to activity, so counts as inactive.
+  - **Outside a policy:** Cowork users who aren't current policy members, such as anyone since
+    removed.
+  - Without the population, the card shows **Used Cowork**: people with Cowork activity.
+  - The Microsoft 365 admin center's **Active Cowork users** also counts scheduled task runs and
+    opens on 28 days: compare it with Active plus Outside a policy over the same dates.
 - **Inventory guard.** Composition figures show only when the licence inventory reconciles: it
   isn't empty, and it holds at least as many people as are seen using a licence. Otherwise they
   are left blank rather than shown as zero.
@@ -696,6 +706,14 @@ user per week, expert-equivalent hours per week, and the top value outcome.
   dates as the other activity cards. Activity = Cowork highlights that card. When Cowork
   telemetry is absent, it shows **No activity**, not a fabricated zero. The Per user / Sessions /
   Hours control changes the weekly trend; the cards retain their sessions-per-user-per-week metric.
+- Under Cowork, the page shows only Cowork: its card, its hours a week over the same whole weeks as
+  Cost vs value ([§8.3](#83-cost-vs-value)), and its top task. Unlicensed chat, licensed chat and
+  agents are hidden.
+- Under Cowork, the weekly trend shows whole Monday–Sunday weeks only, to the **last complete
+  day**: the day before the latest day loaded, or the date filter's end if sooner. A part week at
+  either end would read as a fall. Policy members are drawn alongside: everyone who was a member
+  at any point in the week. Purview can take up to 24 hours to log activity, so the latest days
+  can still fill in.
 
 ### Habit Formation: has it become a habit?
 
@@ -966,7 +984,7 @@ rebuilds its consumption and cost pages.
 
 | Section | Source | How cost is worked out |
 |---|---|---|
-| **Cowork / Work IQ** | Weekly credits per person from Viva Insights (`viva_credits_weekly`), read from a Viva Insights query by a Dataflow Gen2 (`viva_credits_dataflow`) or from the Consumption Dashboard's CSV export. Where both cover a week, the Dataflow's figures are used | Credits up to the Capacity Pack balance are priced at the **prepaid rate**; the rest at the **pay-as-you-go rate**. The pack applies to the credits in the selected period. Week by week it is used up in date order, so later weeks spill into pay-as-you-go first. Blended rate = cost ÷ credits |
+| **Cowork / Work IQ** | Weekly credits per person from Viva Insights (`viva_credits_weekly`), read from a Viva Insights query by a Dataflow Gen2 (`viva_credits_dataflow`) or from the Consumption Dashboard's CSV export. Where both cover a week, the Dataflow's figures are used. For later weeks, or every week without an export, from Copilot Cost Management (beta) (`cowork_credits_api_weekly`), where enabled | Credits up to the Capacity Pack balance are priced at the **prepaid rate**; the rest at the **pay-as-you-go rate**. The pack applies to the credits in the selected period. Week by week it is used up in date order, so later weeks spill into pay-as-you-go first. Blended rate = cost ÷ credits |
 | **Copilot Studio** | By default, a daily flow reads the Power Platform licensing API for credits by agent and day (`studio_agent_daily`) and, best effort, by user and day (`studio_user_daily`). It fills the tenant, agent and user views for days and months no export covers. When only the per-user file lands, the tenant view by day is summed from it (`source_file = 'ppac-api-users'`) for the days and environments nothing else covers, so totals, the month to date and the budget runway aren't blank. This is a floor: credits not tied to a user are missing, and there's no breakdown by feature or model, which needs a Power Platform admin centre export. Power Platform admin centre exports (tenant by day, plus agent and user views) are optional and win for the months they cover. An agent or user export counts for the month, in UTC, that its file arrived in `Files/landing/studio/`, or its `backfill/<YYYY-MM>/` folder's month. The API only sees environments with credits allocated. Without an entitlement snapshot, its credits count as prepaid | The tenant export already splits prepaid from pay-as-you-go credits, and each is priced at its rate. The licensing API gives one tenant-wide prepaid share, applied to every environment. Summed from users, billed credits are split by that share and non-billed credits count as prepaid. Effective rate = cost ÷ credits. Per-agent and per-user cost uses the pay-as-you-go rate |
 | **Azure** | Azure Cost Management export for the whole solution, or Azure AI Foundry spend by model | Actual billed cost, in the export's own currency. The rates don't apply. If neither export is loaded, the section says which to load and the other sections still work |
 
@@ -1057,8 +1075,17 @@ the Agents pair reads high.
 | Figure | Definition |
 |---|---|
 | Return on cost | Value ÷ (licences + credits), under the chosen scenario. The range below it uses the conservative and optimistic scenarios at the same hourly rate |
-| Break-even hourly rate | Hourly rate ÷ return: the rate at which the value would just cover the cost |
+| Break-even hourly rate | Cost ÷ expert-equivalent hours, the same as hourly rate ÷ return: what each hour must be worth for the value to cover the cost |
 | Each pair's return | Its value ÷ its cost. Below 1×, the cost is more than the value set against it |
+
+**Under Activity = Cowork**, the stage sets Cowork's credits against Cowork's work alone: no
+licences, Copilot Studio or Work IQ. It compares whole Sunday–Saturday weeks, as Consumption
+Central's credit weeks run, from Cowork's first use to the last week both models hold, inside the
+date filter. A week in progress counts once it ends. Every weekly figure is a total over those
+weeks ÷ their number, so hours, value and cost share one basis. Break-even reads "Cowork covers its
+cost if each hour is worth at least $X". Cowork credits come from Viva Insights for the weeks it
+covers and from Copilot Cost Management (beta) for later weeks; the API splits each person's day
+between Cowork and Work IQ by the tenant's mix, so it's an estimate on days both were used.
 
 **Agents.** Consumption Central's credits by agent aren't dated. Each Copilot Studio agent's cost is
 Copilot Studio's cost over the dates, split by that agent's share of all the credits held by

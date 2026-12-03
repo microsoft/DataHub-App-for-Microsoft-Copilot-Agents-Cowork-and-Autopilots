@@ -664,7 +664,7 @@ export function CostVsValueStage() {
 
                     <div className="grid grid-cols-1 gap-500 xl:grid-cols-[minmax(0,1fr)_320px]">
                         {convertible ? (
-                            <div className="flex min-w-0 flex-col gap-300">
+                            <div className="flex min-w-0 flex-col gap-300 xl:self-start">
                                 <ChartPanel
                                     result={summary}
                                     table={products}
@@ -697,11 +697,13 @@ export function CostVsValueStage() {
                                 </Panel>
                             </div>
                         ) : (
-                            <div className="min-w-0">
+                            <div className="min-w-0 xl:self-start">
                                 <RatePrompt code={code} />
                             </div>
                         )}
-                        <NoteCard title="How this is worked out" notes={howNotes(data)} />
+                        <div className="xl:self-start">
+                            <NoteCard title="How this is worked out" notes={howNotes(data)} />
+                        </div>
                     </div>
 
                     {counted && convertible && !coworkMode && (

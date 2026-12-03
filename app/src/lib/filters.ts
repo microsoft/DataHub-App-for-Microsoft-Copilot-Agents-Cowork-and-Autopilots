@@ -244,7 +244,8 @@ export function selectedCohort<C extends Cohort>(
 
 /**
  * The Activity filter's label when it picks a group none of a stage's side-by-side
- * `cohorts` covers, so the stage can say why another card is highlighted.
+ * `cohorts` covers, so the stage can say why another card is highlighted, or
+ * why it has nothing to show.
  */
 export function unshownActivity(
     state: FilterState,

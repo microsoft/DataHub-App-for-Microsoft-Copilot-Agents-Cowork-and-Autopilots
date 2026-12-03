@@ -52,16 +52,23 @@ Do these in order. Each link has the steps.
 
 ### Copilot Cost Management (beta)
 
-To collect the tenant credit balance and aggregate service and funding usage, an Entra
-administrator adds the Microsoft Graph **application** permission `CopilotCostManagement.Read.All`
-to the collector app registration and grants admin consent. It also permits access to sensitive
-organizational data. In `Ingest_Studio`, set `ENABLE_COST_MANAGEMENT = True` and run the notebook
-with its existing app credentials. The separate `copilot_cost_*` tables keep daily service usage,
-monthly funding usage and balance snapshots at their original grains; don't add them to the
-overlapping Studio or Cowork totals. The consumption template exposes these aggregates separately;
-the DataHub App shows them in the Consumption overview without applying person-level filters.
-With org-scoped access enabled, only viewers with an `all` scope can see them. The Graph beta API
-isn't supported for production.
+To collect the tenant credit balance, aggregate service and funding usage, and Cowork's population
+and credits, an Entra administrator adds the Microsoft Graph **application** permissions
+`CopilotCostManagement.Read.All` and `GroupMember.Read.All` to the collector app registration and
+grants admin consent. The first also permits access to sensitive organizational data. In
+`Ingest_Studio`, set `ENABLE_COST_MANAGEMENT = True` and run the notebook with its existing app
+credentials. If no spending policy with Cowork on can be read, set `COWORK_GROUP_IDS` to the Entra
+groups Cowork is enabled for: their members become the Cowork population.
+
+The separate `copilot_cost_*` tables keep daily service usage, monthly funding usage and balance
+snapshots at their original grains; don't add them to the overlapping Studio or Cowork totals. The
+consumption template exposes these aggregates separately; the DataHub App shows them in the
+Consumption overview without applying person-level filters. With org-scoped access enabled, only
+viewers with an `all` scope can see them. `cowork_policy_members` and `cowork_credits_api_weekly`
+are person-level: the app's Cowork view counts its population from the first and, for weeks the Viva
+export doesn't cover, its credits from the second. See the
+[data dictionary](../fabric/Add%20Credit%20Consumption/DATA-DICTIONARY.md#cowork-from-copilot-cost-management).
+The Graph beta API isn't supported for production.
 
 ### Copilot Studio reports (preview)
 
@@ -361,25 +368,29 @@ WEB=$(get webClientId); READER=$(get sqlReaderClientId); WS=$(get workspace); MI
 5. Run step 5 again, then step 6 for **Analytics Hub Consumption Model**. Share it as in step 7.
 
 **Copilot Cost Management (beta), on Azure.** After enabling credit consumption above, an Entra
-administrator assigns `CopilotCostManagement.Read.All` on Microsoft Graph to the jobs' managed
-identity. In the signed-in Cloud Shell session, after the setup block:
+administrator assigns `CopilotCostManagement.Read.All` and `GroupMember.Read.All` on Microsoft
+Graph to the jobs' managed identity. In the signed-in Cloud Shell session, after the setup block:
 
 ```bash
 grant_cost_management() {
-  local GRAPH ROLE ASSIGNED
+  local GRAPH ROLE ASSIGNED NAME
   GRAPH=$(az ad sp show --id 00000003-0000-0000-c000-000000000000 --query id -o tsv) || return
-  ROLE=$(az ad sp show --id "$GRAPH" --query "appRoles[?value=='CopilotCostManagement.Read.All' && isEnabled==\`true\`].id | [0]" -o tsv) || return
-  [ -n "$ROLE" ] && [ -n "$MI" ] || { echo "The Graph role or jobs identity is unavailable."; return 1; }
-  ASSIGNED=$(az rest -u "https://graph.microsoft.com/v1.0/servicePrincipals/$MI/appRoleAssignments" --query "value[?resourceId=='$GRAPH' && appRoleId=='$ROLE'].id | [0]" -o tsv) || return
-  [ -n "$ASSIGNED" ] || az rest -m POST -u "https://graph.microsoft.com/v1.0/servicePrincipals/$MI/appRoleAssignments" -b "{\"principalId\":\"$MI\",\"resourceId\":\"$GRAPH\",\"appRoleId\":\"$ROLE\"}" -o none
+  for NAME in CopilotCostManagement.Read.All GroupMember.Read.All; do
+    ROLE=$(az ad sp show --id "$GRAPH" --query "appRoles[?value=='$NAME' && isEnabled==\`true\`].id | [0]" -o tsv) || return
+    [ -n "$ROLE" ] && [ -n "$MI" ] || { echo "The Graph role $NAME or jobs identity is unavailable."; return 1; }
+    ASSIGNED=$(az rest -u "https://graph.microsoft.com/v1.0/servicePrincipals/$MI/appRoleAssignments" --query "value[?resourceId=='$GRAPH' && appRoleId=='$ROLE'].id | [0]" -o tsv) || return
+    [ -n "$ASSIGNED" ] || az rest -m POST -u "https://graph.microsoft.com/v1.0/servicePrincipals/$MI/appRoleAssignments" -b "{\"principalId\":\"$MI\",\"resourceId\":\"$GRAPH\",\"appRoleId\":\"$ROLE\"}" -o none || return
+  done
 }
 grant_cost_management
 ```
 
-Run `put copilotCostManagement true`, then redeploy as in step 5. The permission is broad and
-admin consent is required; the Graph beta API isn't supported for production. The three
-`copilot_cost_*` SQL tables retain separate daily, monthly and snapshot grains. The consumption
-model and DataHub App display these separately from person-level Cowork data.
+Run `put copilotCostManagement true`, then redeploy as in step 5. If no spending policy with Cowork
+on can be read, first run `put coworkGroupIds '<id>,<id>'` with the Entra groups Cowork is enabled
+for: their members become the Cowork population. The permissions are broad and admin consent is
+required; the Graph beta API isn't supported for production. The three `copilot_cost_*` SQL tables
+retain separate daily, monthly and snapshot grains. The consumption model and DataHub App display
+these separately from person-level Cowork data.
 
 **Check it.** `az containerapp job execution list -g $RG -n job-vlens-run -o table` shows
 **Succeeded**, and the app shows data. If not, see [Troubleshooting](TROUBLESHOOTING.md).

@@ -14,6 +14,7 @@ import "@/test/vega-formats";
 import type { TopLevelSpec } from "vega-lite";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { activationByOrg } from "./activation-by-org";
+import { adoptionTrend, POLICY_MEMBERS, type AdoptionTrendMeasure } from "./adoption-trend";
 import { applyTrendHeatmapTheme, trendHeatmap, withoutCellLabels } from "./trend-heatmap";
 import heatmapRows from "./__fixtures__/trend-heatmap.rows.json";
 
@@ -33,6 +34,7 @@ async function renderRects(
     columnMetadata: ColumnMetadataMap,
     valueField: string,
     marktype = "rect",
+    role = "mark",
 ) {
     const rename = new Map(Object.entries(columnMetadata).map(([daxName, column]) => [daxName, column.name]));
     const values = rows.map((row) =>
@@ -46,7 +48,7 @@ async function renderRects(
     const rects: SceneItem[] = [];
     const walk = (node: Scene | SceneItem) => {
         const scene = node as Scene;
-        if (scene.marktype === marktype && scene.role === "mark") rects.push(...(scene.items as SceneItem[]));
+        if (scene.marktype === marktype && scene.role === role) rects.push(...(scene.items as SceneItem[]));
         for (const item of (scene.items ?? []) as (Scene | SceneItem)[]) {
             if ((item as Scene).marktype || (item as { items?: unknown }).items) walk(item);
         }
@@ -173,4 +175,59 @@ describe("activation by organization renders", () => {
         }
         expect([...tops.entries()].sort((a, b) => a[1] - b[1]).map(([name]) => name)).toEqual(["Sales", "Finance", "Other (3)"]);
     });
+});
+
+describe("Cowork adoption trend renders", () => {
+    interface Point {
+        datum: Row;
+        x: number;
+        y: number;
+    }
+    const week = "Chat + Agent Interactions (Audit Logs)[WeekStart]";
+    // As the stage passes them on: each week's policy members merged in, none before the first snapshot.
+    const rows: Row[] = [
+        { [week]: "2026-04-06T00:00:00", "[Used Cowork]": 12, "[Cowork]": 2.5, "[All Sessions]": 30, "[Hours]": 6.5, [POLICY_MEMBERS]: null },
+        { [week]: "2026-04-13T00:00:00", "[Used Cowork]": 18, "[Cowork]": 2.2, "[All Sessions]": 40, "[Hours]": 8.1, [POLICY_MEMBERS]: 60 },
+        { [week]: "2026-04-20T00:00:00", "[Used Cowork]": 21, "[Cowork]": 2.4, "[All Sessions]": 50, "[Hours]": 9.9, [POLICY_MEMBERS]: 64 },
+    ];
+    const points = async (measure: AdoptionTrendMeasure, population = false) => {
+        const { vegaLiteSpec, columnMetadata } = adoptionTrend({ measure, cowork: true, population });
+        const drawn = (await renderRects(vegaLiteSpec, rows, columnMetadata, "Sessions per user", "symbol")) as unknown as Point[];
+        for (const point of drawn) {
+            expect(Number.isFinite(point.x)).toBe(true);
+            expect(Number.isFinite(point.y)).toBe(true);
+        }
+        return drawn;
+    };
+
+    it("draws the people using Cowork each week, and policy members from the first snapshot", async () => {
+        const drawn = await points("users", true);
+        const users = drawn.filter((point) => point.datum.Surface === "Used Cowork");
+        const members = drawn.filter((point) => point.datum.Surface === POLICY_MEMBERS);
+
+        expect(users).toHaveLength(3);
+        expect(members).toHaveLength(2);
+        expect(Math.min(...members.map((point) => point.x))).toBeGreaterThan(Math.min(...users.map((point) => point.x)));
+        // More people hold the policy than use it, so their line sits above.
+        expect(Math.max(...members.map((point) => point.y))).toBeLessThan(Math.min(...users.map((point) => point.y)));
+    });
+
+    it("labels each week on its Monday, where its point sits", async () => {
+        const { vegaLiteSpec, columnMetadata } = adoptionTrend({ measure: "users", cowork: true });
+        // Only the week axis has dates for tick values.
+        const labels = (await renderRects(vegaLiteSpec, rows, columnMetadata, "value", "text", "axis-label")).filter(
+            (label) => (label.datum.value as unknown) instanceof Date,
+        ) as unknown as { text: string }[];
+
+        expect(labels.map((label) => label.text)).toEqual(["6 Apr", "13 Apr", "20 Apr"]);
+    });
+
+    it.each<AdoptionTrendMeasure>(["users", "sessionsPerUser", "sessions", "hours"])(
+        "draws one point a week for %s",
+        async (measure) => {
+            const drawn = await points(measure);
+            expect(drawn).toHaveLength(rows.length);
+            expect(new Set(drawn.map((point) => point.x)).size).toBe(rows.length);
+        },
+    );
 });

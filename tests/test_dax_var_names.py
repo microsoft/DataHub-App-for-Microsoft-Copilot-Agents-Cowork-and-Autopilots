@@ -138,6 +138,18 @@ class DaxVarNames(unittest.TestCase):
             bad = [n for n in var_names(spec["expression"]) if n.upper() in reserved]
             self.assertEqual(bad, [], f"{spec['table']}[{spec.get('name', '')}]")
 
+    def test_app_queries_use_safe_var_names(self):
+        reserved = reserved_names()
+        queries = sorted((ROOT / "app" / "src").rglob("*.dax"))
+        self.assertGreater(len(queries), 100)
+        problems = [
+            f"{path.relative_to(ROOT)}: VAR {name}"
+            for path in queries
+            for name in var_names(path.read_text(encoding="utf-8"))
+            if name.upper() in reserved
+        ]
+        self.assertEqual(problems, [], "VAR names the DAX parser rejects:\n" + "\n".join(problems))
+
     def test_shipped_templates_use_safe_var_names(self):
         reserved = reserved_names()
         templates = shipped_templates()

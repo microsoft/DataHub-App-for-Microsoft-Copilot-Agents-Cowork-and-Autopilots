@@ -105,6 +105,10 @@ export function sampleConsumptionRows(query: string, columns: readonly string[])
         "Studio Last Date": [...source.StudioTenantDaily.map(row => nativeDate(row["Usage Date"]))].sort().at(-1),
         "Azure Last Date": [...source.AzureSolutionSpend.map(row => row.UsageDate)].sort().at(-1),
     });
+    if (has("Viva First Week", "API Last Week")) {
+        const weeks = source.PersonServiceCreditsMetrics.filter(row => row.ServiceName === "Cowork").map(row => nativeDate(row.MetricDate)).sort();
+        return output({ "Viva First Week": weeks[0] ?? null, "Viva Last Week": weeks.at(-1) ?? null, "API First Week": null, "API Last Week": null });
+    }
     if (has("First Week", "Last Week") && names.length === 2) {
         const weeks = source.PersonServiceCreditsMetrics.filter(row => row.ServiceName === "Cowork").map(row => nativeDate(row.MetricDate)).sort();
         return output({ "First Week": weeks[0] ?? null, "Last Week": weeks.at(-1) ?? null });

@@ -20,7 +20,9 @@ import { TreeFrame } from "@/components/tree-frame";
 import { TruncationNote } from "@/components/truncation-note";
 import { Headlined, HEADLINE_SPACE } from "@/components/headlined";
 import { useDataTo } from "@/hooks/data-to.context";
+import { useStageFilter } from "@/hooks/stage-filter.context";
 import { useThemeContext } from "@/hooks/theme.context";
+import { useFoldOpen } from "@/hooks/use-fold-open";
 import { useRowToggles } from "@/hooks/use-row-toggles";
 import { gridHeight } from "@/lib/chart-height";
 import type { Headline } from "@/lib/headline";
@@ -217,11 +219,13 @@ export interface Note {
 
 /**
  * The report's side cards — rates, dates, caveats — gathered into one card in the model's own words.
- * Closed until someone asks, so the figures lead; an export only carries the card while it is open.
+ * Closed until someone asks, so the figures lead; on a live page this browser remembers it opened, per page.
+ * An export only carries the card while it is open.
  */
 export function NoteCard({ title, notes, children }: { title: string; notes: readonly Note[]; children?: ReactNode }) {
     const headingId = useId();
-    const [open, setOpen] = useState(false);
+    const { page } = useStageFilter();
+    const [open, setOpen] = useFoldOpen(page ? `${page}.note.${title}` : undefined);
     const shown = notes.filter((note): note is { term: string; text: string } => Boolean(note.text));
     if (shown.length === 0 && !children) return null;
     return (
@@ -230,7 +234,13 @@ export function NoteCard({ title, notes, children }: { title: string; notes: rea
             className="rounded-xl border border-border bg-card"
             data-export={open ? "" : undefined}
         >
-            <details className="group" onToggle={(event) => setOpen(event.currentTarget.open)}>
+            <details
+                className="group"
+                open={open}
+                onToggle={(event) => {
+                    if (event.currentTarget.open !== open) setOpen(event.currentTarget.open);
+                }}
+            >
                 <summary className="flex cursor-pointer list-none items-center gap-200 rounded-xl px-500 py-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                     <ChevronRight
                         className="icon-size-200 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"

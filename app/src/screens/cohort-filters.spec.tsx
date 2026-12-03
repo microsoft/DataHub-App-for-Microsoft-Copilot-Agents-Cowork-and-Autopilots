@@ -62,10 +62,11 @@ function card(label: string) {
 }
 
 describe.each([
-    ["Activation", ActivationStage, '"Licensed Total"', false],
-    ["Adoption", AdoptionStage, '"Overall Users"', true],
-    ["Tasks", TasksStage, '"All Tasks"', true],
-] as const)("%s cohort KPIs", (_label, Stage, summaryMarker, coworkOnly) => {
+    // Activation swaps to Cowork's own population query and cards under Cowork.
+    ["Activation", ActivationStage, '"Licensed Total"', '"Cowork Population"', "Used Cowork without being a policy member"],
+    ["Adoption", AdoptionStage, '"Overall Users"', '"Overall Users"', "Cowork"],
+    ["Tasks", TasksStage, '"All Tasks"', '"All Tasks"', "Cowork"],
+] as const)("%s cohort KPIs", (_label, Stage, summaryMarker, coworkMarker, coworkCard) => {
     it("filters the summary with Cowork, combined filters and cleared filters instead of only highlighting", () => {
         function Page({ filters }: { filters: FilterState }) {
             return (
@@ -89,16 +90,12 @@ describe.each([
         expect(baseQuery).toBeDefined();
 
         rerender(<Page filters={{ ...defaultFilters, audience: "cowork" }} />);
-        const coworkQuery = transport.queries.filter(query => query.includes(summaryMarker)).at(-1);
+        const coworkQuery = transport.queries.filter(query => query.includes(coworkMarker)).at(-1);
         expect(coworkQuery).toContain('TREATAS({"Cowork"},');
-        if (coworkOnly) {
-            // Cowork's own cards only: no everyone-else totals, and no unlicensed chat.
-            expect(card("Cowork").getByText("Cowork")).toBeInTheDocument();
-            expect(screen.queryByText(overall)).toBeNull();
-            expect(screen.queryByText(unlicensed)).toBeNull();
-        } else {
-            expect(screen.getByText(overall).parentElement?.textContent).not.toBe(initial);
-        }
+        // Cowork's own cards only: no everyone-else totals, and no unlicensed chat.
+        expect(screen.getByText(coworkCard)).toBeInTheDocument();
+        expect(screen.queryByText(overall)).toBeNull();
+        expect(screen.queryByText(unlicensed)).toBeNull();
 
         const person = samples.people.find(person => samples.activity.some(row => row.user === person.user && row.cowork))!;
         rerender(<Page filters={{
@@ -106,7 +103,7 @@ describe.each([
             organizations: [person.country], agentTypes: ["Declarative"], agentNames: ["No matching agent"],
             dateRange: { preset: "custom", from: "2026-06-01", to: "2026-06-30" },
         }} />);
-        const combined = transport.queries.filter(query => query.includes(summaryMarker)).at(-1);
+        const combined = transport.queries.filter(query => query.includes(coworkMarker)).at(-1);
         expect(combined).toContain('TREATAS({"Cowork"},');
         expect(combined).toContain('TREATAS({"Licensed"},');
         expect(combined).toContain('[Attribute] = "country"');

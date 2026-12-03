@@ -7,6 +7,7 @@
 
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { connection, FORMAT_PERCENT, FORMAT_WHOLE } from "../shared";
+import coworkQuery from "./activation-summary-cowork.dax?raw";
 import query from "./activation-summary.dax?raw";
 
 /**
@@ -34,6 +35,27 @@ const columnMetadata: ColumnMetadataMap = {
     "[Cowork Active Pct]": { name: "Cowork Active Pct", displayName: "% using Cowork", format: FORMAT_PERCENT },
 };
 
+const coworkColumnMetadata: ColumnMetadataMap = {
+    "[Cowork Population]": { name: "Cowork Population", displayName: "Cowork policy members", format: FORMAT_WHOLE },
+    "[Cowork Active]": { name: "Cowork Active", displayName: "Active Cowork policy members", format: FORMAT_WHOLE },
+    "[Cowork Inactive]": { name: "Cowork Inactive", displayName: "Inactive Cowork policy members", format: FORMAT_WHOLE },
+    "[Cowork Active Pct]": { name: "Cowork Active Pct", displayName: "% of Cowork policy members active", format: FORMAT_PERCENT },
+    "[Cowork Users]": { name: "Cowork Users", displayName: "Users with Cowork activity", format: FORMAT_WHOLE },
+    "[Cowork Outside]": { name: "Cowork Outside", displayName: "Cowork users outside a policy", format: FORMAT_WHOLE },
+    "[Population As Of]": { name: "Population As Of", displayName: "Population as of" },
+    "[Population Source]": { name: "Population Source", displayName: "Population source" },
+};
+
+interface ActivationSummaryParams {
+    /**
+     * Cowork's own figures instead: its population is the people in a Cowork
+     * spending policy (or the installer's Cowork groups), Active those of them
+     * with Cowork activity, and Inactive the rest. Needs the model's
+     * 'Cowork Policy Members' table.
+     */
+    cowork?: boolean;
+}
+
 /**
  * Every activation figure for all five cohorts in a single query.
  *
@@ -41,6 +63,7 @@ const columnMetadata: ColumnMetadataMap = {
  * same cards; consolidating into one `ROW()` keeps the screen to one round
  * trip.
  */
-export function activationSummary() {
+export function activationSummary(params?: ActivationSummaryParams) {
+    if (params?.cowork) return { connection, query: coworkQuery, columnMetadata: coworkColumnMetadata };
     return { connection, query, columnMetadata };
 }

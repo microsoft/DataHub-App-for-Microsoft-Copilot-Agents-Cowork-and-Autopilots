@@ -13,10 +13,12 @@ import { NotFilteredHint } from "@/components/not-filtered-hint";
 import { OnDemand } from "@/components/on-demand";
 import { Section } from "@/components/section";
 import { SegmentedControl } from "@/components/segmented-control";
+import { creditSourcesText, readCreditSources } from "@/hooks/use-cowork-credit-sources";
 import { readNumber, readText } from "@/lib/summary-row";
 import { formatCell } from "@/lib/tree-grid";
 import {
     coworkByGroup,
+    coworkCreditSources,
     coworkCreditsSummary,
     coworkPeriodFilter,
     coworkWeekly,
@@ -100,6 +102,9 @@ export function CoworkStage({ options, rates }: CoworkStageProps) {
     const azure = readAzureBilling(azureBilling);
     const azureBilled = azure && billedText(azure, azure.coworkCost, azure.coworkCredits);
     const azureText = azureBilled && `${azureBilled} of pay-as-you-go, ${azure.window}, as Azure Cost Management recorded it.`;
+    // This page only shows once Consumption Central is set up.
+    const creditSources = useConsumptionSummary(coworkCreditSources());
+    const sourceText = creditSourcesText(readCreditSources(true, creditSources));
     const { allowanceUsed, policyHeadroom, usersOverLimit, noLimitSet } = coworkLimitState(row);
 
     return (
@@ -238,22 +243,27 @@ export function CoworkStage({ options, rates }: CoworkStageProps) {
             />
 
             <div className="grid grid-cols-1 gap-500 xl:grid-cols-[minmax(0,1fr)_320px]">
-                <OnDemand
-                    id="cowork-by-group"
-                    label={cost ? "Show cost by group" : "Show credits by group"}
-                    note="Each group, then its people."
-                >
-                    <CoworkByGroup extra={extra} cost={cost} lens={lens} groupLabel={groupLabel} />
-                </OnDemand>
-                <NoteCard
-                    title="How it is billed"
-                    notes={[
-                        { term: "Period", text: standalone(readText(row, "[Period Label]")) },
-                        { term: "Billing basis", text: readText(row, "[Billing Basis]") },
-                        { term: "Rates in use", text: rates },
-                        { term: "Billed in Azure", text: azureText },
-                    ]}
-                />
+                <div className="min-w-0 xl:self-start">
+                    <OnDemand
+                        id="cowork-by-group"
+                        label={cost ? "Show cost by group" : "Show credits by group"}
+                        note="Each group, then its people."
+                    >
+                        <CoworkByGroup extra={extra} cost={cost} lens={lens} groupLabel={groupLabel} />
+                    </OnDemand>
+                </div>
+                <div className="xl:self-start">
+                    <NoteCard
+                        title="How it is billed"
+                        notes={[
+                            { term: "Period", text: standalone(readText(row, "[Period Label]")) },
+                            { term: "Source", text: sourceText },
+                            { term: "Billing basis", text: readText(row, "[Billing Basis]") },
+                            { term: "Rates in use", text: rates },
+                            { term: "Billed in Azure", text: azureText },
+                        ]}
+                    />
+                </div>
             </div>
         </Section>
     );

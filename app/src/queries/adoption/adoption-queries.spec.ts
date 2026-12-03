@@ -14,10 +14,13 @@ import {
     adoptionSummary,
     adoptionSummarySpuw,
     adoptionTrend,
+    adoptionTrendPopulation,
+    adoptionTrendWindow,
     habitSummary,
     habitTrend,
     habitTrendMonths,
     inactiveNotMeasuredFor,
+    POLICY_MEMBERS,
     trendHeatmap,
     trendHeatmapHeadline,
 } from "./index";
@@ -25,11 +28,28 @@ import { liveColumns } from "./live-columns.fixture";
 
 const modules = [
     { name: "activationSummary", factory: activationSummary, columns: liveColumns.activationSummary },
+    {
+        name: "activationSummary (cowork)",
+        factory: () => activationSummary({ cowork: true }),
+        columns: liveColumns.activationSummaryCowork,
+    },
     { name: "activationByOrg", factory: activationByOrg, columns: liveColumns.activationByOrg },
+    {
+        name: "activationByOrg (cowork population)",
+        factory: () => activationByOrg({ cohort: "cowork", population: true }),
+        columns: liveColumns.activationByOrgCowork,
+    },
     { name: "adoptionSummary", factory: adoptionSummary, columns: liveColumns.adoptionSummary },
     { name: "adoptionSummarySpuw", factory: adoptionSummarySpuw, columns: liveColumns.adoptionSummarySpuw },
     { name: "adoptionCoworkHours", factory: adoptionCoworkHours, columns: liveColumns.adoptionCoworkHours },
     { name: "adoptionTrend", factory: adoptionTrend, columns: liveColumns.adoptionTrend },
+    {
+        name: "adoptionTrend (cowork)",
+        factory: () => adoptionTrend({ cowork: true }),
+        columns: liveColumns.adoptionTrendCowork,
+    },
+    { name: "adoptionTrendPopulation", factory: adoptionTrendPopulation, columns: liveColumns.adoptionTrendPopulation },
+    { name: "adoptionTrendWindow", factory: adoptionTrendWindow, columns: liveColumns.adoptionTrendWindow },
     { name: "habitSummary", factory: habitSummary, columns: liveColumns.habitSummary },
     { name: "habitTrend", factory: habitTrend, columns: liveColumns.habitTrend },
     { name: "trendHeatmap", factory: trendHeatmap, columns: liveColumns.trendHeatmap },
@@ -110,8 +130,16 @@ describe("adoption spec field references", () => {
     const specModules = [
         { name: "activationByOrg", factory: () => activationByOrg({ cohort: "licensed" }) },
         { name: "activationByOrg (agents)", factory: () => activationByOrg({ cohort: "agents" }) },
+        {
+            name: "activationByOrg (cowork population)",
+            factory: () => activationByOrg({ cohort: "cowork", population: true }),
+        },
         { name: "adoptionTrend", factory: () => adoptionTrend() },
         { name: "adoptionTrend (hours)", factory: () => adoptionTrend({ measure: "hours" }) },
+        { name: "adoptionTrend (cowork users)", factory: () => adoptionTrend({ measure: "users", cowork: true }) },
+        { name: "adoptionTrend (cowork per user)", factory: () => adoptionTrend({ cowork: true }) },
+        { name: "adoptionTrend (cowork sessions)", factory: () => adoptionTrend({ measure: "sessions", cowork: true }) },
+        { name: "adoptionTrend (cowork hours)", factory: () => adoptionTrend({ measure: "hours", cowork: true }) },
         { name: "habitTrend", factory: () => habitTrend() },
         { name: "habitTrend (count)", factory: () => habitTrend({ scale: "count" }) },
         { name: "trendHeatmap", factory: () => trendHeatmap() },
@@ -205,6 +233,40 @@ describe("adoption spec field references", () => {
         expect(multi.encoding.color).toBeDefined();
     });
 
+    it("plots Cowork's own series under Cowork", () => {
+        const folded = (params: Parameters<typeof adoptionTrend>[0]) =>
+            (adoptionTrend(params).vegaLiteSpec as { transform: { fold?: string[] }[] }).transform.find(
+                (step) => step.fold,
+            )?.fold;
+
+        expect(folded({ cowork: true })).toEqual(["Cowork"]);
+        expect(folded({ measure: "users", cowork: true })).toEqual(["Used Cowork"]);
+        expect(folded({ measure: "users", cowork: true, population: true })).toEqual(["Used Cowork", POLICY_MEMBERS]);
+        expect(folded({ measure: "sessions", cowork: true })).toEqual(["All Sessions"]);
+        expect(folded({ measure: "hours", cowork: true })).toEqual(["Hours"]);
+        // Users is Cowork's alone; elsewhere it falls back to sessions per user.
+        expect(folded({ measure: "users" })).toEqual(["Licensed", "Unlicensed", "Agents"]);
+        expect(adoptionTrend({ cowork: true }).query).not.toBe(adoptionTrend().query);
+    });
+
+    it("draws the policy members line from the column the population query returns", () => {
+        const trend = adoptionTrend({ measure: "users", cowork: true, population: true });
+        const merged = { ...trend.columnMetadata, ...adoptionTrendPopulation().columnMetadata };
+        const available = new Set(Object.values(merged).map((def) => def.name));
+        const derived = collectDerivedFields(trend.vegaLiteSpec);
+        for (const field of collectFields(trend.vegaLiteSpec)) {
+            if (derived.has(field)) continue;
+            expect(available, `unknown field "${field}"`).toContain(field);
+        }
+
+        const spec = trend.vegaLiteSpec as {
+            encoding: { color: { sort: string[] } };
+            layer: [unknown, { encoding: { tooltip: { title: string }[] } }];
+        };
+        expect(spec.encoding.color.sort).toEqual(["Used Cowork", POLICY_MEMBERS]);
+        expect(spec.layer[1].encoding.tooltip[1].title).toBe("Who");
+    });
+
     it("counts the distinct months in a habit trend result", () => {
         expect(habitTrendMonths([])).toBe(0);
         expect(
@@ -240,12 +302,15 @@ describe("adoption spec field references", () => {
 
     it("does not let one variant's spec changes leak into the next", () => {
         adoptionTrend({ measure: "hours" });
+        adoptionTrend({ measure: "users", cowork: true, population: true });
         const followUp = adoptionTrend().vegaLiteSpec as {
             transform: { fold?: string[] }[];
             encoding: { color?: unknown };
+            layer: [unknown, { encoding: { tooltip: { title: string }[] } }];
         };
         expect(followUp.transform.find((step) => step.fold)?.fold).toEqual(["Licensed", "Unlicensed", "Agents"]);
         expect(followUp.encoding.color).toBeDefined();
+        expect(followUp.layer[1].encoding.tooltip[1].title).toBe("Surface");
     });
 
     it("does not let one heatmap metric's spec changes leak into the next", () => {

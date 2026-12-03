@@ -18,13 +18,15 @@ import { useFilterContext } from "@/hooks/filter.context";
 import { formatWholeWeeks } from "@/hooks/use-cowork-weeks";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { selectedCohort } from "@/lib/filters";
+import { formatFreshnessDate } from "@/lib/freshness";
 import { readNumber, readText, type SummaryRow } from "@/lib/summary-row";
 import { toDataTable } from "@/lib/to-data-table";
 import { cn } from "@/lib/utils";
-import { adoptionTrend, type AdoptionTrendMeasure } from "@/queries/adoption";
+import { adoptionTrend, adoptionTrendPopulation, type AdoptionTrendMeasure } from "@/queries/adoption";
 import { adoptionTrendHeadline } from "./headlines";
 import { useAdoptionSummary } from "./use-adoption-summary";
 import { useCoworkHours, type CoworkHours } from "./use-cowork-hours";
+import { useTrendWeeks, wholeWeekRows, withPopulation } from "./use-trend-weeks";
 
 /** The surfaces usage is reported across, alongside the overall total. */
 const surfaces = [
@@ -46,6 +48,13 @@ const trendMeasures: { id: AdoptionTrendMeasure; label: string }[] = [
     { id: "sessions", label: "Sessions" },
     { id: "hours", label: "Hours" },
 ];
+
+const coworkTrendMeasures: { id: AdoptionTrendMeasure; label: string }[] = [
+    { id: "users", label: "Users" },
+    ...trendMeasures,
+];
+
+const populationSource = adoptionTrendPopulation();
 
 /** One surface's sessions per user per week, with its active users. */
 function SurfaceCard({ surface, row, emphasis, coworkHours }: {
@@ -134,28 +143,51 @@ function CoworkHoursCard({ hours }: { hours: CoworkHours }) {
  * Activity = Cowork, only Cowork's own figures show.
  */
 export function AdoptionStage() {
-    const [measure, setMeasure] = useState<AdoptionTrendMeasure>("sessionsPerUser");
+    const [picked, setMeasure] = useState<AdoptionTrendMeasure>();
     const { theme } = useThemeContext();
     const { filters, applicable } = useFilterContext();
     const cohort = selectedCohort(filters, applicable, PICKABLE);
     const highlighted = surfaces.find((surface) => surface.id === cohort) ?? surfaces[0];
     const coworkView = cohort === "cowork";
+    // Under Cowork the trend opens on the people using it; Users is Cowork's alone.
+    const measure: AdoptionTrendMeasure =
+        picked === "users" && !coworkView ? "sessionsPerUser" : (picked ?? (coworkView ? "users" : "sessionsPerUser"));
     const summary = useAdoptionSummary();
     const coworkHours = useCoworkHours(coworkView);
-    const trend = useMemo(() => adoptionTrend({ measure }), [measure]);
+    const trendWeeks = useTrendWeeks(coworkView);
+
+    // Cowork's population by week, alongside the people using it. Fails soft:
+    // without it, the line is left off.
+    const populationResult = useFilteredQuery({
+        connection: populationSource.connection,
+        query: coworkView ? populationSource.query : "",
+        columnMetadata: populationSource.columnMetadata,
+    });
+    const populationTable = useMemo(() => {
+        // A skipped query keeps its last answer, so it's read only while asked.
+        if (!coworkView || populationResult.data?.status !== "success") return undefined;
+        const table = toDataTable(populationResult.data.table, populationSource.columnMetadata);
+        return table.rows.length > 0 ? table : undefined;
+    }, [coworkView, populationResult.data]);
+    const populationSettled = !coworkView || !populationResult.isLoading;
+
+    const trend = useMemo(
+        () => adoptionTrend({ measure, cowork: coworkView, population: populationTable !== undefined }),
+        [measure, coworkView, populationTable],
+    );
     const trendResult = useFilteredQuery(
         { connection: trend.connection, query: trend.query, columnMetadata: trend.columnMetadata },
     );
 
     const summaryRow = summary.row;
 
-    const trendTable = useMemo(
-        () =>
-            trendResult.data?.status === "success"
-                ? toDataTable(trendResult.data.table, trend.columnMetadata)
-                : undefined,
-        [trendResult.data, trend.columnMetadata],
-    );
+    const trendTable = useMemo(() => {
+        // The other view's answer stays until this one's lands, and doesn't fit this view's chart.
+        if (trendResult.data?.status !== "success" || trendResult.columnMetadata !== trend.columnMetadata) return undefined;
+        const table = toDataTable(trendResult.data.table, trend.columnMetadata);
+        // Under Cowork, whole weeks alone: a part week at either end reads as a fall.
+        return coworkView ? withPopulation(wholeWeekRows(table, trendWeeks.weeks), populationTable) : table;
+    }, [trendResult.data, trendResult.columnMetadata, trend.columnMetadata, coworkView, trendWeeks.weeks, populationTable]);
 
     const topOutcome = readText(summaryRow, "[Overall Top Outcome]");
     const coworkUsers = readNumber(summaryRow, "[Cowork Users]");
@@ -165,14 +197,18 @@ export function AdoptionStage() {
     const trendHeadline = useMemo(
         () =>
             trendTable
-                ? adoptionTrendHeadline(measure, {
-                      Licensed: licensedUsers,
-                      Unlicensed: unlicensedUsers,
-                      Agents: agentUsers,
-                  })(trendTable)
+                ? adoptionTrendHeadline(
+                      measure,
+                      { Licensed: licensedUsers, Unlicensed: unlicensedUsers, Agents: agentUsers },
+                      coworkView,
+                  )(trendTable)
                 : undefined,
-        [trendTable, measure, licensedUsers, unlicensedUsers, agentUsers],
+        [trendTable, measure, licensedUsers, unlicensedUsers, agentUsers, coworkView],
     );
+    const completeTo = formatFreshnessDate(trendWeeks.completeTo);
+    const trendSubtitle = coworkView
+        ? `Each point is a whole week, Monday to Sunday.${completeTo ? ` Data complete to ${completeTo}.` : ""}`
+        : "Each point is a calendar week";
 
     return (
         <Section
@@ -182,7 +218,7 @@ export function AdoptionStage() {
             actions={
                 <SegmentedControl
                     label="Trend measure"
-                    options={trendMeasures}
+                    options={coworkView ? coworkTrendMeasures : trendMeasures}
                     value={measure}
                     onChange={setMeasure}
                 />
@@ -253,13 +289,19 @@ export function AdoptionStage() {
                         message={trendResult.data.error.message}
                         onRetry={trendResult.refetch}
                     />
-                ) : trendResult.isLoading || !trendTable ? (
+                ) : trendWeeks.error ? (
+                    <QueryError className="h-full" message={trendWeeks.error} onRetry={trendWeeks.refetch} />
+                ) : trendResult.isLoading || !trendTable || !trendWeeks.loaded || !populationSettled ? (
                     <QueryLoading className="h-full" />
                 ) : trendTable.rows.length === 0 ? (
                     <QueryEmpty
                         className="h-full"
-                        title="No weekly history"
-                        description="There are no dated interactions in the current selection, so there is nothing to trend."
+                        title={coworkView ? "No whole week to show" : "No weekly history"}
+                        description={
+                            coworkView
+                                ? "The trend counts whole weeks, Monday to Sunday, and none in the dates selected has Cowork activity."
+                                : "There are no dated interactions in the current selection, so there is nothing to trend."
+                        }
                     />
                 ) : (
                     <Headlined text={trendHeadline}>
@@ -270,7 +312,7 @@ export function AdoptionStage() {
                             theme={theme}
                             header={{
                                 title: "Weekly adoption trend",
-                                subtitle: "Each point is a calendar week",
+                                subtitle: trendSubtitle,
                             }}
                         />
                     </Headlined>

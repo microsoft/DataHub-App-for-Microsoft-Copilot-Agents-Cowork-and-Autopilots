@@ -1,6 +1,6 @@
 import { WORK_WEIGHT_GRADES } from "@/lib/grading-method";
 import {
-    samples, type Activity, type RecordRow, cuts, dateRange, firstDate, groups, hours, hourlyRate,
+    samples, type Activity, type Person, type RecordRow, cuts, dateRange, firstDate, groups, hours, hourlyRate,
     lastDate, literals, nameOf, orgAttribute, peopleById, personGroup, project, ratio, rollup,
     selectedActivity, selectedPeople, sessions, sum, timeFor, unique, weeks,
 } from "./sample-data";
@@ -10,6 +10,22 @@ const OUTCOMES = ["Good match", "Lighter model may do", "Try stronger", "Not jud
 const distinct = (rows: readonly Activity[]) => unique(rows, row => row.user);
 const prompt = (rows: readonly Activity[]) => rows.filter(row => row.prompt);
 const last = (values: readonly string[]) => [...values].sort().at(-1) ?? "";
+const stable = (text: string) => [...text].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7);
+const triedCowork = new Set(samples.activity.filter(row => row.cowork).map(row => row.user));
+/** The demo's Cowork policy: most people who used Cowork, and a third of the other licensed people. */
+const coworkMember = (person: Person) => triedCowork.has(person.user)
+    ? stable(person.user) % 6 !== 0 : person.licensed && stable(person.user) % 3 === 0;
+const weeksLoaded = [...new Set(samples.activity.map(row => row.week))].sort();
+const firstCoworkWeek = new Map<string, string>();
+for (const row of samples.activity.filter(row => row.cowork)) {
+    const seen = firstCoworkWeek.get(row.user);
+    if (!seen || row.week < seen) firstCoworkWeek.set(row.user, row.week);
+}
+/** The week the demo's policy snapshots first saw a member. Snapshots start in the third week loaded; people join the week they first used Cowork, or a stable week. */
+const memberSince = (person: Person) => {
+    const joined = firstCoworkWeek.get(person.user) ?? weeksLoaded[stable(`${person.user}|policy`) % weeksLoaded.length];
+    return joined > weeksLoaded[2] ? joined : weeksLoaded[2];
+};
 const mean = (values: readonly number[]) => ratio(sum(values, value => value), values.length);
 const median = (values: readonly number[]) => {
     const sorted = [...values].sort((a, b) => a - b);
@@ -93,6 +109,12 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
     const monthRows = rows.filter(row => row.month === lastMonth);
     const habit = people.map(person => ({ ...person,
         days: unique(monthRows.filter(row => row.user === person.user), row => row.date) }));
+    /** `[Inactive Users, ...]`: seats with no use, blank under Agents, Cowork or Unlicensed, whose users can't be set against the seat list. */
+    const single = (values: string[] | undefined) => values?.length === 1 ? values[0] : "";
+    const inactiveMeasured = !["Agents", "Cowork"].includes(single(literals(query, "Chat + Agent Interactions (Audit Logs)", "Agent Filter (Normalized)")))
+        && single(literals(query, "Chat + Agent Interactions (Audit Logs)", "Environment")) !== "Unlicensed";
+    const inactiveSeats = (values: readonly Activity[]) =>
+        inactiveMeasured ? Math.max(seats.length - unique(values.filter(row => row.licensed), row => row.user), 0) : undefined;
     const feedbackRows = feedback(query);
     const ratings = feedbackMetrics(feedbackRows);
     const yes = (value: string) => /^(true|yes|1)$/i.test(value);
@@ -240,6 +262,23 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
             Agents: ratio(sessions(values.filter(row => row.audience === "Agents")).length, distinct(values.filter(row => row.audience === "Agents"))),
         })));
     }
+    if (has("Used Cowork", "Cowork", "All Sessions", "Hours")) {
+        const weekColumn = columns.find(column => /WeekStart/.test(column))!;
+        return output(...groups(cowork, row => row.week).sort().map(([week, values]) => ({
+            [weekColumn]: week, "Used Cowork": distinct(values), Cowork: ratio(sessions(values).length, distinct(values)),
+            "All Sessions": sessions(values).length, Hours: hours(values, query, "Typical"),
+        })));
+    }
+    if (has("Policy members")) {
+        const weekColumn = columns.find(column => /WeekStart/.test(column))!;
+        const members = people.filter(coworkMember);
+        return output(...groups(rows, row => row.week).sort().map(([week]) => ({
+            [weekColumn]: week, "Policy members": members.filter(person => memberSince(person) <= week).length,
+        })).filter(row => row["Policy members"] > 0));
+    }
+    if (has("First Date", "Loaded To")) return output({
+        "First Date": rows.length ? [...rows.map(row => row.date)].sort()[0] : null, "Loaded To": lastDate,
+    });
     if (has("Active Users Headline")) return output({ "Active Users Headline": distinct(rows),
         "Active Days Headline": ratio(unique(rows, row => `${row.user}|${row.date}`), distinct(rows) * weekCount),
         "Expert Hours Headline": ratio(hours(rows, query), distinct(rows) * weekCount),
@@ -251,6 +290,21 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
             "Active Days Per User": ratio(unique(values, row => `${row.user}|${row.date}`), distinct(values)),
             "Expert Hours Per User": ratio(hours(values, query), distinct(values)), "Sessions Per User": ratio(sessions(values).length, distinct(values)),
         }))));
+    }
+    if (has("Cowork Active", "Cowork Inactive") && !has("Licensed Active")) {
+        const population = (group: readonly Person[]) => {
+            const ids = new Set(group.map(person => person.user));
+            const users = new Set(cowork.map(row => row.user));
+            const active = [...users].filter(user => ids.has(user)).length;
+            return { "Cowork Population": ids.size, "Cowork Active": active, "Cowork Inactive": ids.size - active,
+                "Cowork Active Pct": ratio(active, ids.size), "Cowork Users": users.size, "Cowork Outside": users.size - active,
+                "Population As Of": lastDate, "Population Source": "api" };
+        };
+        const members = people.filter(coworkMember);
+        return columns.some(column => /Organization|Org Attribute (?:Source|Values)\[Value\]/.test(column))
+            ? output(...groups(members, person => person[orgAttribute(query)]).map(([label, group]) => ({
+                [groupColumn]: label, ...population(group) })))
+            : output(population(members));
     }
     if (has("Licensed Active", "Licensed Inactive")) {
         const population = (members: typeof people, values: readonly Activity[]) => {
@@ -276,21 +330,28 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
             : output(population(people, rows));
     }
     if (has("Power", "Habitual", "Inactive", "Month")) {
+        const active = habit.filter(person => person.days > 0);
+        const inactive = inactiveSeats(monthRows);
+        const base = (inactive ?? 0) + active.length;
         const result: RecordRow = { Month: lastMonth };
-        for (const value of [...["Power", "Habitual", "Developing", "Beginner"], "Inactive"]) {
-            result[value] = habit.filter(person => person.licensed && stage(person.days) === value).length;
-            result[`${value} Pct`] = ratio(Number(result[value]), seats.length);
+        for (const value of ["Power", "Habitual", "Developing", "Beginner"]) {
+            result[value] = active.filter(person => stage(person.days) === value).length;
+            result[`${value} Pct`] = ratio(Number(result[value]), base);
         }
+        if (inactive !== undefined) Object.assign(result, { Inactive: inactive, "Inactive Pct": ratio(inactive, base) });
         return output(result);
     }
     if (has("Stage", "Users", "MonthStart")) {
         const monthColumn = columns.find(column => /MonthStart/.test(column))!;
         const stageColumn = columns.find(column => nameOf(column) === "Stage")!;
-        return output(...groups(rows, row => row.month).flatMap(([month, values]) =>
-            ["Inactive", "Beginner", "Developing", "Habitual", "Power"].map((value, i) => ({
-                [monthColumn]: month, [stageColumn]: `${i} - ${value}`,
-                Users: seats.filter(person => stage(unique(values.filter(row => row.user === person.user), row => row.date)) === value).length,
-            }))));
+        return output(...groups(rows, row => row.month).flatMap(([month, values]) => {
+            const days = groups(values, row => row.user).map(([, own]) => unique(own, row => row.date));
+            const inactive = inactiveSeats(values);
+            return ["Inactive", "Beginner", "Developing", "Habitual", "Power"].flatMap((value, i) => {
+                const users = value === "Inactive" ? inactive : days.filter(count => stage(count) === value).length;
+                return users === undefined ? [] : [{ [monthColumn]: month, [stageColumn]: `${i} - ${value}`, Users: users }];
+            });
+        }));
     }
     if (has("Month", "Cohort Order", "Licensed", "Unlicensed")) return output(
         ...["Power", "Habitual", "Developing", "Beginner"].map((value, i) => ({ Month: lastMonth, Cohort: value, "Cohort Order": i + 1,
@@ -482,7 +543,6 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
         "Sessions Per User Per Week": ratio(sessions(values).length, distinct(values) * weeks(values)),
     })));
     if (has("Eligible Users", "Surfaces Per Day") || has("Surfaces Per Day", "Uses Agents")) {
-        const triedCowork = new Set(samples.activity.filter(row => row.cowork).map(row => row.user));
         const candidates = groups(rows.filter(row => !row.cowork && !triedCowork.has(row.user)), row => row.user).map(([User, values]) => ({
             User, Organization: personGroup(values[0], query),
             "Surfaces Per Day": ratio(unique(values, row => `${row.date}|${row.app}`), unique(values, row => row.date)),

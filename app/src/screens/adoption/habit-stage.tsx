@@ -13,6 +13,7 @@ import { QueryEmpty, QueryError, QueryLoading } from "@/components/query-states"
 import { Section } from "@/components/section";
 import { SegmentedControl } from "@/components/segmented-control";
 import { useFilterContext } from "@/hooks/filter.context";
+import { useShowStage } from "@/hooks/navigation.context";
 import { useThemeContext } from "@/hooks/theme.context";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { LADDER_VARS, useLadderColors } from "@/hooks/use-palette-theme";
@@ -34,13 +35,17 @@ const habitScales = [
  * Stage three of the funnel: whether use has become a habit.
  *
  * The five stage cards are one query, and the monthly mix is a second. In the
- * report these are twenty-seven visuals.
+ * report these are twenty-seven visuals. Under Activity = Cowork the stages
+ * count Cowork days, and Inactive, policy members with no Cowork use, is
+ * Activation's.
  */
 export function HabitStage() {
     const [scale, setScale] = useState<"share" | "count">("share");
     const { theme } = useThemeContext();
     const { filters, applicable } = useFilterContext();
     const ladderColors = useLadderColors();
+    const showActivation = useShowStage("adoption", "activation");
+    const cowork = applicable.includes("audience") && filters.audience === "cowork";
 
     const summary = useFilteredQuery(habitSummary());
     const trend = useMemo(() => habitTrend({ scale, colors: ladderColors }), [scale, ladderColors]);
@@ -72,7 +77,11 @@ export function HabitStage() {
         <Section
             id={stageAnchor("habit-formation")}
             title="Habit formation"
-            description="Where people sit on the ladder from licensed but idle to relying on Copilot nearly every day, judged by how many days they used it in a month."
+            description={
+                cowork
+                    ? "Where Cowork users sit on the ladder from now and then to nearly every day, judged by how many days they used Cowork in a month."
+                    : "Where people sit on the ladder from licensed but idle to relying on Copilot nearly every day, judged by how many days they used it in a month."
+            }
             actions={<SegmentedControl label="Trend scale" options={habitScales} value={scale} onChange={setScale} />}
         >
             {summary.data?.status === "error" ? (
@@ -88,7 +97,7 @@ export function HabitStage() {
                 <div className="flex flex-col gap-200">
                     <p className="max-w-[80ch] text-[length:var(--text-200)] leading-200 text-muted-foreground">
                         Placed on {month}, the most recent complete month in the selected dates. An active day is
-                        any day with at least one Copilot or agent interaction.
+                        any day with at least one {cowork ? "Cowork" : "Copilot or agent"} interaction.
                     </p>
                     <ol className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
                         {habitStages.map((stage, index) => {
@@ -118,11 +127,26 @@ export function HabitStage() {
                                             </span>
                                         </span>
                                         <span className="text-[length:var(--text-200)] leading-200 text-muted-foreground">
-                                            {unmeasured ? `Not measured for ${unmeasured}` : threshold.meaning}
+                                            {unmeasured === "Cowork" ? (
+                                                <>
+                                                    Policy members with no Cowork use are on{" "}
+                                                    <button
+                                                        type="button"
+                                                        onClick={showActivation}
+                                                        className="text-foreground underline underline-offset-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                                                    >
+                                                        Activation
+                                                    </button>
+                                                </>
+                                            ) : unmeasured ? (
+                                                `Not measured for ${unmeasured}`
+                                            ) : (
+                                                threshold.meaning
+                                            )}
                                         </span>
                                     </span>
                                     <span className="relative font-numeric tabular-nums text-[length:var(--text-300)] text-muted-foreground">
-                                        {formatKpi(count, "whole")} users
+                                        {formatKpi(count, "whole")}{count === undefined ? "" : " users"}
                                     </span>
                                     <span className="relative w-[5ch] text-right font-numeric font-semibold tabular-nums text-[length:var(--text-500)] leading-500 text-card-foreground">
                                         {formatKpi(share, "percent")}

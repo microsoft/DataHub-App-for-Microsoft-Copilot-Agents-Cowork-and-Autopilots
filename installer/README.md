@@ -892,7 +892,10 @@ addresses, the M365 Copilot licence flag and the exact prepaid split.
 
 The new credit APIs are opt-in previews. The Graph Cost Management source collects and displays
 tenant-wide credit aggregates separately from person-level Cowork data. Its service, funding and
-balance figures overlap and must not be added together.
+balance figures overlap and must not be added together. It also reads Cowork's population, the
+members of the spending policies with Cowork on, and each person's Cowork credits. Where no such
+policy can be read, `--cowork-groups` names the Entra groups Cowork is enabled for, and their
+members are the population.
 
 ### Commands
 
@@ -904,6 +907,7 @@ balance figures overlap and must not be added together.
 | Read Copilot Studio credits with the flow | `install --data studioCredits=api --flow-environment https://contoso.crm.dynamics.com` |
 | Read preview Studio reports and keep the licensing fallback | `install --data studioCredits=reports --flow-environment https://contoso.crm.dynamics.com` |
 | Read aggregate Copilot Cost Management (Graph beta) | `install --data copilotCost=api` |
+| The same, with the Cowork groups to use when no spending policy can be read | `install --data copilotCost=api --cowork-groups <id>,<id>` (`none` clears them) |
 | Have the flows write as the app, with its secret in Key Vault | `install --flow-identity app` |
 | Read Cowork credits with a Dataflow | `install --data coworkCredits=api --viva-partition <id> --viva-query <id>` |
 | Read agent configuration and Foundry from Resource Graph | `install --data resourceGraph=api --arg-management-group <id>` |
