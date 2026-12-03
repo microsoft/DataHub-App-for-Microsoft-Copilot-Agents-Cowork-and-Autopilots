@@ -80,7 +80,8 @@ of zero usage.
 
 **Cowork credits without Viva.** Viva Insights is optional. The Cost Management
 API tables fill every week Viva doesn't have, and API policies fill any Viva
-lacks. Viva's weeks always win, so nothing is counted twice. The week still in
+lacks. Viva's weeks always win, so nothing is counted twice. A disabled API
+policy keeps its name but adds no allowance. The week still in
 progress waits for a later run. Where a person used several services in a day,
 the API splits their credits across services: those rows are flagged estimates,
 and the Credits chart subtitle says so. Each person's total is exact. API rows

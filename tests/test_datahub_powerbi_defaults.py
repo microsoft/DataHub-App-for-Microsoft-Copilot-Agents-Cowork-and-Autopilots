@@ -142,7 +142,14 @@ class DataHubPowerBIDefaultTests(unittest.TestCase):
         credits = applied["VivaCreditMetrics"]
         self.assertIn('GetTable("cowork_credits_api_weekly")', credits)
         self.assertIn("Number.From([DaysCovered]) < 7", credits)
-        self.assertIn('GetTable("copilot_cost_policy")', applied["VivaPolicyLookup"])
+        policies = applied["VivaPolicyLookup"]
+        self.assertIn('GetTable("copilot_cost_policy")', policies)
+        # Disabled API policies keep their row but add no allowance.
+        self.assertIn('Table.HasColumns(ApiTable, "status")', policies)
+        self.assertIn('<> "enabled"', policies)
+        self.assertIn('{"PlanLimit", "UserLimit"})', policies)
+        # The replace drops column types; without re-typing, Desktop loads PlanLimit as text.
+        self.assertIn("Api = Table.TransformColumnTypes(", policies)
         for column in ("isestimate", "dayscovered", "loadedat"):
             self.assertIn('"%s"' % column, applied["VivaOrgFromMetrics"])
         if pending:

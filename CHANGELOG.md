@@ -23,7 +23,8 @@ Deployment instructions do **not** live here. They live in the READMEs:
 **New: the DataHub Power BI template reads Cowork credits from the Cost Management API.** Viva
 Insights is now optional for Cowork / Work IQ credits: the API tables fill the weeks Viva lacks,
 and API spending policies fill any Viva doesn't have. Viva's weeks win, so nothing is counted
-twice, and the week still in progress waits for a later run. Credits the API splits across services
+twice, and the week still in progress waits for a later run. A disabled API policy keeps its name
+but adds no allowance. Credits the API splits across services
 are flagged as estimates, and the Credits chart subtitle says so. See
 [Power BI guide](docs/POWER-BI-GUIDE.md#source-coverage).
 
