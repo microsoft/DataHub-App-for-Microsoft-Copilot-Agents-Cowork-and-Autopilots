@@ -20,6 +20,13 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+**New: the DataHub Power BI template reads Cowork credits from the Cost Management API.** Viva
+Insights is now optional for Cowork / Work IQ credits: the API tables fill the weeks Viva lacks,
+and API spending policies fill any Viva doesn't have. Viva's weeks win, so nothing is counted
+twice, and the week still in progress waits for a later run. Credits the API splits across services
+are flagged as estimates, and the Credits chart subtitle says so. See
+[Power BI guide](docs/POWER-BI-GUIDE.md#source-coverage).
+
 **Fix: the DataHub Power BI template no longer fails refresh when a source is missing.** Every
 table, core ones included, now loads empty with its expected columns when a lakehouse table or
 column is absent; for example, an older `agents_365` without `Creator Id` no longer stops refresh.

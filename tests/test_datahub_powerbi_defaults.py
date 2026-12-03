@@ -128,6 +128,32 @@ class DataHubPowerBIDefaultTests(unittest.TestCase):
         agents, = (t for t in model["tables"] if t["name"] == "Agents 365")
         self.assertIn("__withCreatorId", RESTORE.text(agents["partitions"][0]["source"]["expression"]))
 
+    def test_distributed_template_fills_cowork_credits_from_cost_management_api(self):
+        template = Path(__file__).resolve().parents[1] / "DataHub PowerBI" / "DataHub PowerBI Template.pbit"
+        visual = "Report/definition/pages/credits/visuals/b9aecd672763c9756457/visual.json"
+        with zipfile.ZipFile(template) as archive:
+            model = json.loads(archive.read("DataModelSchema"))["model"]
+            pending = {}
+            if "UnappliedChanges" in archive.namelist():
+                queries = json.loads(archive.read("UnappliedChanges"))["queries"]
+                pending = {q["name"]: RESTORE.text(q["text"]) for q in queries}
+            self.assertIn("Credits Chart Subtitle", archive.read(visual).decode("utf-8"))
+        applied = {e["name"]: RESTORE.text(e["expression"]) for e in model["expressions"]}
+        credits = applied["VivaCreditMetrics"]
+        self.assertIn('GetTable("cowork_credits_api_weekly")', credits)
+        self.assertIn("Number.From([DaysCovered]) < 7", credits)
+        self.assertIn('GetTable("copilot_cost_policy")', applied["VivaPolicyLookup"])
+        for column in ("isestimate", "dayscovered", "loadedat"):
+            self.assertIn('"%s"' % column, applied["VivaOrgFromMetrics"])
+        if pending:
+            for name in ("VivaCreditMetrics", "VivaPolicyLookup", "VivaOrgFromMetrics"):
+                self.assertEqual(pending[name].rstrip(), applied[name].rstrip(), name)
+        table, = (t for t in model["tables"] if t["name"] == "CreditsWeekly")
+        column, = (c for c in table["columns"] if c["name"] == "IsEstimate")
+        self.assertEqual(column["dataType"], "boolean")
+        measure, = (m for m in table["measures"] if m["name"] == "Credits Chart Subtitle")
+        self.assertIn("CreditsWeekly[IsEstimate]", RESTORE.text(measure["expression"]))
+
     def test_restores_both_query_copies_preserving_everything_else(self):
         original = fixture()
         rebuilt, changed, label_removed = RESTORE.build(original)
