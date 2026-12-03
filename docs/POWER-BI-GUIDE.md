@@ -64,7 +64,7 @@ an imported snapshot does not query the lakehouse on every interaction.
 |---|---|
 | Copilot adoption and tasks | `copilot_interactions_curated`, `copilot_licensed_users` |
 | Organisation | `copilot_org_data`; the org query can fall back to `org_attributes` |
-| Cowork / Work IQ credits and policies | `viva_credits_weekly`, `viva_spending_policy` |
+| Cowork / Work IQ credits and policies | `viva_credits_weekly`, `viva_spending_policy`; Cost Management API: `cowork_credits_api_weekly`, `copilot_cost_policy` |
 | Studio consumption | `studio_tenant_daily`, `studio_agent`, `studio_user` |
 | Azure consumption | `azure_ai_spend`, `azure_ai_tokens`, `azure_solution_spend` |
 | Agent inventory and governance | `agents_365`, `defender_ai_agents`, `arg_agent_config` |
@@ -77,6 +77,16 @@ missing table or column loads empty with the expected columns instead of failing
 refresh. Refresh still fails if the lakehouse has no `dbo` tables at all, which
 usually means a wrong lakehouse name or no access. A blank visual is not proof
 of zero usage.
+
+**Cowork credits without Viva.** Viva Insights is optional. The Cost Management
+API tables fill every week Viva doesn't have, and API policies fill any Viva
+lacks. Viva's weeks always win, so nothing is counted twice. The week still in
+progress waits for a later run. Where a person used several services in a day,
+the API splits their credits across services: those rows are flagged estimates,
+and the Credits chart subtitle says so. Each person's total is exact. API rows
+carry no org attributes, so org slicing needs Viva or the org tables. If Viva's
+export is de-identified, the same person can appear under two keys, in different
+weeks.
 
 Use the [data dictionary](DATA-DICTIONARY.md), [Fabric ingestion guide](../fabric/notebooks/README.md)
 and [Viva query guide](VIVA-QUERY.md) for collection and schema requirements.
@@ -185,6 +195,7 @@ to make a template portable.
 | SQL handshake or connection timeout | The network blocks the SQL endpoint: allow outbound TCP 1433 to it, or try another network |
 | Visuals blank after refresh | A table or column is missing and loaded empty; confirm the `dbo` table names and ingestion schema |
 | No credits, cost or feedback | Confirm the relevant feed, toggle and date coverage |
+| No Cowork credits without Viva | Confirm the Cost Management collection ran; its app needs `CopilotCostManagement-Reports.Read.All` or `CopilotCostManagement.Read.All` |
 | New org data is not reflected | Confirm SQL endpoint visibility, then run a full Desktop refresh |
 | A colleague cannot refresh a PBIX | Viewing the imported snapshot does not grant source permissions |
 
