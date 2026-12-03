@@ -11,6 +11,8 @@ import {
   AGENT365_REGISTRY,
   AGENT_EVALUATOR_ACTIVITY,
   AGENT_EVALUATOR_REFRESH_ACTIVITY,
+  M365_USAGE_ACTIVITY,
+  M365_USAGE_REFRESH_ACTIVITY,
   CONSUMPTION_REFRESH_ACTIVITY,
   COWORK_DATAFLOW_ACTIVITY,
   COWORK_WRAPPER_ACTIVITY,
@@ -43,6 +45,8 @@ export const LOAD_LABELS = /** @type {Record<string, string>} */ ({
   [CONSUMPTION_REFRESH_ACTIVITY]: 'Consumption model refresh',
   [AGENT_EVALUATOR_ACTIVITY]: 'Agent transcripts',
   [AGENT_EVALUATOR_REFRESH_ACTIVITY]: 'Agent Evaluator model refresh',
+  [M365_USAGE_ACTIVITY]: 'M365 Usage Analytics audit data',
+  [M365_USAGE_REFRESH_ACTIVITY]: 'M365 Usage Analytics model refresh',
   [RESOURCE_GRAPH_ACTIVITY]: 'Agent configuration and Foundry (Resource Graph)',
   Run_Defender_Ingester: 'Shadow AI and agent risk (Defender)',
   [STATUS_ACTIVITY]: 'Load status record',
@@ -109,6 +113,7 @@ export const STATUS_TABLES = [
   { activity: 'Run_Defender_Ingester', table: 'defender_status', item: 'Probe', status: 'Status' },
   { activity: AGENT_EVALUATOR_ACTIVITY, table: 'evaluator_status', item: 'Environment', status: 'Status' },
   { activity: 'Run_Audit_Log_Ingester', table: 'audit_source_status', item: 'Source', status: 'Status' },
+  { activity: M365_USAGE_ACTIVITY, table: 'm365_usage_source_status', item: 'Source', status: 'Status' },
 ];
 
 /**
@@ -130,7 +135,7 @@ export const WARNINGS = [
   },
   {
     kind: 'other',
-    statuses: ['error'],
+    statuses: ['error', 'running'],
     text: 'It ran, but couldn\'t read {items}.',
     fix: `Open the load's notebook run in Fabric to see why, then ${RERUN}.`,
   },

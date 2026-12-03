@@ -258,6 +258,7 @@ export function rlsModels(config) {
     ['valuelens', config.semanticModel],
     ['consumption', !!config.modules.consumption && config.consumption.model],
     ['agentEvaluator', !!config.modules.agentEvaluator && config.agentEvaluator.model],
+    ['m365Usage', !!config.modules.m365Usage && config.m365Usage.model],
   ];
   return all.flatMap(([kind, m]) => (m && m.id ? [{ kind, workspaceId: ws, datasetId: m.id, name: m.name, model: m }] : []));
 }

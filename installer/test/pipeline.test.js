@@ -328,6 +328,15 @@ test('lanes: no more than two notebooks run at once, whichever modules are on', 
     }
   }
   assert.equal(threeAtOnce(template), undefined, 'the Manual setup template');
+  for (const semanticModelId of ['model-1', undefined]) {
+    const doc = buildPipeline(template, {
+      workspaceId: WS, notebookIds: { ...allIds, m365Usage: 'nb-m365-usage' },
+      modules: { ...allModules, m365Usage: true }, semanticModelId,
+      azureAi: true, agentTranscripts: true,
+      ...(semanticModelId ? { consumptionModelId: 'cc-1', agentEvaluatorModelId: 'ae-1', m365UsageModelId: 'usage-1' } : {}),
+    });
+    assert.equal(threeAtOnce(doc), undefined, 'M365 Usage keeps both lanes bounded');
+  }
 });
 
 test('retries: every load retries 5 minutes apart; the Agent 365 load and the refreshes keep their own', () => {

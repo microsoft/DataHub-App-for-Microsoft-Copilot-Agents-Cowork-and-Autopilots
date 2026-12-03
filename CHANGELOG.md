@@ -20,6 +20,12 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+**M365 Usage Analytics (optional, Fabric only).** The DataHub App installer can deploy a separate
+audit ingester and eight-page Power BI report/model. Off by default; Graph history requires its own
+opt-in. Events are replay-safe, other-AI records retain their identity, unobserved responses stay
+unknown, and licence/readiness signals require verified source coverage. The main model and Azure
+route are unchanged. See [setup and release-validation gates](docs/M365-USAGE.md).
+
 **Fix: the DataHub Power BI template no longer fails refresh when a source is missing.** Every
 table, core ones included, now loads empty with its expected columns when a lakehouse table or
 column is absent; for example, an older `agents_365` without `Creator Id` no longer stops refresh.

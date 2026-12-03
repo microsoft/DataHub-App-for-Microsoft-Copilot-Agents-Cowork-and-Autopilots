@@ -13,6 +13,7 @@ export const ARCHIVED_PARAMETERS = ['EnableDataverse', 'EnableConsumption'];
 const MODULE_BRANCHES = {
   orgData: { activities: ['Conditionally_Run_Org_Data'], parameter: 'EnableOrgDataPull' },
   m365Activity: { activities: ['Conditionally_Run_M365_Activity'], parameter: 'EnableM365Activity' },
+  m365Usage: { activities: ['Conditionally_Run_M365_Usage'], parameter: 'EnableM365Usage' },
   agent365: { activities: ['Conditionally_Run_Agent365', 'Run_Agent365_CSV_Fallback'], parameter: 'EnableAgent365' },
   productFeedback: { activities: ['Conditionally_Run_Product_Feedback'], parameter: 'EnableProductFeedback' },
   defender: { activities: ['Conditionally_Run_Defender'], parameter: 'EnableDefender' },
@@ -121,6 +122,8 @@ export const scaleProfile = (scale) => (scale === 'large' || scale === 'standard
  * @property {string} [consumptionModelId]  Adds a step that refreshes the consumption model.
  * @property {boolean} [agentTranscripts]  Runs the Agent Evaluator transcript parser.
  * @property {string} [agentEvaluatorModelId]  Adds a step that refreshes the Agent Evaluator model.
+ * @property {string} [m365UsageModelId] Separate M365 Usage Analytics model.
+ * @property {boolean} [m365UsageGraphHistory] Explicit permission to use Graph for add-on backfills.
  * @property {boolean} [uploadRouter]  Runs the upload router first in lane 2, so uploaded CSVs reach their loads.
  * @property {boolean} [workday]  Enriches org data from the uploaded Workday export after the Entra ID load.
  * @property {boolean} [agent365Csv]  Agent 365 comes from its admin center export: the lander replaces the registry load.
@@ -135,6 +138,9 @@ export const ACCESS_ACTIVITY = 'Run_Access_Scope';
 export const CONSUMPTION_REFRESH_ACTIVITY = 'Refresh_Consumption_Model';
 export const AGENT_EVALUATOR_ACTIVITY = 'Run_Agent_Evaluator_Transcripts';
 export const AGENT_EVALUATOR_REFRESH_ACTIVITY = 'Refresh_Agent_Evaluator_Model';
+export const M365_USAGE_ACTIVITY = 'Run_M365_Usage_Ingester';
+export const M365_USAGE_WRAPPER = 'Conditionally_Run_M365_Usage';
+export const M365_USAGE_REFRESH_ACTIVITY = 'Refresh_M365_Usage_Model';
 
 /** Days of transcripts each scheduled run re-reads. Merge keeps the overlap from duplicating. */
 export const TRANSCRIPT_LOOKBACK_DAYS = 14;
@@ -188,10 +194,10 @@ export const SKIP_COWORK_PARAMETER = 'SkipCowork';
 export const RESOURCE_GRAPH_ACTIVITY = 'Run_Resource_Graph_Ingester';
 
 /** Bump when the pipeline's layout changes, so re-running the installer updates a pipeline an older version built. */
-export const PIPELINE_VERSION = 7;
+export const PIPELINE_VERSION = 8;
 /** What this version changed, for people whose pipeline an older version built. */
 export const PIPELINE_CHANGE =
-  'This version gives the Agent 365 registry, Defender and Copilot Studio transcript loads more time, sized by tenant size, and gives the registry load a time budget so a long weekly refresh finishes on the next run instead of timing out. Your data and settings are kept.';
+  'This version adds the optional Fabric-only M365 Usage Analytics audit load and separate success-gated refresh, with independent history controls. It stays off unless selected. Existing data, main model refresh and the two-lane limit are preserved.';
 
 /** Notebooks with the same tag share one high-concurrency Spark session (letters, digits and underscores only). */
 export const SESSION_TAG = 'analytics_hub';
@@ -488,6 +494,55 @@ function agentEvaluatorRefreshActivity(activities, settings) {
 }
 
 /**
+ * The second audit collector stays in lane 1, after the existing main refresh, so it neither
+ * competes with the core audit API queries nor blocks a valid main-model refresh.
+ * @param {any[]} activities
+ * @param {PipelineSettings} settings
+ */
+function m365UsageActivities(activities, settings) {
+  const timeout = settings.scale === 'large' ? '0.06:00:00' : '0.02:00:00';
+  const load = notebookStep(settings, {
+    key: 'm365Usage', name: M365_USAGE_ACTIVITY,
+    description: 'Collects selected M365 and AI audit operations. Commits metadata-only output and coverage before succeeding; never treats incomplete sources as zero usage.',
+    timeout,
+  });
+  load.typeProperties.parameters = {
+    MODE: { value: { value: '@pipeline().parameters.M365UsageMode', type: 'Expression' }, type: 'string' },
+    BACKFILL_DAYS: { value: { value: '@pipeline().parameters.M365UsageBackfillDays', type: 'Expression' }, type: 'int' },
+    GRAPH_FOR_HISTORY: { value: { value: '@pipeline().parameters.M365UsageGraphHistory', type: 'Expression' }, type: 'bool' },
+    TIME_BUDGET_MIN: { value: settings.scale === 'large' ? 300 : 90, type: 'int' },
+  };
+  /** @type {any} */
+  const branch = {
+    name: M365_USAGE_WRAPPER, type: 'IfCondition',
+    dependsOn: [{
+      activity: settings.semanticModelId ? REFRESH_ACTIVITY : 'Run_Audit_Log_Processor',
+      dependencyConditions: settings.notebookIds.loadStatus ? ['Completed', 'Skipped'] : ['Succeeded'],
+    }],
+    typeProperties: {
+      expression: { value: '@and(pipeline().parameters.EnableM365Usage, pipeline().parameters.EnableOrgDataPull)', type: 'Expression' },
+      ifTrueActivities: [load], ifFalseActivities: [],
+    },
+  };
+  const out = [branch];
+  if (settings.m365UsageModelId) {
+    // Success of an empty IfCondition is not proof of ingestion. Keep refresh in its true
+    // branch, where it can depend on the actual notebook, and gate the branch on core inputs.
+    branch.dependsOn.push(...['Run_Audit_Log_Ingester', 'Run_Licensed_Users_Ingester', 'Conditionally_Run_Org_Data', WORKDAY_ACTIVITY, ACCESS_ACTIVITY]
+      .filter((name) => activities.some((a) => a.name === name))
+      .map((activity) => ({ activity, dependencyConditions: ['Succeeded'] })));
+    branch.typeProperties.ifTrueActivities.push(refreshStep(settings, {
+      name: M365_USAGE_REFRESH_ACTIVITY,
+      description: 'Syncs SQL endpoints and refreshes the separate M365 Usage model only after committed ingestion and required core inputs succeeded. A failure retains prior model data.',
+      modelId: settings.m365UsageModelId,
+      dependsOn: [{ activity: M365_USAGE_ACTIVITY, dependencyConditions: ['Succeeded'] }],
+      writeMode: 'merge',
+    }));
+  }
+  return out;
+}
+
+/**
  * A model refresh waits for the org data loads that are present, whether they succeeded or not.
  * @param {any[]} activities
  */
@@ -536,6 +591,7 @@ function agent365FromCsv(activities) {
  * @param {PipelineSettings} settings
  */
 export function buildPipeline(template, settings) {
+  if (settings.modules.m365Usage && !settings.modules.orgData) throw new Error('M365 Usage Analytics requires org data.');
   const doc = structuredClone(template);
   const props = doc.properties;
   if (!props || !Array.isArray(props.activities)) throw new Error('Pipeline template has no activities.');
@@ -553,6 +609,8 @@ export function buildPipeline(template, settings) {
   }
   const agent365Csv = !!(settings.modules.agent365 && settings.agent365Csv);
   if (agent365Csv) drop.add(AGENT365_FALLBACK);
+  // The installer builds the manual add-on branch afresh with its actual model and inputs.
+  drop.add(M365_USAGE_WRAPPER);
 
   props.activities = props.activities.filter((/** @type {any} */ a) => !drop.has(a.name));
   for (const activity of props.activities) {
@@ -646,6 +704,15 @@ export function buildPipeline(template, settings) {
     filled.properties.activities.push(agentTranscriptsActivity(settings));
     if (settings.agentEvaluatorModelId) filled.properties.activities.push(agentEvaluatorRefreshActivity(filled.properties.activities, settings));
   }
+  if (settings.modules.m365Usage) {
+    filled.properties.parameters.EnableM365Usage = { type: 'Boolean', defaultValue: true };
+    filled.properties.parameters.M365UsageMode = { type: 'String', defaultValue: 'incremental' };
+    filled.properties.parameters.M365UsageBackfillDays = { type: 'Int', defaultValue: settings.backfillDays ?? 30 };
+    filled.properties.parameters.M365UsageGraphHistory = { type: 'Boolean', defaultValue: false };
+    filled.properties.activities.push(...m365UsageActivities(filled.properties.activities, settings));
+  } else {
+    for (const name of ['M365UsageMode', 'M365UsageBackfillDays', 'M365UsageGraphHistory']) delete filled.properties.parameters[name];
+  }
   chainLanes(filled.properties.activities);
   const status = !!settings.notebookIds.loadStatus;
   if (status) filled.properties.activities.push(statusActivity(filled.properties.activities, settings));
@@ -659,6 +726,7 @@ export function buildPipeline(template, settings) {
     `${settings.uploadRouter ? 'Lane 2 starts by routing any CSV exports dropped in Files/analytics_hub_uploads to the loads that read them. ' : ''}` +
     `${settings.modules.consumption ? `The credit consumption loads run in lane 2${settings.consumptionModelId ? ' and refresh the consumption model when they all succeed' : ''}. ` : ''}` +
     `${transcripts ? `The Agent Evaluator reads Copilot Studio transcripts at the end of lane 2${settings.agentEvaluatorModelId ? ', then refreshes its model' : ''}. ` : ''}` +
+    `${settings.modules.m365Usage ? 'M365 Usage Analytics runs after lane 1 finishes, without overlapping the core audit collector. Its independent Graph history is off on schedules; only explicitly chosen backfills enable it. ' : ''}` +
     `${status ? `${STATUS_ACTIVITY} runs last: it writes each load's outcome to dbo.load_log and fails the run if any load failed. ` : ''}` +
     `Each load retries up to 3 times, ${RETRY_INTERVAL_SECONDS / 60} minutes apart. ` +
     'Scheduled runs use the parameter defaults (incremental audit load, merge into the curated table). ' +

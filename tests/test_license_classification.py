@@ -8,6 +8,8 @@ import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
+from test_core_templates import TEMPLATES
+
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "fabric" / "notebooks"
 NOTEBOOK = "Copilot_Licensed_Users_Direct_Ingester.ipynb"
@@ -241,13 +243,8 @@ class LicenseClassificationTests(unittest.TestCase):
             run(500)
 
     def test_active_pbits_consume_flags_not_assigned_product_classifiers(self):
-        # sharepoint/ holds unchanged ValueLens copies that don't read Fabric tables.
-        paths = [p for p in ROOT.rglob("*.pbit")
-                 if "archive" not in p.parts
-                 and not {"Add Credit Consumption", "Add Agent Evaluator", "sharepoint",
-                          "DataHub PowerBI"} & set(p.parts)]
-        self.assertEqual(len(paths), 2)
-        for path in paths:
+        for relative in TEMPLATES:
+            path = ROOT / relative
             with self.subTest(path=path), zipfile.ZipFile(path) as archive:
                 self.assertIsNone(archive.testzip())
                 model = json.loads(archive.read("DataModelSchema").decode("utf-16-le"))["model"]

@@ -149,12 +149,16 @@ class LoadStatusTests(unittest.TestCase):
         self.assertIsNone(w([], rules))
         # Forbidden wins over empty.
         self.assertEqual(w([{"item": "a", "status": "empty"}, {"item": "b", "status": "forbidden"}], rules)[0], "forbidden")
+        self.assertIsNone(w([{"item": "Audit.General", "status": "complete"},
+                             {"item": "Audit.Exchange", "status": "empty"}], rules))
+        self.assertEqual(w([{"item": "Audit.General", "status": "running"}], rules)[0], "other")
 
     def test_status_tables_name_loads_that_write_them(self):
         tables = {t["activity"]: t["table"] for t in status(namespace())["statusTables"]}
         self.assertEqual(tables, {"Run_Resource_Graph_Ingester": "arg_status", "Run_Defender_Ingester": "defender_status",
                                   "Run_Agent_Evaluator_Transcripts": "evaluator_status",
-                                  "Run_Audit_Log_Ingester": "audit_source_status"})
+                                  "Run_Audit_Log_Ingester": "audit_source_status",
+                                  "Run_M365_Usage_Ingester": "m365_usage_source_status"})
 
     def test_warning_rows_are_recorded_as_warning_not_succeeded(self):
         s = namespace()

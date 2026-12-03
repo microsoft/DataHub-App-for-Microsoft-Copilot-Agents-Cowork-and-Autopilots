@@ -129,6 +129,7 @@ see [Optional extras](../docs/PREREQUISITES.md#optional-extras) for what each on
 | Card | What it shows | Where the data comes from |
 |---|---|---|
 | [Microsoft 365 activity](../installer/README.md#microsoft-365-activity) *(on by default)* | How people work across Teams, Outlook, SharePoint, OneDrive and the Office apps | Microsoft 365 usage reports |
+| [M365 Usage Analytics](../docs/M365-USAGE.md) *(off by default)* | Separate eight-page report with coverage-gated licence and readiness signals | Allowlisted M365/AI audit metadata; recent feed or explicit Graph history |
 | [Agent 365 registry](../installer/README.md#data-sources-and-exports) | The agents in your tenant and who made them | The Agent 365 API, or the Microsoft 365 admin center export |
 | [Product feedback](../installer/README.md#power-automate-flows) | What people say about Copilot | The Microsoft 365 admin center export, saved by a flow or uploaded |
 | [Credit consumption](../installer/README.md#credit-consumption): **Copilot Studio credits**, **Copilot Cowork credits** and **Azure AI costs** | Credits used and what they cost across Copilot Studio, Copilot Cowork and Azure AI | Copilot Studio credits from a daily flow on the Power Platform licensing API (exports from the Power Platform admin center are optional), Cowork credits from a Viva Insights query through a Dataflow (or its CSV export), and Azure AI and pay-as-you-go costs from Azure |
