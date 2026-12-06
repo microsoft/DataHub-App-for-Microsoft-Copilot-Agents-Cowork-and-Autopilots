@@ -134,8 +134,9 @@ back; each later run recomputes the weeks of the last 8 days.
 The API reports each person's credits per day across all services, and the tenant's credits per day per
 service. A person's credits for a service are their day's credits × that service's share of the
 tenant's day. Exact when the tenant used one service that day; otherwise an **estimate**
-(`is_estimate`), though summed over people each service keeps the tenant's split. A day with credits
-but no tenant service total goes to `service_id` `unattributed` (`Other`).
+(`is_estimate`), though summed over people each service keeps the tenant's split. Totals follow the
+per-person report, so they can run a few percent above `copilot_cost_service_daily`; they aren't scaled
+to match. A day with credits but no tenant service total goes to `service_id` `unattributed` (`Other`).
 
 | Column | Type | Notes |
 |---|---|---|
