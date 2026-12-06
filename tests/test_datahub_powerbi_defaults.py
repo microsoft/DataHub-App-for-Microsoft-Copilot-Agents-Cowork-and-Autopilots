@@ -161,6 +161,32 @@ class DataHubPowerBIDefaultTests(unittest.TestCase):
         measure, = (m for m in table["measures"] if m["name"] == "Credits Chart Subtitle")
         self.assertIn("CreditsWeekly[IsEstimate]", RESTORE.text(measure["expression"]))
 
+    def test_distributed_template_saves_only_tenant_independent_slicer_values(self):
+        # Org attributes and "All history (N weeks)" depend on the tenant's data. A saved
+        # value the tenant lacks filters every visual on the page to nothing.
+        template = Path(__file__).resolve().parents[1] / "DataHub PowerBI" / "DataHub PowerBI Template.pbit"
+        allowed = {("Group By", "Attribute"): "'All users'",
+                   ("Cowork Period", "Period"): "'Current period (4 weeks)'"}
+        found = {key: 0 for key in allowed}
+        with zipfile.ZipFile(template) as archive:
+            for name in archive.namelist():
+                if not name.endswith("/visual.json"):
+                    continue
+                for general in json.loads(archive.read(name))["visual"].get("objects", {}).get("general", []):
+                    saved = general.get("properties", {}).get("filter", {}).get("filter")
+                    if not saved:
+                        continue
+                    entity = saved["From"][0]["Entity"]
+                    for where in saved["Where"]:
+                        condition = where["Condition"]["In"]
+                        column = condition["Expressions"][0]["Column"]["Property"]
+                        if (entity, column) not in allowed:
+                            continue
+                        found[(entity, column)] += 1
+                        values = [v[0]["Literal"]["Value"] for v in condition["Values"]]
+                        self.assertEqual(values, [allowed[(entity, column)]], name)
+        self.assertEqual(found, {("Group By", "Attribute"): 3, ("Cowork Period", "Period"): 2})
+
     def test_restores_both_query_copies_preserving_everything_else(self):
         original = fixture()
         rebuilt, changed, label_removed = RESTORE.build(original)

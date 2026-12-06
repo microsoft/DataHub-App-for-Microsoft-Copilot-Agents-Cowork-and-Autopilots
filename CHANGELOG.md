@@ -28,6 +28,11 @@ but adds no allowance. Credits the API splits across services
 are flagged as estimates, and the Credits chart subtitle says so. See
 [Power BI guide](docs/POWER-BI-GUIDE.md#source-coverage).
 
+**Fixed: DataHub Power BI cost pages showed 0 without org data.** The Group By slicers saved
+"Organisation", which tenants without org attributes don't have, so every visual on the page
+filtered to nothing. They now open on "All users", and the Cowork Period slicer opens on
+"Current period (4 weeks)" rather than a fixed "All history" length.
+
 **Fix: the DataHub Power BI template no longer fails refresh when a source is missing.** Every
 table, core ones included, now loads empty with its expected columns when a lakehouse table or
 column is absent; for example, an older `agents_365` without `Creator Id` no longer stops refresh.
