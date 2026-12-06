@@ -86,7 +86,9 @@ lacks. Viva's weeks always win, so nothing is counted twice. A disabled API
 policy keeps its name but adds no allowance. The week still in
 progress waits for a later run. Where a person used several services in a day,
 the API splits their credits across services: those rows are flagged estimates,
-and the Credits chart subtitle says so. Each person's total is exact. API rows
+and the Credits chart subtitle says so. Each person's total is exact. The API's
+per-user and per-service reports can give slightly different daily totals (about
+3.5% in one test); per-user figures are kept as reported, not scaled. API rows
 carry no org attributes, so org slicing needs Viva or the org tables. If Viva's
 export is de-identified, the same person can appear under two keys, in different
 weeks.
