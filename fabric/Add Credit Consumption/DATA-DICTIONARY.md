@@ -145,7 +145,7 @@ but no tenant service total goes to `service_id` `unattributed` (`Other`).
 | `people_historical_id` | string | Always null |
 | `service_id` | string | The API's service ID: `cowork`, `workIQ`, … |
 | `service_name` | string | Viva's names: `Cowork`, `WorkIQ`; any other service shows its ID |
-| `spending_policy_id` | string | The policy with the service enabled that the person's credits go to. All-zero GUID = usage outside any policy, as in Viva; null when the policies couldn't be read |
+| `spending_policy_id` | string | The policy with the service enabled that the person's credits go to. All-zero GUID = usage outside any policy, as in Viva; null when the policies or their members couldn't be read |
 | `metric_date` | date | Week start, a Sunday, as in Viva |
 | `session_count` | int | Split across services like the credits |
 | `spending_policy_limit` | long | The policy's monthly pool; null when unlimited |

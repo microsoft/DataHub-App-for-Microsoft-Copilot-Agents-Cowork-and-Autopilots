@@ -37,7 +37,8 @@ Deployment instructions do **not** live here. They live in the READMEs:
 - **Agents, Habit formation and Value by habit** keep Cowork's scope too.
 - **Lists and notes** stay open or closed per page.
 
-Cost Management now also needs `GroupMember.Read.All`. Update existing installs so they get the
+Cost Management now also needs `GroupMember.Read.All` to read the Cowork population; without it,
+Cowork credits still load but aren't attributed to a policy. Update existing installs so they get the
 updated models, notebooks and app; on Azure this also adds migration `V013`.
 
 **Org-scoped access: Power BI role membership is now an administrator step.** The installer and

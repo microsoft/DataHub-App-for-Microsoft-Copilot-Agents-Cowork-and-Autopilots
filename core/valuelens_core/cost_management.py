@@ -410,7 +410,7 @@ def _cowork_tables(get, *, initial, now, group_ids, service_days, resolve_upns, 
     except GraphHTTPError as exc:
         if exc.status != 403:
             raise
-        warn(exc, "the Cowork members and credits tables are left as they are")
+        warn(exc, "the Cowork members table is left as it is and credits aren't attributed to a policy")
         population, membership = False, {}
     cowork = [policy_id for policy_id in membership if enabled(policy_id, "cowork")]
 
@@ -427,7 +427,7 @@ def _cowork_tables(get, *, initial, now, group_ids, service_days, resolve_upns, 
             warn(exc, "the Cowork members table is left as it is")
             fallback = None
 
-    weekly = population
+    weekly = True
     user_days, gaps = {}, []
     if weekly:
         for day in cowork_days(today, initial=initial):
@@ -527,7 +527,8 @@ def _cowork_tables(get, *, initial, now, group_ids, service_days, resolve_upns, 
     attributed = {}
 
     def attribute(user, service):
-        if policies is None:
+        # Without membership, a user's policy isn't known.
+        if policies is None or not population:
             return None
         if (user, service) not in attributed:
             candidates = [policy_id for policy_id in membership if user in membership[policy_id]

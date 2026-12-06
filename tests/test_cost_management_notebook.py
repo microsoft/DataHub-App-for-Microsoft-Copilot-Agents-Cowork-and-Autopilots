@@ -300,10 +300,14 @@ def test_cowork_read_failure_leaves_the_cowork_tables_as_they_are(part, capsys):
     assert "Cowork reads failed" in out and "HTTP 503" in out
 
 
-def test_missing_cowork_permission_leaves_only_that_table(capsys):
+@pytest.mark.parametrize("part, kept, permission", [
+    ("userUsageRecords", "cowork_policy_members", "CopilotCostManagement-UserData.Read.All"),
+    ("transitiveMembers", "cowork_credits_api_weekly", "GroupMember.Read.All"),
+])
+def test_missing_cowork_permission_leaves_only_that_table(part, kept, permission, capsys):
     pytest.importorskip("pyspark")
     writes = []
-    run_cost_cell(writes, cowork_routes(), fail_on="userUsageRecords", status=403)
+    run_cost_cell(writes, cowork_routes(), fail_on=part, status=403)
     assert [entry[1] for entry in writes] == ["copilot_cost_service_daily", "copilot_cost_funding_monthly",
-                                              "copilot_cost_balance", "copilot_cost_policy", "cowork_policy_members"]
-    assert "CopilotCostManagement-UserData.Read.All" in capsys.readouterr().out
+                                              "copilot_cost_balance", "copilot_cost_policy", kept]
+    assert permission in capsys.readouterr().out

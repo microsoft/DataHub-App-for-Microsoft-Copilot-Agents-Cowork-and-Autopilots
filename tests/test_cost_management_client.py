@@ -336,17 +336,19 @@ def two_policies():
 
 @pytest.mark.parametrize("path, permission, written", [
     ("/spendingPolicies/p2/serviceSettings", "CopilotCostManagement-Policy.Read.All", set()),
-    (assigned("p2"), "CopilotCostManagement-Assignment.Read.All", {"policies"}),
-    (f"/groups/{G1}/transitiveMembers", "GroupMember.Read.All", {"policies"}),
-    ("/users", "User.Read.All", {"policies"}),
+    (assigned("p2"), "CopilotCostManagement-Assignment.Read.All", {"policies", "weekly"}),
+    (f"/groups/{G1}/transitiveMembers", "GroupMember.Read.All", {"policies", "weekly"}),
+    ("/users", "User.Read.All", {"policies", "weekly"}),
     ("/usageReports/userUsageRecords@2026-11-20", "CopilotCostManagement-UserData.Read.All", {"policies", "members"}),
 ])
 def test_a_missing_permission_skips_only_the_tables_that_need_the_read(path, permission, written):
     tables = cost.cowork_tables(Graph({**two_policies(), path: 403}).get, initial=False, now=NOW)
     assert {name for name in ("policies", "members", "weekly") if getattr(tables, name) is not None} == written
     assert any(permission in warning and "HTTP 403" in warning for warning in tables.warnings)
-    if written == {"policies"}:
+    if "policies" in written and "members" not in written:
+        # Credits are still written, but without membership no policy is known.
         assert [row[10] for row in tables.policies] == [None, None]
+        assert tables.weekly and {row[6] for row in tables.weekly} == {None}
 
 
 @pytest.mark.parametrize("path, answer", [
