@@ -307,6 +307,11 @@ They serve a separate optional report, not the main DataHub App model.
 The existing `m365_activity_daily` Graph usage-report table is unchanged.
 See the [source contract, counting and coverage rules](M365-USAGE.md#what-is-collected).
 
+### A365 Core (preview, Fabric only)
+
+`DataHub_A365_Core_Processor` writes the `a365_*` tables from the Viva Insights exports, including
+`a365_person_map` and `a365_load_status`. They serve a separate model. See [A365 Core](A365-CORE.md#what-is-loaded).
+
 ### 4. `agents_365`
 Landed into the Lakehouse by **`Copilot_Agent365_Registry_Ingester`** (the default — Graph app-only,
 runs unattended) or by `Copilot_Agent365_Lander` (CSV fallback → `dbo.agents_365`; Delta

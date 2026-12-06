@@ -37,10 +37,26 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
  * @property {ConsumptionConfig} consumption
  * @property {AgentEvaluatorConfig} agentEvaluator
  * @property {{ graphHistory: boolean, model: ModelConfig, lastRun?: { jobId: string, mode: string, days: number, graphHistory: boolean }, repairedInputs?: { jobId: string, activities: string[] } }} m365Usage
+ * @property {A365Config} a365  A365 Core (preview): the Viva Insights exports, their Dataflow and model.
  * @property {ResourceGraphConfig} resourceGraph
  * @property {DataAgentConfig} dataAgent
  * @property {{ completed: string[], runFirstLoad?: boolean, reloadHistoryDays?: number, baseRevision?: string, approved?: boolean, uploads?: { token?: string, name: string }[] }} [setup] Browser setup draft progress; never contains secrets. runFirstLoad and reloadHistoryDays are kept only in the draft, never in the install record.
  * @property {AuditCheck} [auditCheck]  What the last audit-ingestion check found, to explain an empty audit load.
+ */
+
+/**
+ * A365 Core (preview). The Dataflow reads the Viva Insights Business Analytics queries; the
+ * processor notebook joins them to org data; a separate model reads the result.
+ * @typedef {object} A365Config
+ * @property {string} [partitionId]  The Viva Insights partition. Usually the tenant ID.
+ * @property {Partial<Record<import('./transform/a365-dataflow.js').A365ExportId, string>>} queries  Query ID per export.
+ * @property {boolean} identified  The exports are identified (UPN), so people join to org data directly.
+ * @property {number} minGroupSize  Groups smaller than this are hidden in the model. 0 shows every group.
+ * @property {number} hourlyRate  Value of an hour saved, in the reporting currency. 0 leaves value blank.
+ * @property {string} [dataflowId]
+ * @property {string} [dataflowName]
+ * @property {string} [dataflowSignature]
+ * @property {ModelConfig} model
  */
 
 /**
@@ -387,6 +403,8 @@ export const CONSUMPTION_MODEL_NAME = 'Analytics Hub Consumption Model';
 export const AGENT_EVALUATOR_MODEL_NAME = 'Analytics Hub Agent Evaluator Model';
 export const M365_USAGE_MODEL_NAME = 'Analytics Hub M365 Usage Model';
 export const M365_USAGE_REPORT_NAME = 'M365 Usage Analytics';
+export const A365_CORE_MODEL_NAME = 'DataHub App A365 Core Model';
+export const A365_DATAFLOW_NAME = 'DataHub_A365_Exports';
 export const REPORT_NAME = 'ValueLens';
 export const CONSUMPTION_REPORT_NAME = 'Consumption Central';
 export const AGENT_EVALUATOR_REPORT_NAME = 'Agent Evaluator';
@@ -412,6 +430,7 @@ export function emptyConfig() {
     consumption: { model: { name: CONSUMPTION_MODEL_NAME } },
     agentEvaluator: { environments: [], model: { name: AGENT_EVALUATOR_MODEL_NAME } },
     m365Usage: { graphHistory: false, model: { name: M365_USAGE_MODEL_NAME } },
+    a365: { queries: {}, identified: false, minGroupSize: 0, hourlyRate: 0, model: { name: A365_CORE_MODEL_NAME } },
     resourceGraph: { managementGroup: '', agents: true, foundry: true },
     dataAgent: { name: DATA_AGENT_NAME },
   };
@@ -497,6 +516,15 @@ function normaliseConfig(raw, file) {
     },
     consumption: { ...(raw.consumption ?? {}), model: { ...base.consumption.model, ...(raw.consumption?.model ?? {}) } },
     m365Usage: { ...(raw.m365Usage ?? {}), graphHistory: raw.m365Usage?.graphHistory === true, model: { ...base.m365Usage.model, ...(raw.m365Usage?.model ?? {}) } },
+    a365: {
+      ...base.a365,
+      ...(raw.a365 ?? {}),
+      queries: { ...(raw.a365?.queries ?? {}) },
+      identified: raw.a365?.identified === true,
+      minGroupSize: nonNegative(raw.a365?.minGroupSize),
+      hourlyRate: nonNegative(raw.a365?.hourlyRate),
+      model: { ...base.a365.model, ...(raw.a365?.model ?? {}) },
+    },
     agentEvaluator: {
       ...(raw.agentEvaluator ?? {}),
       environments: [...(raw.agentEvaluator?.environments ?? [])],
@@ -509,6 +537,9 @@ function normaliseConfig(raw, file) {
   assertNoSecrets(config);
   return config;
 }
+
+/** @param {unknown} v A non-negative finite number, else 0. */
+const nonNegative = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 
 /**
  * For each record loadConfig returned, by file: the text it last read or wrote there (null when there was

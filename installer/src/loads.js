@@ -5,6 +5,9 @@
  * (`statusConfigJson`), so dbo.load_log and the installer say the same thing.
  */
 import {
+  A365_ACTIVITY,
+  A365_DATAFLOW_ACTIVITY,
+  A365_REFRESH_ACTIVITY,
   ACCESS_ACTIVITY,
   AGENT365_FALLBACK,
   AGENT365_LANDER,
@@ -48,6 +51,9 @@ export const LOAD_LABELS = /** @type {Record<string, string>} */ ({
   [M365_USAGE_ACTIVITY]: 'M365 Usage Analytics audit data',
   [M365_USAGE_REFRESH_ACTIVITY]: 'M365 Usage Analytics model refresh',
   [RESOURCE_GRAPH_ACTIVITY]: 'Agent configuration and Foundry (Resource Graph)',
+  [A365_DATAFLOW_ACTIVITY]: 'A365 exports (Viva Insights)',
+  [A365_ACTIVITY]: 'A365 Core tables',
+  [A365_REFRESH_ACTIVITY]: 'A365 Core model refresh',
   Run_Defender_Ingester: 'Shadow AI and agent risk (Defender)',
   [STATUS_ACTIVITY]: 'Load status record',
 });
@@ -70,6 +76,13 @@ export const REASONS = [
     pattern: 'Job instance failed without detail error',
     text: 'Needs sign-in: the Cowork Dataflow\'s connections aren\'t signed in (or it hadn\'t finished publishing).',
     fix: 'Sign in to the Cowork Dataflow\'s two connections, save it and wait until it has finished publishing, then choose Load Cowork now.',
+  },
+  {
+    kind: 'signIn',
+    activity: A365_DATAFLOW_ACTIVITY,
+    pattern: 'Job instance failed without detail error',
+    text: 'Needs sign-in: the A365 exports Dataflow\'s connections aren\'t signed in (or it hadn\'t finished publishing).',
+    fix: `Sign in to the A365 exports Dataflow's connections (Viva Insights and the Lakehouse), save it and wait until it has finished publishing, then ${RERUN}.`,
   },
   {
     kind: 'capacity',

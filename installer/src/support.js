@@ -342,7 +342,7 @@ async function fabricRuns(c) {
   out.notebooks = notebooks;
   /** @type {Record<string, any>} */
   const refreshes = {};
-  for (const m of [c.config.semanticModel, c.config.consumption?.model, c.config.agentEvaluator?.model, c.config.m365Usage?.model]) {
+  for (const m of [c.config.semanticModel, c.config.consumption?.model, c.config.agentEvaluator?.model, c.config.m365Usage?.model, c.config.a365?.model]) {
     if (!m?.id) continue;
     refreshes[m.name ?? m.id] = await attempt(async () =>
       (await c.api.powerBi.refreshes(ws, m.id, 3)).map((/** @type {any} */ r) => ({
@@ -428,7 +428,7 @@ async function rowCounts(c) {
   const ws = azure ? config.azure?.powerBi?.workspaceId : config.fabric.workspaceId;
   const ids = azure
     ? [['main', config.azure?.powerBi?.datasetId], ['consumption', config.azure?.powerBi?.consumptionDatasetId], ['agentEvaluator', config.azure?.powerBi?.agentEvaluatorDatasetId]]
-    : [[config.semanticModel?.name ?? 'main', config.semanticModel?.id], [config.consumption?.model?.name ?? 'consumption', config.consumption?.model?.id], [config.agentEvaluator?.model?.name ?? 'agentEvaluator', config.agentEvaluator?.model?.id], [config.m365Usage?.model?.name ?? 'm365Usage', config.m365Usage?.model?.id]];
+    : [[config.semanticModel?.name ?? 'main', config.semanticModel?.id], [config.consumption?.model?.name ?? 'consumption', config.consumption?.model?.id], [config.agentEvaluator?.model?.name ?? 'agentEvaluator', config.agentEvaluator?.model?.id], [config.m365Usage?.model?.name ?? 'm365Usage', config.m365Usage?.model?.id], [config.a365?.model?.name ?? 'a365Core', config.a365?.model?.id]];
   for (const [label, id] of ids) {
     if (id && ws) models[/** @type {string} */ (label)] = await attempt(() => modelRowCounts(api.powerBi, ws, id));
   }

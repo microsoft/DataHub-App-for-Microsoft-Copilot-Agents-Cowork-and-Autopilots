@@ -110,8 +110,8 @@ export function azureModuleChoices(modules) {
   const box = (/** @type {import('../../catalog.js').ModuleId} */ id) => ({
     name: MODULES[id].label,
     value: id,
-    description: MODULES[id].azure.supported ? [MODULES[id].description, AZURE_NOTES[id]].filter(Boolean).join(' ') : `${MODULES[id].description} ${id === 'm365Usage' ? 'Fabric only.' : 'Coming soon on Azure.'}`,
-    disabled: MODULES[id].azure.supported ? (ESSENTIAL_MODULES.includes(/** @type {any} */ (id)) ? 'Always collected' : false) : id === 'm365Usage' ? 'Fabric only' : 'Coming soon on Azure',
+    description: MODULES[id].azure.supported ? [MODULES[id].description, AZURE_NOTES[id]].filter(Boolean).join(' ') : `${MODULES[id].description} ${id === 'm365Usage' || id === 'a365Core' ? 'Fabric only.' : 'Coming soon on Azure.'}`,
+    disabled: MODULES[id].azure.supported ? (ESSENTIAL_MODULES.includes(/** @type {any} */ (id)) ? 'Always collected' : false) : id === 'm365Usage' || id === 'a365Core' ? 'Fabric only' : 'Coming soon on Azure',
     checked: MODULES[id].azure.supported && (ESSENTIAL_MODULES.includes(/** @type {any} */ (id)) || !!modules[id]),
   });
   return [...ESSENTIAL_MODULES, ...OPTIONAL_MODULES].map(box);

@@ -185,7 +185,7 @@ export const itemRef = (ref) => `(ref ${ref})`;
  * @param {import('../config.js').InstallConfig} config
  * @param {import('../config.js').ModelConfig} m
  */
-export const modelKey = (config, m) => (m === config.m365Usage?.model ? 'm365Usage' : m === config.consumption?.model ? 'consumption' : m === config.agentEvaluator?.model ? 'agentEvaluator' : 'main');
+export const modelKey = (config, m) => (m === config.m365Usage?.model ? 'm365Usage' : m === config.a365?.model ? 'a365Core' : m === config.consumption?.model ? 'consumption' : m === config.agentEvaluator?.model ? 'agentEvaluator' : 'main');
 
 /**
  * Creates a workspace item so that a run stopped part-way through doesn't leave a stray copy. The
@@ -534,6 +534,7 @@ export function notebookSettings(ctx, nb) {
   /** @type {Record<string, string> | undefined} */
   let expressions = nb.expressions;
   if (nb.key === 'm365Usage') expressions = { GRAPH_FOR_HISTORY: 'False' };
+  if (nb.key === 'a365Core') expressions = { IDENTIFIED_EXPORT: config.a365?.identified ? 'True' : 'False' };
   if (nb.key === 'studioConsumption') {
     expressions = { ...expressions, ENABLE_COST_MANAGEMENT: config.dataSources.copilotCost === 'api' ? 'True' : 'False' };
   }
@@ -962,6 +963,8 @@ export function pipelineSignature(config) {
   if (workdayOn(config)) parts.push('workday');
   if (agent365Csv(config)) parts.push('agent365=csv');
   if (coworkDataflowOn(config)) parts.push(`cowork=${config.consumption.dataflowId}`);
+  if (a365DataflowOn(config)) parts.push(`a365=${config.a365.dataflowId}`);
+  if (a365CoreModelDeployed(config)) parts.push(`a365Model=${config.a365.model.id}`);
   if (resourceGraphNotebookOn(config)) parts.push('resourceGraph');
   if (rlsOn(config)) parts.push('access');
   if (config.scale) parts.push(`scale=${config.scale}`);
@@ -979,6 +982,17 @@ export const resourceGraphNotebookOn = (config) => config.dataSources?.resourceG
  * @param {import('../config.js').InstallConfig} config
  */
 export const coworkDataflowOn = (config) => !!(config.modules.consumption && config.dataSources?.coworkCredits === 'api' && config.consumption?.dataflowId);
+
+/**
+ * A365 Core reads the Viva Insights exports Dataflow, so the pipeline refreshes it before the A365 processor.
+ * @param {import('../config.js').InstallConfig} config
+ */
+export const a365DataflowOn = (config) =>
+  config.target !== 'azure' && !!(config.modules.a365Core && config.dataSources?.a365Core === 'api' && config.a365?.dataflowId);
+
+/** @param {import('../config.js').InstallConfig} config */
+export const a365CoreModelDeployed = (config) =>
+  config.target !== 'azure' && !!(config.modules.a365Core && modelDeployed(config) && config.a365?.model?.id && config.a365.model.bound);
 
 /**
  * Workday org data is uploaded, so its lander runs after the Entra ID load.
@@ -1054,6 +1068,8 @@ export function pipelineSettings(config) {
     coworkDataflowId: coworkDataflowOn(config) ? config.consumption.dataflowId : undefined,
     resourceGraph: resourceGraphNotebookOn(config),
     access: rlsOn(config),
+    a365CoreDataflowId: a365DataflowOn(config) ? config.a365.dataflowId : undefined,
+    a365CoreModelId: a365CoreModelDeployed(config) ? config.a365.model.id : undefined,
   };
 }
 

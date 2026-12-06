@@ -8,6 +8,9 @@
 import { commandLine } from '../launch.js';
 import { conditionMet, failedCards, loadLabel, VIVA_ACTIVITY } from '../loads.js';
 import {
+  A365_ACTIVITY,
+  A365_DATAFLOW_ACTIVITY,
+  A365_REFRESH_ACTIVITY,
   AGENT365_FALLBACK,
   AGENT365_REGISTRY,
   AGENT_EVALUATOR_REFRESH_ACTIVITY,
@@ -20,6 +23,7 @@ import {
   COWORK_DATAFLOW_ACTIVITY,
   firstRunParameters,
   REFRESH_ACTIVITY,
+  SKIP_A365_PARAMETER,
   SKIP_COWORK_PARAMETER,
   STATUS_ACTIVITY,
   buildPipeline,
@@ -32,7 +36,7 @@ import { activityRuns, BUSY_RETRIES, BUSY_WAIT_MS, capacityBusy, jobIdFrom, load
 /** @typedef {import('../install.js').Ctx} Ctx */
 
 /** Steps that only reread what others loaded, so they run again when one of those reruns. */
-const REFRESHES = new Set([REFRESH_ACTIVITY, CONSUMPTION_REFRESH_ACTIVITY, AGENT_EVALUATOR_REFRESH_ACTIVITY, M365_USAGE_REFRESH_ACTIVITY]);
+const REFRESHES = new Set([REFRESH_ACTIVITY, CONSUMPTION_REFRESH_ACTIVITY, AGENT_EVALUATOR_REFRESH_ACTIVITY, M365_USAGE_REFRESH_ACTIVITY, A365_REFRESH_ACTIVITY]);
 /**
  * Loads that read what another step wrote, where the pipeline only orders them (lane 2 waits on
  * Completed, so ordering alone says nothing about input). Each reruns, even after succeeding, when a
@@ -42,6 +46,7 @@ const REFRESHES = new Set([REFRESH_ACTIVITY, CONSUMPTION_REFRESH_ACTIVITY, AGENT
 export const DOWNSTREAM_READERS = {
   [VIVA_ACTIVITY]: [COWORK_DATAFLOW_ACTIVITY],
   [M365_USAGE_WRAPPER]: ['Run_Audit_Log_Ingester', 'Run_Licensed_Users_Ingester', 'Conditionally_Run_Org_Data', WORKDAY_ACTIVITY, ACCESS_ACTIVITY],
+  [A365_ACTIVITY]: [A365_DATAFLOW_ACTIVITY, 'Conditionally_Run_Org_Data', WORKDAY_ACTIVITY],
 };
 
 /**
@@ -425,7 +430,7 @@ export async function loadCoworkNow(ctx) {
     mark(a, holds(a) ? 'Failed' : 'Succeeded');
     for (const inner of [...branch(a, true), ...branch(a, false)]) mark(inner, inner.name === COWORK_DATAFLOW_ACTIVITY ? 'Failed' : 'Succeeded');
   }
-  const params = { ...runParameters(definition, config, ''), [SKIP_COWORK_PARAMETER]: false };
+  const params = { ...runParameters(definition, config, ''), [SKIP_COWORK_PARAMETER]: false, [SKIP_A365_PARAMETER]: false };
 
   ui.heading('Loading Cowork credits now');
   /** @param {string} label @returns {Promise<StepResult | undefined>} */

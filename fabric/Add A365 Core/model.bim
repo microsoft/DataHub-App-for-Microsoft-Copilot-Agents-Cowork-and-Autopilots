@@ -1,0 +1,1533 @@
+{
+  "compatibilityLevel": 1600,
+  "model": {
+    "culture": "en-US",
+    "dataAccessOptions": {
+      "legacyRedirects": true,
+      "returnErrorValuesAsNull": true
+    },
+    "defaultPowerBIDataSourceVersion": "powerBI_V3",
+    "sourceQueryCulture": "en-US",
+    "tables": [
+      {
+        "name": "a365_m365_person_week",
+        "lineageTag": "882c85fa-fe3a-58a5-9e59-fd74a7ed89dd",
+        "columns": [
+          {
+            "name": "PersonId",
+            "dataType": "string",
+            "sourceColumn": "PersonId",
+            "lineageTag": "76ff479b-e870-5dcb-a022-71ab4243f7a0",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "PeopleHistoricalId",
+            "dataType": "string",
+            "sourceColumn": "PeopleHistoricalId",
+            "lineageTag": "d1367efa-8e5c-572c-93c3-e9b1f37d7146",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "MetricDate",
+            "dataType": "dateTime",
+            "sourceColumn": "MetricDate",
+            "lineageTag": "575b077c-c8a6-5744-844b-37698e0899f9",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "Organization",
+            "dataType": "string",
+            "sourceColumn": "Organization",
+            "lineageTag": "93931df9-904d-55ad-b9c6-90c7b5774353",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "FunctionType",
+            "dataType": "string",
+            "sourceColumn": "FunctionType",
+            "lineageTag": "71ee430a-40b6-51bd-a811-9b702fc78799",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Copilot_assisted_hours",
+            "dataType": "double",
+            "sourceColumn": "Copilot_assisted_hours",
+            "lineageTag": "8afa38e3-402c-5b97-bc97-22de22503669",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Total_Copilot_actions_taken",
+            "dataType": "double",
+            "sourceColumn": "Total_Copilot_actions_taken",
+            "lineageTag": "023a209d-2340-5922-97bc-f5c95c181558",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Total_Copilot_active_days",
+            "dataType": "double",
+            "sourceColumn": "Total_Copilot_active_days",
+            "lineageTag": "cd0e2abc-595a-5563-a171-ddacdf72bde2",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Total_Copilot_enabled_days",
+            "dataType": "double",
+            "sourceColumn": "Total_Copilot_enabled_days",
+            "lineageTag": "3bbb53ad-e08b-5066-93c1-669dfd99bc08",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Copilot_Chat_prompts_submitted",
+            "dataType": "double",
+            "sourceColumn": "Copilot_Chat_prompts_submitted",
+            "lineageTag": "a905be70-d06f-59e1-b09d-0854bfaf26d5",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Meeting_hours_recapped_by_Copilot",
+            "dataType": "double",
+            "sourceColumn": "Meeting_hours_recapped_by_Copilot",
+            "lineageTag": "20c4fc3d-1209-5f51-8e00-fdce51d450e6",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_m365_person_week",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_m365_person_week\"]}[Data] otherwise #table(type table [#\"PersonId\" = type text, #\"PeopleHistoricalId\" = type text, #\"MetricDate\" = type date, #\"Organization\" = type text, #\"FunctionType\" = type text, #\"Copilot_assisted_hours\" = type number, #\"Total_Copilot_actions_taken\" = type number, #\"Total_Copilot_active_days\" = type number, #\"Total_Copilot_enabled_days\" = type number, #\"Copilot_Chat_prompts_submitted\" = type number, #\"Meeting_hours_recapped_by_Copilot\" = type number], {}),\n    Selected = Table.SelectColumns(Data, {\"PersonId\", \"PeopleHistoricalId\", \"MetricDate\", \"Organization\", \"FunctionType\", \"Copilot_assisted_hours\", \"Total_Copilot_actions_taken\", \"Total_Copilot_active_days\", \"Total_Copilot_enabled_days\", \"Copilot_Chat_prompts_submitted\", \"Meeting_hours_recapped_by_Copilot\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"PersonId\", type text}, {\"PeopleHistoricalId\", type text}, {\"MetricDate\", type date}, {\"Organization\", type text}, {\"FunctionType\", type text}, {\"Copilot_assisted_hours\", type number}, {\"Total_Copilot_actions_taken\", type number}, {\"Total_Copilot_active_days\", type number}, {\"Total_Copilot_enabled_days\", type number}, {\"Copilot_Chat_prompts_submitted\", type number}, {\"Meeting_hours_recapped_by_Copilot\", type number}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "a365_agent_person_day",
+        "lineageTag": "9fa032c3-9b8d-57a6-9318-cacfc283d177",
+        "columns": [
+          {
+            "name": "PersonId",
+            "dataType": "string",
+            "sourceColumn": "PersonId",
+            "lineageTag": "1d154fc6-ca55-587e-b390-c10a4f621fcd",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "PeopleHistoricalId",
+            "dataType": "string",
+            "sourceColumn": "PeopleHistoricalId",
+            "lineageTag": "3efca62d-b57e-57f6-b6dc-a7bc852b5505",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "AgentId",
+            "dataType": "string",
+            "sourceColumn": "AgentId",
+            "lineageTag": "9ab42ce4-8ddb-56d3-8110-c528d785c381",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "MetricDate",
+            "dataType": "dateTime",
+            "sourceColumn": "MetricDate",
+            "lineageTag": "d6ada3a7-9bc4-5068-93f8-6d73217e5f4a",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "Conversational_agent_sessions",
+            "dataType": "double",
+            "sourceColumn": "Conversational_agent_sessions",
+            "lineageTag": "331998f7-b4d3-5879-ab25-639267efc664",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_agent_person_day",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_agent_person_day\"]}[Data] otherwise #table(type table [#\"PersonId\" = type text, #\"PeopleHistoricalId\" = type text, #\"AgentId\" = type text, #\"MetricDate\" = type date, #\"Conversational_agent_sessions\" = type number], {}),\n    Selected = Table.SelectColumns(Data, {\"PersonId\", \"PeopleHistoricalId\", \"AgentId\", \"MetricDate\", \"Conversational_agent_sessions\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"PersonId\", type text}, {\"PeopleHistoricalId\", type text}, {\"AgentId\", type text}, {\"MetricDate\", type date}, {\"Conversational_agent_sessions\", type number}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "a365_agent_billed_day",
+        "lineageTag": "90e0cab6-20a9-5f96-b470-4997ac6b78a7",
+        "columns": [
+          {
+            "name": "PersonId",
+            "dataType": "string",
+            "sourceColumn": "PersonId",
+            "lineageTag": "2695f44b-a5c5-501d-a049-25b5cdfbb5e6",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "PeopleHistoricalId",
+            "dataType": "string",
+            "sourceColumn": "PeopleHistoricalId",
+            "lineageTag": "c4fb759a-99c3-5fbe-a81f-91b232848ab2",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "AgentId",
+            "dataType": "string",
+            "sourceColumn": "AgentId",
+            "lineageTag": "9e0e0134-f04a-539d-8b75-ec7eaaadb215",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "MetricDate",
+            "dataType": "dateTime",
+            "sourceColumn": "MetricDate",
+            "lineageTag": "71d74087-6420-5c37-bb7b-fd3b41ba2e8b",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "ServiceName",
+            "dataType": "string",
+            "sourceColumn": "ServiceName",
+            "lineageTag": "ad4c23f8-33ac-5771-be55-5e7ddd59207a",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Model",
+            "dataType": "string",
+            "sourceColumn": "Model",
+            "lineageTag": "6cce204f-89bf-510e-8049-c0e007ba4048",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Cost",
+            "dataType": "double",
+            "sourceColumn": "Cost",
+            "lineageTag": "1a838843-105c-5a75-8ae9-ebfa3fba965e",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "CreditsUsed",
+            "dataType": "double",
+            "sourceColumn": "CreditsUsed",
+            "lineageTag": "91040440-9c00-5edb-af5c-47a3b307c947",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "AgentSessions",
+            "dataType": "double",
+            "sourceColumn": "AgentSessions",
+            "lineageTag": "51378e70-3dc0-51b7-ac90-52bd03961599",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_agent_billed_day",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_agent_billed_day\"]}[Data] otherwise #table(type table [#\"PersonId\" = type text, #\"PeopleHistoricalId\" = type text, #\"AgentId\" = type text, #\"MetricDate\" = type date, #\"ServiceName\" = type text, #\"Model\" = type text, #\"Cost\" = type number, #\"CreditsUsed\" = type number, #\"AgentSessions\" = type number], {}),\n    Selected = Table.SelectColumns(Data, {\"PersonId\", \"PeopleHistoricalId\", \"AgentId\", \"MetricDate\", \"ServiceName\", \"Model\", \"Cost\", \"CreditsUsed\", \"AgentSessions\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"PersonId\", type text}, {\"PeopleHistoricalId\", type text}, {\"AgentId\", type text}, {\"MetricDate\", type date}, {\"ServiceName\", type text}, {\"Model\", type text}, {\"Cost\", type number}, {\"CreditsUsed\", type number}, {\"AgentSessions\", type number}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "a365_agent_usecase_person_day",
+        "lineageTag": "e9fd9f3d-1706-54de-8181-ca858fd29ab5",
+        "columns": [
+          {
+            "name": "PersonId",
+            "dataType": "string",
+            "sourceColumn": "PersonId",
+            "lineageTag": "2314abb4-3046-56e7-8bbf-3c8e570c0f75",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "PeopleHistoricalId",
+            "dataType": "string",
+            "sourceColumn": "PeopleHistoricalId",
+            "lineageTag": "3ad7f998-efc2-5ede-beab-0448f6ae23ea",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "AgentId",
+            "dataType": "string",
+            "sourceColumn": "AgentId",
+            "lineageTag": "db5f5a2a-4504-5f59-b286-950b8cead4d3",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "UseCaseId",
+            "dataType": "string",
+            "sourceColumn": "UseCaseId",
+            "lineageTag": "5edba7a4-a7a9-5b1b-8d1a-8ba1c6b52900",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "MetricDate",
+            "dataType": "dateTime",
+            "sourceColumn": "MetricDate",
+            "lineageTag": "1d046729-3566-582a-bab3-3d1215a4c286",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "UseCaseAttributedSessions",
+            "dataType": "double",
+            "sourceColumn": "UseCaseAttributedSessions",
+            "lineageTag": "c07f3f36-16fa-5b5b-8eb6-ccce6ad44b77",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_agent_usecase_person_day",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_agent_usecase_person_day\"]}[Data] otherwise #table(type table [#\"PersonId\" = type text, #\"PeopleHistoricalId\" = type text, #\"AgentId\" = type text, #\"UseCaseId\" = type text, #\"MetricDate\" = type date, #\"UseCaseAttributedSessions\" = type number], {}),\n    Selected = Table.SelectColumns(Data, {\"PersonId\", \"PeopleHistoricalId\", \"AgentId\", \"UseCaseId\", \"MetricDate\", \"UseCaseAttributedSessions\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"PersonId\", type text}, {\"PeopleHistoricalId\", type text}, {\"AgentId\", type text}, {\"UseCaseId\", type text}, {\"MetricDate\", type date}, {\"UseCaseAttributedSessions\", type number}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "a365_cowork_person_day",
+        "lineageTag": "95721b5f-ec77-5058-b465-56fb24044725",
+        "columns": [
+          {
+            "name": "PersonId",
+            "dataType": "string",
+            "sourceColumn": "PersonId",
+            "lineageTag": "081e051f-f925-542c-a79f-87d6ba90dc36",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "PeopleHistoricalId",
+            "dataType": "string",
+            "sourceColumn": "PeopleHistoricalId",
+            "lineageTag": "6d56d869-58cc-561d-88b5-6896c522e930",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "MetricDate",
+            "dataType": "dateTime",
+            "sourceColumn": "MetricDate",
+            "lineageTag": "8c1147aa-ecbd-5043-bc81-659c1e387079",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "Cowork_AI_credits_consumed",
+            "dataType": "double",
+            "sourceColumn": "Cowork_AI_credits_consumed",
+            "lineageTag": "7478f448-d96b-5a3a-9304-4400e567da65",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Cowork_tasks_completed",
+            "dataType": "double",
+            "sourceColumn": "Cowork_tasks_completed",
+            "lineageTag": "547136e7-cde8-5256-a7ce-abde5b087db4",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Cowork_tasks_with_output",
+            "dataType": "double",
+            "sourceColumn": "Cowork_tasks_with_output",
+            "lineageTag": "50b06a53-3fb3-5800-a6b9-023bfc01fdba",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Cowork_user_initiated_tasks",
+            "dataType": "double",
+            "sourceColumn": "Cowork_user_initiated_tasks",
+            "lineageTag": "52c29bfb-980d-5e27-b516-112890ade742",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Cowork_scheduled_tasks",
+            "dataType": "double",
+            "sourceColumn": "Cowork_scheduled_tasks",
+            "lineageTag": "38d451e7-046e-52e8-ab78-d1d151648c02",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Cowork_total_cost",
+            "dataType": "double",
+            "sourceColumn": "Cowork_total_cost",
+            "lineageTag": "a7e3dd23-5230-5d48-9f41-aa28b92a3180",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Is_active_in_Microsoft_365_Copilot_Cowork",
+            "dataType": "double",
+            "sourceColumn": "Is_active_in_Microsoft_365_Copilot_Cowork",
+            "lineageTag": "e3af76a6-8769-5294-9910-538b2d659860",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_cowork_person_day",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_cowork_person_day\"]}[Data] otherwise #table(type table [#\"PersonId\" = type text, #\"PeopleHistoricalId\" = type text, #\"MetricDate\" = type date, #\"Cowork_AI_credits_consumed\" = type number, #\"Cowork_tasks_completed\" = type number, #\"Cowork_tasks_with_output\" = type number, #\"Cowork_user_initiated_tasks\" = type number, #\"Cowork_scheduled_tasks\" = type number, #\"Cowork_total_cost\" = type number, #\"Is_active_in_Microsoft_365_Copilot_Cowork\" = type number], {}),\n    Selected = Table.SelectColumns(Data, {\"PersonId\", \"PeopleHistoricalId\", \"MetricDate\", \"Cowork_AI_credits_consumed\", \"Cowork_tasks_completed\", \"Cowork_tasks_with_output\", \"Cowork_user_initiated_tasks\", \"Cowork_scheduled_tasks\", \"Cowork_total_cost\", \"Is_active_in_Microsoft_365_Copilot_Cowork\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"PersonId\", type text}, {\"PeopleHistoricalId\", type text}, {\"MetricDate\", type date}, {\"Cowork_AI_credits_consumed\", type number}, {\"Cowork_tasks_completed\", type number}, {\"Cowork_tasks_with_output\", type number}, {\"Cowork_user_initiated_tasks\", type number}, {\"Cowork_scheduled_tasks\", type number}, {\"Cowork_total_cost\", type number}, {\"Is_active_in_Microsoft_365_Copilot_Cowork\", type number}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "a365_consumption_person_day",
+        "lineageTag": "f45d42ef-975f-5f9d-bfc7-f9a66b7a7b3b",
+        "columns": [
+          {
+            "name": "PersonId",
+            "dataType": "string",
+            "sourceColumn": "PersonId",
+            "lineageTag": "350317b9-0994-5387-a797-a9c0203dcfcd",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "PeopleHistoricalId",
+            "dataType": "string",
+            "sourceColumn": "PeopleHistoricalId",
+            "lineageTag": "fcb5f883-6e07-5355-b33b-7138ebc9cdfb",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "ServiceId",
+            "dataType": "string",
+            "sourceColumn": "ServiceId",
+            "lineageTag": "67f80902-3448-567c-a456-fff09fc650e8",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "ServiceName",
+            "dataType": "string",
+            "sourceColumn": "ServiceName",
+            "lineageTag": "d15ccbd2-508d-5630-8a21-3ba952f06260",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "SpendingPolicyId",
+            "dataType": "string",
+            "sourceColumn": "SpendingPolicyId",
+            "lineageTag": "fcbe420e-610a-5e13-bef8-185652d6fd0d",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "MetricDate",
+            "dataType": "dateTime",
+            "sourceColumn": "MetricDate",
+            "lineageTag": "dd121f1f-c8eb-57f6-a429-8101ab4ba9a7",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "Cost_in_USD",
+            "dataType": "double",
+            "sourceColumn": "Cost_in_USD",
+            "lineageTag": "9b339b82-3113-5ef4-a253-ef9ec7dbf39d",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Session_count",
+            "dataType": "double",
+            "sourceColumn": "Session_count",
+            "lineageTag": "a26b321b-413a-597b-b847-8d7a1dc972f6",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Total_Copilot_Credits_used",
+            "dataType": "double",
+            "sourceColumn": "Total_Copilot_Credits_used",
+            "lineageTag": "333a2821-c417-519a-8cc3-8284a3308400",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_consumption_person_day",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_consumption_person_day\"]}[Data] otherwise #table(type table [#\"PersonId\" = type text, #\"PeopleHistoricalId\" = type text, #\"ServiceId\" = type text, #\"ServiceName\" = type text, #\"SpendingPolicyId\" = type text, #\"MetricDate\" = type date, #\"Cost_in_USD\" = type number, #\"Session_count\" = type number, #\"Total_Copilot_Credits_used\" = type number], {}),\n    Selected = Table.SelectColumns(Data, {\"PersonId\", \"PeopleHistoricalId\", \"ServiceId\", \"ServiceName\", \"SpendingPolicyId\", \"MetricDate\", \"Cost_in_USD\", \"Session_count\", \"Total_Copilot_Credits_used\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"PersonId\", type text}, {\"PeopleHistoricalId\", type text}, {\"ServiceId\", type text}, {\"ServiceName\", type text}, {\"SpendingPolicyId\", type text}, {\"MetricDate\", type date}, {\"Cost_in_USD\", type number}, {\"Session_count\", type number}, {\"Total_Copilot_Credits_used\", type number}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "a365_github_person_day",
+        "lineageTag": "191fc4a4-8dae-5192-8813-0f805ab001ec",
+        "columns": [
+          {
+            "name": "PersonId",
+            "dataType": "string",
+            "sourceColumn": "PersonId",
+            "lineageTag": "59767b67-1b5c-5f37-b250-8cee0d08bbc9",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "PeopleHistoricalId",
+            "dataType": "string",
+            "sourceColumn": "PeopleHistoricalId",
+            "lineageTag": "25fa8089-fbf8-5b80-8f5d-4f4cd0ce1374",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "MetricDate",
+            "dataType": "dateTime",
+            "sourceColumn": "MetricDate",
+            "lineageTag": "747e2eaa-79a1-5c8e-ad72-ecb0e75a3023",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "Code_completions_suggested",
+            "dataType": "double",
+            "sourceColumn": "Code_completions_suggested",
+            "lineageTag": "45a0b176-f06a-58ca-9dfa-ce518a7c5640",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Code_completions_accepted",
+            "dataType": "double",
+            "sourceColumn": "Code_completions_accepted",
+            "lineageTag": "7a5e6074-2f6d-506e-8898-a81cb832a5a0",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "User_initiated_chat_requests",
+            "dataType": "double",
+            "sourceColumn": "User_initiated_chat_requests",
+            "lineageTag": "01dbdeb7-4162-5ff1-bc55-a892f1359ed4",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Agent_adoption",
+            "dataType": "double",
+            "sourceColumn": "Agent_adoption",
+            "lineageTag": "6d2bde7d-560b-53ea-8692-019f837c0184",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Total_GitHub_AI_Credits_used",
+            "dataType": "double",
+            "sourceColumn": "Total_GitHub_AI_Credits_used",
+            "lineageTag": "a276a1ab-2ab6-5d6f-a21d-88641a82bab2",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Cost",
+            "dataType": "double",
+            "sourceColumn": "Cost",
+            "lineageTag": "e9b20480-9725-5a19-8646-1bb93856eb5e",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "AI_adoption_phase",
+            "dataType": "string",
+            "sourceColumn": "AI_adoption_phase",
+            "lineageTag": "93176a5c-8956-5177-80db-603705f19d07",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_github_person_day",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_github_person_day\"]}[Data] otherwise #table(type table [#\"PersonId\" = type text, #\"PeopleHistoricalId\" = type text, #\"MetricDate\" = type date, #\"Code_completions_suggested\" = type number, #\"Code_completions_accepted\" = type number, #\"User_initiated_chat_requests\" = type number, #\"Agent_adoption\" = type number, #\"Total_GitHub_AI_Credits_used\" = type number, #\"Cost\" = type number, #\"AI_adoption_phase\" = type text], {}),\n    Selected = Table.SelectColumns(Data, {\"PersonId\", \"PeopleHistoricalId\", \"MetricDate\", \"Code_completions_suggested\", \"Code_completions_accepted\", \"User_initiated_chat_requests\", \"Agent_adoption\", \"Total_GitHub_AI_Credits_used\", \"Cost\", \"AI_adoption_phase\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"PersonId\", type text}, {\"PeopleHistoricalId\", type text}, {\"MetricDate\", type date}, {\"Code_completions_suggested\", type number}, {\"Code_completions_accepted\", type number}, {\"User_initiated_chat_requests\", type number}, {\"Agent_adoption\", type number}, {\"Total_GitHub_AI_Credits_used\", type number}, {\"Cost\", type number}, {\"AI_adoption_phase\", type text}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "a365_agent_dim",
+        "lineageTag": "5143049c-1749-5045-8c6b-b699ff411ab5",
+        "columns": [
+          {
+            "name": "AgentId",
+            "dataType": "string",
+            "sourceColumn": "AgentId",
+            "lineageTag": "c1cdbabf-bb84-587e-bec5-480ce4caa178",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "AgentName",
+            "dataType": "string",
+            "sourceColumn": "AgentName",
+            "lineageTag": "2dbc93e3-5f4f-5640-a2fc-05f8cc3fe48d",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "CreatorType",
+            "dataType": "string",
+            "sourceColumn": "CreatorType",
+            "lineageTag": "b9a074a6-9b8b-5c03-8c3e-0f1a5357d520",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "PublishingSource",
+            "dataType": "string",
+            "sourceColumn": "PublishingSource",
+            "lineageTag": "35b1e38c-0817-5648-9f1f-dc6e4e2025b2",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Version",
+            "dataType": "string",
+            "sourceColumn": "Version",
+            "lineageTag": "6d060b7e-394c-5b66-9feb-78468a5b586e",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Description",
+            "dataType": "string",
+            "sourceColumn": "Description",
+            "lineageTag": "5ea6f55d-8eca-5c50-97bf-36bf9fd079df",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_agent_dim",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_agent_dim\"]}[Data] otherwise #table(type table [#\"AgentId\" = type text, #\"AgentName\" = type text, #\"CreatorType\" = type text, #\"PublishingSource\" = type text, #\"Version\" = type text, #\"Description\" = type text], {}),\n    Selected = Table.SelectColumns(Data, {\"AgentId\", \"AgentName\", \"CreatorType\", \"PublishingSource\", \"Version\", \"Description\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"AgentId\", type text}, {\"AgentName\", type text}, {\"CreatorType\", type text}, {\"PublishingSource\", type text}, {\"Version\", type text}, {\"Description\", type text}}),\n    Keyed = Table.SelectRows(Typed, each [AgentId] <> null and [AgentId] <> \"\"),\n    Unique = Table.Distinct(Keyed, {\"AgentId\"})\nin\n    Unique"
+            }
+          }
+        ]
+      },
+      {
+        "name": "a365_usecase_dim",
+        "lineageTag": "6a267d07-64d7-5024-ba47-606a9cd73547",
+        "columns": [
+          {
+            "name": "UseCaseId",
+            "dataType": "string",
+            "sourceColumn": "UseCaseId",
+            "lineageTag": "5d0896b2-4975-546f-a775-62ef24f7bbee",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "UseCaseName",
+            "dataType": "string",
+            "sourceColumn": "UseCaseName",
+            "lineageTag": "780ea019-94d3-5c0d-8a9d-90f187608af4",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Domain",
+            "dataType": "string",
+            "sourceColumn": "Domain",
+            "lineageTag": "324ef77e-9352-598d-aa70-cb8a14398ca9",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Category",
+            "dataType": "string",
+            "sourceColumn": "Category",
+            "lineageTag": "a2d31c83-7f36-51cc-a786-dd78f9fe0235",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Subcategory",
+            "dataType": "string",
+            "sourceColumn": "Subcategory",
+            "lineageTag": "d261337e-7d1a-54a0-994f-48402221d279",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "HourlyWagePerUseCase",
+            "dataType": "double",
+            "sourceColumn": "HourlyWagePerUseCase",
+            "lineageTag": "cf9ee783-3730-57b9-b7b5-2391762cbd03",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "HumanMinutesPerUseCase",
+            "dataType": "double",
+            "sourceColumn": "HumanMinutesPerUseCase",
+            "lineageTag": "cd51c23d-b082-5c7b-ae2c-5be2e356f521",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_usecase_dim",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_usecase_dim\"]}[Data] otherwise #table(type table [#\"UseCaseId\" = type text, #\"UseCaseName\" = type text, #\"Domain\" = type text, #\"Category\" = type text, #\"Subcategory\" = type text, #\"HourlyWagePerUseCase\" = type number, #\"HumanMinutesPerUseCase\" = type number], {}),\n    Selected = Table.SelectColumns(Data, {\"UseCaseId\", \"UseCaseName\", \"Domain\", \"Category\", \"Subcategory\", \"HourlyWagePerUseCase\", \"HumanMinutesPerUseCase\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"UseCaseId\", type text}, {\"UseCaseName\", type text}, {\"Domain\", type text}, {\"Category\", type text}, {\"Subcategory\", type text}, {\"HourlyWagePerUseCase\", type number}, {\"HumanMinutesPerUseCase\", type number}}),\n    Keyed = Table.SelectRows(Typed, each [UseCaseId] <> null and [UseCaseId] <> \"\"),\n    Unique = Table.Distinct(Keyed, {\"UseCaseId\"})\nin\n    Unique"
+            }
+          }
+        ]
+      },
+      {
+        "name": "a365_spending_policy_dim",
+        "lineageTag": "d31ce7b2-fa38-5b92-a399-8b1893045c67",
+        "columns": [
+          {
+            "name": "SpendingPolicyId",
+            "dataType": "string",
+            "sourceColumn": "SpendingPolicyId",
+            "lineageTag": "63149a6b-a1eb-5d3b-bc85-454cb274e0e6",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "SpendingPolicyName",
+            "dataType": "string",
+            "sourceColumn": "SpendingPolicyName",
+            "lineageTag": "978efe01-928b-56a2-863c-5985c2eea562",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Status",
+            "dataType": "string",
+            "sourceColumn": "Status",
+            "lineageTag": "a464794c-0ee0-590c-9ba0-27b1fa6d06b7",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "PlanLimit",
+            "dataType": "double",
+            "sourceColumn": "PlanLimit",
+            "lineageTag": "9fe7cf4b-1843-5ee0-8c75-1e65476628ff",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "UserLimit",
+            "dataType": "double",
+            "sourceColumn": "UserLimit",
+            "lineageTag": "b4725c81-03e6-5e57-8331-99a30eb5598a",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_spending_policy_dim",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_spending_policy_dim\"]}[Data] otherwise #table(type table [#\"SpendingPolicyId\" = type text, #\"SpendingPolicyName\" = type text, #\"Status\" = type text, #\"PlanLimit\" = type number, #\"UserLimit\" = type number], {}),\n    Selected = Table.SelectColumns(Data, {\"SpendingPolicyId\", \"SpendingPolicyName\", \"Status\", \"PlanLimit\", \"UserLimit\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"SpendingPolicyId\", type text}, {\"SpendingPolicyName\", type text}, {\"Status\", type text}, {\"PlanLimit\", type number}, {\"UserLimit\", type number}}),\n    Keyed = Table.SelectRows(Typed, each [SpendingPolicyId] <> null and [SpendingPolicyId] <> \"\"),\n    Unique = Table.Distinct(Keyed, {\"SpendingPolicyId\"})\nin\n    Unique"
+            }
+          }
+        ]
+      },
+      {
+        "name": "a365_person_map",
+        "lineageTag": "8325066c-ea4e-5bb6-a3a8-f59ceae10a79",
+        "columns": [
+          {
+            "name": "PersonId",
+            "dataType": "string",
+            "sourceColumn": "PersonId",
+            "lineageTag": "abc520b4-b701-590f-be26-bca18009b75c",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "PeopleHistoricalId",
+            "dataType": "string",
+            "sourceColumn": "PeopleHistoricalId",
+            "lineageTag": "76e5eb84-f9d3-5b7d-8b4f-e8183ea4e3f0",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "UPN_Normalized",
+            "dataType": "string",
+            "sourceColumn": "UPN_Normalized",
+            "lineageTag": "2723794c-3bbc-5fbe-9995-ddc02f0c6a5a",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "MatchMethod",
+            "dataType": "string",
+            "sourceColumn": "MatchMethod",
+            "lineageTag": "dc0440b4-b185-5929-97d0-19a3deb7ad63",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Organization",
+            "dataType": "string",
+            "sourceColumn": "Organization",
+            "lineageTag": "540d0251-4b2e-5a28-bdeb-f27200da71b3",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "FunctionType",
+            "dataType": "string",
+            "sourceColumn": "FunctionType",
+            "lineageTag": "20be9501-7db0-5c21-ac7c-12d555e106c7",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "IsCopilotLicensed",
+            "dataType": "string",
+            "sourceColumn": "IsCopilotLicensed",
+            "lineageTag": "6963c553-e279-5421-b187-4d1a5dd1f2a4",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "FirstSeen",
+            "dataType": "dateTime",
+            "sourceColumn": "FirstSeen",
+            "lineageTag": "13e0a54c-6f13-5904-801b-67b27ccc9e16",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "LastSeen",
+            "dataType": "dateTime",
+            "sourceColumn": "LastSeen",
+            "lineageTag": "55c2644d-807e-5207-88f7-968fb4826fae",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_person_map",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_person_map\"]}[Data] otherwise #table(type table [#\"PersonId\" = type text, #\"PeopleHistoricalId\" = type text, #\"UPN_Normalized\" = type text, #\"MatchMethod\" = type text, #\"Organization\" = type text, #\"FunctionType\" = type text, #\"IsCopilotLicensed\" = type text, #\"FirstSeen\" = type date, #\"LastSeen\" = type date], {}),\n    Selected = Table.SelectColumns(Data, {\"PersonId\", \"PeopleHistoricalId\", \"UPN_Normalized\", \"MatchMethod\", \"Organization\", \"FunctionType\", \"IsCopilotLicensed\", \"FirstSeen\", \"LastSeen\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"PersonId\", type text}, {\"PeopleHistoricalId\", type text}, {\"UPN_Normalized\", type text}, {\"MatchMethod\", type text}, {\"Organization\", type text}, {\"FunctionType\", type text}, {\"IsCopilotLicensed\", type text}, {\"FirstSeen\", type date}, {\"LastSeen\", type date}}),\n    Keyed = Table.SelectRows(Typed, each [PersonId] <> null and [PersonId] <> \"\"),\n    Unique = Table.Distinct(Keyed, {\"PersonId\"})\nin\n    Unique"
+            }
+          }
+        ]
+      },
+      {
+        "name": "a365_load_status",
+        "lineageTag": "53c55eda-1edd-5edf-b818-b42b505eaecc",
+        "columns": [
+          {
+            "name": "TableName",
+            "dataType": "string",
+            "sourceColumn": "TableName",
+            "lineageTag": "59d5fb64-2d3d-5d48-9eda-0699d7ac12a3",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Source",
+            "dataType": "string",
+            "sourceColumn": "Source",
+            "lineageTag": "1f9e9ae2-bff6-5321-bd93-3f4f76eeb6fc",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Status",
+            "dataType": "string",
+            "sourceColumn": "Status",
+            "lineageTag": "85169462-badf-5f99-ae5d-8f710c065c2a",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "RowCount",
+            "dataType": "int64",
+            "sourceColumn": "RowCount",
+            "lineageTag": "066b3606-795a-50aa-b8cd-5c3f38a3edda",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "MinDate",
+            "dataType": "dateTime",
+            "sourceColumn": "MinDate",
+            "lineageTag": "e9d525d4-5fa2-504f-abde-4ea9a6e07356",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "MaxDate",
+            "dataType": "dateTime",
+            "sourceColumn": "MaxDate",
+            "lineageTag": "22281d3b-8fd1-537a-a701-7244d0f81904",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "LoadedAt",
+            "dataType": "string",
+            "sourceColumn": "LoadedAt",
+            "lineageTag": "d38fabc5-1f09-555f-bac3-6d847eab44bf",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Detail",
+            "dataType": "string",
+            "sourceColumn": "Detail",
+            "lineageTag": "775b68ad-d3ac-564f-8c4f-f89e83e002ff",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_load_status",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_load_status\"]}[Data] otherwise #table(type table [#\"TableName\" = type text, #\"Source\" = type text, #\"Status\" = type text, #\"RowCount\" = Int64.Type, #\"MinDate\" = type date, #\"MaxDate\" = type date, #\"LoadedAt\" = type text, #\"Detail\" = type text], {}),\n    Selected = Table.SelectColumns(Data, {\"TableName\", \"Source\", \"Status\", \"RowCount\", \"MinDate\", \"MaxDate\", \"LoadedAt\", \"Detail\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"TableName\", type text}, {\"Source\", type text}, {\"Status\", type text}, {\"RowCount\", Int64.Type}, {\"MinDate\", type date}, {\"MaxDate\", type date}, {\"LoadedAt\", type text}, {\"Detail\", type text}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Org Data",
+        "lineageTag": "b74502f7-19e1-55c3-bd89-1300d043d247",
+        "columns": [
+          {
+            "name": "PersonId_Normalized",
+            "dataType": "string",
+            "sourceColumn": "PersonId_Normalized",
+            "lineageTag": "92a73b27-8038-5252-a10f-3a901a83a5bd",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "displayName",
+            "dataType": "string",
+            "sourceColumn": "displayName",
+            "lineageTag": "3609565f-9ec4-5b14-bb15-38fc989286a2",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Organization",
+            "dataType": "string",
+            "sourceColumn": "Organization",
+            "lineageTag": "e0360997-d7d3-5206-a10c-834660d8fdb3",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "JobTitle",
+            "dataType": "string",
+            "sourceColumn": "JobTitle",
+            "lineageTag": "d1639f03-14d1-5e5f-a9b6-b30c3e92a918",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "companyName",
+            "dataType": "string",
+            "sourceColumn": "companyName",
+            "lineageTag": "1aa4114f-43b4-510e-aee5-0c60478d5b10",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "officeLocation",
+            "dataType": "string",
+            "sourceColumn": "officeLocation",
+            "lineageTag": "ff5d40db-3e70-54b1-a96d-8046a9babbf7",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "city",
+            "dataType": "string",
+            "sourceColumn": "city",
+            "lineageTag": "ce559250-5e0f-5973-9edf-3fe78466cca4",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "country",
+            "dataType": "string",
+            "sourceColumn": "country",
+            "lineageTag": "8fc88e51-30c1-567d-ba76-3c415749e676",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "managerUPN",
+            "dataType": "string",
+            "sourceColumn": "managerUPN",
+            "lineageTag": "825550c9-326a-5f80-a87c-518a73d53005",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "IsManager",
+            "dataType": "string",
+            "sourceColumn": "IsManager",
+            "lineageTag": "912d05b7-76e7-5cee-8676-89201e472d88",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "OrgLevel",
+            "dataType": "string",
+            "sourceColumn": "OrgLevel",
+            "lineageTag": "d35f443f-d420-5fa5-aa3a-20d3570c94e2",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Level1_Name",
+            "dataType": "string",
+            "sourceColumn": "Level1_Name",
+            "lineageTag": "87233f89-7b95-5ae7-826d-d5c2268cd280",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Level2_Name",
+            "dataType": "string",
+            "sourceColumn": "Level2_Name",
+            "lineageTag": "600aa036-cf0f-5bb5-8e3e-cc29fb1027a4",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Level3_Name",
+            "dataType": "string",
+            "sourceColumn": "Level3_Name",
+            "lineageTag": "d577e7fc-7bf4-513e-baa8-8b0149e4b6c9",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Level4_Name",
+            "dataType": "string",
+            "sourceColumn": "Level4_Name",
+            "lineageTag": "b1fed29e-9f79-505c-964f-224e63daac0d",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Level5_Name",
+            "dataType": "string",
+            "sourceColumn": "Level5_Name",
+            "lineageTag": "13d6f8d6-6ec3-5d2b-b3f5-0d66925d922a",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Org Data",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"copilot_org_data\"]}[Data] otherwise #table(type table [#\"PersonId_Normalized\" = type text, #\"displayName\" = type text, #\"Organization\" = type text, #\"JobTitle\" = type text, #\"companyName\" = type text, #\"officeLocation\" = type text, #\"city\" = type text, #\"country\" = type text, #\"managerUPN\" = type text, #\"IsManager\" = type text, #\"OrgLevel\" = type text, #\"Level1_Name\" = type text, #\"Level2_Name\" = type text, #\"Level3_Name\" = type text, #\"Level4_Name\" = type text, #\"Level5_Name\" = type text], {}),\n    Selected = Table.SelectColumns(Data, {\"PersonId_Normalized\", \"displayName\", \"Organization\", \"JobTitle\", \"companyName\", \"officeLocation\", \"city\", \"country\", \"managerUPN\", \"IsManager\", \"OrgLevel\", \"Level1_Name\", \"Level2_Name\", \"Level3_Name\", \"Level4_Name\", \"Level5_Name\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"PersonId_Normalized\", type text}, {\"displayName\", type text}, {\"Organization\", type text}, {\"JobTitle\", type text}, {\"companyName\", type text}, {\"officeLocation\", type text}, {\"city\", type text}, {\"country\", type text}, {\"managerUPN\", type text}, {\"IsManager\", type text}, {\"OrgLevel\", type text}, {\"Level1_Name\", type text}, {\"Level2_Name\", type text}, {\"Level3_Name\", type text}, {\"Level4_Name\", type text}, {\"Level5_Name\", type text}}),\n    Keyed = Table.SelectRows(Typed, each [PersonId_Normalized] <> null and [PersonId_Normalized] <> \"\"),\n    Unique = Table.Distinct(Keyed, {\"PersonId_Normalized\"})\nin\n    Unique"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Calendar",
+        "lineageTag": "a3f918d8-e162-5166-b4bd-ed50179f1c60",
+        "dataCategory": "Time",
+        "columns": [
+          {
+            "type": "calculatedTableColumn",
+            "name": "Date",
+            "dataType": "dateTime",
+            "isNameInferred": true,
+            "isDataTypeInferred": true,
+            "sourceColumn": "[Date]",
+            "lineageTag": "9630f2d5-26f3-562d-bbaf-36bf46f4e209",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "type": "calculatedTableColumn",
+            "name": "Week Start",
+            "dataType": "dateTime",
+            "isNameInferred": true,
+            "isDataTypeInferred": true,
+            "sourceColumn": "[Week Start]",
+            "lineageTag": "5392de14-c1af-5c5d-bbf2-6ff8d80bb429",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "type": "calculatedTableColumn",
+            "name": "Month",
+            "dataType": "string",
+            "isNameInferred": true,
+            "isDataTypeInferred": true,
+            "sourceColumn": "[Month]",
+            "lineageTag": "516b4d0e-9549-50b1-a568-aed063c72739",
+            "summarizeBy": "none"
+          },
+          {
+            "type": "calculatedTableColumn",
+            "name": "Year",
+            "dataType": "int64",
+            "isNameInferred": true,
+            "isDataTypeInferred": true,
+            "sourceColumn": "[Year]",
+            "lineageTag": "44c6a786-d3ea-5e0e-aa43-126d17489ed0",
+            "summarizeBy": "none",
+            "formatString": "0"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Calendar",
+            "mode": "import",
+            "source": {
+              "type": "calculated",
+              "expression": "VAR lo = MINX({MIN('a365_m365_person_week'[MetricDate]), MIN('a365_agent_person_day'[MetricDate]), MIN('a365_agent_billed_day'[MetricDate]), MIN('a365_agent_usecase_person_day'[MetricDate]), MIN('a365_cowork_person_day'[MetricDate]), MIN('a365_consumption_person_day'[MetricDate]), MIN('a365_github_person_day'[MetricDate])}, [Value])\nVAR hi = MAXX({MAX('a365_m365_person_week'[MetricDate]), MAX('a365_agent_person_day'[MetricDate]), MAX('a365_agent_billed_day'[MetricDate]), MAX('a365_agent_usecase_person_day'[MetricDate]), MAX('a365_cowork_person_day'[MetricDate]), MAX('a365_consumption_person_day'[MetricDate]), MAX('a365_github_person_day'[MetricDate])}, [Value])\nVAR first = COALESCE(lo, TODAY() - 365)\nVAR last = MAX(COALESCE(hi, TODAY()), first)\nRETURN ADDCOLUMNS(CALENDAR(first, last), \"Week Start\", [Date] - WEEKDAY([Date], 2) + 1,\n    \"Month\", FORMAT([Date], \"yyyy-mm\"), \"Year\", YEAR([Date]))"
+            }
+          }
+        ]
+      },
+      {
+        "name": "A365 Settings",
+        "lineageTag": "9dc1d8c7-0144-5fe9-b7ed-a236884426e8",
+        "isHidden": true,
+        "columns": [
+          {
+            "name": "MinGroupSize",
+            "dataType": "int64",
+            "sourceColumn": "MinGroupSize",
+            "lineageTag": "39cbe2f7-c25c-50b7-bb4a-c72ec23617d1",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "HourlyRate",
+            "dataType": "double",
+            "sourceColumn": "HourlyRate",
+            "lineageTag": "3406fff4-c4ea-5c3a-bf06-94b822029e7b",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "A365 Settings",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Settings = #table(type table [MinGroupSize = Int64.Type, HourlyRate = type number],\n        {{Number.RoundDown(try Number.From(#\"Min Group Size\") otherwise 0),\n          try Number.From(#\"Hourly Rate\") otherwise 0}})\nin\n    Settings"
+            }
+          }
+        ]
+      },
+      {
+        "name": "A365 Measures",
+        "lineageTag": "5d605af3-7538-565d-ae2f-ec57db089264",
+        "columns": [
+          {
+            "type": "calculatedTableColumn",
+            "name": "Value",
+            "dataType": "int64",
+            "isNameInferred": true,
+            "isDataTypeInferred": true,
+            "isHidden": true,
+            "sourceColumn": "[Value]",
+            "lineageTag": "e648ae4c-0acd-5332-b6fc-1e1d05f25b92",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "A365 Measures",
+            "mode": "import",
+            "source": {
+              "type": "calculated",
+              "expression": "ROW(\"Value\", BLANK())"
+            }
+          }
+        ],
+        "measures": [
+          {
+            "name": "Min Group Size Value",
+            "expression": "COALESCE(MAX('A365 Settings'[MinGroupSize]), 0)",
+            "formatString": "0",
+            "isHidden": true,
+            "lineageTag": "ef8af8a2-0671-53cd-96b9-d19810de2bd5"
+          },
+          {
+            "name": "Hourly Rate Value",
+            "expression": "COALESCE(MAX('A365 Settings'[HourlyRate]), 0)",
+            "formatString": "#,0.00",
+            "isHidden": true,
+            "lineageTag": "60564812-2bef-5a71-ba61-cd53305cb66d"
+          },
+          {
+            "name": "Copilot Active Users",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = CALCULATE(DISTINCTCOUNT('a365_m365_person_week'[PersonId]), 'a365_m365_person_week'[Total_Copilot_active_days] > 0)\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_m365_person_week'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Copilot",
+            "lineageTag": "3e84960a-72f3-5a9d-9d4e-b3768778fc49"
+          },
+          {
+            "name": "Copilot Enabled Users",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = CALCULATE(DISTINCTCOUNT('a365_m365_person_week'[PersonId]), 'a365_m365_person_week'[Total_Copilot_enabled_days] > 0)\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_m365_person_week'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Copilot",
+            "lineageTag": "24e5ce0c-f272-501c-9f9c-c69c4c1fdffa"
+          },
+          {
+            "name": "Copilot Actions",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_m365_person_week'[Total_Copilot_actions_taken])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_m365_person_week'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Copilot",
+            "lineageTag": "ac09c2b7-41a1-5b17-9faa-de2ee3f81930"
+          },
+          {
+            "name": "Copilot Chat Prompts",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_m365_person_week'[Copilot_Chat_prompts_submitted])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_m365_person_week'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Copilot",
+            "lineageTag": "c073eb2c-f6c3-520f-b769-8c73b17d5514"
+          },
+          {
+            "name": "Copilot Assisted Hours",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_m365_person_week'[Copilot_assisted_hours])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_m365_person_week'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0.0",
+            "displayFolder": "Copilot",
+            "lineageTag": "3f73eb55-96e4-567b-890d-b355c4d893f5"
+          },
+          {
+            "name": "Copilot Assisted Value",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_m365_person_week'[Copilot_assisted_hours]) * [Hourly Rate Value]\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_m365_person_week'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Copilot",
+            "lineageTag": "1304d2c1-b94e-50f1-bd84-9f3c075d6b3c"
+          },
+          {
+            "name": "Agent Users",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = DISTINCTCOUNT('a365_agent_person_day'[PersonId])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_agent_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Agents",
+            "lineageTag": "986a22a7-2184-57ee-ae43-ba3edaec854a"
+          },
+          {
+            "name": "Agents Used",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = DISTINCTCOUNT('a365_agent_person_day'[AgentId])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_agent_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Agents",
+            "lineageTag": "41031f8c-50f9-5c7b-b90d-43f11cdc0149"
+          },
+          {
+            "name": "Agent Sessions",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_agent_person_day'[Conversational_agent_sessions])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_agent_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Agents",
+            "lineageTag": "d0acc0d6-5a92-59df-9540-8e076a76a02d"
+          },
+          {
+            "name": "Agent Cost",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_agent_billed_day'[Cost])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_agent_billed_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0.00",
+            "displayFolder": "Agents",
+            "lineageTag": "0ff53493-e2f2-58ce-b7c2-151c3e0fd494"
+          },
+          {
+            "name": "Agent Credits Used",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_agent_billed_day'[CreditsUsed])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_agent_billed_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Agents",
+            "lineageTag": "582f5400-1a82-58a5-9034-5a640da781dd"
+          },
+          {
+            "name": "Use Case Sessions",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_agent_usecase_person_day'[UseCaseAttributedSessions])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_agent_usecase_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Agents",
+            "lineageTag": "6f0f2e6d-5bbd-5d6a-b409-ad73322323ec"
+          },
+          {
+            "name": "Use Case Hours Saved",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUMX('a365_agent_usecase_person_day', 'a365_agent_usecase_person_day'[UseCaseAttributedSessions] * RELATED('a365_usecase_dim'[HumanMinutesPerUseCase])) / 60\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_agent_usecase_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0.0",
+            "displayFolder": "Agents",
+            "lineageTag": "c49ab968-ce73-5c74-8302-f9e6e7a4267e"
+          },
+          {
+            "name": "Use Case Value",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUMX('a365_agent_usecase_person_day', 'a365_agent_usecase_person_day'[UseCaseAttributedSessions] * RELATED('a365_usecase_dim'[HumanMinutesPerUseCase]) / 60\n    * COALESCE(RELATED('a365_usecase_dim'[HourlyWagePerUseCase]), [Hourly Rate Value]))\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_agent_usecase_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Agents",
+            "lineageTag": "f928a2f9-adf0-5c03-9513-a626fec66844"
+          },
+          {
+            "name": "Cowork Active Users",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = CALCULATE(DISTINCTCOUNT('a365_cowork_person_day'[PersonId]), 'a365_cowork_person_day'[Is_active_in_Microsoft_365_Copilot_Cowork] > 0)\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_cowork_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Cowork",
+            "lineageTag": "e5813bcb-5da7-5d4d-94be-b501e05858a9"
+          },
+          {
+            "name": "Cowork Tasks Completed",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_cowork_person_day'[Cowork_tasks_completed])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_cowork_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Cowork",
+            "lineageTag": "2dd6f8d8-6410-50e8-b659-1946ad7630a1"
+          },
+          {
+            "name": "Cowork Credits Used",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_cowork_person_day'[Cowork_AI_credits_consumed])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_cowork_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Cowork",
+            "lineageTag": "0a945908-a2d8-5bcb-89a3-2393f49017d7"
+          },
+          {
+            "name": "Cowork Cost",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_cowork_person_day'[Cowork_total_cost])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_cowork_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0.00",
+            "displayFolder": "Cowork",
+            "lineageTag": "50afd4dd-f521-5622-99b2-a817378fc550"
+          },
+          {
+            "name": "Credits Used",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_consumption_person_day'[Total_Copilot_Credits_used])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_consumption_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Consumption",
+            "lineageTag": "8f48f0e7-f7f9-5529-bac6-69578fab0b9a"
+          },
+          {
+            "name": "Credits Cost (USD)",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_consumption_person_day'[Cost_in_USD])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_consumption_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0.00",
+            "displayFolder": "Consumption",
+            "lineageTag": "08fdd63e-15d6-56bd-91e2-2e97d0c825be"
+          },
+          {
+            "name": "Credit Sessions",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_consumption_person_day'[Session_count])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_consumption_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Consumption",
+            "lineageTag": "5fb4690e-fe43-5c6f-95cf-3546951b74c3"
+          },
+          {
+            "name": "GitHub Copilot Users",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = DISTINCTCOUNT('a365_github_person_day'[PersonId])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_github_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "GitHub",
+            "lineageTag": "3fd9ad6a-3f2f-5064-a57f-0c206326e957"
+          },
+          {
+            "name": "Code Completions Accepted",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_github_person_day'[Code_completions_accepted])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_github_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "GitHub",
+            "lineageTag": "af2f3fd7-6595-5031-8ee6-086fae8854a3"
+          },
+          {
+            "name": "Code Acceptance Rate",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = DIVIDE(SUM('a365_github_person_day'[Code_completions_accepted]), SUM('a365_github_person_day'[Code_completions_suggested]))\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_github_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "0.0%",
+            "displayFolder": "GitHub",
+            "lineageTag": "6998448b-3e7f-59b2-b0e5-5f784323381d"
+          },
+          {
+            "name": "GitHub Copilot Cost",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_github_person_day'[Cost])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_github_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0.00",
+            "displayFolder": "GitHub",
+            "lineageTag": "1bc899b3-de97-5c82-a139-aeb7f5fe0a09"
+          },
+          {
+            "name": "People Linked to Org Data",
+            "displayFolder": "Data quality",
+            "formatString": "0.0%",
+            "expression": "DIVIDE(CALCULATE(COUNTROWS('a365_person_map'), NOT ISBLANK('a365_person_map'[UPN_Normalized])), COUNTROWS('a365_person_map'))",
+            "lineageTag": "8a3d7a74-d699-57ac-af87-763c97b4337c"
+          },
+          {
+            "name": "Last Loaded",
+            "displayFolder": "Data quality",
+            "expression": "MAX('a365_load_status'[LoadedAt])",
+            "lineageTag": "bf410f90-dcde-549e-83a2-3ffa00459c36"
+          }
+        ]
+      }
+    ],
+    "relationships": [
+      {
+        "name": "89631ce7-a56c-5943-8b74-ec84cbe4ef9c",
+        "fromTable": "a365_m365_person_week",
+        "fromColumn": "PersonId",
+        "toTable": "a365_person_map",
+        "toColumn": "PersonId"
+      },
+      {
+        "name": "ff6635b3-4e3d-5802-8efe-7e933e58f4d7",
+        "fromTable": "a365_m365_person_week",
+        "fromColumn": "MetricDate",
+        "toTable": "Calendar",
+        "toColumn": "Date"
+      },
+      {
+        "name": "4ec4be1b-ad5c-523d-9b0a-2a7eeba33151",
+        "fromTable": "a365_agent_person_day",
+        "fromColumn": "PersonId",
+        "toTable": "a365_person_map",
+        "toColumn": "PersonId"
+      },
+      {
+        "name": "9dcd637c-98bb-58ed-8c10-c6a82eb6393f",
+        "fromTable": "a365_agent_person_day",
+        "fromColumn": "MetricDate",
+        "toTable": "Calendar",
+        "toColumn": "Date"
+      },
+      {
+        "name": "f13d2e73-8e98-579f-b9da-eae4f1dbd888",
+        "fromTable": "a365_agent_person_day",
+        "fromColumn": "AgentId",
+        "toTable": "a365_agent_dim",
+        "toColumn": "AgentId"
+      },
+      {
+        "name": "fb59b087-0662-52a9-a531-240a77d49b17",
+        "fromTable": "a365_agent_billed_day",
+        "fromColumn": "PersonId",
+        "toTable": "a365_person_map",
+        "toColumn": "PersonId"
+      },
+      {
+        "name": "76a08709-81bb-5f19-b780-2fdad3793ab8",
+        "fromTable": "a365_agent_billed_day",
+        "fromColumn": "MetricDate",
+        "toTable": "Calendar",
+        "toColumn": "Date"
+      },
+      {
+        "name": "7ed685ce-70e6-5d99-96a3-0cc822fc8c1a",
+        "fromTable": "a365_agent_billed_day",
+        "fromColumn": "AgentId",
+        "toTable": "a365_agent_dim",
+        "toColumn": "AgentId"
+      },
+      {
+        "name": "e620154e-34dc-54a4-bdfe-4d7d5ceb9cac",
+        "fromTable": "a365_agent_usecase_person_day",
+        "fromColumn": "PersonId",
+        "toTable": "a365_person_map",
+        "toColumn": "PersonId"
+      },
+      {
+        "name": "8c44a91a-9a1e-5640-a7ef-554ed0fed719",
+        "fromTable": "a365_agent_usecase_person_day",
+        "fromColumn": "MetricDate",
+        "toTable": "Calendar",
+        "toColumn": "Date"
+      },
+      {
+        "name": "d794e10c-5034-5cee-b1b5-358ebd96b6a6",
+        "fromTable": "a365_agent_usecase_person_day",
+        "fromColumn": "AgentId",
+        "toTable": "a365_agent_dim",
+        "toColumn": "AgentId"
+      },
+      {
+        "name": "d053aa36-883f-5d06-ae95-99a31390446e",
+        "fromTable": "a365_agent_usecase_person_day",
+        "fromColumn": "UseCaseId",
+        "toTable": "a365_usecase_dim",
+        "toColumn": "UseCaseId"
+      },
+      {
+        "name": "0de8cc86-42ab-54f4-8671-8838248af87b",
+        "fromTable": "a365_cowork_person_day",
+        "fromColumn": "PersonId",
+        "toTable": "a365_person_map",
+        "toColumn": "PersonId"
+      },
+      {
+        "name": "660d16e0-d4cb-5cfc-a29d-6a330066995f",
+        "fromTable": "a365_cowork_person_day",
+        "fromColumn": "MetricDate",
+        "toTable": "Calendar",
+        "toColumn": "Date"
+      },
+      {
+        "name": "c8e754bb-5158-56d6-aa88-8693c963452b",
+        "fromTable": "a365_consumption_person_day",
+        "fromColumn": "PersonId",
+        "toTable": "a365_person_map",
+        "toColumn": "PersonId"
+      },
+      {
+        "name": "c5bcac15-0577-5b9a-9ecf-0375e1cf2536",
+        "fromTable": "a365_consumption_person_day",
+        "fromColumn": "MetricDate",
+        "toTable": "Calendar",
+        "toColumn": "Date"
+      },
+      {
+        "name": "12bce280-8feb-5f09-b00a-8e61ed8aa6a0",
+        "fromTable": "a365_consumption_person_day",
+        "fromColumn": "SpendingPolicyId",
+        "toTable": "a365_spending_policy_dim",
+        "toColumn": "SpendingPolicyId"
+      },
+      {
+        "name": "63506272-7f77-5757-a796-5c10cff6e5df",
+        "fromTable": "a365_github_person_day",
+        "fromColumn": "PersonId",
+        "toTable": "a365_person_map",
+        "toColumn": "PersonId"
+      },
+      {
+        "name": "2da45fce-d2cb-5c41-88d0-43e9050cf985",
+        "fromTable": "a365_github_person_day",
+        "fromColumn": "MetricDate",
+        "toTable": "Calendar",
+        "toColumn": "Date"
+      },
+      {
+        "name": "35407b11-d9af-50bc-a91e-5a0bec4388da",
+        "fromTable": "a365_person_map",
+        "fromColumn": "UPN_Normalized",
+        "toTable": "Org Data",
+        "toColumn": "PersonId_Normalized"
+      }
+    ],
+    "expressions": [
+      {
+        "name": "Fabric SQL Endpoint",
+        "kind": "m",
+        "lineageTag": "e534f24c-1dbb-513a-bd29-5dfbd2e18c6a",
+        "expression": "\"\" meta [IsParameterQuery=true, Type=\"Text\", IsParameterQueryRequired=true]"
+      },
+      {
+        "name": "Lakehouse Name",
+        "kind": "m",
+        "lineageTag": "a0258e3d-1c28-50ae-8ca4-0aad57890c00",
+        "expression": "\"\" meta [IsParameterQuery=true, Type=\"Text\", IsParameterQueryRequired=true]"
+      },
+      {
+        "name": "Min Group Size",
+        "kind": "m",
+        "lineageTag": "4b742348-3383-54d9-a8fe-3ffe03b6c0d3",
+        "expression": "\"0\" meta [IsParameterQuery=true, Type=\"Text\", IsParameterQueryRequired=true]"
+      },
+      {
+        "name": "Hourly Rate",
+        "kind": "m",
+        "lineageTag": "ca84f1ea-8eab-5953-835e-32d42388b449",
+        "expression": "\"0\" meta [IsParameterQuery=true, Type=\"Text\", IsParameterQueryRequired=true]"
+      }
+    ],
+    "annotations": [
+      {
+        "name": "__PBI_TimeIntelligenceEnabled",
+        "value": "0"
+      },
+      {
+        "name": "DataHubApp_Model",
+        "value": "A365 Core"
+      }
+    ]
+  }
+}

@@ -9,11 +9,12 @@ import { firstLoadEstimate } from '../estimate.js';
 import { commandLine } from '../launch.js';
 import { failedCards, fillRerun, loadCards, VIVA_ACTIVITY } from '../loads.js';
 import { DATA_CHECK_FILE } from '../transform/notebook.js';
-import { AGENT_EVALUATOR_ACTIVITY, COWORK_DATAFLOW_ACTIVITY, COWORK_WRAPPER_ACTIVITY, firstRunParameters, REFRESH_ACTIVITY, SKIP_COWORK_PARAMETER } from '../transform/pipeline.js';
+import { A365_WRAPPER_ACTIVITY, AGENT_EVALUATOR_ACTIVITY, COWORK_DATAFLOW_ACTIVITY, COWORK_WRAPPER_ACTIVITY, firstRunParameters, REFRESH_ACTIVITY, SKIP_A365_PARAMETER, SKIP_COWORK_PARAMETER } from '../transform/pipeline.js';
 import { c, formatDuration } from '../ui.js';
+import { a365Connections } from './a365-core.js';
 import { emptyAuditHelp } from './audit-check.js';
 import { coworkConnections, coworkNextStep, coworkSignInSteps, VIVA_LOAD_FILE } from './consumption.js';
-import { agentEvaluatorOn, coworkDataflowOn, modelDeployed, m365UsageModelDeployed } from './fabric.js';
+import { a365DataflowOn, agentEvaluatorOn, coworkDataflowOn, modelDeployed, m365UsageModelDeployed } from './fabric.js';
 import { M365_USAGE_ACTIVITY, M365_USAGE_REFRESH_ACTIVITY } from '../transform/pipeline.js';
 import { clearPendingHistory, fabricHistory, fabricJobGoing, recordPendingHistory } from './history-progress.js';
 import { modelRefreshes } from './model.js';
@@ -170,8 +171,8 @@ function closingNote(ctx, setup, load) {
  * It doesn't start a run while another is going: two at once overload a small capacity. A load of history that
  * doesn't start for that reason is kept in the install record, so `status` still gives its command.
  * @param {Ctx} ctx
- * @param {{ backfillDays?: number, wait?: boolean, first?: boolean, skipCowork?: boolean, graphHistory?: boolean, setup?: boolean }} opts  skipCowork: leave the Cowork
- *   Dataflow out of this run only (SkipCowork), because its connections aren't signed in yet. graphHistory: on a backfill,
+ * @param {{ backfillDays?: number, wait?: boolean, first?: boolean, skipCowork?: boolean, skipA365?: boolean, graphHistory?: boolean, setup?: boolean }} opts  skipCowork: leave the Cowork
+ *   Dataflow out of this run only (SkipCowork), because its connections aren't signed in yet. skipA365: the same for A365 Core. graphHistory: on a backfill,
  *   read the days the audit source doesn't hold from the Graph audit search (defaults to the install's choice). setup: this is the
  *   install's own load, and whether every step before it worked, so the installer can say whether setup is finished.
  * @returns {Promise<RunResult>}
@@ -202,6 +203,7 @@ export async function runPipeline(ctx, opts) {
     M365UsageGraphHistory: config.m365Usage.graphHistory === true,
   };
   if (opts.skipCowork) parameters = { ...parameters, [SKIP_COWORK_PARAMETER]: true };
+  if (opts.skipA365) parameters = { ...parameters, [SKIP_A365_PARAMETER]: true };
   const startedAt = ctx.now().toISOString();
   const url = await api.fabric.runJob(f.workspaceId, f.pipelineId, 'Pipeline', parameters ? { parameters } : undefined);
   const jobId = jobIdFrom(url);
@@ -331,6 +333,20 @@ export async function coworkSkipForFirstLoad(ctx) {
   if ((await coworkConnections(ctx)) !== 'unbound') return false;
   ctx.ui.warn('Cowork credits are left out of this first load: the Cowork Dataflow isn\'t signed in yet.');
   ctx.ui.note('Everything else loads now. The steps to sign in and load Cowork follow once the load has finished.');
+  return true;
+}
+
+/**
+ * Whether the installer's first load should leave A365 Core out: only when Fabric says its Dataflow
+ * isn't signed in and the pipeline has the SkipA365 switch. When unsure, it runs it.
+ * @param {Ctx} ctx
+ */
+export async function a365SkipForFirstLoad(ctx) {
+  if (!a365DataflowOn(ctx.config)) return false;
+  const activities = await pipelineActivities(ctx);
+  if (!activities?.some((a) => a.name === A365_WRAPPER_ACTIVITY)) return false;
+  if ((await a365Connections(ctx)) !== 'unbound') return false;
+  ctx.ui.warn('A365 Core is left out of this first load: its Dataflow isn\'t signed in yet. Sign it in, then run the pipeline again.');
   return true;
 }
 

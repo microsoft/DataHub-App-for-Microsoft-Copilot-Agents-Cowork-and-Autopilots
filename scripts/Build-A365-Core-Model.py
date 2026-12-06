@@ -1,0 +1,233 @@
+"""Generate the DataHub App A365 Core semantic model (fabric/Add A365 Core/model.bim).
+
+Tables and columns come from core/valuelens_core/a365.py, so the model always matches what the
+A365 Core notebook writes. Run after changing that module: python scripts/Build-A365-Core-Model.py
+"""
+from __future__ import annotations
+
+import json
+import sys
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'core'))
+from valuelens_core.a365 import LOAD_STATUS, LOAD_STATUS_COLUMNS, OUTPUTS, PERSON_MAP, PERSON_MAP_COLUMNS  # noqa: E402
+
+MODEL = ROOT / 'fabric' / 'Add A365 Core' / 'model.bim'
+NS = uuid.UUID('6f1c2f0e-6a36-4f43-9c55-a365c0e00001')
+ORG_TABLE = 'Org Data'
+ORG_COLUMNS = ['PersonId_Normalized', 'displayName', 'Organization', 'JobTitle', 'companyName', 'officeLocation',
+               'city', 'country', 'managerUPN', 'IsManager', 'OrgLevel',
+               *[f'Level{i}_Name' for i in range(1, 6)]]
+SETTINGS = 'A365 Settings'
+MEASURES = 'A365 Measures'
+PARAMETERS = {
+    'Fabric SQL Endpoint': '',
+    'Lakehouse Name': '',
+    'Min Group Size': '0',
+    'Hourly Rate': '0',
+}
+M_TYPES = {'text': 'type text', 'number': 'type number', 'date': 'type date', 'int': 'Int64.Type'}
+BIM_TYPES = {'text': 'string', 'number': 'double', 'date': 'dateTime', 'int': 'int64'}
+FACTS = [name for name, spec in OUTPUTS.items() if spec['kind'] == 'fact']
+DIM_LINKS = {'AgentId': 'a365_agent_dim', 'UseCaseId': 'a365_usecase_dim', 'SpendingPolicyId': 'a365_spending_policy_dim'}
+
+
+def tag(*parts):
+    return str(uuid.uuid5(NS, '/'.join(parts)))
+
+
+def m_text(value):
+    return '"' + value.replace('"', '""') + '"'
+
+
+def column(table, name, kind, hidden=False):
+    c = {'name': name, 'dataType': BIM_TYPES[kind], 'sourceColumn': name, 'lineageTag': tag(table, name),
+         'summarizeBy': 'none'}
+    if kind == 'date':
+        c['formatString'] = 'yyyy-mm-dd'
+    if hidden:
+        c['isHidden'] = True
+    return c
+
+
+def lakehouse_table(name, source, columns, hidden=(), unique=None):
+    """An import table read from the Lakehouse; empty (not an error) until the notebook has run."""
+    names = [n for n, _ in columns]
+    row_type = ', '.join(f'#"{n}" = {M_TYPES[k]}' for n, k in columns)
+    steps = [
+        'Source = Sql.Database(#"Fabric SQL Endpoint", #"Lakehouse Name")',
+        f'Data = try Source{{[Schema="dbo", Item={m_text(source)}]}}[Data] otherwise #table(type table [{row_type}], {{}})',
+        'Selected = Table.SelectColumns(Data, {' + ', '.join(m_text(n) for n in names) + '}, MissingField.UseNull)',
+        'Typed = Table.TransformColumnTypes(Selected, {' + ', '.join(f'{{{m_text(n)}, {M_TYPES[k]}}}' for n, k in columns) + '})',
+    ]
+    last = 'Typed'
+    if unique:
+        steps.append(f'Keyed = Table.SelectRows(Typed, each [{unique}] <> null and [{unique}] <> "")')
+        steps.append(f'Unique = Table.Distinct(Keyed, {{{m_text(unique)}}})')
+        last = 'Unique'
+    expression = 'let\n    ' + ',\n    '.join(steps) + f'\nin\n    {last}'
+    return {'name': name, 'lineageTag': tag(name),
+            'columns': [column(name, n, k, n in hidden) for n, k in columns],
+            'partitions': [{'name': name, 'mode': 'import', 'source': {'type': 'm', 'expression': expression}}]}
+
+
+def output_tables():
+    tables = []
+    for name, spec in OUTPUTS.items():
+        columns = [(c['name'], c['kind']) for c in spec['columns']]
+        hidden = {'PersonId', 'PeopleHistoricalId'} | ({k for k in DIM_LINKS} if spec['kind'] == 'fact' else set())
+        tables.append(lakehouse_table(name, name, columns, hidden if spec['kind'] == 'fact' else (),
+                                      unique=spec['keys'][0] if spec['kind'] == 'dim' else None))
+    dates = {'FirstSeen', 'LastSeen'}
+    tables.append(lakehouse_table(PERSON_MAP, PERSON_MAP, [(c, 'date' if c in dates else 'text') for c in PERSON_MAP_COLUMNS],
+                                  hidden={'PersonId', 'PeopleHistoricalId', 'UPN_Normalized'}, unique='PersonId'))
+    kinds = {'RowCount': 'int', 'MinDate': 'date', 'MaxDate': 'date'}
+    tables.append(lakehouse_table(LOAD_STATUS, LOAD_STATUS, [(c, kinds.get(c, 'text')) for c in LOAD_STATUS_COLUMNS]))
+    tables.append(lakehouse_table(ORG_TABLE, 'copilot_org_data', [(c, 'text') for c in ORG_COLUMNS],
+                                  hidden={'PersonId_Normalized'}, unique='PersonId_Normalized'))
+    return tables
+
+
+def calendar_table():
+    lows = ', '.join(f"MIN('{f}'[MetricDate])" for f in FACTS)
+    highs = ', '.join(f"MAX('{f}'[MetricDate])" for f in FACTS)
+    expression = (f'VAR lo = MINX({{{lows}}}, [Value])\nVAR hi = MAXX({{{highs}}}, [Value])\n'
+                  'VAR first = COALESCE(lo, TODAY() - 365)\nVAR last = MAX(COALESCE(hi, TODAY()), first)\n'
+                  'RETURN ADDCOLUMNS(CALENDAR(first, last), "Week Start", [Date] - WEEKDAY([Date], 2) + 1,\n'
+                  '    "Month", FORMAT([Date], "yyyy-mm"), "Year", YEAR([Date]))')
+    cols = [('Date', 'dateTime', 'yyyy-mm-dd'), ('Week Start', 'dateTime', 'yyyy-mm-dd'), ('Month', 'string', None),
+            ('Year', 'int64', '0')]
+    columns = []
+    for name, data_type, fmt in cols:
+        c = {'type': 'calculatedTableColumn', 'name': name, 'dataType': data_type, 'isNameInferred': True,
+             'isDataTypeInferred': True, 'sourceColumn': f'[{name}]', 'lineageTag': tag('Calendar', name),
+             'summarizeBy': 'none'}
+        if fmt:
+            c['formatString'] = fmt
+        columns.append(c)
+    return {'name': 'Calendar', 'lineageTag': tag('Calendar'), 'dataCategory': 'Time', 'columns': columns,
+            'partitions': [{'name': 'Calendar', 'mode': 'import', 'source': {'type': 'calculated', 'expression': expression}}]}
+
+
+def settings_table():
+    expression = ('let\n    Settings = #table(type table [MinGroupSize = Int64.Type, HourlyRate = type number],\n'
+                  '        {{Number.RoundDown(try Number.From(#"Min Group Size") otherwise 0),\n'
+                  '          try Number.From(#"Hourly Rate") otherwise 0}})\nin\n    Settings')
+    return {'name': SETTINGS, 'lineageTag': tag(SETTINGS), 'isHidden': True,
+            'columns': [column(SETTINGS, 'MinGroupSize', 'int'), column(SETTINGS, 'HourlyRate', 'number')],
+            'partitions': [{'name': SETTINGS, 'mode': 'import', 'source': {'type': 'm', 'expression': expression}}]}
+
+
+def guarded(fact, value):
+    """Blank a result that covers fewer people than the minimum group size."""
+    return (f"VAR n = [Min Group Size Value]\nVAR v = {value}\n"
+            f"RETURN IF(n > 0 && DISTINCTCOUNT('{fact}'[PersonId]) < n, BLANK(), v)")
+
+
+def measure_specs():
+    m, a, b, u = 'a365_m365_person_week', 'a365_agent_person_day', 'a365_agent_billed_day', 'a365_agent_usecase_person_day'
+    c, s, g = 'a365_cowork_person_day', 'a365_consumption_person_day', 'a365_github_person_day'
+    rows = [
+        ('Copilot', 'Copilot Active Users', m, f"CALCULATE(DISTINCTCOUNT('{m}'[PersonId]), '{m}'[Total_Copilot_active_days] > 0)", '#,0'),
+        ('Copilot', 'Copilot Enabled Users', m, f"CALCULATE(DISTINCTCOUNT('{m}'[PersonId]), '{m}'[Total_Copilot_enabled_days] > 0)", '#,0'),
+        ('Copilot', 'Copilot Actions', m, f"SUM('{m}'[Total_Copilot_actions_taken])", '#,0'),
+        ('Copilot', 'Copilot Chat Prompts', m, f"SUM('{m}'[Copilot_Chat_prompts_submitted])", '#,0'),
+        ('Copilot', 'Copilot Assisted Hours', m, f"SUM('{m}'[Copilot_assisted_hours])", '#,0.0'),
+        ('Copilot', 'Copilot Assisted Value', m, f"SUM('{m}'[Copilot_assisted_hours]) * [Hourly Rate Value]", '#,0'),
+        ('Agents', 'Agent Users', a, f"DISTINCTCOUNT('{a}'[PersonId])", '#,0'),
+        ('Agents', 'Agents Used', a, f"DISTINCTCOUNT('{a}'[AgentId])", '#,0'),
+        ('Agents', 'Agent Sessions', a, f"SUM('{a}'[Conversational_agent_sessions])", '#,0'),
+        ('Agents', 'Agent Cost', b, f"SUM('{b}'[Cost])", '#,0.00'),
+        ('Agents', 'Agent Credits Used', b, f"SUM('{b}'[CreditsUsed])", '#,0'),
+        ('Agents', 'Use Case Sessions', u, f"SUM('{u}'[UseCaseAttributedSessions])", '#,0'),
+        ('Agents', 'Use Case Hours Saved', u,
+         f"SUMX('{u}', '{u}'[UseCaseAttributedSessions] * RELATED('a365_usecase_dim'[HumanMinutesPerUseCase])) / 60", '#,0.0'),
+        ('Agents', 'Use Case Value', u,
+         f"SUMX('{u}', '{u}'[UseCaseAttributedSessions] * RELATED('a365_usecase_dim'[HumanMinutesPerUseCase]) / 60\n"
+         f"    * COALESCE(RELATED('a365_usecase_dim'[HourlyWagePerUseCase]), [Hourly Rate Value]))", '#,0'),
+        ('Cowork', 'Cowork Active Users', c, f"CALCULATE(DISTINCTCOUNT('{c}'[PersonId]), '{c}'[Is_active_in_Microsoft_365_Copilot_Cowork] > 0)", '#,0'),
+        ('Cowork', 'Cowork Tasks Completed', c, f"SUM('{c}'[Cowork_tasks_completed])", '#,0'),
+        ('Cowork', 'Cowork Credits Used', c, f"SUM('{c}'[Cowork_AI_credits_consumed])", '#,0'),
+        ('Cowork', 'Cowork Cost', c, f"SUM('{c}'[Cowork_total_cost])", '#,0.00'),
+        ('Consumption', 'Credits Used', s, f"SUM('{s}'[Total_Copilot_Credits_used])", '#,0'),
+        ('Consumption', 'Credits Cost (USD)', s, f"SUM('{s}'[Cost_in_USD])", '#,0.00'),
+        ('Consumption', 'Credit Sessions', s, f"SUM('{s}'[Session_count])", '#,0'),
+        ('GitHub', 'GitHub Copilot Users', g, f"DISTINCTCOUNT('{g}'[PersonId])", '#,0'),
+        ('GitHub', 'Code Completions Accepted', g, f"SUM('{g}'[Code_completions_accepted])", '#,0'),
+        ('GitHub', 'Code Acceptance Rate', g,
+         f"DIVIDE(SUM('{g}'[Code_completions_accepted]), SUM('{g}'[Code_completions_suggested]))", '0.0%'),
+        ('GitHub', 'GitHub Copilot Cost', g, f"SUM('{g}'[Cost])", '#,0.00'),
+    ]
+    return rows
+
+
+def measures_table():
+    measures = [
+        {'name': 'Min Group Size Value', 'expression': f"COALESCE(MAX('{SETTINGS}'[MinGroupSize]), 0)", 'formatString': '0',
+         'isHidden': True},
+        {'name': 'Hourly Rate Value', 'expression': f"COALESCE(MAX('{SETTINGS}'[HourlyRate]), 0)", 'formatString': '#,0.00',
+         'isHidden': True},
+    ]
+    for folder, name, fact, value, fmt in measure_specs():
+        measures.append({'name': name, 'expression': guarded(fact, value), 'formatString': fmt, 'displayFolder': folder})
+    measures += [
+        {'name': 'People Linked to Org Data', 'displayFolder': 'Data quality', 'formatString': '0.0%',
+         'expression': f"DIVIDE(CALCULATE(COUNTROWS('{PERSON_MAP}'), NOT ISBLANK('{PERSON_MAP}'[UPN_Normalized])), COUNTROWS('{PERSON_MAP}'))"},
+        {'name': 'Last Loaded', 'displayFolder': 'Data quality', 'expression': f"MAX('{LOAD_STATUS}'[LoadedAt])"},
+    ]
+    for item in measures:
+        item['lineageTag'] = tag(MEASURES, item['name'])
+    return {'name': MEASURES, 'lineageTag': tag(MEASURES),
+            'columns': [{'type': 'calculatedTableColumn', 'name': 'Value', 'dataType': 'int64', 'isNameInferred': True,
+                         'isDataTypeInferred': True, 'isHidden': True, 'sourceColumn': '[Value]', 'lineageTag': tag(MEASURES, 'Value'),
+                         'summarizeBy': 'none'}],
+            'partitions': [{'name': MEASURES, 'mode': 'import', 'source': {'type': 'calculated', 'expression': 'ROW("Value", BLANK())'}}],
+            'measures': measures}
+
+
+def relationship(from_table, from_column, to_table, to_column):
+    return {'name': tag('rel', from_table, from_column, to_table, to_column), 'fromTable': from_table,
+            'fromColumn': from_column, 'toTable': to_table, 'toColumn': to_column}
+
+
+def relationships():
+    rels = []
+    for name in FACTS:
+        names = {c['name'] for c in OUTPUTS[name]['columns']}
+        rels.append(relationship(name, 'PersonId', PERSON_MAP, 'PersonId'))
+        rels.append(relationship(name, 'MetricDate', 'Calendar', 'Date'))
+        rels += [relationship(name, key, dim, key) for key, dim in DIM_LINKS.items() if key in names]
+    rels.append(relationship(PERSON_MAP, 'UPN_Normalized', ORG_TABLE, 'PersonId_Normalized'))
+    return rels
+
+
+def build_model():
+    expressions = [{'name': name, 'kind': 'm', 'lineageTag': tag('param', name),
+                    'expression': f'{m_text(value)} meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]'}
+                   for name, value in PARAMETERS.items()]
+    return {
+        'compatibilityLevel': 1600,
+        'model': {
+            'culture': 'en-US',
+            'dataAccessOptions': {'legacyRedirects': True, 'returnErrorValuesAsNull': True},
+            'defaultPowerBIDataSourceVersion': 'powerBI_V3',
+            'sourceQueryCulture': 'en-US',
+            'tables': [*output_tables(), calendar_table(), settings_table(), measures_table()],
+            'relationships': relationships(),
+            'expressions': expressions,
+            'annotations': [{'name': '__PBI_TimeIntelligenceEnabled', 'value': '0'},
+                            {'name': 'DataHubApp_Model', 'value': 'A365 Core'}],
+        },
+    }
+
+
+def render():
+    return json.dumps(build_model(), indent=2, ensure_ascii=False) + '\n'
+
+
+if __name__ == '__main__':
+    MODEL.parent.mkdir(parents=True, exist_ok=True)
+    MODEL.write_text(render(), encoding='utf-8', newline='\n')
+    print(f'Wrote {MODEL.relative_to(ROOT)}')
