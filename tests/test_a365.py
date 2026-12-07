@@ -272,3 +272,22 @@ def test_full_template_builder_routes_a365_tables_and_is_current():
     with pytest.raises(ValueError):
         builder.build(rebuilt)
     assert builder.main(['--check']) == 0
+    assert "'19000107', [InteractionDate]" in builder.ROUTES['copilot_interactions_curated'][1]
+    assert 'GROUP BY' in builder.ROUTES['viva_credits_weekly'][1]
+    assert builder.ROUTES['agents_365'][0] == ['a365_agent_dim']
+    measures = {m['name']: builder.text_of(m['expression']) for t in model['tables'] for m in t.get('measures', [])}
+    assert '_LatestFullSaturday' in measures['Complete Week (Audit)']
+    assert '[Complete Week (Audit)] = 1' in measures['Activity per User per Week']
+    assert 'Sun–Sat' in measures['Audit Data Through Note']
+
+
+def test_a365_weeks_start_on_sunday_and_m365_days_fill_weekdays_first():
+    from valuelens_core.a365 import _week_start, m365_interactions
+    assert _week_start(date(2026, 11, 1)) == date(2026, 11, 1)
+    assert _week_start(date(2026, 11, 7)) == date(2026, 11, 1)
+    assert _week_start(date(2026, 11, 8)) == date(2026, 11, 8)
+    row = {'PersonId': 'p1', 'MetricDate': '2026-11-01', 'Total_Copilot_active_days': 2,
+           'Copilot_Chat_prompts_submitted': 4, 'Copilot_Chat_prompts_submitted_in_Microsoft_365_Copilot_app': 4}
+    rows = m365_interactions(row)
+    assert {r['InteractionDate'] for r in rows} == {date(2026, 11, 2), date(2026, 11, 3)}
+    assert {r['WeekStart'] for r in rows} == {date(2026, 11, 1)}

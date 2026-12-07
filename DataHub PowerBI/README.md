@@ -55,9 +55,11 @@ Regenerate it after model changes with `python scripts\Build-A365-Core-Template.
 ## A365 full template (preview)
 
 [`DataHub A365 Full Template.pbit`](DataHub%20A365%20Full%20Template.pbit) is the main template with
-A365 Core in place of the Purview audit data. Its pages and measures are unchanged. Five tables (audit
-interactions, org data, licensed users, weekly credits and spending policies) read the A365 Lakehouse;
-the rest still read the main Lakehouse.
+A365 Core in place of the Purview audit data. Its pages are unchanged. Six tables (audit interactions, org
+data, licensed users, weekly credits, spending policies and the agent registry) read the A365 Lakehouse;
+the rest still read the main Lakehouse. Weekly measures use Viva Insights weeks (Sunday to Saturday) and
+count complete weeks only; monthly visuals use the last full month. The agent registry comes from the A365
+agent list, which has no owner, sharing or blocked data.
 
 1. Install A365 Core and run its processor notebook; see [A365 Core](../docs/A365-CORE.md).
 2. Keep the A365 Lakehouse in the same workspace as the main Lakehouse.

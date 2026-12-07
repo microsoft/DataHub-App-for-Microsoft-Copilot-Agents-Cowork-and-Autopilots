@@ -30,7 +30,8 @@ model, including a Data sources stage that shows each table's latest export load
 
 **A365 full template (preview).** `DataHub A365 Full Template.pbit` is the main template with A365 Core
 in place of the Purview audit data: the notebook models audit-shaped rows in `a365_copilot_interactions`,
-and five tables read the A365 Lakehouse when **A365 Lakehouse Name** is set. People flagged
+and six tables, including the agent registry, read the A365 Lakehouse when **A365 Lakehouse Name** is set.
+Weekly measures count complete Sunday-to-Saturday weeks only. People flagged
 `Copilot_Enabled_User` in the M365 export now count as licensed.
 
 **M365 Usage Analytics (optional, Fabric only).** The DataHub App installer can deploy a separate

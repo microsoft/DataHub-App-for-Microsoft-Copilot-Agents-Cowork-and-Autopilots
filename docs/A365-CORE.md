@@ -81,11 +81,15 @@ For the main template's pages, use
 [`DataHub A365 Full Template.pbit`](../DataHub%20PowerBI/DataHub%20A365%20Full%20Template.pbit); see
 [its steps](../DataHub%20PowerBI/README.md#a365-full-template-preview). Known gaps:
 
-- GitHub, Copilot Studio, Azure, agent inventory and feedback still read the main Lakehouse, so their
-  people don't join to A365 org data.
+- GitHub, Copilot Studio, Azure and feedback still read the main Lakehouse, so their people don't join
+  to A365 org data.
+- The agent registry comes from `a365_agent_dim`. It has no owner, sharing or blocked data, so those
+  lifecycle states don't appear.
 - A person counts as licensed when an M365 export row flags `Copilot_Enabled_User`, or the people
   metadata says so. People seen only in agent or Cowork exports count as unlicensed.
-- Export date ranges can differ by export (for example, M365 one month and agents the next).
+- Export date ranges can differ by export (for example, M365 one month and agents the next). Weekly
+  measures count only Sunday-to-Saturday weeks that every feed covers in full. Weekly credits fall back to
+  the latest week when no week is complete.
 
 ## App
 

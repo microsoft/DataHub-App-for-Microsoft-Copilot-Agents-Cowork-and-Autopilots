@@ -526,8 +526,9 @@ def m365_plan(row):
 
 
 def _week_start(day):
+    """Viva Insights weeks run Sunday to Saturday."""
     from datetime import timedelta
-    return day - timedelta(days=day.weekday())
+    return day - timedelta(days=(day.weekday() + 1) % 7)
 
 
 def _row(source, person, day, thread, index, app, behaviour, resource, licensed=True, **extra):
@@ -570,6 +571,8 @@ def m365_interactions(row):
     person = {'PersonId': pid, 'PeopleHistoricalId': _text(row.get('PeopleHistoricalId')),
               'Organization': _text(row.get('Organization')), 'FunctionType': _text(row.get('FunctionType'))}
     days = min(7, max(1, _n(row, 'Total_Copilot_active_days')))
+    # Active days fall on weekdays first, so a Sunday-start week isn't front-loaded onto its Sunday.
+    order = sorted(range(7), key=lambda k: ((start + timedelta(days=k)).weekday() >= 5, k))
     out, turn = [], 0
     for part, (app, behaviour, resource, licensed, count) in enumerate(m365_plan(row)):
         per_day = {}
@@ -578,7 +581,7 @@ def m365_interactions(row):
             per_day[turn % days] += 1
             turn += 1
         for offset, n in sorted(per_day.items()):
-            day = start + timedelta(days=offset)
+            day = start + timedelta(days=order[offset])
             for i in range(n):
                 thread = f'm365|{pid}|{day}|{part}|{i // THREAD_SIZE}'
                 out.append(_row('m365', person, day, thread, i % THREAD_SIZE, app, behaviour, resource, licensed))

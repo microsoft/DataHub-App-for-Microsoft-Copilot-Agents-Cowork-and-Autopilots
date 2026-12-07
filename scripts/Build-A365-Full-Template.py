@@ -6,10 +6,11 @@ optional module table is unchanged.
 
     python scripts/Build-A365-Full-Template.py [--check]
 
-Only the model's expressions change. A new `A365 Lakehouse Name` parameter names the A365 Core Lakehouse;
+Only the model changes. A new `A365 Lakehouse Name` parameter names the A365 Core Lakehouse;
 `FabricTable` and `GetTable` route the tables in ROUTES there with cross-database SQL on the main
 Lakehouse's SQL endpoint, so both Lakehouses must be in the same workspace. Leave the parameter blank to
-read everything from `Lakehouse Name`, as the main template does.
+read everything from `Lakehouse Name`, as the main template does. The complete-week measures in MEASURES
+switch to Viva Insights weeks (Sunday to Saturday).
 """
 from __future__ import annotations
 
@@ -53,16 +54,67 @@ AUDIT_COLUMNS = (
 )
 
 
-def select(columns, renames=None):
-    renames = renames or {}
-    return ', '.join(f'[{c}] AS [{renames[c]}]' if c in renames else f'[{c}]' for c in columns)
+def sunday(column):
+    """T-SQL for the Sunday starting the Viva Insights week (Sunday to Saturday) holding `column`.
+
+    1900-01-07 was a Sunday, so this does not depend on the endpoint's DATEFIRST setting.
+    """
+    return f"DATEADD(day, -(DATEDIFF(day, '19000107', {column}) % 7), CAST({column} AS date))"
+
+
+# Audit columns computed in SQL. Weeks follow Viva Insights (Sunday to Saturday), not ISO weeks.
+AUDIT_EXPRESSIONS = {'WeekStart': sunday('[InteractionDate]')}
+
+
+def select(columns, renames=None, expressions=None):
+    renames, expressions = renames or {}, expressions or {}
+
+    def one(c):
+        if c in expressions:
+            return f'{expressions[c]} AS [{renames.get(c, c)}]'
+        return f'[{c}] AS [{renames[c]}]' if c in renames else f'[{c}]'
+    return ', '.join(one(c) for c in columns)
+
+
+# Daily Copilot credit rows rolled up to Viva weeks. Only weeks the data fully covers are kept, as in the
+# weekly Viva export the template was built for; when no week is complete, the latest week is kept instead.
+CREDIT_WEEK = sunday('c.[MetricDate]')
+CREDITS_WEEKLY = (
+    'SELECT w.[person_id], w.[people_historical_id], w.[service_id], w.[service_name], w.[spending_policy_id], '
+    'w.[metric_date], w.[session_count], w.[credits_used], '
+    'CAST(p.[PlanLimit] AS bigint) AS [spending_policy_limit], CAST(p.[UserLimit] AS bigint) AS [user_limit] '
+    'FROM (SELECT c.[PersonId] AS [person_id], MAX(c.[PeopleHistoricalId]) AS [people_historical_id], '
+    'c.[ServiceId] AS [service_id], MAX(c.[ServiceName]) AS [service_name], '
+    f'c.[SpendingPolicyId] AS [spending_policy_id], {CREDIT_WEEK} AS [metric_date], '
+    'CAST(SUM(c.[Session_count]) AS bigint) AS [session_count], SUM(c.[Total_Copilot_Credits_used]) AS [credits_used] '
+    'FROM {t}.[a365_consumption_person_day] c '
+    f'GROUP BY c.[PersonId], c.[ServiceId], c.[SpendingPolicyId], {CREDIT_WEEK}) w '
+    'CROSS JOIN (SELECT CAST(MIN([MetricDate]) AS date) AS [lo], CAST(MAX([MetricDate]) AS date) AS [hi] '
+    'FROM {t}.[a365_consumption_person_day]) r '
+    'LEFT JOIN {t}.[a365_spending_policy_dim] p ON p.[SpendingPolicyId] = w.[spending_policy_id] '
+    'WHERE (w.[metric_date] >= r.[lo] AND DATEADD(day, 6, w.[metric_date]) <= r.[hi]) '
+    "OR (DATEADD(day, 6 + (7 - DATEDIFF(day, '19000107', r.[lo]) % 7) % 7, r.[lo]) > r.[hi] "
+    f"AND w.[metric_date] = {sunday('r.[hi]')})")
+
+# The agent registry from the A365 agent dimension, in the columns the Agents 365 query reads. A365 has no
+# availability, owner or block status, so those stay blank. Microsoft and third-party agents are catalogue
+# listings; agents a user built (or your organisation built with a known tool) are tenant-built.
+AGENTS = (
+    "SELECT [AgentId] AS [Title ID], [AgentName] AS [Agent name], [Description] AS [Agent description], "
+    "[Version], [CreatorType] AS [Publisher], "
+    "CASE [CreatorType] WHEN 'Microsoft' THEN 'firstparty' WHEN 'ThirdParty' THEN 'thirdparty' "
+    "WHEN 'Your Org' THEN 'lob' WHEN 'User' THEN 'shared' END AS [Agent type (A365)], "
+    "CASE WHEN [CreatorType] IN ('User', 'Your Org') AND COALESCE([PublishingSource], 'Other') <> 'Other' "
+    "THEN [PublishingSource] WHEN [CreatorType] = 'User' THEN 'Other' ELSE 'Not available' END AS [Created in], "
+    "CASE WHEN [CreatorType] = 'User' THEN 'ownerId' END AS [Agent creator source] "
+    "FROM {t}.[a365_agent_dim] WHERE [AgentId] IS NOT NULL")
 
 
 # Main-template table -> (A365 tables it needs, SQL). {t} is replaced by the A365 Lakehouse's dbo schema.
 ROUTES = {
     'copilot_interactions_curated': (
         ['a365_copilot_interactions'],
-        f'SELECT {select(AUDIT_COLUMNS, AUDIT_RENAMES)} FROM {{t}}.[a365_copilot_interactions]'),
+        f'SELECT {select(AUDIT_COLUMNS, AUDIT_RENAMES, AUDIT_EXPRESSIONS)} FROM {{t}}.[a365_copilot_interactions]'),
     'copilot_org_data': (
         ['a365_person_map'],
         'SELECT [PersonId], [Organization], [FunctionType] FROM {t}.[a365_person_map]'),
@@ -70,20 +122,48 @@ ROUTES = {
         ['a365_person_map'],
         "SELECT [PersonId] AS [User Principal Name], CASE WHEN LOWER(CAST([IsCopilotLicensed] AS varchar(10))) "
         "IN ('true', '1', 'yes') THEN 'Yes' ELSE 'No' END AS [Has license] FROM {t}.[a365_person_map]"),
-    'viva_credits_weekly': (
-        ['a365_consumption_person_day', 'a365_spending_policy_dim'],
-        'SELECT c.[PersonId] AS [person_id], c.[PeopleHistoricalId] AS [people_historical_id], '
-        'c.[ServiceId] AS [service_id], c.[ServiceName] AS [service_name], '
-        'c.[SpendingPolicyId] AS [spending_policy_id], c.[MetricDate] AS [metric_date], '
-        'CAST(c.[Session_count] AS bigint) AS [session_count], c.[Total_Copilot_Credits_used] AS [credits_used], '
-        'CAST(p.[PlanLimit] AS bigint) AS [spending_policy_limit], CAST(p.[UserLimit] AS bigint) AS [user_limit] '
-        'FROM {t}.[a365_consumption_person_day] c '
-        'LEFT JOIN {t}.[a365_spending_policy_dim] p ON p.[SpendingPolicyId] = c.[SpendingPolicyId]'),
+    'viva_credits_weekly': (['a365_consumption_person_day', 'a365_spending_policy_dim'], CREDITS_WEEKLY),
     'viva_spending_policy': (
         ['a365_spending_policy_dim'],
         'SELECT [SpendingPolicyId] AS [spending_policy_id], [SpendingPolicyName] AS [name], '
         'CAST([PlanLimit] AS bigint) AS [plan_limit], CAST([UserLimit] AS bigint) AS [user_limit], '
         '[IncludedServices] AS [included_services] FROM {t}.[a365_spending_policy_dim]'),
+    'agents_365': (['a365_agent_dim'], AGENTS),
+}
+
+AUDIT = "'Chat + Agent Interactions (Audit Logs)'"
+# A week counts once every A365 feed (Copilot, agents, Cowork) covers it in full, so a week holding only one
+# feed's latest days isn't charted as a drop. Weeks run Sunday to Saturday, as in Viva Insights.
+COMPLETE_WEEK = f'''VAR _Ends =
+    CALCULATETABLE(
+        ADDCOLUMNS(
+            SUMMARIZE({AUDIT}, {AUDIT}[Is_Agent_Activity], {AUDIT}[Is_Cowork]),
+            "@End", CALCULATE(MAX({AUDIT}[InteractionDate]))
+        ),
+        REMOVEFILTERS()
+    )
+VAR _DataStart = INT(CALCULATE(MIN({AUDIT}[InteractionDate]), REMOVEFILTERS()))
+VAR _DataEnd = INT(MINX(_Ends, [@End]))
+VAR _ThroughDate = MIN(_DataEnd, TODAY())
+VAR _FirstFullSunday = _DataStart + MOD(8 - WEEKDAY(_DataStart, 1), 7)
+VAR _LatestFullSaturday = _ThroughDate - MOD(WEEKDAY(_ThroughDate, 1), 7)
+VAR _Week = MAX({AUDIT}[WeekStart])
+RETURN IF(NOT ISBLANK(_DataEnd) && _Week >= _FirstFullSunday && _Week + 6 <= _LatestFullSaturday, 1)'''
+THROUGH_NOTE = f'''VAR _AuditMax = CALCULATE( MAX( {AUDIT}[ActivityDate] ), REMOVEFILTERS() )
+RETURN
+    "Complete Sun–Sat weeks only. Data runs to " & FORMAT( _AuditMax, "d mmm yyyy" ) & "."'''
+WEEKS = f'VALUES({AUDIT}[WeekStart])'
+# Complete weeks only; falls back to every week when the selection has no complete week.
+COMPLETE_WEEKS = (f'FILTER({WEEKS}, [Complete Week (Audit)] = 1 || '
+                  f'ISEMPTY(FILTER({WEEKS}, [Complete Week (Audit)] = 1)))')
+AUDIT_TABLE = 'Chat + Agent Interactions (Audit Logs)'
+# (table, measure) -> new expression, or (old text, new text) to replace within it.
+MEASURES = {
+    ('Settings', 'Complete Week (Audit)'): COMPLETE_WEEK,
+    (AUDIT_TABLE, 'Audit Data Through Note'): THROUGH_NOTE,
+    (AUDIT_TABLE, 'Activity per User per Week'): (WEEKS, COMPLETE_WEEKS),
+    (AUDIT_TABLE, 'Observed Sessions per User per Week'): (WEEKS, COMPLETE_WEEKS),
+    (AUDIT_TABLE, 'Observed Unlicensed Sessions per User per Week'): (WEEKS, COMPLETE_WEEKS),
 }
 
 
@@ -189,7 +269,26 @@ def apply(model):
     at = names.index('Lakehouse Name') + 1
     model['expressions'] = expressions[:at] + added[:1] + expressions[at:] + added[1:]
     open_guards(model)
+    patch_measures(model)
     return True
+
+
+def patch_measures(model):
+    """Viva-week versions of the template's complete-week measures."""
+    found = {(t['name'], m['name']): m for t in model['tables'] for m in t.get('measures', [])}
+    for key, change in MEASURES.items():
+        if key not in found:
+            raise ValueError(f'the base template has no measure {key[1]!r} in {key[0]!r}')
+        measure = found[key]
+        text = text_of(measure['expression'])
+        if isinstance(change, tuple):
+            old, new = change
+            if old not in text:
+                raise ValueError(f'measure {key[1]!r} no longer contains {old!r}')
+            text = text.replace(old, new)
+        else:
+            text = change
+        measure['expression'] = lines(text) if '\n' in text else text
 
 
 def open_guards(model):
