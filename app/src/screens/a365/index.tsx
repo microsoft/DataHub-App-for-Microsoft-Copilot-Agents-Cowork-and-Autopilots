@@ -193,14 +193,14 @@ function ValueStage() {
         <Section
             id={stageAnchor("a365-value")}
             title="Value by use case"
-            description="Hours saved by agent use case, from the Agent 365 export."
+            description="Agent sessions by use case, from the Agent 365 export. Hours saved and value show when the export includes minutes per use case."
         >
             <ChartPanel
                 result={useCases}
                 spec={USE_CASES.vegaLiteSpec}
                 height={480}
-                title="Hours saved by use case"
-                subtitle="The fifteen use cases that saved the most"
+                title="Sessions by use case"
+                subtitle="The fifteen busiest; hover for hours saved"
                 emptyTitle="No use cases in the export"
                 emptyDescription={EMPTY}
             />

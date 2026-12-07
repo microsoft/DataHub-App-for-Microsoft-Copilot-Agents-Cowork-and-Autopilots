@@ -1,4 +1,5 @@
-// The fifteen agent use cases that saved the most hours.
+// The fifteen agent use cases with the most sessions. Hours saved and value stay
+// blank unless the export carries minutes per use case.
 EVALUATE
 SELECTCOLUMNS (
     TOPN (
@@ -11,9 +12,9 @@ SELECTCOLUMNS (
                 "Hours Saved", [Use Case Hours Saved],
                 "Value", [Use Case Value]
             ),
-            NOT ISBLANK ( [Hours Saved] ) && NOT ISBLANK ( 'a365_usecase_dim'[UseCaseName] )
+            NOT ISBLANK ( [Sessions] ) && NOT ISBLANK ( 'a365_usecase_dim'[UseCaseName] )
         ),
-        [Hours Saved], DESC
+        [Sessions], DESC
     ),
     "Use Case", 'a365_usecase_dim'[UseCaseName],
     "Category", 'a365_usecase_dim'[Category],
@@ -21,4 +22,4 @@ SELECTCOLUMNS (
     "Hours Saved", [Hours Saved],
     "Value", [Value]
 )
-ORDER BY [Hours Saved] DESC
+ORDER BY [Sessions] DESC

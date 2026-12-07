@@ -73,6 +73,9 @@ and enter the A365 Lakehouse's SQL endpoint and name. Its eleven pages follow th
 the exports allow: Overview, Adoption (stages by active days), Tasks & Value, Agents, Cowork, Credits &
 Cost, Spending policies, GitHub Copilot, Optional modules, Data quality and Guide.
 
+Stages use the last full month loaded, or the latest month if none is full. Use cases rank by sessions;
+hours saved and value stay blank unless the export includes minutes per use case.
+
 ## App
 
 The app's **A365 Core** page reads only this model. Its **Data sources** stage lists each table's latest

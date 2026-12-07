@@ -5,7 +5,7 @@
   "mark": { "type": "bar" },
   "encoding": {
     "y": { "field": "Use Case", "type": "nominal", "title": null, "sort": "-x", "axis": { "labelLimit": 240 } },
-    "x": { "field": "Hours Saved", "type": "quantitative", "title": "Hours saved" },
+    "x": { "field": "Sessions", "type": "quantitative", "title": "Sessions" },
     "color": { "field": "Category", "type": "nominal", "title": "Category" },
     "tooltip": [
       { "field": "Use Case", "type": "nominal", "title": "Use case" },

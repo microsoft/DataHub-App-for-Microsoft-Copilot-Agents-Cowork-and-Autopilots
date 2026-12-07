@@ -251,7 +251,7 @@ def ratio_specs():
 
 
 def stage_measures():
-    """Copilot users per adoption stage: a month on the axis, or else the last full month loaded."""
+    """Copilot users per adoption stage: a month on the axis, else the last full month (or the latest month) loaded."""
     m = 'a365_m365_person_week'
     base = (f"VAR lo = MIN('{STAGE_TABLE}'[Min Days])\nVAR hi = MAX('{STAGE_TABLE}'[Max Days])\n"
             f"VAR people = ADDCOLUMNS(VALUES('{m}'[PersonId]),\n"
@@ -260,7 +260,11 @@ def stage_measures():
             "RETURN COUNTROWS(FILTER(people, [@enabled] > 0 && [@days] >= lo && [@days] <= hi))")
     outer = (f"VAR n = [Min Group Size Value]\n"
              f"VAR last = CALCULATE(MAX('{m}'[MetricDate]), REMOVEFILTERS('Calendar'))\n"
-             "VAR first = EOMONTH(last, -2) + 1\nVAR finish = EOMONTH(last, -1)\n"
+             "VAR fullFirst = EOMONTH(last, -2) + 1\nVAR fullEnd = EOMONTH(last, -1)\n"
+             f"VAR hasFull = CALCULATE(COUNTROWS('{m}'), REMOVEFILTERS('Calendar'),\n"
+             f"    '{m}'[MetricDate] >= fullFirst, '{m}'[MetricDate] <= fullEnd) > 0\n"
+             "VAR first = IF(hasFull, fullFirst, EOMONTH(last, -1) + 1)\n"
+             "VAR finish = IF(hasFull, fullEnd, EOMONTH(last, 0))\n"
              "VAR v = IF(HASONEVALUE('Calendar'[Month]), [Copilot Stage Users (Context)],\n"
              "    CALCULATE([Copilot Stage Users (Context)], REMOVEFILTERS('Calendar'),\n"
              "        'Calendar'[Date] >= first, 'Calendar'[Date] <= finish))\n"

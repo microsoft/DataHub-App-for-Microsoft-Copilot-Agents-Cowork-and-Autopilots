@@ -105,7 +105,7 @@ const useCasesColumns: ColumnMetadataMap = {
     "[Value]": column("Value", "Value", FORMAT_MONEY),
 };
 
-/** The fifteen agent use cases that saved the most hours. */
+/** The fifteen agent use cases with the most sessions. */
 export function a365UseCases() {
     return { connection, filters, query: useCasesQuery, columnMetadata: useCasesColumns, vegaLiteSpec: useCasesSpec as VisualizationSpec };
 }

@@ -2382,7 +2382,7 @@
           },
           {
             "name": "Copilot Stage Users",
-            "expression": "VAR n = [Min Group Size Value]\nVAR last = CALCULATE(MAX('a365_m365_person_week'[MetricDate]), REMOVEFILTERS('Calendar'))\nVAR first = EOMONTH(last, -2) + 1\nVAR finish = EOMONTH(last, -1)\nVAR v = IF(HASONEVALUE('Calendar'[Month]), [Copilot Stage Users (Context)],\n    CALCULATE([Copilot Stage Users (Context)], REMOVEFILTERS('Calendar'),\n        'Calendar'[Date] >= first, 'Calendar'[Date] <= finish))\nRETURN IF(n > 0 && v < n, BLANK(), v)",
+            "expression": "VAR n = [Min Group Size Value]\nVAR last = CALCULATE(MAX('a365_m365_person_week'[MetricDate]), REMOVEFILTERS('Calendar'))\nVAR fullFirst = EOMONTH(last, -2) + 1\nVAR fullEnd = EOMONTH(last, -1)\nVAR hasFull = CALCULATE(COUNTROWS('a365_m365_person_week'), REMOVEFILTERS('Calendar'),\n    'a365_m365_person_week'[MetricDate] >= fullFirst, 'a365_m365_person_week'[MetricDate] <= fullEnd) > 0\nVAR first = IF(hasFull, fullFirst, EOMONTH(last, -1) + 1)\nVAR finish = IF(hasFull, fullEnd, EOMONTH(last, 0))\nVAR v = IF(HASONEVALUE('Calendar'[Month]), [Copilot Stage Users (Context)],\n    CALCULATE([Copilot Stage Users (Context)], REMOVEFILTERS('Calendar'),\n        'Calendar'[Date] >= first, 'Calendar'[Date] <= finish))\nRETURN IF(n > 0 && v < n, BLANK(), v)",
             "formatString": "#,0",
             "displayFolder": "Copilot",
             "lineageTag": "22fade58-fbf6-5210-8c4d-080956454922"
