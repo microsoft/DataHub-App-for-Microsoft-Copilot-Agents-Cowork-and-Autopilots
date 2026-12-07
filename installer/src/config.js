@@ -57,6 +57,7 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
  * @property {string} [dataflowName]
  * @property {string} [dataflowSignature]
  * @property {ModelConfig} model
+ * @property {ModelConfig} fullModel The main DataHub App template, reading the A365 Core tables.
  */
 
 /**
@@ -206,6 +207,7 @@ export const flowIdentity = (config) => (config.target !== 'azure' && config.upl
  * @property {boolean} [landing]  The landing folders exist.
  * @property {string} [vivaPartition]  The Viva Insights partition the Cowork credits Dataflow reads.
  * @property {string} [vivaQuery]  The Viva Insights query it reads.
+ * @property {string[]} [coworkGroupIds]  Entra groups Cowork is enabled for: the Cowork population when Cost Management can't list spending policies.
  * @property {string} [dataflowId]  The Cowork credits Dataflow.
  * @property {string} [dataflowName]
  * @property {string} [dataflowSignature]  What the deployed Dataflow definition was built from.
@@ -404,6 +406,9 @@ export const AGENT_EVALUATOR_MODEL_NAME = 'Analytics Hub Agent Evaluator Model';
 export const M365_USAGE_MODEL_NAME = 'Analytics Hub M365 Usage Model';
 export const M365_USAGE_REPORT_NAME = 'M365 Usage Analytics';
 export const A365_CORE_MODEL_NAME = 'DataHub App A365 Core Model';
+export const A365_CORE_REPORT_NAME = 'DataHub App A365 Core Report';
+export const A365_FULL_MODEL_NAME = 'DataHub App A365 Full Model';
+export const A365_FULL_REPORT_NAME = 'DataHub App A365 Full Report';
 export const A365_DATAFLOW_NAME = 'DataHub_A365_Exports';
 export const REPORT_NAME = 'ValueLens';
 export const CONSUMPTION_REPORT_NAME = 'Consumption Central';
@@ -430,7 +435,7 @@ export function emptyConfig() {
     consumption: { model: { name: CONSUMPTION_MODEL_NAME } },
     agentEvaluator: { environments: [], model: { name: AGENT_EVALUATOR_MODEL_NAME } },
     m365Usage: { graphHistory: false, model: { name: M365_USAGE_MODEL_NAME } },
-    a365: { queries: {}, identified: false, minGroupSize: 0, hourlyRate: 0, model: { name: A365_CORE_MODEL_NAME } },
+    a365: { queries: {}, identified: false, minGroupSize: 0, hourlyRate: 0, model: { name: A365_CORE_MODEL_NAME }, fullModel: { name: A365_FULL_MODEL_NAME } },
     resourceGraph: { managementGroup: '', agents: true, foundry: true },
     dataAgent: { name: DATA_AGENT_NAME },
   };
@@ -524,6 +529,7 @@ function normaliseConfig(raw, file) {
       minGroupSize: nonNegative(raw.a365?.minGroupSize),
       hourlyRate: nonNegative(raw.a365?.hourlyRate),
       model: { ...base.a365.model, ...(raw.a365?.model ?? {}) },
+      fullModel: { ...base.a365.fullModel, ...(raw.a365?.fullModel ?? {}) },
     },
     agentEvaluator: {
       ...(raw.agentEvaluator ?? {}),

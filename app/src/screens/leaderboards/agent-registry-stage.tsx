@@ -16,9 +16,11 @@ import { OpenDestinationLink } from "@/components/open-destination-link";
 import { QueryEmpty, QueryError, QueryLoading } from "@/components/query-states";
 import { Section } from "@/components/section";
 import { TruncationNote } from "@/components/truncation-note";
+import { useFilterContext } from "@/hooks/filter.context";
 import { useThemeContext } from "@/hooks/theme.context";
 import { useSourceAvailability } from "@/hooks/source-availability.context";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
+import { unshownActivity } from "@/lib/filters";
 import { formatKpi } from "@/lib/format-kpi";
 import { heatDomain, heatRenderer } from "@/lib/heat";
 import { listTotal } from "@/lib/list-total";
@@ -479,17 +481,24 @@ function AgentLeaderboard({ registry }: { registry: boolean }) {
  * Usage is read straight from the audit log, and agents the registry doesn't
  * know are listed by their audit-log names. Where every registered agent sits
  * in its lifecycle, who owns it and who can reach it is Governance's story.
+ *
+ * Each session is Copilot chat, an agent or Cowork, never two, so Activity
+ * set to Copilot chat or Cowork leaves no agents: the stage says so instead
+ * of running its queries.
  */
 export function AgentRegistryStage() {
     const { theme } = useThemeContext();
+    const { filters, applicable } = useFilterContext();
     const registry = !isAbsent(useSourceAvailability(), "agentRegistry");
+    const otherActivity = unshownActivity(filters, applicable, ["agents"]);
 
-    const activity = useFilteredQuery(agentActivitySummary());
+    const summary = agentActivitySummary();
+    const activity = useFilteredQuery(otherActivity ? { ...summary, query: "" } : summary);
 
     const usage = agentUsage();
     const usageResult = useFilteredQuery({
         connection: usage.connection,
-        query: usage.query,
+        query: otherActivity ? "" : usage.query,
         columnMetadata: usage.columnMetadata,
     });
 
@@ -512,79 +521,88 @@ export function AgentRegistryStage() {
             title="Agents"
             description="Which agents people actually use, and what each one is for."
         >
-            {activity.data?.status === "error" ? (
-                <QueryError message={activity.data.error.message} onRetry={activity.refetch} />
-            ) : activity.isLoading || !activity.data ? (
-                <div className="grid gap-300 md:grid-cols-2">
-                    <QueryLoading />
-                    <QueryLoading />
-                </div>
+            {otherActivity ? (
+                <QueryEmpty
+                    title={`No agents under Activity: ${otherActivity}`}
+                    description="Each session counts as Copilot chat, an agent or Cowork, never two. Set Activity to All or Agents to see agents."
+                />
             ) : (
-                <div className="grid gap-300 md:grid-cols-2">
-                    <KpiCard
-                        label="Agent users"
-                        value={readNumber(activityRow, "[Agent Users]")}
-                        emphasis
-                        detail={
-                            <KpiStat
-                                label="Share of active users"
-                                value={readNumber(activityRow, "[Agent User Share]")}
-                                format="percent"
+                <>
+                    {activity.data?.status === "error" ? (
+                        <QueryError message={activity.data.error.message} onRetry={activity.refetch} />
+                    ) : activity.isLoading || !activity.data ? (
+                        <div className="grid gap-300 md:grid-cols-2">
+                            <QueryLoading />
+                            <QueryLoading />
+                        </div>
+                    ) : (
+                        <div className="grid gap-300 md:grid-cols-2">
+                            <KpiCard
+                                label="Agent users"
+                                value={readNumber(activityRow, "[Agent Users]")}
+                                emphasis
+                                detail={
+                                    <KpiStat
+                                        label="Share of active users"
+                                        value={readNumber(activityRow, "[Agent User Share]")}
+                                        format="percent"
+                                    />
+                                }
                             />
-                        }
-                    />
-                    <KpiCard
-                        label="Agent sessions"
-                        value={readNumber(activityRow, "[Agent Sessions]")}
-                        detail={
-                            <KpiStat
-                                label="Per agent user"
-                                value={readNumber(activityRow, "[Sessions Per User]")}
-                                format="rate"
+                            <KpiCard
+                                label="Agent sessions"
+                                value={readNumber(activityRow, "[Agent Sessions]")}
+                                detail={
+                                    <KpiStat
+                                        label="Per agent user"
+                                        value={readNumber(activityRow, "[Sessions Per User]")}
+                                        format="rate"
+                                    />
+                                }
                             />
-                        }
-                    />
-                </div>
+                        </div>
+                    )}
+
+                    {registry && (
+                        <OpenDestinationLink destination="governance" stage="estate-health">
+                            Where every registered agent sits, who owns it and who can reach it
+                        </OpenDestinationLink>
+                    )}
+
+                    <div style={{ height: 420 + (usageHeadline ? HEADLINE_SPACE : 0) }}>
+                        {usageResult.data?.status === "error" ? (
+                            <QueryError
+                                className="h-full"
+                                message={usageResult.data.error.message}
+                                onRetry={usageResult.refetch}
+                            />
+                        ) : usageResult.isLoading || !usageTable ? (
+                            <QueryLoading className="h-full" />
+                        ) : usageTable.rows.length === 0 ? (
+                            <QueryEmpty
+                                className="h-full"
+                                title="No agent sessions"
+                                description="The audit log records no agent use in this period."
+                            />
+                        ) : (
+                            <Headlined text={usageHeadline}>
+                                <VegaVisual
+                                    label="Most-used agents"
+                                    spec={usage.vegaLiteSpec}
+                                    data={usageTable}
+                                    theme={theme}
+                                    header={{
+                                        title: "Most-used agents",
+                                        subtitle: "Sessions per agent, as the audit log names them",
+                                    }}
+                                />
+                            </Headlined>
+                        )}
+                    </div>
+
+                    <AgentLeaderboard registry={registry} />
+                </>
             )}
-
-            {registry && (
-                <OpenDestinationLink destination="governance" stage="estate-health">
-                    Where every registered agent sits, who owns it and who can reach it
-                </OpenDestinationLink>
-            )}
-
-            <div style={{ height: 420 + (usageHeadline ? HEADLINE_SPACE : 0) }}>
-                {usageResult.data?.status === "error" ? (
-                    <QueryError
-                        className="h-full"
-                        message={usageResult.data.error.message}
-                        onRetry={usageResult.refetch}
-                    />
-                ) : usageResult.isLoading || !usageTable ? (
-                    <QueryLoading className="h-full" />
-                ) : usageTable.rows.length === 0 ? (
-                    <QueryEmpty
-                        className="h-full"
-                        title="No agent sessions"
-                        description="The audit log records no agent use in this period."
-                    />
-                ) : (
-                    <Headlined text={usageHeadline}>
-                        <VegaVisual
-                            label="Most-used agents"
-                            spec={usage.vegaLiteSpec}
-                            data={usageTable}
-                            theme={theme}
-                            header={{
-                                title: "Most-used agents",
-                                subtitle: "Sessions per agent, as the audit log names them",
-                            }}
-                        />
-                    </Headlined>
-                )}
-            </div>
-
-            <AgentLeaderboard registry={registry} />
         </Section>
     );
 }

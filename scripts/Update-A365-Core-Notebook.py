@@ -208,7 +208,7 @@ def build_notebook():
         "cells": [
             cell("markdown", "# DataHub App: A365 Core Processor\n\nPreview. Builds the A365 Core tables from the "
                  "`a365_raw_*` tables the A365 dataflow lands from Viva Insights exports. Fact history is kept: "
-                 "each run replaces only the dates the export holds. See docs/A365-CORE.md.\n"),
+                 "each run replaces only the dates the export holds. See in-progress/a365-core/README.md.\n"),
             cell("code", CONFIG, True),
             cell("code", embedded_source(MODULE.read_text(encoding="utf-8"))),
             cell("code", RUNTIME),

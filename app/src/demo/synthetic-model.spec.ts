@@ -16,8 +16,8 @@ import { withTaskTimes } from "@/queries/assumptions/task-times";
 import { describeOrgAttribute, orgValueFilter, withOrgAttribute } from "@/lib/org-attribute";
 import { glossary, signalImpact } from "@/queries/appendix";
 import { coworkCandidates, coworkReadinessSummary, coworkReadinessByOrg } from "@/queries/agents";
-import { activationSummary, activationByOrg } from "@/queries/adoption";
-import { workSummary } from "@/queries/work";
+import { activationSummary, activationByOrg, adoptionTrend, adoptionTrendPopulation, adoptionTrendWindow } from "@/queries/adoption";
+import { workSummary, topOutcome } from "@/queries/work";
 
 type Query = { query: string; columnMetadata?: ColumnMetadataMap };
 function answer(source: Query, filters: string[] = []) {
@@ -53,6 +53,21 @@ describe("published synthetic sample adapter", () => {
         const single = objects(workSummary(), [filter, orgValueFilter("PersonId_Normalized", [person])])[0];
         expect(single["Cowork Users"]).toBe(1);
         expect(single["Cowork Tasks"]).toBe(cowork.filter(row => row.user === person && row.prompt).length);
+    });
+
+    it("serves Cowork's weekly trend, its policy members and the loaded window", () => {
+        const filter = treatAs("'Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)]", ["Cowork"]);
+        const used = [...new Set(samples.activity.filter(row => row.cowork).map(row => row.week))].sort();
+        const trend = objects(adoptionTrend({ cowork: true }), [filter]);
+        expect(trend.map(row => row.WeekStart)).toEqual(used);
+        expect(trend.every(row => Number(row["Used Cowork"]) > 0 && Number(row.Cowork) >= 1)).toBe(true);
+        const members = objects(adoptionTrendPopulation(), [filter]);
+        expect(members.map(row => row.WeekStart)).toEqual(used.slice(2));
+        const counts = members.map(row => Number(row["Policy members"]));
+        expect(counts).toEqual([...counts].sort((a, b) => a - b));
+        const window = objects(adoptionTrendWindow(), [filter, dateBetween("'Calendar'[Date]", "2026-06-10", "2026-07-01")])[0];
+        expect(window["First Date"]).toBe(samples.activity.filter(row => row.cowork && row.date >= "2026-06-10").map(row => row.date).sort()[0]);
+        expect(window["Loaded To"]).toBe(lastDate);
     });
 
     it("ranks only licensed candidates before normalization and counts without narrowing readiness summaries", () => {
@@ -137,6 +152,14 @@ describe("published synthetic sample adapter", () => {
             expect(sum(values, row => Number(row.Tasks))).toBe(13337);
             expect(sum(values, row => Number(row.Share))).toBeCloseTo(1);
         }
+    });
+    it("breaks Cowork's tasks down by Cowork task category and names its top task from them", () => {
+        const cowork = treatAs("'Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)]", ["Cowork"]);
+        const rows = objects(taskBreakdown({ cowork: true }), [cowork]);
+        expect(new Set(rows.map(row => row.Dimension))).toEqual(new Set(["Cowork task"]));
+        expect(sum(rows, row => Number(row.Tasks))).toBe(samples.activity.filter(row => row.cowork && row.prompt).length);
+        expect(sum(rows, row => Number(row.Share))).toBeCloseTo(1);
+        expect(rows.map(row => row.Category)).toContain(objects(topOutcome(), [cowork])[0]["Top Value Outcome"]);
     });
     it("keeps Cowork cards, table totals and allowance denominators coherent", () => {
         const summary = objects(coworkCreditsSummary())[0];

@@ -6,12 +6,15 @@ import { test } from 'node:test';
 import { defaultModules, normaliseModules, notebooksFor } from '../src/catalog.js';
 import { emptyConfig } from '../src/config.js';
 import { preview } from '../src/install.js';
-import { a365CoreModelWanted, planA365Core, validateA365CoreTarget } from '../src/steps/a365-core.js';
+import { a365CoreModelWanted, a365FullModelWanted, planA365Core, validateA365CoreTarget } from '../src/steps/a365-core.js';
+import { reportsWanted } from '../src/steps/report.js';
+import { sourceFiles } from '../packaging/payload.js';
 import { a365CoreModelDeployed, a365DataflowOn, modelKey, pipelineSettings, pipelineSignature } from '../src/steps/fabric.js';
-import { buildA365CoreModel, loadA365CoreModel } from '../src/transform/model.js';
+import { A365_CORE_MODEL, A365_CORE_TEMPLATE, A365_FULL_PARALLELISM, A365_FULL_TEMPLATE, buildA365CoreModel, buildA365FullModel, loadA365CoreModel, loadTemplateModel } from '../src/transform/model.js';
 import {
   A365_ACTIVITY,
   A365_DATAFLOW_ACTIVITY,
+  A365_FULL_REFRESH_ACTIVITY,
   A365_REFRESH_ACTIVITY,
   A365_WRAPPER_ACTIVITY,
   buildPipeline,
@@ -162,8 +165,45 @@ test('offline preview writes the A365 Dataflow, model and notebook', () => {
     assert.match(readFileSync(join(dir, 'a365-dataflow', mashup), 'utf8'), /VivaInsights\.Data/);
     const doc = JSON.parse(readFileSync(join(dir, 'pipeline-content.json'), 'utf8'));
     const inner = findActivity(doc.properties.activities, A365_WRAPPER_ACTIVITY).typeProperties.ifTrueActivities;
-    assert.deepEqual(inner.map((/** @type {any} */ a) => a.name), [A365_DATAFLOW_ACTIVITY, A365_ACTIVITY, A365_REFRESH_ACTIVITY]);
+    assert.deepEqual(inner.map((/** @type {any} */ a) => a.name), [A365_DATAFLOW_ACTIVITY, A365_ACTIVITY, A365_REFRESH_ACTIVITY, A365_FULL_REFRESH_ACTIVITY]);
+    assert.ok(existsSync(join(dir, 'a365-full-model.bim')));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('the A365 dashboard model points both Lakehouse parameters at the install and refreshes two tables at a time', () => {
+  const template = loadTemplateModel(/** @type {string} */ (realSources().a365FullModelFile));
+  const before = JSON.stringify(template);
+  const bim = buildA365FullModel(template, { server: 'example.datawarehouse.fabric.microsoft.com', database: 'ExampleLake' });
+  assert.equal(JSON.stringify(template), before);
+  const text = (/** @type {string} */ name) => [/** @type {any} */ (bim.model.expressions ?? []).find((/** @type {any} */ e) => e.name === name).expression].flat().join('\n');
+  assert.match(text('Fabric SQL Endpoint'), /^"example\.datawarehouse\.fabric\.microsoft\.com"/);
+  assert.match(text('Lakehouse Name'), /^"ExampleLake"/);
+  assert.match(text('A365 Lakehouse Name'), /^"ExampleLake"/);
+  assert.equal(/** @type {any} */ (bim.model).maxParallelismPerRefresh, A365_FULL_PARALLELISM);
+});
+
+test('with A365 Core on, the installer ships and publishes both A365 reports and refreshes the dashboard model after the Core one', () => {
+  const files = sourceFiles();
+  for (const f of [A365_CORE_MODEL, A365_CORE_TEMPLATE, A365_FULL_TEMPLATE]) assert.ok(files.includes(f), f);
+
+  const config = onConfig();
+  config.semanticModel.reports = true;
+  const on = fakeCtx({ config, ui: fakeUi().ui }).ctx;
+  assert.equal(a365FullModelWanted(on), true);
+  const names = reportsWanted(on).map((r) => r.name);
+  assert.ok(names.includes('DataHub App A365 Full Report'));
+  assert.ok(names.includes('DataHub App A365 Core Report'));
+  const off = emptyConfig();
+  off.semanticModel.enabled = true;
+  off.semanticModel.reports = true;
+  assert.ok(!reportsWanted(fakeCtx({ config: off, ui: fakeUi().ui }).ctx).some((r) => /A365/.test(r.name)));
+
+  const inner = (/** @type {any} */ over) => findActivity(pipeline(over).properties.activities, A365_WRAPPER_ACTIVITY).typeProperties.ifTrueActivities;
+  const both = inner({ a365FullModelId: 'model-full' });
+  assert.deepEqual(both.map((/** @type {any} */ a) => a.name), [A365_DATAFLOW_ACTIVITY, A365_ACTIVITY, A365_REFRESH_ACTIVITY, A365_FULL_REFRESH_ACTIVITY]);
+  assert.deepEqual(both[3].dependsOn, [{ activity: A365_REFRESH_ACTIVITY, dependencyConditions: ['Completed'] }]);
+  const fullOnly = inner({ a365CoreModelId: undefined, a365FullModelId: 'model-full' });
+  assert.deepEqual(fullOnly.at(-1).dependsOn, [{ activity: A365_ACTIVITY, dependencyConditions: ['Succeeded'] }]);
 });

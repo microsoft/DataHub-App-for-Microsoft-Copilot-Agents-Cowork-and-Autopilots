@@ -132,6 +132,7 @@ export const scaleProfile = (scale) => (scale === 'large' || scale === 'standard
  * @property {boolean} [access]  Org-scoped access is on: loads the access tables after org data, before the models refresh.
  * @property {string} [a365CoreDataflowId]  A365 Core: refreshes this Viva Insights exports Dataflow before its processor.
  * @property {string} [a365CoreModelId]  A365 Core: refreshes this model after its processor.
+ * @property {string} [a365FullModelId]  A365 Core: refreshes the main DataHub App dashboard's model on the A365 tables, after the Core model.
  */
 
 export const REFRESH_ACTIVITY = 'Refresh_Semantic_Model';
@@ -198,6 +199,7 @@ export const RESOURCE_GRAPH_ACTIVITY = 'Run_Resource_Graph_Ingester';
 export const A365_DATAFLOW_ACTIVITY = 'Refresh_A365_Exports';
 export const A365_ACTIVITY = 'Run_A365_Core_Processor';
 export const A365_REFRESH_ACTIVITY = 'Refresh_A365_Core_Model';
+export const A365_FULL_REFRESH_ACTIVITY = 'Refresh_A365_Full_Model';
 /** Runs the A365 Core lane unless the run sets SkipA365. */
 export const A365_WRAPPER_ACTIVITY = 'Conditionally_Run_A365_Core';
 /** Leaves A365 Core out of one run: only the installer's first load sets it, while the Dataflow isn't signed in. */
@@ -591,6 +593,18 @@ function a365Activities(settings) {
       writeMode: 'merge',
     }));
   }
+  if (settings.a365FullModelId) {
+    // One model at a time: both read the same SQL endpoint, whose connection pool is small.
+    inner.push(refreshStep(settings, {
+      name: A365_FULL_REFRESH_ACTIVITY,
+      description: 'Refreshes the DataHub App A365 dashboard model once the processor has succeeded and the Core model has finished.',
+      modelId: settings.a365FullModelId,
+      dependsOn: settings.a365CoreModelId
+        ? [{ activity: A365_REFRESH_ACTIVITY, dependencyConditions: ['Completed'] }]
+        : [{ activity: A365_ACTIVITY, dependencyConditions: ['Succeeded'] }],
+      writeMode: 'merge',
+    }));
+  }
   return {
     name: A365_WRAPPER_ACTIVITY,
     description: `Runs A365 Core unless ${SKIP_A365_PARAMETER} is true. Scheduled runs keep the default, false.`,
@@ -795,7 +809,7 @@ export function buildPipeline(template, settings) {
     `${settings.modules.consumption ? `The credit consumption loads run in lane 2${settings.consumptionModelId ? ' and refresh the consumption model when they all succeed' : ''}. ` : ''}` +
     `${transcripts ? `The Agent Evaluator reads Copilot Studio transcripts at the end of lane 2${settings.agentEvaluatorModelId ? ', then refreshes its model' : ''}. ` : ''}` +
     `${settings.modules.m365Usage ? 'M365 Usage Analytics runs after lane 1 finishes, without overlapping the core audit collector. Its independent Graph history is off on schedules; only explicitly chosen backfills enable it. ' : ''}` +
-    `${a365 ? `A365 Core (preview) runs in lane 2 after org data: ${settings.a365CoreDataflowId ? 'it refreshes the Viva Insights exports Dataflow, ' : ''}builds the A365 tables${settings.a365CoreModelId ? ', then refreshes its model' : ''}. The installer's first load sets ${SKIP_A365_PARAMETER}=true only when the Dataflow isn't signed in yet. ` : ''}` +
+    `${a365 ? `A365 Core (preview) runs in lane 2 after org data: ${settings.a365CoreDataflowId ? 'it refreshes the Viva Insights exports Dataflow, ' : ''}builds the A365 tables${settings.a365CoreModelId ? ', then refreshes its model' : ''}${settings.a365FullModelId ? ' and the A365 dashboard model' : ''}. The installer's first load sets ${SKIP_A365_PARAMETER}=true only when the Dataflow isn't signed in yet. ` : ''}` +
     `${status ? `${STATUS_ACTIVITY} runs last: it writes each load's outcome to dbo.load_log and fails the run if any load failed. ` : ''}` +
     `Each load retries up to 3 times, ${RETRY_INTERVAL_SECONDS / 60} minutes apart. ` +
     'Scheduled runs use the parameter defaults (incremental audit load, merge into the curated table). ' +

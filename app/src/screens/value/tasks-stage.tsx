@@ -22,7 +22,7 @@ import { readNumber, readText, toSummaryRow } from "@/lib/summary-row";
 import { toDataTable } from "@/lib/to-data-table";
 import { topNote, topWithOther } from "@/lib/top-n";
 import { taskBreakdown, taskDimensions, topOutcome, workSummary, type TaskDimension } from "@/queries/work";
-import { TASK_BREAKDOWN_HEADLINES } from "./headlines";
+import { COWORK_TASK_HEADLINE, TASK_BREAKDOWN_HEADLINES } from "./headlines";
 
 /** Which summary columns each cohort card reads. */
 const cards = [
@@ -41,6 +41,8 @@ const cards = [
 
 const PICKABLE = ["licensed", "unlicensed", "agents", "cowork"] as const;
 
+const coworkCard = cards.find((card) => card.id === "cowork")!;
+
 /**
  * The Value destination's task breakdown: how much got done, and what kind of
  * work it was.
@@ -48,7 +50,8 @@ const PICKABLE = ["licensed", "unlicensed", "agents", "cowork"] as const;
  * Power BI spends thirty-nine visuals across the Activity page on this. Here
  * it is three queries — one row of headline figures with every cohort side by
  * side, the most common benefit for the selected group, and one breakdown
- * carrying all three lenses at once.
+ * carrying all three lenses at once. Under Activity = Cowork, only Cowork's
+ * card shows and the breakdown is by Cowork task category.
  */
 export function TasksStage() {
     const [dimension, setDimension] = useState<TaskDimension>("behaviour");
@@ -56,9 +59,11 @@ export function TasksStage() {
     const { filters, applicable } = useFilterContext();
     const cohort = selectedCohort(filters, applicable, PICKABLE);
     const highlighted = cards.find((card) => card.id === cohort) ?? cards[0];
+    const coworkView = cohort === "cowork";
+    const shown = coworkView ? [coworkCard] : cards;
     const summary = useFilteredQuery(workSummary());
     const outcome = useFilteredQuery(topOutcome());
-    const breakdown = useMemo(() => taskBreakdown({ dimension }), [dimension]);
+    const breakdown = useMemo(() => taskBreakdown({ dimension, cowork: coworkView }), [dimension, coworkView]);
     const breakdownResult = useFilteredQuery({
         connection: breakdown.connection,
         query: breakdown.query,
@@ -98,11 +103,17 @@ export function TasksStage() {
     // The benefit sentence above already names the leading value outcome, so that lens isn't headlined twice.
     const breakdownHeadline = useMemo(
         () =>
-            breakdownTable && !(dimension === "outcome" && benefit)
-                ? TASK_BREAKDOWN_HEADLINES[dimension](breakdownTable)
-                : undefined,
-        [breakdownTable, dimension, benefit],
+            !breakdownTable
+                ? undefined
+                : coworkView
+                  ? COWORK_TASK_HEADLINE(breakdownTable)
+                  : !(dimension === "outcome" && benefit)
+                    ? TASK_BREAKDOWN_HEADLINES[dimension](breakdownTable)
+                    : undefined,
+        [breakdownTable, coworkView, dimension, benefit],
     );
+
+    const grid = coworkView ? "grid gap-300 md:grid-cols-3" : "grid gap-300 md:grid-cols-2 xl:grid-cols-5";
 
     return (
         <Section
@@ -113,8 +124,8 @@ export function TasksStage() {
             {summary.data?.status === "error" ? (
                 <QueryError message={summary.data.error.message} onRetry={summary.refetch} />
             ) : summary.isLoading || !summary.data ? (
-                <div className="grid gap-300 md:grid-cols-2 xl:grid-cols-5">
-                    {cards.map((card) => (
+                <div className={grid}>
+                    {shown.map((card) => (
                         <QueryLoading key={card.id} />
                     ))}
                 </div>
@@ -124,8 +135,8 @@ export function TasksStage() {
                     description="The semantic model returned no rows. Check that the model has been refreshed since the last data load."
                 />
             ) : (
-                <div className="grid gap-300 md:grid-cols-2 xl:grid-cols-5">
-                    {cards.map((card) => (
+                <div className={grid}>
+                    {shown.map((card) => (
                         <KpiCard
                             key={card.id}
                             label={card.label}
@@ -148,22 +159,26 @@ export function TasksStage() {
 
             {benefit && (
                 <p className="border-l-2 border-primary pl-400 text-[length:var(--text-400)] leading-400 text-foreground">
-                    The benefit people report most often is {benefit.toLowerCase()}.
+                    {coworkView
+                        ? `The Cowork task with the most expert-equivalent hours is ${benefit}.`
+                        : `The benefit people report most often is ${benefit.toLowerCase()}.`}
                 </p>
             )}
 
             <div className="flex flex-col gap-300">
-                <div className="flex flex-wrap items-center gap-300">
-                    <span aria-hidden="true" className="text-[length:var(--text-300)] leading-300 font-semibold text-foreground">
-                        Break down by
-                    </span>
-                    <SegmentedControl
-                        label="Break down by"
-                        options={taskDimensions}
-                        value={dimension}
-                        onChange={setDimension}
-                    />
-                </div>
+                {!coworkView && (
+                    <div className="flex flex-wrap items-center gap-300">
+                        <span aria-hidden="true" className="text-[length:var(--text-300)] leading-300 font-semibold text-foreground">
+                            Break down by
+                        </span>
+                        <SegmentedControl
+                            label="Break down by"
+                            options={taskDimensions}
+                            value={dimension}
+                            onChange={setDimension}
+                        />
+                    </div>
+                )}
 
                 <div
                     style={{

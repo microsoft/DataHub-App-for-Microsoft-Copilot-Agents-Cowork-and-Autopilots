@@ -26,7 +26,13 @@ maps each person in `a365_person_map`, and a separate model joined to org data w
 minimum group size. Off by default; the pipeline (version 9) runs it after org data. The main model,
 existing loads and the Azure route are unchanged. An eleven-page Power BI template reads it, with adoption
 stages, value, credits and spending policies. The app gets an A365 Core page when `fabric.yaml` has a `dh`
-model, including a Data sources stage that shows each table's latest export load. See [A365 Core](docs/A365-CORE.md).
+model, including a Data sources stage that shows each table's latest export load. See [A365 Core](in-progress/a365-core/README.md).
+
+**A365 dashboard in the installer (preview).** With A365 Core on, the installer also deploys the
+`DataHub App A365 Full Model` (the main dashboard on A365 data) and publishes the A365 Core and full
+reports. The pipeline refreshes the full model after the Core model, two tables at a time. The only manual
+step is the Dataflow sign-in. The installer download now includes the A365 model and templates; before, it
+left them out.
 
 **A365 full template (preview).** `DataHub A365 Full Template.pbit` is the main template with A365 Core
 in place of the Purview audit data: the notebook models audit-shaped rows in `a365_copilot_interactions`,
@@ -34,11 +40,46 @@ and six tables, including the agent registry, read the A365 Lakehouse when **A36
 Weekly measures count complete Sunday-to-Saturday weeks only. People flagged
 `Copilot_Enabled_User` in the M365 export now count as licensed.
 
+**Cowork view.** With Activity = Cowork, every page now shows Cowork's figures alone.
+
+- **Activation:** counts the members of spending policies with Cowork on, read from Copilot Cost
+  Management (beta), as Policy members. They're split into Active, Inactive and Outside a policy.
+  Without a policy, it uses the Cowork groups set with `install --cowork-groups <id>,<id>`.
+- **Adoption:** hides Unlicensed chat. Its trend shows whole Monday–Sunday weeks up to the last
+  complete day, with policy members alongside, so a part week no longer reads as a fall.
+- **Cost vs value:** sets Cowork credits against Cowork's expert-equivalent hours over whole weeks,
+  with no Microsoft 365 Copilot licences. The break-even now reads "Cowork covers its cost if each
+  hour is worth at least $X".
+- **Credits:** Consumption Central takes Cowork credits from Viva Insights for the weeks it covers
+  and from the Cost Management API after that, or for every week when there's no Viva export.
+- **How Cowork is counted:** a note on Activation gives each count's definition, the data's dates
+  and source, and how to compare with the Microsoft 365 admin center.
+- **Agents, Habit formation and Value by habit** keep Cowork's scope too.
+- **Lists and notes** stay open or closed per page.
+
+Cost Management now also needs `GroupMember.Read.All` to read the Cowork population; without it,
+Cowork credits still load but aren't attributed to a policy. Update existing installs so they get the
+updated models, notebooks and app; on Azure this also adds migration `V013`.
+
 **M365 Usage Analytics (optional, Fabric only).** The DataHub App installer can deploy a separate
 audit ingester and eight-page Power BI report/model. Off by default; Graph history requires its own
 opt-in. Events are replay-safe, other-AI records retain their identity, unobserved responses stay
 unknown, and licence/readiness signals require verified source coverage. The main model and Azure
 route are unchanged. See [setup and release-validation gates](docs/M365-USAGE.md).
+
+**New: the DataHub Power BI template reads Cowork credits from the Cost Management API.** Viva
+Insights is now optional for Cowork / Work IQ credits: the API tables fill the weeks Viva lacks,
+and API spending policies fill any Viva doesn't have. Viva's weeks win, so nothing is counted
+twice, and the week still in progress waits for a later run. A disabled API policy keeps its name
+but adds no allowance. Credits the API splits across services
+are flagged as estimates, and the Credits chart subtitle says so. See
+[Power BI guide](docs/POWER-BI-GUIDE.md#source-coverage). The previous template, which needs Viva
+for Cowork credits, moves to `DataHub PowerBI/archive/`.
+
+**Fixed: DataHub Power BI cost pages showed 0 without org data.** The Group By slicers saved
+"Organisation", which tenants without org attributes don't have, so every visual on the page
+filtered to nothing. They now open on "All users", and the Cowork Period slicer opens on
+"Current period (4 weeks)" rather than a fixed "All history" length.
 
 **Fix: the DataHub Power BI template no longer fails refresh when a source is missing.** Every
 table, core ones included, now loads empty with its expected columns when a lakehouse table or

@@ -11,6 +11,8 @@ import {
     agentKey,
     agentTable,
     compare,
+    compareCowork,
+    completeWeeks,
     costValueSpec,
     DAYS_PER_MONTH,
     isDollar,
@@ -25,6 +27,7 @@ import {
     returnOn,
     scenarioValue,
     spanDays,
+    spanWeeks,
     topAgentLines,
     toValueCurrency,
     UNLICENSED_CHAT,
@@ -81,6 +84,27 @@ describe("dates compared", () => {
 
     it("counts across a clock change as whole days", () => {
         expect(spanDays({ from: "2026-03-01", to: "2026-03-31" })).toBe(31);
+    });
+});
+
+describe("whole weeks", () => {
+    it("trims partial weeks at either end to Sunday–Saturday weeks", () => {
+        const weeks = completeWeeks({ from: "2026-06-03", to: "2026-07-01" });
+        expect(weeks).toEqual({ from: "2026-06-07", to: "2026-06-27" });
+        expect(spanWeeks(weeks!)).toBe(3);
+    });
+
+    it("keeps a span that is already whole weeks", () => {
+        expect(completeWeeks({ from: "2026-06-07", to: "2026-06-27" })).toEqual({ from: "2026-06-07", to: "2026-06-27" });
+    });
+
+    it("starts each week on the anchor's day", () => {
+        expect(completeWeeks({ from: "2026-06-03", to: "2026-07-01" }, "2026-06-01")).toEqual({ from: "2026-06-08", to: "2026-06-28" });
+    });
+
+    it("has no weeks when no whole week fits, or the span is unknown", () => {
+        expect(completeWeeks({ from: "2026-06-08", to: "2026-06-13" })).toBeUndefined();
+        expect(completeWeeks(undefined)).toBeUndefined();
     });
 });
 
@@ -200,6 +224,47 @@ describe("comparison", () => {
         expect(returnOn(100, 0)).toBeUndefined();
         expect(returnOn(undefined, 10)).toBeUndefined();
         expect(returnOn(30, 10)).toBe(3);
+    });
+});
+
+describe("Cowork alone", () => {
+    const values = readSourceValues(bySource);
+    const hours = readSourceValues(bySource, "Hours");
+
+    it("reads each source's hours as it reads value", () => {
+        expect(hours.get("Cowork")).toEqual({ Conservative: 32.1, Optimistic: 109.7, Typical: 69.5 });
+    });
+
+    it("sets Cowork's own value against its credits, a week at a time", () => {
+        const result = compareCowork(values, hours, 2000, "Typical", 4);
+        expect(result.value).toBe(3474);
+        expect(result.hours).toBe(69.5);
+        expect(result.ratio).toBeCloseTo(3474 / 2000, 9);
+        expect(result.low).toBeCloseTo(1603 / 2000, 9);
+        expect(result.high).toBeCloseTo(5486 / 2000, 9);
+        expect(result.hoursPerWeek).toBeCloseTo(69.5 / 4, 9);
+        expect(result.valuePerWeek).toBeCloseTo(3474 / 4, 9);
+        expect(result.costPerWeek).toBe(500);
+    });
+
+    it("breaks even at Cowork's cost over its hours", () => {
+        expect(compareCowork(values, hours, 2000, "Typical", 4).breakEvenRate).toBeCloseTo(2000 / 69.5, 9);
+    });
+
+    it("gives no weekly figures without a whole week", () => {
+        const result = compareCowork(values, hours, 2000, "Typical", undefined);
+        expect(result.ratio).toBeCloseTo(3474 / 2000, 9);
+        expect(result.hoursPerWeek).toBeUndefined();
+        expect(result.valuePerWeek).toBeUndefined();
+        expect(result.costPerWeek).toBeUndefined();
+    });
+
+    it("has no return or break-even without a cost or any hours", () => {
+        const free = compareCowork(values, hours, undefined, "Typical", 4);
+        expect(free.ratio).toBeUndefined();
+        expect(free.breakEvenRate).toBeUndefined();
+        expect(free.valuePerWeek).toBeCloseTo(3474 / 4, 9);
+        expect(compareCowork(values, new Map([["Cowork", { Typical: 0 }]]), 2000, "Typical", 4).breakEvenRate).toBeUndefined();
     });
 });
 

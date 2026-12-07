@@ -1,0 +1,12 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    ROLLUPADDISSUBTOTAL(
+        'Chat + Agent Interactions (Audit Logs)'[Cowork Task Category], "Is Grand Total"
+    ),
+    "Activity Share", [Activity Share],
+    "Expert Equivalent Hours", [Expert Equivalent Hours],
+    "AI Assisted Value", [AI Assisted Value]
+)
+ORDER BY
+    [Is Grand Total] DESC,
+    [AI Assisted Value] DESC

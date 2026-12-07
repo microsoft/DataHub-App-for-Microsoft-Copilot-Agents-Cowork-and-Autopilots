@@ -1,0 +1,7 @@
+EVALUATE
+ROW(
+    "Viva First Week", CALCULATE(MIN('CreditsWeekly'[MetricDate]), KEEPFILTERS('CreditsWeekly'[ServiceName] = "Cowork"), KEEPFILTERS('CreditsWeekly'[CreditsSource] = "Viva")),
+    "Viva Last Week", CALCULATE(MAX('CreditsWeekly'[MetricDate]), KEEPFILTERS('CreditsWeekly'[ServiceName] = "Cowork"), KEEPFILTERS('CreditsWeekly'[CreditsSource] = "Viva")),
+    "API First Week", CALCULATE(MIN('CreditsWeekly'[MetricDate]), KEEPFILTERS('CreditsWeekly'[ServiceName] = "Cowork"), KEEPFILTERS('CreditsWeekly'[CreditsSource] = "Cost Management API")),
+    "API Last Week", CALCULATE(MAX('CreditsWeekly'[MetricDate]), KEEPFILTERS('CreditsWeekly'[ServiceName] = "Cowork"), KEEPFILTERS('CreditsWeekly'[CreditsSource] = "Cost Management API"))
+)

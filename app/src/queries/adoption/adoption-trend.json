@@ -18,7 +18,7 @@
       "type": "temporal",
       "title": null,
       "axis": {
-        "tickCount": { "interval": "week", "step": 1 },
+        "tickCount": { "interval": "isoweek", "step": 1 },
         "labelExpr": "timeFormat(datum.value, '%-d %b')",
         "labelAngle": 0
       }

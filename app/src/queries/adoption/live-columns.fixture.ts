@@ -51,6 +51,23 @@ export const liveColumns = {
         "[Cowork Active]",
         "[Cowork NotUsing]",
     ],
+    // Authored, not captured: 'Cowork Policy Members' is new to the model, and
+    // ROW and SUMMARIZECOLUMNS name these columns exactly as the query does.
+    activationSummaryCowork: [
+        "[Cowork Population]",
+        "[Cowork Active]",
+        "[Cowork Inactive]",
+        "[Cowork Active Pct]",
+        "[Cowork Users]",
+        "[Cowork Outside]",
+        "[Population As Of]",
+        "[Population Source]",
+    ],
+    activationByOrgCowork: [
+        "Chat + Agent Org Data[Organization]",
+        "[Cowork Active]",
+        "[Cowork Inactive]",
+    ],
     adoptionSummary: [
         "[Overall Users]",
         "[Overall Sessions]",
@@ -70,6 +87,7 @@ export const liveColumns = {
         "[Agent SPUW]",
         "[Cowork SPUW]",
     ],
+    adoptionCoworkHours: ["[Cowork Hours]"],
     adoptionTrend: [
         "Chat + Agent Interactions (Audit Logs)[WeekStart]",
         "[Licensed]",
@@ -78,6 +96,20 @@ export const liveColumns = {
         "[All Sessions]",
         "[Hours]",
     ],
+    // Authored, not captured: SUMMARIZECOLUMNS and ROW name these columns
+    // exactly as the query does, and 'Cowork Policy Members' is new to the model.
+    adoptionTrendCowork: [
+        "Chat + Agent Interactions (Audit Logs)[WeekStart]",
+        "[Used Cowork]",
+        "[Cowork]",
+        "[All Sessions]",
+        "[Hours]",
+    ],
+    adoptionTrendPopulation: [
+        "Chat + Agent Interactions (Audit Logs)[WeekStart]",
+        "[Policy members]",
+    ],
+    adoptionTrendWindow: ["[First Date]", "[Loaded To]"],
     habitSummary: [
         "[Month]",
         "[Power]",

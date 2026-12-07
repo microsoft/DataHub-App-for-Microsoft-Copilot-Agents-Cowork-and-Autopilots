@@ -78,11 +78,11 @@ test('credit consumption on Azure: the job reads only what it was given access t
   withAzureConsumption(config);
   assert.equal(azureConsumptionOn(config), true);
   const off = Object.fromEntries(Object.entries(consumptionParameters(config)).map(([k, v]) => [k, v.value]));
-  assert.deepEqual(off, { azureAiSubscriptionId: '', paygSubscriptionIds: 'payg-1', dropSiteId: '', dropDriveId: '', dropFolder: '' }, 'no Azure AI until its roles are in');
+  assert.deepEqual(off, { azureAiSubscriptionId: '', paygSubscriptionIds: 'payg-1', coworkGroupIds: '', dropSiteId: '', dropDriveId: '', dropFolder: '' }, 'no Azure AI until its roles are in');
   config.consumption.azureAccess = true;
   config.azure = { ...config.azure, drop: parseDropFolder('https://contoso.sharepoint.com/sites/Analytics/Shared Documents/ValueLens') };
   const on = Object.fromEntries(Object.entries(consumptionParameters(config)).map(([k, v]) => [k, v.value]));
-  assert.deepEqual(on, { azureAiSubscriptionId: 'ai-sub', paygSubscriptionIds: 'payg-1', dropSiteId: 'contoso.sharepoint.com:/sites/Analytics', dropDriveId: '', dropFolder: 'Shared Documents/ValueLens' });
+  assert.deepEqual(on, { azureAiSubscriptionId: 'ai-sub', paygSubscriptionIds: 'payg-1', coworkGroupIds: '', dropSiteId: 'contoso.sharepoint.com:/sites/Analytics', dropDriveId: '', dropFolder: 'Shared Documents/ValueLens' });
   assert.ok(azureGraphRoles(config).includes('Sites.Selected'));
 
   /** @type {any} */ (config.azure).powerBi = { workspaceId: 'ws', datasetId: 'vl-1', consumptionDatasetId: 'cc-1' };
@@ -107,7 +107,10 @@ test('Azure plan identifies both selected preview credit sources', async () => {
   config.dataSources.copilotCost = 'api';
   assert.equal(await confirmAzurePlan(ctx), true);
   assert.match(ui.text(), /Studio: +Power Platform reports preview and licensing fallback/);
-  assert.match(ui.text(), /Copilot cost: Microsoft Graph Cost Management \(beta; aggregate totals, not person-level Cowork\)/);
+  assert.match(ui.text(), /Copilot cost: Microsoft Graph Cost Management \(beta; Cowork population and credits\)/);
+  config.consumption.coworkGroupIds = ['00000000-0000-0000-0000-0000000000a1'];
+  assert.equal(await confirmAzurePlan(ctx), true);
+  assert.match(ui.text(), /Cowork population and credits, 1 fallback group\)/);
 });
 
 test('Azure Studio flow: signed in as the user, it writes to the landing container, or to SharePoint with private networking', () => {
@@ -391,7 +394,7 @@ test('Azure source prompts put preview APIs first without enabling them or chang
     assert.match(studio.choices[0].description, /Power Automate Premium.*administrator/);
     assert.equal(studio.def, saved.studioCredits);
     assert.equal(cost.choices[0].value, 'api');
-    assert.match(cost.choices[0].description, /not provide person-level Cowork/);
+    assert.match(cost.choices[0].description, /CopilotCostManagement.Read.All and GroupMember.Read.All.*estimated/);
     assert.equal(cost.def, saved.copilotCost);
     assert.equal(config.dataSources.studioCredits, saved.studioCredits);
     assert.equal(config.dataSources.copilotCost, saved.copilotCost);
@@ -420,7 +423,7 @@ test('Azure preview opt-ins preselect the new APIs while unselected sources stay
   for (const enabled of [false, true]) {
     const u = fakeUi({ yesTo: enabled ? [
       'Try the preview Power Platform reports for Copilot Studio?',
-      'Enable Graph Cost Management aggregate collection?',
+      'Enable Graph Cost Management collection?',
     ] : [] });
     const selects = [];
     const select = u.ui.select;
@@ -438,19 +441,27 @@ test('Azure preview opt-ins preselect the new APIs while unselected sources stay
     assert.equal(config.dataSources.studioCredits, enabled ? 'reports' : 'api');
     assert.equal(config.dataSources.copilotCost, enabled ? 'api' : 'skip');
     assert.match(u.text(), /Power Automate Premium.*administrator/);
-    assert.match(u.text(), /CopilotCostManagement.Read.All.*not person-level/);
+    assert.match(u.text(), /CopilotCostManagement.Read.All and GroupMember.Read.All.*Cowork population/);
+    assert.equal(u.asked.includes('Cowork Entra group IDs, comma-separated (optional)'), enabled, 'the fallback groups are asked only with Cost Management on');
   }
 });
 
-test('Azure Cost Management opt-in sets the job parameter and its Graph role', async () => {
+test('Azure Cost Management opt-in sets the job parameters and its Graph roles', async () => {
   const { ctx, config } = fakeCtx();
   withAzureConsumption(config);
   config.dataSources.copilotCost = 'skip';
-  assert.equal((await azureDeployment(ctx, { pass: 1 })).properties.parameters.copilotCostManagement.value, false);
+  config.consumption.coworkGroupIds = ['00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a2'];
+  let params = (await azureDeployment(ctx, { pass: 1 })).properties.parameters;
+  assert.equal(params.copilotCostManagement.value, false);
+  assert.equal(params.coworkGroupIds.value, '', 'the groups only go with Cost Management');
   assert.ok(!azureGraphRoles(config).includes('CopilotCostManagement.Read.All'));
+  assert.ok(!azureGraphRoles(config).includes('GroupMember.Read.All'));
   config.dataSources.copilotCost = 'api';
-  assert.equal((await azureDeployment(ctx, { pass: 1 })).properties.parameters.copilotCostManagement.value, true);
+  params = (await azureDeployment(ctx, { pass: 1 })).properties.parameters;
+  assert.equal(params.copilotCostManagement.value, true);
+  assert.equal(params.coworkGroupIds.value, '00000000-0000-0000-0000-0000000000a1,00000000-0000-0000-0000-0000000000a2');
   assert.ok(azureGraphRoles(config).includes('CopilotCostManagement.Read.All'));
+  assert.ok(azureGraphRoles(config).includes('GroupMember.Read.All'), 'policy groups are expanded to their members');
 });
 
 test('Azure credit consumption keeps the sources picked before, and Cowork by the Viva Insights Dataflow becomes CSV with a warning', async () => {
@@ -599,7 +610,7 @@ test('Agent 365 on Azure with private networking: one SharePoint folder for the 
   assert.equal(only.az.drop.granted, false);
   assert.deepEqual(azureDropContents(only.config), ['the Agent 365 export']);
   assert.ok(azureGraphRoles(only.config).includes('Sites.Selected'), 'the jobs read the folder');
-  assert.deepEqual(values(only.config), { azureAiSubscriptionId: '', paygSubscriptionIds: '', dropSiteId: 'contoso.sharepoint.com:/sites/Analytics', dropDriveId: '', dropFolder: 'Shared Documents/ValueLens' });
+  assert.deepEqual(values(only.config), { azureAiSubscriptionId: '', paygSubscriptionIds: '', coworkGroupIds: '', dropSiteId: 'contoso.sharepoint.com:/sites/Analytics', dropDriveId: '', dropFolder: 'Shared Documents/ValueLens' });
 
   const both = await plan((config) => withAzureConsumption(config, { publicNetworkAccess: false }));
   assert.deepEqual(both.u.asked, ['SharePoint folder for credit files and the Agent 365 export (the address of a folder in a document library)']);
@@ -828,7 +839,7 @@ test('product feedback on Azure with private networking: the exports share the S
   assert.match(only.u.text(), /Private networking keeps vlens storage off the internet, so your uploads go to a SharePoint folder the jobs read instead\./);
   assert.equal(only.az.drop.siteId, 'contoso.sharepoint.com:/sites/Analytics');
   assert.ok(azureGraphRoles(only.config).includes('Sites.Selected'), 'the jobs read the folder');
-  assert.deepEqual(values(only.config), { azureAiSubscriptionId: '', paygSubscriptionIds: '', dropSiteId: 'contoso.sharepoint.com:/sites/Analytics', dropDriveId: '', dropFolder: 'Shared Documents/ValueLens' });
+  assert.deepEqual(values(only.config), { azureAiSubscriptionId: '', paygSubscriptionIds: '', coworkGroupIds: '', dropSiteId: 'contoso.sharepoint.com:/sites/Analytics', dropDriveId: '', dropFolder: 'Shared Documents/ValueLens' });
 
   const exports = await plan((config) => {
     config.modules.agent365 = true;

@@ -133,11 +133,15 @@ test('parseDataFlags: comma-separated or repeated; unknown sources and modes are
 test('Copilot Cost Management requests application consent only when selected', () => {
   const config = emptyConfig();
   config.modules.consumption = true;
-  assert.ok(!permissionsFor(config.modules, config.dataSources).includes('CopilotCostManagement.Read.All'));
+  const asks = (/** @type {string} */ p) => permissionsFor(config.modules, config.dataSources).includes(p);
+  assert.ok(!asks('CopilotCostManagement.Read.All'));
+  assert.ok(!asks('GroupMember.Read.All'));
   config.dataSources.copilotCost = 'api';
-  assert.ok(permissionsFor(config.modules, config.dataSources).includes('CopilotCostManagement.Read.All'));
+  assert.ok(asks('CopilotCostManagement.Read.All'));
+  assert.ok(asks('GroupMember.Read.All'), 'policy groups are expanded to their members');
   config.modules.consumption = false;
-  assert.ok(!permissionsFor(config.modules, config.dataSources).includes('CopilotCostManagement.Read.All'));
+  assert.ok(!asks('CopilotCostManagement.Read.All'));
+  assert.ok(!asks('GroupMember.Read.All'));
 });
 
 test('normaliseDataSources: an old record is read from its modules; locked sources stay on', () => {
@@ -196,7 +200,7 @@ test('credit sources: grouped under Credit consumption, next to each other, with
   assert.match(studio?.modes[0].label ?? '', /New API.*preview/);
   assert.match(studio?.modes[0].hint ?? '', /Power Automate Premium.*administrator/);
   assert.match(cost?.modes[0].label ?? '', /New API.*beta/);
-  assert.match(cost?.modes[0].hint ?? '', /not person-level Cowork/);
+  assert.match(cost?.modes[0].hint ?? '', /GroupMember.Read.All.*Cowork population.*estimated/);
 });
 
 test('Fabric data sources prompt keeps preview choices off until selected and preserves saved choices', async () => {

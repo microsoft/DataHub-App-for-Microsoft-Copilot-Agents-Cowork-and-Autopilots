@@ -12,6 +12,10 @@ Fabric lakehouse; the installer does not deploy this version.
 folder. It contains no data or connection details; you supply your own lakehouse
 when you open it. Do not commit a populated PBIX to this repository.
 
+It reads Cowork credits from the Cost Management API tables, Viva Insights or
+both. The previous template, which needs Viva for Cowork credits, is in
+[`archive/`](archive/) for reference.
+
 ## Connect your lakehouse
 
 1. Use a current Power BI Desktop release on Windows.
@@ -38,37 +42,10 @@ For source coverage, parameter values, page descriptions, org filtering,
 refresh and sharing, see the **[Power BI instruction guide](../docs/POWER-BI-GUIDE.md)**.
 Need to create the lakehouse first? Follow [Fabric setup](../fabric/README.md).
 
-## A365 Core template (preview)
+## A365 templates (in progress)
 
-[`DataHub A365 Core Template.pbit`](DataHub%20A365%20Core%20Template.pbit) reports
-on the A365 Core lakehouse tables (`a365_*`, `opt_*`, `Org Data`) across eleven
-pages with a filter panel: Overview, Adoption, Tasks & Value, Agents, Cowork,
-Credits & Cost, Spending policies, GitHub Copilot, Optional modules, Data quality
-and Guide.
-
-1. Install A365 Core first; see [A365 Core](../docs/A365-CORE.md).
-2. Open the PBIT and enter the **Fabric SQL Endpoint** and **Lakehouse Name**.
-3. Sign in and choose **Load**. Optional-module cards stay blank until those modules load.
-
-Regenerate it after model changes with `python scripts\Build-A365-Core-Template.py`.
-
-## A365 full template (preview)
-
-[`DataHub A365 Full Template.pbit`](DataHub%20A365%20Full%20Template.pbit) is the main template with
-A365 Core in place of the Purview audit data. Its pages are unchanged. Six tables (audit interactions, org
-data, licensed users, weekly credits, spending policies and the agent registry) read the A365 Lakehouse;
-the rest still read the main Lakehouse. Weekly measures use Viva Insights weeks (Sunday to Saturday) and
-count complete weeks only; monthly visuals use the last full month. The agent registry comes from the A365
-agent list, which has no owner, sharing or blocked data.
-
-1. Install A365 Core and run its processor notebook; see [A365 Core](../docs/A365-CORE.md).
-2. Keep the A365 Lakehouse in the same workspace as the main Lakehouse.
-3. Open the PBIT and enter the main template's parameters, plus **A365 Lakehouse Name**.
-4. Refresh. If it fails with "connection from the data source pool could not be granted", refresh again
-   with lower parallelism (in the service: the REST refresh with `"maxParallelism": 2`).
-
-Leave **A365 Lakehouse Name** blank to load the main Lakehouse as before. Regenerate the template after
-the main template changes with `python scripts\Build-A365-Full-Template.py` (`--check` reports drift).
+The A365 Core and A365 full templates are previews in
+[in-progress/a365-core](../in-progress/a365-core/README.md). They aren't part of this release.
 
 ## Restore defaults after exporting
 

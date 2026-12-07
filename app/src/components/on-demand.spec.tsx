@@ -6,7 +6,7 @@
 //-----------------------------------------------------------------------
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { onlyStages, pageStages, StageFilterContext, type StageFilter } from "@/hooks/stage-filter.context";
 import { OnDemand } from "./on-demand";
 
@@ -19,19 +19,24 @@ function renderList(id: string, filter?: StageFilter) {
     return render(filter ? <StageFilterContext.Provider value={filter}>{list}</StageFilterContext.Provider> : list);
 }
 
+beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
 
 describe("OnDemand", () => {
-    it("holds the list back on a live page until asked", () => {
+    it("holds the list back on a live page until asked, then closes it again", () => {
         renderList("held", pageStages("leaderboard"));
         expect(screen.queryByText("The ranking")).toBeNull();
         expect(screen.getByText("Every person, ranked by sessions.")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Show the ranking" }));
         expect(screen.getByText("The ranking")).toBeTruthy();
-        expect(screen.queryByRole("button")).toBeNull();
+        const hide = screen.getByRole("button", { name: "Hide the ranking" });
+        expect(hide.getAttribute("aria-expanded")).toBe("true");
+        fireEvent.click(hide);
+        expect(screen.queryByText("The ranking")).toBeNull();
+        expect(screen.getByRole("button", { name: "Show the ranking" })).toBeTruthy();
     });
 
-    it("remembers an opened list for the rest of the session", () => {
+    it("remembers in this browser which way each list was left", () => {
         renderList("remembered", pageStages("leaderboard"));
         fireEvent.click(screen.getByRole("button", { name: "Show the ranking" }));
         cleanup();
@@ -40,12 +45,19 @@ describe("OnDemand", () => {
         cleanup();
         renderList("another", pageStages("leaderboard"));
         expect(screen.queryByText("The ranking")).toBeNull();
+        cleanup();
+        renderList("remembered", pageStages("leaderboard"));
+        fireEvent.click(screen.getByRole("button", { name: "Hide the ranking" }));
+        cleanup();
+        renderList("remembered", pageStages("leaderboard"));
+        expect(screen.queryByText("The ranking")).toBeNull();
     });
 
-    it("shows the list at once in a download, a report pack or outside a page", () => {
+    it("shows the list at once in a download, a report pack or outside a page, with nothing to close", () => {
         for (const filter of [pageStages("all"), onlyStages(["leaderboard"]), undefined]) {
             renderList("printed", filter);
             expect(screen.getByText("The ranking")).toBeTruthy();
+            expect(screen.queryByRole("button")).toBeNull();
             cleanup();
         }
     });

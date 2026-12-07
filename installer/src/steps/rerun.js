@@ -10,6 +10,7 @@ import { conditionMet, failedCards, loadLabel, VIVA_ACTIVITY } from '../loads.js
 import {
   A365_ACTIVITY,
   A365_DATAFLOW_ACTIVITY,
+  A365_FULL_REFRESH_ACTIVITY,
   A365_REFRESH_ACTIVITY,
   AGENT365_FALLBACK,
   AGENT365_REGISTRY,
@@ -36,7 +37,7 @@ import { activityRuns, BUSY_RETRIES, BUSY_WAIT_MS, capacityBusy, jobIdFrom, load
 /** @typedef {import('../install.js').Ctx} Ctx */
 
 /** Steps that only reread what others loaded, so they run again when one of those reruns. */
-const REFRESHES = new Set([REFRESH_ACTIVITY, CONSUMPTION_REFRESH_ACTIVITY, AGENT_EVALUATOR_REFRESH_ACTIVITY, M365_USAGE_REFRESH_ACTIVITY, A365_REFRESH_ACTIVITY]);
+const REFRESHES = new Set([REFRESH_ACTIVITY, CONSUMPTION_REFRESH_ACTIVITY, AGENT_EVALUATOR_REFRESH_ACTIVITY, M365_USAGE_REFRESH_ACTIVITY, A365_REFRESH_ACTIVITY, A365_FULL_REFRESH_ACTIVITY]);
 /**
  * Loads that read what another step wrote, where the pipeline only orders them (lane 2 waits on
  * Completed, so ordering alone says nothing about input). Each reruns, even after succeeding, when a

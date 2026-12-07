@@ -125,6 +125,9 @@ export const TASK_BREAKDOWN_HEADLINES = Object.fromEntries(
     taskDimensions.map(({ id }) => [id, rowsWhere("Dimension", taskBreakdown({ dimension: id }).dimension, taskLeader)]),
 ) as Record<TaskDimension, Headline>;
 
+/** The task breakdown under Activity = Cowork: the leading Cowork task category. */
+export const COWORK_TASK_HEADLINE = rowsWhere("Dimension", taskBreakdown({ cowork: true }).dimension, taskLeader);
+
 /** "Time saved by Task Breakdown": the task with the most expert-equivalent hours. */
 export const TIME_SAVED_HEADLINE = largestHeadline({
     label: TASK_CATEGORY_COLUMN,

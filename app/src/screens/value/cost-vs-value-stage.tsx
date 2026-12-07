@@ -25,6 +25,7 @@ import { gridHeight, rowChartHeight } from "@/lib/chart-height";
 import { formatDateRange } from "@/lib/filters";
 import { currencyPrefix, currencySymbol, DEFAULT_CURRENCY } from "@/lib/currency";
 import { formatKpi } from "@/lib/format-kpi";
+import { formatFreshnessDate } from "@/lib/freshness";
 import { columnHeat, heatRenderer } from "@/lib/heat";
 import { runtimeConfig } from "@/lib/runtime-config";
 import { SMALL } from "@/lib/type-scale";
@@ -32,7 +33,7 @@ import { cn } from "@/lib/utils";
 import { LICENSE_LIST_PRICE } from "@/queries/consumption";
 import { TOP_N } from "@/lib/top-n";
 import { agentTable, costValueSpec, pairTable, spanDays, spanMonths, topAgentLines, type DateSpan } from "@/queries/value";
-import { COST_IGNORED_FILTERS, useCostVsValue, type CostVsValue } from "./cost-vs-value-data";
+import { useCostVsValue, type CostVsValue } from "./cost-vs-value-data";
 import { agentCoverageHeadline, pairReturnHeadline } from "./headlines";
 
 function asNumber(value: unknown): number | undefined {
@@ -72,11 +73,14 @@ function rangeText(span: DateSpan): string {
     return `${formatDateRange(span.from, span.to)} (${days} ${days === 1 ? "day" : "days"})`;
 }
 
+const weeksText = (weeks: number) => `${formatKpi(weeks, "whole")} whole ${weeks === 1 ? "week" : "weeks"}`;
+
 /** Why the credit costs are, or aren't, in the comparison. */
 function creditsNote(data: CostVsValue): string {
+    if (data.mode === "cowork") return coworkCreditsNote(data);
     switch (data.credits.kind) {
         case "ready":
-            return "Copilot Studio and Cowork / Work IQ, from Consumption Central at the rates set under Rates & packs on the Consumption page. Cowork credits use the Capacity Pack first, at the prepaid rate, then pay-as-you-go, as on the Consumption page's Cowork section. Unused pack credits aren't counted.";
+            return "Copilot Studio and Cowork, from Consumption Central at the rates set under Rates & packs on the Consumption page. Cowork credits use the Capacity Pack first, at the prepaid rate, then pay-as-you-go, as on the Consumption page's Cowork section; Work IQ shares the pack in proportion. Unused pack credits aren't counted.";
         case "off":
             return "Not counted: Consumption Central isn't set up for this app, so the cost is licences alone and the return reads high.";
         case "apart":
@@ -90,7 +94,85 @@ function creditsNote(data: CostVsValue): string {
     }
 }
 
+function coworkCreditsNote(data: CostVsValue): string {
+    switch (data.credits.kind) {
+        case "ready":
+            return data.weeks
+                ? "Cowork's own credits from Consumption Central, at the rates set under Rates & packs on the Consumption page: the Capacity Pack first, at the prepaid rate, then pay-as-you-go. Work IQ shares the pack in proportion to its credits. Unused pack credits aren't counted."
+                : "Not counted: credits come by the week, and these dates hold no whole Sunday–Saturday week of both Cowork's activity and its credits.";
+        case "off":
+            return "Not counted: Consumption Central isn't set up for this app, so Cowork's cost isn't known.";
+        case "apart":
+            return data.credits.held
+                ? `Not counted: Consumption Central holds Cowork credits for ${formatDateRange(data.credits.held.from, data.credits.held.to)}, which doesn't overlap Cowork's activity.`
+                : "Not counted: Consumption Central holds no Cowork credits yet.";
+        case "error":
+            return `Not counted: Consumption Central couldn't be read (${data.credits.message}).`;
+        case "loading":
+            return "Reading Consumption Central…";
+    }
+}
+
+/** Why Cowork's cost is missing from the cards, or undefined when it's there. */
+function coworkCostGap(data: CostVsValue): string | undefined {
+    if (data.cowork.cost !== undefined || data.usd.cowork !== undefined) return undefined;
+    switch (data.credits.kind) {
+        case "off":
+            return "Consumption Central isn't set up, so Cowork's cost isn't known.";
+        case "error":
+            return "Consumption Central couldn't be read.";
+        case "apart":
+            return "Consumption Central holds no Cowork credits for these dates.";
+        case "loading":
+            return "Reading Consumption Central…";
+        case "ready":
+            return !data.weeks
+                ? "Needs a whole Sunday–Saturday week of activity and credits."
+                : data.notFilteredBy.length > 0
+                  ? "Cowork's credits can't be split by org, so they're left out."
+                  : "No Cowork credits in these weeks.";
+    }
+}
+
+function coworkNotes(data: CostVsValue): Note[] {
+    const { span, weeks, dataTo, held, prefix, code, rate, scenario, dollar, exchangeRate } = data;
+    const loaded = formatFreshnessDate(dataTo);
+    const creditsTo = held ? formatFreshnessDate(held.to) : undefined;
+    return [
+        {
+            term: "Dates",
+            text: weeks
+                ? `${formatDateRange(weeks.from, weeks.to)} (${weeksText(data.cowork.weeks ?? 0)}): the whole Sunday–Saturday weeks from Cowork's first use that ValueLens and Consumption Central both hold, inside the date filter.${loaded ? ` ValueLens has activity to ${loaded}` : ""}${loaded && creditsTo ? `, Consumption Central Cowork credits to ${creditsTo}` : ""}${loaded ? ". A week in progress counts once it ends." : ""}`
+                : span
+                  ? `${rangeText(span)}: the days from Cowork's first use that ValueLens holds activity for, inside the date filter. There's no whole week, so nothing is shown a week.`
+                  : undefined,
+        },
+        { term: "Credits", text: creditsNote(data) },
+        {
+            term: "Value",
+            text: `Cowork's expert-equivalent hours at ${prefix}${formatKpi(rate, "whole")} an hour, ${scenario.toLowerCase()} effort. The rate is set under Estimated value; the scenario here or there. Weekly figures are totals over the whole weeks, divided by their number.`,
+        },
+        {
+            term: "Break-even",
+            text: "Cowork's cost over its expert-equivalent hours: the hourly rate at which its value would just cover its cost.",
+        },
+        {
+            term: "Left out",
+            text: "Microsoft 365 Copilot licences, Copilot Studio and Work IQ, as none of them pays for Cowork. Filters other than dates, org and Activity, as costs aren't split that way.",
+        },
+        {
+            term: "Currency",
+            text: dollar
+                ? "US dollars, as credits are billed. Choose another reporting currency under Prices."
+                : exchangeRate !== undefined
+                  ? `${code}, at $1 = ${prefix}${exchangeRate}, set under Prices. Credits are billed in US dollars and converted at that rate.`
+                  : `${code}. Credits are billed in US dollars, so set how many ${currencySymbol(code)} make $1 under Prices.`,
+        },
+    ];
+}
+
 function howNotes(data: CostVsValue): Note[] {
+    if (data.mode === "cowork") return coworkNotes(data);
     const { span, prefix, code, rate, scenario, users, licencePrice, listPrice, credits, azure, dollar, exchangeRate } = data;
     const counted = credits.kind === "ready";
     return [
@@ -113,6 +195,10 @@ function howNotes(data: CostVsValue): Note[] {
             text: `Expert-equivalent hours at ${prefix}${formatKpi(rate, "whole")} an hour, ${scenario.toLowerCase()} effort. The rate is set under Estimated value; the scenario here or there. The range under Return uses the conservative and optimistic scenarios at the same rate.`,
         },
         {
+            term: "Break-even",
+            text: "The cost over the expert-equivalent hours it pays for: the hourly rate at which the value would just cover the cost.",
+        },
+        {
             term: "Pairing",
             text: counted
                 ? "Licences pay for licensed users' Copilot chat and apps, Copilot Studio credits for agents, and Cowork credits for Cowork. Agents' value also covers built-in and Agent Builder agents a licence pays for, so that pair reads high."
@@ -128,6 +214,12 @@ function howNotes(data: CostVsValue): Note[] {
                 azure.cost !== undefined
                     ? `Azure AI Foundry (${formatKpi(azure.cost, "money", { prefix: currencyPrefix(azure.currency ?? "USD") })} over these dates, as billed), as ValueLens doesn't record the work it does. `
                     : "Azure AI Foundry, as ValueLens doesn't record the work it does. "
+            }${
+                data.workIq !== undefined
+                    ? `Work IQ credits (${formatKpi(data.workIq, "currency", { prefix })}), as ValueLens doesn't record their work. `
+                    : counted
+                      ? "Work IQ credits, as ValueLens doesn't record their work. "
+                      : ""
             }GitHub Copilot, which neither model holds. Filters other than dates, as costs aren't split that way.`,
         },
         {
@@ -233,6 +325,79 @@ const noop = () => {};
 
 const scenarioOptions = SCENARIOS.map((id) => ({ id, label: id }));
 
+const NEED_RATE = "Needs an exchange rate, set below.";
+
+/**
+ * Cowork's own figures, a week at a time over whole weeks: what its credits
+ * cost against the value of its work, and the hourly rate that breaks even.
+ */
+function CoworkCards({ data }: { data: CostVsValue }) {
+    const { prefix, rate, scenario, convertible, cowork, usd } = data;
+    const gap = coworkCostGap(data);
+    const weeks = cowork.weeks;
+    const usdPerWeek = usd.cowork !== undefined && weeks ? usd.cowork / weeks : undefined;
+    return (
+        <div className="grid gap-300 md:grid-cols-2 xl:grid-cols-4">
+            <KpiCard
+                label="Return on cost"
+                value={cowork.ratio}
+                format="multiple"
+                emphasis
+                detail={
+                    !convertible
+                        ? NEED_RATE
+                        : (gap ?? (
+                              <div className="flex flex-col gap-100">
+                                  <KpiStat label="Conservative" value={cowork.low} format="multiple" />
+                                  <KpiStat label="Optimistic" value={cowork.high} format="multiple" />
+                              </div>
+                          ))
+                }
+            />
+            <KpiCard
+                label="Value a week"
+                value={cowork.valuePerWeek}
+                format="currency"
+                prefix={prefix}
+                detail={
+                    weeks
+                        ? `${formatKpi(cowork.hoursPerWeek, "hours")} expert-equivalent hours a week × ${prefix}${formatKpi(rate, "whole")} an hour, ${scenario.toLowerCase()} effort`
+                        : "Needs a whole Sunday–Saturday week inside the dates."
+                }
+            />
+            {convertible ? (
+                <KpiCard
+                    label="Cost a week"
+                    value={cowork.costPerWeek}
+                    format="currency"
+                    prefix={prefix}
+                    detail={gap ?? `Cowork credits only: ${formatKpi(cowork.cost, "currency", { prefix })} over ${weeksText(weeks ?? 0)}`}
+                />
+            ) : (
+                <KpiCard
+                    label="Cost a week"
+                    value={usdPerWeek}
+                    format="currency"
+                    prefix="$"
+                    detail={gap ?? `In US dollars. ${NEED_RATE}`}
+                />
+            )}
+            <KpiCard
+                label="Break-even hourly rate"
+                value={cowork.breakEvenRate}
+                format="money"
+                prefix={prefix}
+                detail={
+                    !convertible
+                        ? NEED_RATE
+                        : (gap ??
+                          `Cowork covers its cost if each hour is worth at least ${formatKpi(cowork.breakEvenRate, "money", { prefix })}.`)
+                }
+            />
+        </div>
+    );
+}
+
 /**
  * Stands in for the comparison until an exchange rate is set: the box to type
  * it in, right where the charts will appear.
@@ -286,6 +451,7 @@ export function CostVsValueStage() {
     const showEstimatedValue = useShowStage("value", "estimated-value");
     const { prefix, code, rate, scenario, span, comparison, costs, usd, convertible, credits, summary, agents } = data;
     const counted = credits.kind === "ready";
+    const coworkMode = data.mode === "cowork";
 
     const products = useMemo(() => pairTable(data.pairs), [data.pairs]);
     const agentRows = useMemo(() => agentTable(agents.lines), [agents.lines]);
@@ -347,7 +513,7 @@ export function CostVsValueStage() {
         [prefix, code, agentRows],
     );
 
-    const needRate = "Needs an exchange rate, set below.";
+    const needRate = NEED_RATE;
     const productsHeight = rowChartHeight(data.pairs.length, { perRow: 56, chrome: 140, min: 220 });
     const agentsChartHeight = rowChartHeight(agentChartRows.rows.length, { perRow: 40, chrome: 140, min: 240 });
 
@@ -366,7 +532,12 @@ export function CostVsValueStage() {
             );
         }
         if (!data.activity) {
-            return (
+            return coworkMode ? (
+                <QueryEmpty
+                    title="No Cowork activity in these dates"
+                    description="ValueLens holds no Cowork activity inside the filters, so there's no value to set against Cowork's cost."
+                />
+            ) : (
                 <QueryEmpty
                     title="No activity in these dates"
                     description="ValueLens holds no Copilot activity inside the date filter, so there's no value to set against cost."
@@ -380,7 +551,11 @@ export function CostVsValueStage() {
         <Section
             id={stageAnchor("cost-vs-value")}
             title="Cost vs value"
-            description="What Copilot cost over these dates, set against the estimated value of the work it did."
+            description={
+                coworkMode
+                    ? "What Cowork's credits cost a week, set against the estimated value of Cowork's work."
+                    : "What Copilot cost over these dates, set against the estimated value of the work it did."
+            }
             actions={
                 <div className="flex flex-wrap items-center gap-200">
                     <SegmentedControl label="Scenario" options={scenarioOptions} value={scenario} onChange={setScenario} />
@@ -388,13 +563,14 @@ export function CostVsValueStage() {
                 </div>
             }
         >
-            <FilterNote ignored={COST_IGNORED_FILTERS} reason="costs aren't recorded that way, so they don't narrow this comparison." />
+            <FilterNote ignored={data.ignored} reason="costs aren't recorded that way, so they don't narrow this comparison." />
             <NotFilteredHint from={[data.notFilteredBy]} />
 
             {body ?? (
                 <>
                     <p className={cn(SMALL, "text-muted-foreground")}>
                         {span ? `${formatDateRange(span.from, span.to)} · ` : ""}
+                        {coworkMode && data.cowork.weeks ? `${weeksText(data.cowork.weeks)} · ` : ""}
                         {`At ${prefix}${formatKpi(rate, "whole")} an hour, as set under `}
                         <button
                             type="button"
@@ -416,6 +592,8 @@ export function CostVsValueStage() {
                             <QueryLoading />
                             <QueryLoading />
                         </div>
+                    ) : coworkMode ? (
+                        <CoworkCards data={data} />
                     ) : (
                         <div className="grid gap-300 md:grid-cols-2 xl:grid-cols-4">
                             <KpiCard
@@ -477,7 +655,7 @@ export function CostVsValueStage() {
                                 prefix={prefix}
                                 detail={
                                     convertible
-                                        ? `The value covers the cost at any rate above this, ${scenario.toLowerCase()} effort.`
+                                        ? `Copilot covers its cost if each hour is worth at least ${formatKpi(comparison.breakEvenRate, "money", { prefix })}.`
                                         : needRate
                                 }
                             />
@@ -486,13 +664,13 @@ export function CostVsValueStage() {
 
                     <div className="grid grid-cols-1 gap-500 xl:grid-cols-[minmax(0,1fr)_320px]">
                         {convertible ? (
-                            <div className="flex min-w-0 flex-col gap-300">
+                            <div className="flex min-w-0 flex-col gap-300 xl:self-start">
                                 <ChartPanel
                                     result={summary}
                                     table={products}
                                     spec={spec}
                                     height={productsHeight}
-                                    title="Each cost and the work it pays for"
+                                    title={coworkMode ? "Cowork's cost and the work it pays for" : "Each cost and the work it pays for"}
                                     headline={pairReturnHeadline}
                                     subtitle={`Cost and estimated value, in ${code}`}
                                     emptyTitle="Nothing to compare"
@@ -519,14 +697,16 @@ export function CostVsValueStage() {
                                 </Panel>
                             </div>
                         ) : (
-                            <div className="min-w-0">
+                            <div className="min-w-0 xl:self-start">
                                 <RatePrompt code={code} />
                             </div>
                         )}
-                        <NoteCard title="How this is worked out" notes={howNotes(data)} />
+                        <div className="xl:self-start">
+                            <NoteCard title="How this is worked out" notes={howNotes(data)} />
+                        </div>
                     </div>
 
-                    {counted && convertible && (
+                    {counted && convertible && !coworkMode && (
                         <div className="flex flex-col gap-300">
                             <div className="grid grid-cols-1 gap-500 xl:grid-cols-[minmax(0,1fr)_320px]">
                                 <div className="min-w-0">

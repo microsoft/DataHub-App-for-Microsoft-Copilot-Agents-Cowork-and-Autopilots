@@ -68,14 +68,24 @@ const HOURS_HEADLINE = peakHeadline({
     period: "week",
     format: "hours",
 });
+const COWORK_USERS_HEADLINE = peakHeadline({ date: WEEK, value: "Used Cowork", of: "people using Cowork", period: "week" });
+const COWORK_PER_USER_HEADLINE = peakHeadline({
+    date: WEEK,
+    value: "Cowork",
+    of: "Cowork sessions per user",
+    period: "week",
+    format: "rate",
+});
 
 /** The weekly adoption trend's headline, following the measure it is drawn in. */
 export function adoptionTrendHeadline(
     measure: AdoptionTrendMeasure,
     users: Partial<Record<PerUserSeries, number | undefined>>,
+    cowork = false,
 ): Headline {
     if (measure === "sessions") return SESSIONS_HEADLINE;
     if (measure === "hours") return HOURS_HEADLINE;
+    if (cowork) return measure === "users" ? COWORK_USERS_HEADLINE : COWORK_PER_USER_HEADLINE;
     return perUserHeadline(users);
 }
 

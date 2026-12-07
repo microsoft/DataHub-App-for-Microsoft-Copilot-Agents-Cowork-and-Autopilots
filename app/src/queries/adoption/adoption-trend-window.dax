@@ -1,0 +1,11 @@
+EVALUATE
+ROW(
+    "First Date", FORMAT(MIN('Chat + Agent Interactions (Audit Logs)'[ActivityDate]), "yyyy-MM-dd"),
+    // The latest day loaded, whatever the filters. Each run reads up to the
+    // minute it starts, so that day is never complete.
+    "Loaded To",
+        FORMAT(
+            CALCULATE(MAX('Chat + Agent Interactions (Audit Logs)'[ActivityDate]), REMOVEFILTERS()),
+            "yyyy-MM-dd"
+        )
+)

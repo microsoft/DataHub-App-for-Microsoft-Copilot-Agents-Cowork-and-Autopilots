@@ -1,6 +1,6 @@
 """Generate the DataHub App A365 Full Power BI template.
 
-Writes `DataHub PowerBI/DataHub A365 Full Template.pbit`: the main DataHub template with its audit-log,
+Writes `in-progress/a365-core/DataHub A365 Full Template.pbit`: the main DataHub template with its audit-log,
 org, licence and Cowork credit tables read from the A365 Core Lakehouse instead. Every page, measure and
 optional module table is unchanged.
 
@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / 'DataHub PowerBI' / 'DataHub PowerBI Template.pbit'
-OUT = ROOT / 'DataHub PowerBI' / 'DataHub A365 Full Template.pbit'
+OUT = ROOT / 'in-progress' / 'a365-core' / 'DataHub A365 Full Template.pbit'
 PARAMETER = 'A365 Lakehouse Name'
 TAG = uuid.UUID('6f1e2a3b-0a36-4c5e-9d1f-a365f0110000')
 

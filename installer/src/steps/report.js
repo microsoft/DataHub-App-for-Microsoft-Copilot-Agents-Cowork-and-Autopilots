@@ -3,10 +3,11 @@
  * The Power BI reports from the templates, published to the workspace and bound to the
  * installer's semantic models, so nobody has to open Power BI Desktop.
  */
-import { AGENT_EVALUATOR_REPORT_NAME, CONSUMPTION_REPORT_NAME, M365_USAGE_REPORT_NAME, REPORT_NAME } from '../config.js';
+import { A365_CORE_REPORT_NAME, A365_FULL_REPORT_NAME, AGENT_EVALUATOR_REPORT_NAME, CONSUMPTION_REPORT_NAME, M365_USAGE_REPORT_NAME, REPORT_NAME } from '../config.js';
 import { commandLine } from '../launch.js';
 import { loadTemplateReport, reportDefinition, reportSignature } from '../transform/report.js';
 import { c } from '../ui.js';
+import { a365CoreModelWanted, a365FullModelWanted } from './a365-core.js';
 import { agentEvaluatorModelWanted } from './agent-evaluator.js';
 import { consumptionModelWanted } from './consumption.js';
 import { m365UsageModelWanted } from './m365-usage.js';
@@ -32,7 +33,7 @@ export const reportsOn = (config) => !!(config.semanticModel.enabled && config.s
  */
 
 /**
- * The reports to publish: ValueLens, and the credit consumption and Agent Evaluator ones with their models.
+ * The reports to publish: ValueLens, and the credit consumption, Agent Evaluator, M365 Usage and A365 ones with their models.
  * @param {Ctx} ctx
  * @returns {WantedReport[]}
  */
@@ -45,6 +46,8 @@ export function reportsWanted(ctx) {
     ...(consumptionModelWanted(ctx) ? [{ model: config.consumption.model, file: sources.consumptionModelFile, name: CONSUMPTION_REPORT_NAME }] : []),
     ...(agentEvaluatorModelWanted(ctx) ? [{ model: config.agentEvaluator.model, file: sources.agentEvaluatorModelFile, name: AGENT_EVALUATOR_REPORT_NAME }] : []),
     ...(m365UsageModelWanted(ctx) ? [{ model: config.m365Usage.model, file: sources.m365UsageModelFile, name: M365_USAGE_REPORT_NAME }] : []),
+    ...(a365FullModelWanted(ctx) ? [{ model: config.a365.fullModel, file: sources.a365FullModelFile, name: A365_FULL_REPORT_NAME }] : []),
+    ...(a365CoreModelWanted(ctx) ? [{ model: config.a365.model, file: sources.a365CoreReportFile, name: A365_CORE_REPORT_NAME }] : []),
   ];
   return /** @type {WantedReport[]} */ (all.filter((r) => r.file));
 }

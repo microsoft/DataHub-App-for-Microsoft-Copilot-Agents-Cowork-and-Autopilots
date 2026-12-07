@@ -1575,6 +1575,7 @@ def old_cells(cells):
     old[i] = old[i].replace(protected_reports, "")
     i = find(old, 'ENABLE_COST_MANAGEMENT = False')
     old[i] = old[i].replace('ENABLE_COST_MANAGEMENT = False  # Microsoft Graph beta; requires CopilotCostManagement.Read.All.\n', '')
+    old[i] = re.sub(r'^COWORK_GROUP_IDS = .*\n', '', old[i], count=1, flags=re.MULTILINE)
     return old
 
 

@@ -1,6 +1,6 @@
 """Generate the DataHub App A365 Core Power BI template.
 
-Writes `DataHub PowerBI/DataHub A365 Core Template.pbit` from the A365 Core model
+Writes `in-progress/a365-core/DataHub A365 Core Template.pbit` from the A365 Core model
 (fabric/Add A365 Core/model.bim) and the report pages defined below. The theme and package parts
 come from the main DataHub template so both look the same.
 
@@ -21,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = ROOT / 'fabric' / 'Add A365 Core' / 'model.bim'
 BASE_PBIT = ROOT / 'DataHub PowerBI' / 'DataHub PowerBI Template.pbit'
-OUT_PBIT = ROOT / 'DataHub PowerBI' / 'DataHub A365 Core Template.pbit'
+OUT_PBIT = ROOT / 'in-progress' / 'a365-core' / 'DataHub A365 Core Template.pbit'
 REPORT_NAME = 'DataHub A365 Core'
 M = 'A365 Measures'
 CAL = 'Calendar'

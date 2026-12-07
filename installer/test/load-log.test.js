@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { realSources } from './fakes.js';
+import { COWORK_MEMBERS, COWORK_MEMBERS_TABLE } from '../src/transform/cowork.js';
 import { EVALUATOR_STATUS, EVALUATOR_STATUS_TABLE, LOAD_LOG, LOAD_LOG_TABLE } from '../src/transform/load-log.js';
 import { buildAgentEvaluatorModel, buildModel, loadTemplateModel } from '../src/transform/model.js';
 
@@ -47,4 +48,26 @@ test('a template that already has the table is left alone', () => {
   const once = buildModel(template, { ...lake, modules });
   const twice = buildModel({ compatibilityLevel: 1600, model: once.model }, { ...lake, modules }).model;
   assert.equal(twice.tables.filter((t) => t.name === LOAD_LOG_TABLE).length, 1);
+  assert.equal(twice.tables.filter((t) => t.name === COWORK_MEMBERS_TABLE).length, 1);
+  assert.equal(twice.relationships?.filter((r) => r.fromTable === COWORK_MEMBERS_TABLE).length, 1);
+});
+
+test('the ValueLens model reads dbo.cowork_policy_members, typed as the collectors write it, and related to the org table by UPN', () => {
+  const model = buildModel(loadTemplateModel(/** @type {string} */ (sources.modelFile)), { ...lake, modules }).model;
+  const table = model.tables.find((t) => t.name === COWORK_MEMBERS_TABLE);
+  assert.ok(table, 'added whatever the sources');
+  assert.match(partition(table), /try FabricTable\("cowork_policy_members"\) otherwise EmptyTable\(Columns\)/);
+  const core = readFileSync(join(here, '..', '..', 'core', 'valuelens_core', 'cost_management.py'), 'utf8');
+  const schema = /MEMBERS_TABLE: \[([^\]]*)\]/.exec(core)?.[1] ?? '';
+  const written = new Map([...schema.matchAll(/\("(\w+)", "(\w+)"\)/g)].map((m) => [m[1], m[2]]));
+  const types = { text: ['VARCHAR', 'string'], flag: ['BOOLEAN', 'boolean'], date: ['DATE', 'dateTime'] };
+  for (const c of COWORK_MEMBERS.columns) {
+    const [sql, tom] = types[/** @type {'text' | 'flag' | 'date'} */ (c.kind)];
+    assert.equal(written.get(c.name), sql, c.name);
+    assert.equal(table.columns.find((x) => x.name === c.name)?.dataType, tom, c.name);
+  }
+  assert.deepEqual(
+    model.relationships?.filter((r) => r.fromTable === COWORK_MEMBERS_TABLE).map((r) => [r.fromColumn, r.toTable, r.toColumn, r.crossFilteringBehavior]),
+    [['user_principal_name', 'Chat + Agent Org Data', 'PersonId', undefined]],
+  );
 });

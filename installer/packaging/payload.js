@@ -13,7 +13,7 @@ import { NOTEBOOKS, NOTEBOOKS_DIR } from '../src/catalog.js';
 import { APP_DIR, DEFAULT_SOURCE_DIR, PIPELINE_TEMPLATE } from '../src/sources.js';
 import { PREBUILT_STATIC } from '../src/steps/app.js';
 import { askFiles, loadAsk } from '../src/transform/data-agent.js';
-import { AGENT_EVALUATOR_TEMPLATE, CONSUMPTION_TEMPLATE, M365_USAGE_TEMPLATE, MODEL_TEMPLATE } from '../src/transform/model.js';
+import { A365_CORE_MODEL, A365_CORE_TEMPLATE, A365_FULL_TEMPLATE, AGENT_EVALUATOR_TEMPLATE, CONSUMPTION_TEMPLATE, M365_USAGE_TEMPLATE, MODEL_TEMPLATE } from '../src/transform/model.js';
 
 export const EXE_NAME = 'AnalyticsHubInstaller.exe';
 /** The source folder (the repo root) inside the payload. */
@@ -50,6 +50,9 @@ export function sourceFiles() {
     CONSUMPTION_TEMPLATE,
     AGENT_EVALUATOR_TEMPLATE,
     M365_USAGE_TEMPLATE,
+    A365_CORE_MODEL,
+    A365_CORE_TEMPLATE,
+    A365_FULL_TEMPLATE,
     ...askFiles(/** @type {import('../src/transform/data-agent.js').Ask} */ (loadAsk(DEFAULT_SOURCE_DIR)).catalogue),
   ].map(slash);
 }

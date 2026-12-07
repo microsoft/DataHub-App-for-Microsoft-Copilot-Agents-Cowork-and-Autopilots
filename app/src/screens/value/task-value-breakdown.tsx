@@ -22,6 +22,7 @@ import {
     ACTIVITY_SHARE_COLUMN,
     HOURS_PER_WEEK_COLUMN,
     TASK_LABEL_COLUMN,
+    toCoworkValueTree,
     toValueTaskTree,
     VALUE_PER_WEEK_COLUMN,
     valueByTask,
@@ -80,31 +81,39 @@ interface TaskValueBreakdownProps {
     prefix: string;
     /** "At $50 an hour, typical effort", carried into the subtitles. */
     assumption: string;
+    /**
+     * Under Activity = Cowork: Cowork's own tasks, each total divided by the
+     * `weekCount` whole weeks `span` names. Nothing is asked until those are known.
+     */
+    cowork?: { weekCount: number | undefined; span: string };
 }
 
 /**
  * The report's Copilot Value Table and its Time Saved alternative: each Task
  * Category, drilling down to the Task Breakdown inside it, with activity
  * share, weekly expert-equivalent hours and weekly assisted value, shaded
- * lightly by size.
+ * lightly by size. Under Cowork, one row per Cowork task.
  */
-export function TaskValueBreakdown({ extra, prefix, assumption }: TaskValueBreakdownProps) {
+export function TaskValueBreakdown({ extra, prefix, assumption, cowork }: TaskValueBreakdownProps) {
     const [view, setView] = useState<View>("table");
     const [detail, setDetail] = useState<Detail>("categories");
     const { theme } = useThemeContext();
+    const coworkView = cowork !== undefined;
+    const weekCount = cowork?.weekCount;
 
-    const source = valueByTask();
+    const source = valueByTask({ cowork: coworkView });
+    const asked = !coworkView || Boolean(weekCount);
     const result = useFilteredQuery(
-        { connection: source.connection, query: source.query, columnMetadata: source.columnMetadata },
+        { connection: source.connection, query: asked ? source.query : "", columnMetadata: source.columnMetadata },
         { extra },
     );
-    const tree = useMemo(
-        () =>
-            result.data?.status === "success"
-                ? toValueTaskTree(toDataTable(result.data.table, source.columnMetadata))
-                : undefined,
-        [result.data, source.columnMetadata],
-    );
+    // A kept answer to the other view's query has that view's columns, and a skipped query keeps its last answer.
+    const answer = asked && result.columnMetadata === source.columnMetadata ? result.data : undefined;
+    const tree = useMemo(() => {
+        if (answer?.status !== "success") return undefined;
+        const table = toDataTable(answer.table, source.columnMetadata);
+        return coworkView && weekCount ? toCoworkValueTree(table, weekCount) : toValueTaskTree(table);
+    }, [answer, source.columnMetadata, coworkView, weekCount]);
 
     // The grid owns its expansion state and only reads `_expanded` on mount,
     // so "Task Breakdown" remounts it, and a new result does too.
@@ -135,8 +144,13 @@ export function TaskValueBreakdown({ extra, prefix, assumption }: TaskValueBreak
     }, 0);
 
     const domains = useMemo(() => {
-        const groups = tree?.rows ?? [];
-        const tasks = groups.flatMap((row) => (row._children as Row[] | undefined) ?? []);
+        const top = tree?.rows ?? [];
+        const groups = top.filter(isGroup);
+        // Cowork's rows are tasks with no group above them.
+        const tasks = [
+            ...top.filter((row) => !isGroup(row)),
+            ...top.flatMap((row) => (row._children as Row[] | undefined) ?? []),
+        ];
         return Object.fromEntries(
             MEASURES.map((measure) => [
                 measure,
@@ -152,7 +166,7 @@ export function TaskValueBreakdown({ extra, prefix, assumption }: TaskValueBreak
         () => [
             {
                 id: TASK_LABEL_COLUMN,
-                header: "Task Category / Task Breakdown",
+                header: coworkView ? "Cowork task" : "Task Category / Task Breakdown",
                 minWidth: 260,
                 cellRenderer: (value, row): ReactNode =>
                     isGroup(row) ? <span className="font-semibold">{String(value ?? "")}</span> : String(value ?? ""),
@@ -171,7 +185,7 @@ export function TaskValueBreakdown({ extra, prefix, assumption }: TaskValueBreak
                 }),
             ),
         ],
-        [prefix, domains],
+        [prefix, domains, coworkView],
     );
 
     // A supplied totals row is formatted with its own column formats, so it
@@ -187,21 +201,26 @@ export function TaskValueBreakdown({ extra, prefix, assumption }: TaskValueBreak
 
     const timeSaved = useMemo(() => (tree ? TIME_SAVED_HEADLINE(tree.tasks) : undefined), [tree]);
 
+    // Cowork's chart has no Task Category legend above it.
+    const chrome = coworkView ? 140 : 190;
     const height = !tree
         ? undefined
         : view === "table"
           ? gridHeight(visibleRows + 1, { max: 760 })
-          : rowChartHeight(tree.tasks.rows.length, { perRow: 32, chrome: 190 }) + (timeSaved ? HEADLINE_SPACE : 0);
+          : rowChartHeight(tree.tasks.rows.length, { perRow: 32, chrome }) + (timeSaved ? HEADLINE_SPACE : 0);
+    const chartTitle = coworkView ? "Time saved by Cowork task" : "Time saved by Task Breakdown";
+    const weeks = cowork ? ` ${cowork.span}.` : "";
 
     return (
         <div className="flex flex-col gap-200">
             <div className="flex flex-wrap items-end justify-between gap-200">
                 <p className="max-w-[60ch] text-[length:var(--text-200)] leading-200 text-muted-foreground">
-                    Task Category and Task Breakdown come from rule-based labels, so they won’t line up with the
-                    AI-inferred categories in Copilot Analytics.
+                    {coworkView
+                        ? "Cowork tasks are read from the material each request attached, so they won’t line up with the categories in Copilot Analytics."
+                        : "Task Category and Task Breakdown come from rule-based labels, so they won’t line up with the AI-inferred categories in Copilot Analytics."}
                 </p>
                 <div className="flex flex-wrap items-center gap-200">
-                    {view === "table" && (
+                    {view === "table" && !coworkView && (
                         <SegmentedControl label="Rows shown" options={details} value={detail} onChange={setDetail} />
                     )}
                     <SegmentedControl label="Value view" options={views} value={view} onChange={setView} />
@@ -209,15 +228,19 @@ export function TaskValueBreakdown({ extra, prefix, assumption }: TaskValueBreak
             </div>
 
             <div className="flex h-[420px] flex-col" style={height ? { height } : undefined}>
-                {result.data?.status === "error" ? (
-                    <QueryError className="h-full" message={result.data.error.message} onRetry={result.refetch} />
+                {answer?.status === "error" ? (
+                    <QueryError className="h-full" message={answer.error.message} onRetry={result.refetch} />
                 ) : result.isLoading || !tree || !rows ? (
                     <QueryLoading className="h-full" />
                 ) : rows.length === 0 ? (
                     <QueryEmpty
                         className="h-full"
                         title="No value to break down"
-                        description="No recorded work carries both a Task Category and an estimated value for this slice."
+                        description={
+                            coworkView
+                                ? "No Cowork request in these weeks carries both a Cowork task and an estimated value for this slice."
+                                : "No recorded work carries both a Task Category and an estimated value for this slice."
+                        }
                     />
                 ) : view === "table" ? (
                     <DataGrid
@@ -230,20 +253,24 @@ export function TaskValueBreakdown({ extra, prefix, assumption }: TaskValueBreak
                         theme={theme}
                         header={{
                             title: "Where the value comes from",
-                            subtitle: `Each Task Category, then its Task Breakdown. ${assumption}.`,
+                            subtitle: coworkView
+                                ? `Each Cowork task, per week. ${assumption}.${weeks}`
+                                : `Each Task Category, then its Task Breakdown. ${assumption}.`,
                         }}
                     />
                 ) : (
                     <Headlined text={timeSaved}>
                         <VegaVisual
-                            label="Time saved by Task Breakdown"
+                            label={chartTitle}
                             spec={source.vegaLiteSpec}
                             data={tree.tasks}
                             capabilities={source.capabilities}
                             theme={theme}
                             header={{
-                                title: "Time saved by Task Breakdown",
-                                subtitle: `Expert-equivalent hours per week, coloured by Task Category. ${assumption}.`,
+                                title: chartTitle,
+                                subtitle: coworkView
+                                    ? `Expert-equivalent hours per week. ${assumption}.${weeks}`
+                                    : `Expert-equivalent hours per week, coloured by Task Category. ${assumption}.`,
                             }}
                         />
                     </Headlined>

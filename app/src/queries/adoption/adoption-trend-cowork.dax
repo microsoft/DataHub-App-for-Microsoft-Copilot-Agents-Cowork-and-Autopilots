@@ -1,0 +1,15 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'Chat + Agent Interactions (Audit Logs)'[WeekStart],
+    "Used Cowork", [Cowork Users],
+    "Cowork", [Observed Cowork Sessions per User],
+    "All Sessions", [Observed Cowork Sessions],
+    // Typical effort, as the Hours per week card counts it.
+    "Hours",
+        CALCULATE(
+            [Expert Equivalent Hours],
+            KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Cowork"),
+            'Effort Scenario'[Scenario] = "Typical"
+        )
+)
+ORDER BY 'Chat + Agent Interactions (Audit Logs)'[WeekStart]

@@ -9,7 +9,7 @@ import { A365_DATAFLOW_NAME } from '../config.js';
 import { rlsOn } from '../transform/access.js';
 import { A365_EXPORT_IDS, A365_EXPORTS, a365DataflowDefinition, a365DataflowSignature, a365Exports } from '../transform/a365-dataflow.js';
 import { isVivaId } from '../transform/dataflow.js';
-import { buildA365CoreModel, loadA365CoreModel, PBISM } from '../transform/model.js';
+import { buildA365CoreModel, buildA365FullModel, loadA365CoreModel, loadTemplateModel, PBISM } from '../transform/model.js';
 import { DATAFLOW_GUIDE, STAGING_ITEMS_NOTE } from './consumption.js';
 import { a365DataflowOn, createItem } from './fabric.js';
 import { bindModel, deployModel, waitForSqlEndpoint } from './model.js';
@@ -22,6 +22,9 @@ export const a365CoreOn = (config) => config.target !== 'azure' && !!config.modu
 
 /** @param {Ctx} ctx */
 export const a365CoreModelWanted = ({ config, sources }) => a365CoreOn(config) && !!config.semanticModel.enabled && !!sources.a365CoreModelFile;
+
+/** The main DataHub App dashboard on the A365 Core tables. @param {Ctx} ctx */
+export const a365FullModelWanted = ({ config, sources }) => a365CoreOn(config) && !!config.semanticModel.enabled && !!sources.a365FullModelFile;
 
 /**
  * A365 Core is Fabric only, needs org data, and has no org-scoped access yet.
@@ -240,6 +243,24 @@ export async function ensureA365CoreModel(ctx, opts = {}) {
   if (!m.bound && config.semanticModel.connectionId) await bindModel(ctx, m);
 }
 
+/**
+ * Deploys the main DataHub App dashboard's model, reading the A365 Core tables in place of the audit log.
+ * @param {Ctx} ctx @param {{ force?: boolean }} [opts]
+ */
+export async function ensureA365FullModel(ctx, opts = {}) {
+  validateA365CoreTarget(ctx.config);
+  if (!a365FullModelWanted(ctx)) return;
+  const { config, sources } = ctx;
+  const m = config.a365.fullModel;
+  const { server, database } = await waitForSqlEndpoint(ctx);
+  await deployModel(ctx, m, {
+    signature: `full;${server.toLowerCase()};${database}`,
+    definition: () => semanticModelDefinition(buildA365FullModel(loadTemplateModel(/** @type {string} */ (sources.a365FullModelFile)), { server, database }), PBISM),
+    force: opts.force,
+  });
+  if (!m.bound && config.semanticModel.connectionId) await bindModel(ctx, m);
+}
+
 /** @param {Ctx} ctx */
 export function a365CoreSummary({ config, ui }) {
   if (!a365CoreOn(config)) return;
@@ -247,5 +268,7 @@ export function a365CoreSummary({ config, ui }) {
   const exports = Object.keys(config.a365.queries ?? {}).map((id) => A365_EXPORTS[/** @type {import('../transform/a365-dataflow.js').A365ExportId} */ (id)]?.label).filter(Boolean);
   ui.info(`Exports: ${exports.length ? exports.join(', ') : 'none yet'}. People are ${config.a365.identified ? 'identified (UPN)' : 'de-identified'}; minimum group size ${config.a365.minGroupSize || 'off'}.`);
   ui.info('Tables: a365_* in the Lakehouse; person mapping: a365_person_map; load outcome: a365_load_status.');
+  const reports = [config.a365.fullModel?.report?.name, config.a365.model?.report?.name].filter(Boolean);
+  if (reports.length) ui.info(`Reports: ${reports.join(', ')}.`);
   if (a365DataflowOn(config)) ui.note(`If the A365 exports load fails with a sign-in error: ${a365SignInSteps(config).join(' ')}`);
 }

@@ -310,7 +310,7 @@ See the [source contract, counting and coverage rules](M365-USAGE.md#what-is-col
 ### A365 Core (preview, Fabric only)
 
 `DataHub_A365_Core_Processor` writes the `a365_*` tables from the Viva Insights exports, including
-`a365_person_map` and `a365_load_status`. They serve a separate model. See [A365 Core](A365-CORE.md#what-is-loaded).
+`a365_person_map` and `a365_load_status`. They serve a separate model. See [A365 Core](../in-progress/a365-core/README.md#what-is-loaded).
 
 ### 4. `agents_365`
 Landed into the Lakehouse by **`Copilot_Agent365_Registry_Ingester`** (the default — Graph app-only,
@@ -732,6 +732,14 @@ per-project agent sweep.
 check) with `Status` *ok*, *empty*,
 *forbidden*, *error* or *skipped* (turned off), `Rows`, `Source` and `Detail` (the error, or which
 inventory file was read). The dashboard uses it to say why a section is empty.
+
+### 8. Cowork population
+
+**`cowork_policy_members`** → `Cowork Policy Members`: one row per person × Cowork spending policy, or per
+Cowork group set in the installer, written with Copilot Cost Management (beta). Rows with `is_current`
+true are the Cowork population. The installer adds the table, related to the org data by
+`user_principal_name`, so org filters and org-scoped access apply. It's empty until the first load. Columns
+are in the [credit consumption data dictionary](../fabric/Add%20Credit%20Consumption/DATA-DICTIONARY.md#cowork_policy_members).
 
 ### Run status
 

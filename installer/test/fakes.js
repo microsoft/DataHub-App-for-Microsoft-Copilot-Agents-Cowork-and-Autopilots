@@ -833,6 +833,7 @@ export function fakeAzureGraph() {
     { id: 'r-audit', value: 'AuditLogsQuery.Read.All' },
     { id: 'r-reports', value: 'Reports.Read.All' },
     { id: 'r-users', value: 'User.Read.All' },
+    { id: 'r-group-members', value: 'GroupMember.Read.All' },
     { id: 'r-settings', value: 'ReportSettings.Read.All' },
     { id: 'r-sites', value: 'Sites.Selected' },
   ], oauth2PermissionScopes: [
