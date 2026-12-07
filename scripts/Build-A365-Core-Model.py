@@ -29,6 +29,8 @@ PARAMETERS = {
     'Hourly Rate': '0',
 }
 M_TYPES = {'text': 'type text', 'number': 'type number', 'date': 'type date', 'int': 'Int64.Type'}
+# Field types inside `type table [...]` take bare type names; `type text` there is a parse error.
+ROW_TYPES = {'text': 'text', 'number': 'number', 'date': 'date', 'int': 'Int64.Type'}
 BIM_TYPES = {'text': 'string', 'number': 'double', 'date': 'dateTime', 'int': 'int64'}
 FACTS = [name for name, spec in OUTPUTS.items() if spec['kind'] == 'fact']
 DIM_LINKS = {'AgentId': 'a365_agent_dim', 'UseCaseId': 'a365_usecase_dim', 'SpendingPolicyId': 'a365_spending_policy_dim'}
@@ -55,7 +57,7 @@ def column(table, name, kind, hidden=False):
 def lakehouse_table(name, source, columns, hidden=(), unique=None):
     """An import table read from the Lakehouse; empty (not an error) until the notebook has run."""
     names = [n for n, _ in columns]
-    row_type = ', '.join(f'#"{n}" = {M_TYPES[k]}' for n, k in columns)
+    row_type = ', '.join(f'#"{n}" = {ROW_TYPES[k]}' for n, k in columns)
     steps = [
         'Source = Sql.Database(#"Fabric SQL Endpoint", #"Lakehouse Name")',
         f'Data = try Source{{[Schema="dbo", Item={m_text(source)}]}}[Data] otherwise #table(type table [{row_type}], {{}})',
@@ -112,7 +114,7 @@ def calendar_table():
 
 
 def settings_table():
-    expression = ('let\n    Settings = #table(type table [MinGroupSize = Int64.Type, HourlyRate = type number],\n'
+    expression = ('let\n    Settings = #table(type table [MinGroupSize = Int64.Type, HourlyRate = number],\n'
                   '        {{Number.RoundDown(try Number.From(#"Min Group Size") otherwise 0),\n'
                   '          try Number.From(#"Hourly Rate") otherwise 0}})\nin\n    Settings')
     return {'name': SETTINGS, 'lineageTag': tag(SETTINGS), 'isHidden': True,

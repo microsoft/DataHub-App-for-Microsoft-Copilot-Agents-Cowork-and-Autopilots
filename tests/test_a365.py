@@ -121,6 +121,8 @@ def test_notebook_matches_generator_and_parses():
     code = "".join("".join(c["source"]) + "\n" for c in notebook["cells"] if c["cell_type"] == "code")
     ast.parse(code)
     assert notebook["cells"][1]["metadata"]["tags"] == ["parameters"]
+    # Fabric's RunNotebook job rejects a notebook without a language name.
+    assert notebook["metadata"]["language_info"]["name"] == "python"
 
 def test_installer_dataflow_lists_the_same_exports():
     import pathlib, re
@@ -133,6 +135,7 @@ def test_installer_dataflow_lists_the_same_exports():
 def test_model_matches_generator_and_outputs():
     import importlib.util
     import json
+    import re
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     spec = importlib.util.spec_from_file_location("a365_model", root / "scripts" / "Build-A365-Core-Model.py")
@@ -149,6 +152,11 @@ def test_model_matches_generator_and_outputs():
     assert ("a365_person_map", "UPN_Normalized", "Org Data", "PersonId_Normalized") in rels
     assert all((n, "PersonId", "a365_person_map", "PersonId") in rels for n, o in OUTPUTS.items() if o["kind"] == "fact")
     assert {e["name"] for e in model["expressions"]} == {"Fabric SQL Endpoint", "Lakehouse Name", "Min Group Size", "Hourly Rate"}
+    # Row-type fields take bare type names; `type table [A = type text]` fails to parse in the M engine.
+    m_sources = [p["source"]["expression"] for t in model["tables"] for p in t.get("partitions", []) if p["source"]["type"] == "m"]
+    for src in m_sources:
+        text = src if isinstance(src, str) else "\n".join(src)
+        assert not re.search(r"type table \[[^\]]*= type ", text)
     # Every person-level measure is blanked below the minimum group size.
     measures = [m for m in tables["A365 Measures"]["measures"] if m.get("displayFolder") not in (None, "Data quality")]
     assert measures and all("[Min Group Size Value]" in m["expression"] for m in measures)

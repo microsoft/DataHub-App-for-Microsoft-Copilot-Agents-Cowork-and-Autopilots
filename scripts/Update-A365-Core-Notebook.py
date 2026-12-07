@@ -170,7 +170,8 @@ def build_notebook():
     return {
         "nbformat": 4, "nbformat_minor": 5,
         "metadata": {"kernel_info": {"name": "synapse_pyspark"},
-                     "kernelspec": {"display_name": "Synapse PySpark", "language": "Python", "name": "synapse_pyspark"}},
+                     "kernelspec": {"display_name": "Synapse PySpark", "language": "Python", "name": "synapse_pyspark"},
+                     "language_info": {"name": "python"}},
         "cells": [
             cell("markdown", "# DataHub App: A365 Core Processor\n\nPreview. Builds the A365 Core tables from the "
                  "`a365_raw_*` tables the A365 dataflow lands from Viva Insights exports. Fact history is kept: "
