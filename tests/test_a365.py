@@ -158,5 +158,10 @@ def test_model_matches_generator_and_outputs():
         text = src if isinstance(src, str) else "\n".join(src)
         assert not re.search(r"type table \[[^\]]*= type ", text)
     # Every person-level measure is blanked below the minimum group size.
-    measures = [m for m in tables["A365 Measures"]["measures"] if m.get("displayFolder") not in (None, "Data quality")]
+    measures = [m for m in tables["A365 Measures"]["measures"]
+                if m.get("displayFolder") not in (None, "Data quality") and not m["displayFolder"].startswith("Optional")]
     assert measures and all("[Min Group Size Value]" in m["expression"] for m in measures)
+    # Optional-module tables load empty when absent, and ISO text dates become real dates.
+    for name in builder.OPTIONAL:
+        assert "otherwise #table(" in tables[name]["partitions"][0]["source"]["expression"]
+    assert "Date.From(Text.Start(" in tables["agent_sessions"]["partitions"][0]["source"]["expression"]

@@ -1029,6 +1029,878 @@
         ]
       },
       {
+        "name": "azure_ai_spend",
+        "lineageTag": "b1a338e5-12c9-5d38-aa77-b720cf0a14ed",
+        "columns": [
+          {
+            "name": "UsageDate",
+            "dataType": "dateTime",
+            "sourceColumn": "UsageDate",
+            "lineageTag": "6e23b753-caea-52a8-a832-ce0734cea29a",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "ServiceName",
+            "dataType": "string",
+            "sourceColumn": "ServiceName",
+            "lineageTag": "3b9d2cfa-f8cc-5567-b599-f3f5657248d5",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "MeterCategory",
+            "dataType": "string",
+            "sourceColumn": "MeterCategory",
+            "lineageTag": "f1d95e66-fe13-5459-aa4d-825fa35f4592",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "ResourceName",
+            "dataType": "string",
+            "sourceColumn": "ResourceName",
+            "lineageTag": "b3cc6536-7548-50cf-90dd-3f2d860699b6",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "ResourceGroup",
+            "dataType": "string",
+            "sourceColumn": "ResourceGroup",
+            "lineageTag": "04c08caf-f2ac-5b3b-a18c-36895cb388ce",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Cost",
+            "dataType": "double",
+            "sourceColumn": "Cost",
+            "lineageTag": "0775883a-ad3b-5339-947c-4c31949982e5",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "UsageQuantity",
+            "dataType": "double",
+            "sourceColumn": "UsageQuantity",
+            "lineageTag": "9255b203-81b0-5be8-bb81-c6b4e0fa558f",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Currency",
+            "dataType": "string",
+            "sourceColumn": "Currency",
+            "lineageTag": "8849cb7b-3aa0-522e-b610-7da35c4ee76a",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "azure_ai_spend",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"azure_ai_spend\"]}[Data] otherwise #table(type table [#\"UsageDate\" = date, #\"ServiceName\" = text, #\"MeterCategory\" = text, #\"ResourceName\" = text, #\"ResourceGroup\" = text, #\"Cost\" = number, #\"UsageQuantity\" = number, #\"Currency\" = text], {}),\n    Selected = Table.SelectColumns(Data, {\"UsageDate\", \"ServiceName\", \"MeterCategory\", \"ResourceName\", \"ResourceGroup\", \"Cost\", \"UsageQuantity\", \"Currency\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"UsageDate\", type date}, {\"ServiceName\", type text}, {\"MeterCategory\", type text}, {\"ResourceName\", type text}, {\"ResourceGroup\", type text}, {\"Cost\", type number}, {\"UsageQuantity\", type number}, {\"Currency\", type text}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "azure_ai_tokens",
+        "lineageTag": "dbcd5cc8-c30e-5cab-96f2-b0f9ef8e92f1",
+        "columns": [
+          {
+            "name": "Date",
+            "dataType": "dateTime",
+            "sourceColumn": "Date",
+            "lineageTag": "91a7bf2b-3154-5525-b435-0d1e8f84402b",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "ResourceName",
+            "dataType": "string",
+            "sourceColumn": "ResourceName",
+            "lineageTag": "c3247b43-eaba-5326-b14e-b68ad00cc33c",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Metric",
+            "dataType": "string",
+            "sourceColumn": "Metric",
+            "lineageTag": "787ed7be-7e04-5317-840c-d8797e4de694",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Value",
+            "dataType": "double",
+            "sourceColumn": "Value",
+            "lineageTag": "3bc3a839-4a3d-553e-b8b2-49f11d3f1197",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "azure_ai_tokens",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"azure_ai_tokens\"]}[Data] otherwise #table(type table [#\"Date\" = date, #\"ResourceName\" = text, #\"Metric\" = text, #\"Value\" = number], {}),\n    Selected = Table.SelectColumns(Data, {\"Date\", \"ResourceName\", \"Metric\", \"Value\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"Date\", type date}, {\"ResourceName\", type text}, {\"Metric\", type text}, {\"Value\", type number}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "studio_tenant_daily",
+        "lineageTag": "edbefdbd-06c2-5bbd-8b98-36629d9ed81b",
+        "columns": [
+          {
+            "name": "usage_date",
+            "dataType": "dateTime",
+            "sourceColumn": "usage_date",
+            "lineageTag": "024c7638-8b8c-5322-894e-e4a0d2be4b32",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "billing_plan_name",
+            "dataType": "string",
+            "sourceColumn": "billing_plan_name",
+            "lineageTag": "d1557452-fff3-5522-bc60-421551a1e70c",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "environment_name",
+            "dataType": "string",
+            "sourceColumn": "environment_name",
+            "lineageTag": "d133613c-f9c0-5899-9747-f76f12872c05",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "capacity_type",
+            "dataType": "string",
+            "sourceColumn": "capacity_type",
+            "lineageTag": "088e7915-5676-5d57-973c-5425d6e8bae0",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "entitled_quantity",
+            "dataType": "double",
+            "sourceColumn": "entitled_quantity",
+            "lineageTag": "5e85cdf2-9e7e-59c0-9410-2fdca77f7437",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "prepaid_consumed",
+            "dataType": "double",
+            "sourceColumn": "prepaid_consumed",
+            "lineageTag": "abc1330e-1ffb-5906-aabf-ea83a8387e38",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "payg_consumed",
+            "dataType": "double",
+            "sourceColumn": "payg_consumed",
+            "lineageTag": "c83300d4-ad22-5727-8a18-084a2d6518aa",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "studio_tenant_daily",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"studio_tenant_daily\"]}[Data] otherwise #table(type table [#\"usage_date\" = date, #\"billing_plan_name\" = text, #\"environment_name\" = text, #\"capacity_type\" = text, #\"entitled_quantity\" = number, #\"prepaid_consumed\" = number, #\"payg_consumed\" = number], {}),\n    Selected = Table.SelectColumns(Data, {\"usage_date\", \"billing_plan_name\", \"environment_name\", \"capacity_type\", \"entitled_quantity\", \"prepaid_consumed\", \"payg_consumed\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"usage_date\", type date}, {\"billing_plan_name\", type text}, {\"environment_name\", type text}, {\"capacity_type\", type text}, {\"entitled_quantity\", type number}, {\"prepaid_consumed\", type number}, {\"payg_consumed\", type number}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "studio_agent",
+        "lineageTag": "28441c57-b107-538a-9d73-eed29ace83f4",
+        "columns": [
+          {
+            "name": "snapshot_month",
+            "dataType": "dateTime",
+            "sourceColumn": "snapshot_month",
+            "lineageTag": "58693806-a705-598c-a05f-eb80a5e2ae94",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "agent_id",
+            "dataType": "string",
+            "sourceColumn": "agent_id",
+            "lineageTag": "78d88578-1cc3-5fbc-9834-567ce7d66923",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "agent_name",
+            "dataType": "string",
+            "sourceColumn": "agent_name",
+            "lineageTag": "f19caeb3-4450-5ac4-844f-9b26e86ee0c7",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "product",
+            "dataType": "string",
+            "sourceColumn": "product",
+            "lineageTag": "63229305-7d43-5df5-bf60-18b1c1e458ff",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "billable_feature",
+            "dataType": "string",
+            "sourceColumn": "billable_feature",
+            "lineageTag": "a9b368a0-05e9-5934-9293-0e6c1b991542",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "environment_name",
+            "dataType": "string",
+            "sourceColumn": "environment_name",
+            "lineageTag": "16af4437-b2d9-5bbd-ae04-8056ed61ceac",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "billed_credit",
+            "dataType": "double",
+            "sourceColumn": "billed_credit",
+            "lineageTag": "480d6d9d-2f24-531f-b2fc-23e57ae8c52b",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "non_billed_credit",
+            "dataType": "double",
+            "sourceColumn": "non_billed_credit",
+            "lineageTag": "d2b89961-6a8f-58dc-9b2d-e56c8315b28c",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "studio_agent",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"studio_agent\"]}[Data] otherwise #table(type table [#\"snapshot_month\" = date, #\"agent_id\" = text, #\"agent_name\" = text, #\"product\" = text, #\"billable_feature\" = text, #\"environment_name\" = text, #\"billed_credit\" = number, #\"non_billed_credit\" = number], {}),\n    Selected = Table.SelectColumns(Data, {\"snapshot_month\", \"agent_id\", \"agent_name\", \"product\", \"billable_feature\", \"environment_name\", \"billed_credit\", \"non_billed_credit\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"snapshot_month\", type date}, {\"agent_id\", type text}, {\"agent_name\", type text}, {\"product\", type text}, {\"billable_feature\", type text}, {\"environment_name\", type text}, {\"billed_credit\", type number}, {\"non_billed_credit\", type number}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "defender_ai_agents",
+        "lineageTag": "f26a9f8b-c43c-5e3a-a45c-8b6cf88f93f6",
+        "columns": [
+          {
+            "name": "SnapshotDate",
+            "dataType": "dateTime",
+            "sourceColumn": "SnapshotDate",
+            "lineageTag": "41aa6431-5266-5d7d-9d08-3680875464bf",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "AgentId",
+            "dataType": "string",
+            "sourceColumn": "AgentId",
+            "lineageTag": "3eb5bbad-4fd1-588e-93eb-92811e87398e",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "AgentName",
+            "dataType": "string",
+            "sourceColumn": "AgentName",
+            "lineageTag": "b0f81ecd-1ae1-51fb-87e0-09e46a700c5f",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Platform",
+            "dataType": "string",
+            "sourceColumn": "Platform",
+            "lineageTag": "e5d53422-6f68-5391-8b62-84f50b6c6f16",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "AuthenticationType",
+            "dataType": "string",
+            "sourceColumn": "AuthenticationType",
+            "lineageTag": "98900b76-d51b-5421-b3a3-7f55e3365d1a",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "SignInRequired",
+            "dataType": "string",
+            "sourceColumn": "SignInRequired",
+            "lineageTag": "864b5214-0821-5aa2-8040-08cd43143f23",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "PublishedStatus",
+            "dataType": "string",
+            "sourceColumn": "PublishedStatus",
+            "lineageTag": "41485f61-9119-5b2f-97ef-f3735fc29dca",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Availability",
+            "dataType": "string",
+            "sourceColumn": "Availability",
+            "lineageTag": "b483cae2-e754-5170-af23-1e0c883f9f4c",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "defender_ai_agents",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"defender_ai_agents\"]}[Data] otherwise #table(type table [#\"SnapshotDate\" = date, #\"AgentId\" = text, #\"AgentName\" = text, #\"Platform\" = text, #\"AuthenticationType\" = text, #\"SignInRequired\" = text, #\"PublishedStatus\" = text, #\"Availability\" = text], {}),\n    Selected = Table.SelectColumns(Data, {\"SnapshotDate\", \"AgentId\", \"AgentName\", \"Platform\", \"AuthenticationType\", \"SignInRequired\", \"PublishedStatus\", \"Availability\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"SnapshotDate\", type date}, {\"AgentId\", type text}, {\"AgentName\", type text}, {\"Platform\", type text}, {\"AuthenticationType\", type text}, {\"SignInRequired\", type text}, {\"PublishedStatus\", type text}, {\"Availability\", type text}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "defender_shadow_ai_daily",
+        "lineageTag": "440f0693-ca24-5236-a6a1-9787bfe1cbe2",
+        "columns": [
+          {
+            "name": "Day",
+            "dataType": "dateTime",
+            "sourceColumn": "Day",
+            "lineageTag": "8c6e7524-a44f-5833-bed3-9e0e84151c0c",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "Window",
+            "dataType": "string",
+            "sourceColumn": "Window",
+            "lineageTag": "a0411b7f-6840-5b61-945e-03f33942a3e1",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Layer",
+            "dataType": "string",
+            "sourceColumn": "Layer",
+            "lineageTag": "a44bb802-6e87-5b09-85a8-2bb05a6318c4",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Tool",
+            "dataType": "string",
+            "sourceColumn": "Tool",
+            "lineageTag": "245cf7b7-5725-573c-8028-c49a691b6bb4",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Devices",
+            "dataType": "int64",
+            "sourceColumn": "Devices",
+            "lineageTag": "f4b9424e-0640-5aa4-80a7-ff98ba947f85",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Users",
+            "dataType": "int64",
+            "sourceColumn": "Users",
+            "lineageTag": "572d1918-9071-57dc-93e3-99b9b27186c4",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Events",
+            "dataType": "int64",
+            "sourceColumn": "Events",
+            "lineageTag": "f4324fc9-da0a-528a-9585-ae78172dff26",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "defender_shadow_ai_daily",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"defender_shadow_ai_daily\"]}[Data] otherwise #table(type table [#\"Day\" = date, #\"Window\" = text, #\"Layer\" = text, #\"Tool\" = text, #\"Devices\" = Int64.Type, #\"Users\" = Int64.Type, #\"Events\" = Int64.Type], {}),\n    Selected = Table.SelectColumns(Data, {\"Day\", \"Window\", \"Layer\", \"Tool\", \"Devices\", \"Users\", \"Events\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"Day\", type date}, {\"Window\", type text}, {\"Layer\", type text}, {\"Tool\", type text}, {\"Devices\", Int64.Type}, {\"Users\", Int64.Type}, {\"Events\", Int64.Type}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "arg_environments",
+        "lineageTag": "03b2aeab-14cf-54ee-9d4d-dd90a9132a79",
+        "columns": [
+          {
+            "name": "SnapshotDate",
+            "dataType": "dateTime",
+            "sourceColumn": "SnapshotDate",
+            "lineageTag": "705ac6d0-5e9a-5bef-a39b-f6f26889618f",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "EnvironmentId",
+            "dataType": "string",
+            "sourceColumn": "EnvironmentId",
+            "lineageTag": "b3c82a6f-bcaf-5e80-93d7-bbc9020a8864",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "EnvironmentName",
+            "dataType": "string",
+            "sourceColumn": "EnvironmentName",
+            "lineageTag": "acad0bd1-5d6b-51f3-bc9e-4b31eb5d2c25",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "EnvironmentType",
+            "dataType": "string",
+            "sourceColumn": "EnvironmentType",
+            "lineageTag": "3ac28b4b-981c-577b-961b-ea184df1767e",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Region",
+            "dataType": "string",
+            "sourceColumn": "Region",
+            "lineageTag": "2119ffcc-fff3-550a-b146-5f7fd1bf6456",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "arg_environments",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"arg_environments\"]}[Data] otherwise #table(type table [#\"SnapshotDate\" = date, #\"EnvironmentId\" = text, #\"EnvironmentName\" = text, #\"EnvironmentType\" = text, #\"Region\" = text], {}),\n    Selected = Table.SelectColumns(Data, {\"SnapshotDate\", \"EnvironmentId\", \"EnvironmentName\", \"EnvironmentType\", \"Region\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"SnapshotDate\", type date}, {\"EnvironmentId\", type text}, {\"EnvironmentName\", type text}, {\"EnvironmentType\", type text}, {\"Region\", type text}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "arg_agent_config",
+        "lineageTag": "80c0f7f2-d71b-5b4f-81ba-ed2d56e995da",
+        "columns": [
+          {
+            "name": "SnapshotDate",
+            "dataType": "dateTime",
+            "sourceColumn": "SnapshotDate",
+            "lineageTag": "09c72779-3b7a-56ef-bcaf-ff9544af98ba",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "AgentName",
+            "dataType": "string",
+            "sourceColumn": "AgentName",
+            "lineageTag": "af40c61e-3f13-5563-968f-324f348d81bb",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "EnvironmentId",
+            "dataType": "string",
+            "sourceColumn": "EnvironmentId",
+            "lineageTag": "151b335a-3a84-5980-a56e-f0479ecaa21c",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Authentication",
+            "dataType": "string",
+            "sourceColumn": "Authentication",
+            "lineageTag": "c263b131-9702-5b1a-a6bf-7d109ce91ba9",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Orchestration",
+            "dataType": "string",
+            "sourceColumn": "Orchestration",
+            "lineageTag": "a8085ea3-97dd-5c23-8352-b8b7451d45ab",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Model",
+            "dataType": "string",
+            "sourceColumn": "Model",
+            "lineageTag": "349c36b8-41a9-5ffc-887f-57543fe705c8",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "ConnectorCount",
+            "dataType": "int64",
+            "sourceColumn": "ConnectorCount",
+            "lineageTag": "ae074547-77fd-538f-8f16-8bb166546f7f",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "SharedUsers",
+            "dataType": "int64",
+            "sourceColumn": "SharedUsers",
+            "lineageTag": "c3ba3bf4-284f-5142-b36c-1a52596b28cf",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "arg_agent_config",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"arg_agent_config\"]}[Data] otherwise #table(type table [#\"SnapshotDate\" = date, #\"AgentName\" = text, #\"EnvironmentId\" = text, #\"Authentication\" = text, #\"Orchestration\" = text, #\"Model\" = text, #\"ConnectorCount\" = Int64.Type, #\"SharedUsers\" = Int64.Type], {}),\n    Selected = Table.SelectColumns(Data, {\"SnapshotDate\", \"AgentName\", \"EnvironmentId\", \"Authentication\", \"Orchestration\", \"Model\", \"ConnectorCount\", \"SharedUsers\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"SnapshotDate\", type date}, {\"AgentName\", type text}, {\"EnvironmentId\", type text}, {\"Authentication\", type text}, {\"Orchestration\", type text}, {\"Model\", type text}, {\"ConnectorCount\", Int64.Type}, {\"SharedUsers\", Int64.Type}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "arg_foundry_resources",
+        "lineageTag": "fd6e308c-67d6-594b-9d15-f6f2773bef61",
+        "columns": [
+          {
+            "name": "SnapshotDate",
+            "dataType": "dateTime",
+            "sourceColumn": "SnapshotDate",
+            "lineageTag": "c8cd82cf-6ffe-5ff6-9d0c-897fa6ed2326",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "ResourceId",
+            "dataType": "string",
+            "sourceColumn": "ResourceId",
+            "lineageTag": "711ac37c-50b9-523d-af41-8e3f42fa7d83",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "ResourceName",
+            "dataType": "string",
+            "sourceColumn": "ResourceName",
+            "lineageTag": "29f9b3c0-0050-59a2-a536-38c5b9cef03d",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "ResourceType",
+            "dataType": "string",
+            "sourceColumn": "ResourceType",
+            "lineageTag": "2227c9ce-5b40-5048-bb01-7760c28fd1d1",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Kind",
+            "dataType": "string",
+            "sourceColumn": "Kind",
+            "lineageTag": "28993854-0db5-5eba-8e07-f876c0b80500",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Location",
+            "dataType": "string",
+            "sourceColumn": "Location",
+            "lineageTag": "529c706f-b703-5e4f-9d83-e3a6649364db",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Sku",
+            "dataType": "string",
+            "sourceColumn": "Sku",
+            "lineageTag": "ba02ba9f-74eb-590c-972d-614e87309b8c",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "PublicNetworkAccess",
+            "dataType": "string",
+            "sourceColumn": "PublicNetworkAccess",
+            "lineageTag": "03a5e457-4a7b-555c-be31-2e0eb532ecb6",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "arg_foundry_resources",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"arg_foundry_resources\"]}[Data] otherwise #table(type table [#\"SnapshotDate\" = date, #\"ResourceId\" = text, #\"ResourceName\" = text, #\"ResourceType\" = text, #\"Kind\" = text, #\"Location\" = text, #\"Sku\" = text, #\"PublicNetworkAccess\" = text], {}),\n    Selected = Table.SelectColumns(Data, {\"SnapshotDate\", \"ResourceId\", \"ResourceName\", \"ResourceType\", \"Kind\", \"Location\", \"Sku\", \"PublicNetworkAccess\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"SnapshotDate\", type date}, {\"ResourceId\", type text}, {\"ResourceName\", type text}, {\"ResourceType\", type text}, {\"Kind\", type text}, {\"Location\", type text}, {\"Sku\", type text}, {\"PublicNetworkAccess\", type text}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "agent_catalogue",
+        "lineageTag": "46f0503e-cd30-5f79-a767-d16224d531b0",
+        "columns": [
+          {
+            "name": "agent_schema",
+            "dataType": "string",
+            "sourceColumn": "agent_schema",
+            "lineageTag": "3266efd5-2f45-5bdb-b72e-8b584784e253",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "agent_display_name",
+            "dataType": "string",
+            "sourceColumn": "agent_display_name",
+            "lineageTag": "11ed2e4e-c45d-5897-995d-68d9c1cac5d1",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "agent_class",
+            "dataType": "string",
+            "sourceColumn": "agent_class",
+            "lineageTag": "e6f7afaa-bab5-5194-b71d-bcfc6d766a77",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "agent_catalogue",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"agent_catalogue\"]}[Data] otherwise #table(type table [#\"agent_schema\" = text, #\"agent_display_name\" = text, #\"agent_class\" = text], {}),\n    Selected = Table.SelectColumns(Data, {\"agent_schema\", \"agent_display_name\", \"agent_class\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"agent_schema\", type text}, {\"agent_display_name\", type text}, {\"agent_class\", type text}}),\n    Keyed = Table.SelectRows(Typed, each [agent_schema] <> null and [agent_schema] <> \"\"),\n    Unique = Table.Distinct(Keyed, {\"agent_schema\"})\nin\n    Unique"
+            }
+          }
+        ]
+      },
+      {
+        "name": "agent_sessions",
+        "lineageTag": "bdf6c883-bdfd-5079-bd1f-99872a2ef1fe",
+        "columns": [
+          {
+            "name": "conversation_id",
+            "dataType": "string",
+            "sourceColumn": "conversation_id",
+            "lineageTag": "c4e6f28f-de5c-5d2e-9c94-838bc7708619",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "session_start_utc",
+            "dataType": "dateTime",
+            "sourceColumn": "session_start_utc",
+            "lineageTag": "57f5581c-2889-559f-8ea4-606842f7b017",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "primary_agent_schema",
+            "dataType": "string",
+            "sourceColumn": "primary_agent_schema",
+            "lineageTag": "d1da5ec4-c04a-534e-8be3-4b0256f723d9",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "agent_name",
+            "dataType": "string",
+            "sourceColumn": "agent_name",
+            "lineageTag": "88db821f-a840-5781-878d-ce45c29df3e7",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "msg_count",
+            "dataType": "double",
+            "sourceColumn": "msg_count",
+            "lineageTag": "60599af5-bbea-5b38-bf95-3b52af26ac38",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "error_count",
+            "dataType": "double",
+            "sourceColumn": "error_count",
+            "lineageTag": "05027c66-e532-55ea-81dc-c7b7a8421183",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "total_latency_ms",
+            "dataType": "double",
+            "sourceColumn": "total_latency_ms",
+            "lineageTag": "42daaebb-0e7f-55da-82d8-6ef9c1bd086a",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "session_outcome_explicit",
+            "dataType": "string",
+            "sourceColumn": "session_outcome_explicit",
+            "lineageTag": "b0f6c2a4-1bf3-523a-9210-88e8c268ddd8",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "feedback_verdict",
+            "dataType": "string",
+            "sourceColumn": "feedback_verdict",
+            "lineageTag": "7961100c-86c7-53b6-b03c-ebd748a5a521",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "agent_sessions",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"agent_sessions\"]}[Data] otherwise #table(type table [#\"conversation_id\" = text, #\"session_start_utc\" = text, #\"primary_agent_schema\" = text, #\"agent_name\" = text, #\"msg_count\" = number, #\"error_count\" = number, #\"total_latency_ms\" = number, #\"session_outcome_explicit\" = text, #\"feedback_verdict\" = text], {}),\n    Selected = Table.SelectColumns(Data, {\"conversation_id\", \"session_start_utc\", \"primary_agent_schema\", \"agent_name\", \"msg_count\", \"error_count\", \"total_latency_ms\", \"session_outcome_explicit\", \"feedback_verdict\"}, MissingField.UseNull),\n    Dated = Table.TransformColumns(Selected, {{\"session_start_utc\", each try Date.From(Text.Start(Text.From(_), 10)) otherwise null, type date}}),\n    Typed = Table.TransformColumnTypes(Dated, {{\"conversation_id\", type text}, {\"primary_agent_schema\", type text}, {\"agent_name\", type text}, {\"msg_count\", type number}, {\"error_count\", type number}, {\"total_latency_ms\", type number}, {\"session_outcome_explicit\", type text}, {\"feedback_verdict\", type text}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "agents_365",
+        "lineageTag": "6542c1f6-4683-5664-8b79-d0ca847ef1b5",
+        "columns": [
+          {
+            "name": "Agent name",
+            "dataType": "string",
+            "sourceColumn": "Agent name",
+            "lineageTag": "53cea552-ca59-5760-a68d-42da99fa90ee",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Agent type (A365)",
+            "dataType": "string",
+            "sourceColumn": "Agent type (A365)",
+            "lineageTag": "f8047c7b-ced0-51a6-91ab-1108b47759b0",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Created in",
+            "dataType": "string",
+            "sourceColumn": "Created in",
+            "lineageTag": "b079a5fe-9bad-5351-91e0-f3f0239a9c75",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Date created",
+            "dataType": "dateTime",
+            "sourceColumn": "Date created",
+            "lineageTag": "ef3ad139-2fe0-52a5-a46e-c3d39f0acdd3",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "Status",
+            "dataType": "string",
+            "sourceColumn": "Status",
+            "lineageTag": "68538ea1-b7dc-58bf-9a57-7423882d49d9",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Availability",
+            "dataType": "string",
+            "sourceColumn": "Availability",
+            "lineageTag": "771d014f-6940-5d5d-8018-d613f58c0a6b",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Channel",
+            "dataType": "string",
+            "sourceColumn": "Channel",
+            "lineageTag": "23ca17d7-5431-5a91-bef9-9a52ca40c468",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "agents_365",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"agents_365\"]}[Data] otherwise #table(type table [#\"Agent name\" = text, #\"Agent type (A365)\" = text, #\"Created in\" = text, #\"Date created\" = date, #\"Status\" = text, #\"Availability\" = text, #\"Channel\" = text], {}),\n    Selected = Table.SelectColumns(Data, {\"Agent name\", \"Agent type (A365)\", \"Created in\", \"Date created\", \"Status\", \"Availability\", \"Channel\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"Agent name\", type text}, {\"Agent type (A365)\", type text}, {\"Created in\", type text}, {\"Date created\", type date}, {\"Status\", type text}, {\"Availability\", type text}, {\"Channel\", type text}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "user_feedback",
+        "lineageTag": "bd7d4fd6-8845-599e-b662-cd1720997799",
+        "columns": [
+          {
+            "name": "Feedback Id",
+            "dataType": "string",
+            "sourceColumn": "Feedback Id",
+            "lineageTag": "bdfa758a-49a6-5ec9-b66a-81afe6762fbd",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Date Submitted UTC",
+            "dataType": "dateTime",
+            "sourceColumn": "Date Submitted UTC",
+            "lineageTag": "b18ee5e9-0aca-5c85-9cdd-57da01a8173b",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "Feedback Type",
+            "dataType": "string",
+            "sourceColumn": "Feedback Type",
+            "lineageTag": "5c1562e0-8ad4-5200-b116-b58333acd5fa",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "App",
+            "dataType": "string",
+            "sourceColumn": "App",
+            "lineageTag": "c2840144-38da-5679-b576-58c3acc3241e",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Platform",
+            "dataType": "string",
+            "sourceColumn": "Platform",
+            "lineageTag": "09615763-333b-5ea7-84ad-81202c6ad88c",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Survey Response Option",
+            "dataType": "string",
+            "sourceColumn": "Survey Response Option",
+            "lineageTag": "9aa95399-8463-500d-9571-5fd66f79325d",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "user_feedback",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"user_feedback\"]}[Data] otherwise #table(type table [#\"Feedback Id\" = text, #\"Date Submitted UTC\" = date, #\"Feedback Type\" = text, #\"App\" = text, #\"Platform\" = text, #\"Survey Response Option\" = text], {}),\n    Selected = Table.SelectColumns(Data, {\"Feedback Id\", \"Date Submitted UTC\", \"Feedback Type\", \"App\", \"Platform\", \"Survey Response Option\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"Feedback Id\", type text}, {\"Date Submitted UTC\", type date}, {\"Feedback Type\", type text}, {\"App\", type text}, {\"Platform\", type text}, {\"Survey Response Option\", type text}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "commercial_terms",
+        "lineageTag": "d18b277f-7d25-5f2e-b91d-2f947e9eac76",
+        "columns": [
+          {
+            "name": "credit_rate",
+            "dataType": "double",
+            "sourceColumn": "credit_rate",
+            "lineageTag": "eac26fde-7e0b-5a06-94ae-153609a55f06",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "prepaid_credit_rate",
+            "dataType": "double",
+            "sourceColumn": "prepaid_credit_rate",
+            "lineageTag": "11b6bc77-cb0a-56fe-bd80-3281168b6b27",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "prepaid_credit_balance",
+            "dataType": "double",
+            "sourceColumn": "prepaid_credit_balance",
+            "lineageTag": "38d1d99a-3f15-59c1-942f-691bdc49ff02",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "commercial_terms",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"commercial_terms\"]}[Data] otherwise #table(type table [#\"credit_rate\" = number, #\"prepaid_credit_rate\" = number, #\"prepaid_credit_balance\" = number], {}),\n    Selected = Table.SelectColumns(Data, {\"credit_rate\", \"prepaid_credit_rate\", \"prepaid_credit_balance\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"credit_rate\", type number}, {\"prepaid_credit_rate\", type number}, {\"prepaid_credit_balance\", type number}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
         "name": "Calendar",
         "lineageTag": "a3f918d8-e162-5166-b4bd-ed50179f1c60",
         "dataCategory": "Time",
@@ -1347,6 +2219,118 @@
             "displayFolder": "Data quality",
             "expression": "MAX('a365_load_status'[LoadedAt])",
             "lineageTag": "bf410f90-dcde-549e-83a2-3ffa00459c36"
+          },
+          {
+            "name": "Azure AI Cost",
+            "expression": "SUM('azure_ai_spend'[Cost])",
+            "formatString": "#,0.00",
+            "displayFolder": "Optional\\Azure AI",
+            "lineageTag": "b74d09a5-7ce0-55a8-856e-5fb13bb862cf"
+          },
+          {
+            "name": "Azure AI Tokens",
+            "expression": "CALCULATE(SUM('azure_ai_tokens'[Value]), 'azure_ai_tokens'[Metric] IN {\"InputTokens\", \"OutputTokens\"})",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Azure AI",
+            "lineageTag": "4d19fb4e-9680-5eb1-b1f3-f43b7701b98f"
+          },
+          {
+            "name": "Foundry Resources",
+            "expression": "DISTINCTCOUNT('arg_foundry_resources'[ResourceId])",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Azure AI",
+            "lineageTag": "b7514733-a069-5cbb-b81a-7340a6e907eb"
+          },
+          {
+            "name": "Studio Credits Used",
+            "expression": "SUM('studio_tenant_daily'[prepaid_consumed]) + SUM('studio_tenant_daily'[payg_consumed])",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Copilot Studio",
+            "lineageTag": "781d42ef-da1a-5ca6-afb6-1680adce0afc"
+          },
+          {
+            "name": "Studio Credits Entitled",
+            "expression": "SUM('studio_tenant_daily'[entitled_quantity])",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Copilot Studio",
+            "lineageTag": "0a1d377a-5d43-5dd0-8d7f-bd2929b8104c"
+          },
+          {
+            "name": "Studio Agent Billed Credits",
+            "expression": "SUM('studio_agent'[billed_credit])",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Copilot Studio",
+            "lineageTag": "82d9fe55-e6c2-52aa-abf8-8687da38da57"
+          },
+          {
+            "name": "Defender AI Agents",
+            "expression": "DISTINCTCOUNT('defender_ai_agents'[AgentId])",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Governance",
+            "lineageTag": "1f44e24a-509f-5f35-ad42-a4f6ec1106a4"
+          },
+          {
+            "name": "Shadow AI Tools",
+            "expression": "DISTINCTCOUNT('defender_shadow_ai_daily'[Tool])",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Governance",
+            "lineageTag": "8b8982e6-1b87-5c2e-b36a-371c427765a8"
+          },
+          {
+            "name": "Shadow AI Events",
+            "expression": "SUM('defender_shadow_ai_daily'[Events])",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Governance",
+            "lineageTag": "8cc93814-2f7e-5e02-aaad-3054cb629ad0"
+          },
+          {
+            "name": "Power Platform Environments",
+            "expression": "DISTINCTCOUNT('arg_environments'[EnvironmentId])",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Governance",
+            "lineageTag": "553e0103-7d32-5de9-abe2-41c3967e24be"
+          },
+          {
+            "name": "Configured Agents",
+            "expression": "DISTINCTCOUNT('arg_agent_config'[AgentName])",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Governance",
+            "lineageTag": "e26e97c7-995a-5b9a-9df1-8765200ea91b"
+          },
+          {
+            "name": "Registered Agents",
+            "expression": "COUNTROWS('agents_365')",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Governance",
+            "lineageTag": "712297a5-de9f-5802-81ce-3031efd55d79"
+          },
+          {
+            "name": "Evaluated Sessions",
+            "expression": "COUNTROWS('agent_sessions')",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Agent Evaluator",
+            "lineageTag": "2b8fafb0-d67a-53ec-b4a2-c90e9040b1cc"
+          },
+          {
+            "name": "Session Error Rate",
+            "expression": "DIVIDE(CALCULATE(COUNTROWS('agent_sessions'), 'agent_sessions'[error_count] > 0), COUNTROWS('agent_sessions'))",
+            "formatString": "0.0%",
+            "displayFolder": "Optional\\Agent Evaluator",
+            "lineageTag": "62cdb918-8d5e-5a7b-a047-be227d5c1322"
+          },
+          {
+            "name": "Feedback Items",
+            "expression": "DISTINCTCOUNT('user_feedback'[Feedback Id])",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Feedback",
+            "lineageTag": "84ea02e3-cd04-5c65-b973-6817039aa27c"
+          },
+          {
+            "name": "Credit Rate",
+            "expression": "MAX('commercial_terms'[credit_rate])",
+            "formatString": "#,0.0000",
+            "displayFolder": "Optional\\Commercial terms",
+            "lineageTag": "8f2747b3-0e23-57ff-b9ba-7ffd4bcc14cf"
           }
         ]
       }
@@ -1491,6 +2475,13 @@
         "fromColumn": "UPN_Normalized",
         "toTable": "Org Data",
         "toColumn": "PersonId_Normalized"
+      },
+      {
+        "name": "1039bc46-99ee-5dc3-82cd-08b1e0212c8a",
+        "fromTable": "agent_sessions",
+        "fromColumn": "primary_agent_schema",
+        "toTable": "agent_catalogue",
+        "toColumn": "agent_schema"
       }
     ],
     "expressions": [

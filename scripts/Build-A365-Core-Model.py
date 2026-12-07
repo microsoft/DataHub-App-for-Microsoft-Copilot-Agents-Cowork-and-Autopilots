@@ -28,10 +28,42 @@ PARAMETERS = {
     'Min Group Size': '0',
     'Hourly Rate': '0',
 }
-M_TYPES = {'text': 'type text', 'number': 'type number', 'date': 'type date', 'int': 'Int64.Type'}
+M_TYPES = {'text': 'type text', 'number': 'type number', 'date': 'type date', 'int': 'Int64.Type', 'isodate': 'type date'}
 # Field types inside `type table [...]` take bare type names; `type text` there is a parse error.
-ROW_TYPES = {'text': 'text', 'number': 'number', 'date': 'date', 'int': 'Int64.Type'}
-BIM_TYPES = {'text': 'string', 'number': 'double', 'date': 'dateTime', 'int': 'int64'}
+ROW_TYPES = {'text': 'text', 'number': 'number', 'date': 'date', 'int': 'Int64.Type', 'isodate': 'text'}
+BIM_TYPES = {'text': 'string', 'number': 'double', 'date': 'dateTime', 'int': 'int64', 'isodate': 'dateTime'}
+# Optional-module tables, read from the same Lakehouse when those modules are installed (or shortcut
+# into it). Each stays empty until its source table exists. 'isodate' is ISO-8601 text read as a date.
+T, N, D, I = 'text', 'number', 'date', 'int'
+OPTIONAL = {
+    'azure_ai_spend': [('UsageDate', D), ('ServiceName', T), ('MeterCategory', T), ('ResourceName', T),
+                       ('ResourceGroup', T), ('Cost', N), ('UsageQuantity', N), ('Currency', T)],
+    'azure_ai_tokens': [('Date', D), ('ResourceName', T), ('Metric', T), ('Value', N)],
+    'studio_tenant_daily': [('usage_date', D), ('billing_plan_name', T), ('environment_name', T), ('capacity_type', T),
+                            ('entitled_quantity', N), ('prepaid_consumed', N), ('payg_consumed', N)],
+    'studio_agent': [('snapshot_month', D), ('agent_id', T), ('agent_name', T), ('product', T), ('billable_feature', T),
+                     ('environment_name', T), ('billed_credit', N), ('non_billed_credit', N)],
+    'defender_ai_agents': [('SnapshotDate', D), ('AgentId', T), ('AgentName', T), ('Platform', T),
+                           ('AuthenticationType', T), ('SignInRequired', T), ('PublishedStatus', T), ('Availability', T)],
+    'defender_shadow_ai_daily': [('Day', D), ('Window', T), ('Layer', T), ('Tool', T), ('Devices', I), ('Users', I),
+                                 ('Events', I)],
+    'arg_environments': [('SnapshotDate', D), ('EnvironmentId', T), ('EnvironmentName', T), ('EnvironmentType', T),
+                         ('Region', T)],
+    'arg_agent_config': [('SnapshotDate', D), ('AgentName', T), ('EnvironmentId', T), ('Authentication', T),
+                         ('Orchestration', T), ('Model', T), ('ConnectorCount', I), ('SharedUsers', I)],
+    'arg_foundry_resources': [('SnapshotDate', D), ('ResourceId', T), ('ResourceName', T), ('ResourceType', T),
+                              ('Kind', T), ('Location', T), ('Sku', T), ('PublicNetworkAccess', T)],
+    'agent_catalogue': [('agent_schema', T), ('agent_display_name', T), ('agent_class', T)],
+    'agent_sessions': [('conversation_id', T), ('session_start_utc', 'isodate'), ('primary_agent_schema', T),
+                       ('agent_name', T), ('msg_count', N), ('error_count', N), ('total_latency_ms', N),
+                       ('session_outcome_explicit', T), ('feedback_verdict', T)],
+    'agents_365': [('Agent name', T), ('Agent type (A365)', T), ('Created in', T), ('Date created', D), ('Status', T),
+                   ('Availability', T), ('Channel', T)],
+    'user_feedback': [('Feedback Id', T), ('Date Submitted UTC', D), ('Feedback Type', T), ('App', T), ('Platform', T),
+                      ('Survey Response Option', T)],
+    'commercial_terms': [('credit_rate', N), ('prepaid_credit_rate', N), ('prepaid_credit_balance', N)],
+}
+OPTIONAL_UNIQUE = {'agent_catalogue': 'agent_schema'}
 FACTS = [name for name, spec in OUTPUTS.items() if spec['kind'] == 'fact']
 DIM_LINKS = {'AgentId': 'a365_agent_dim', 'UseCaseId': 'a365_usecase_dim', 'SpendingPolicyId': 'a365_spending_policy_dim'}
 
@@ -62,8 +94,15 @@ def lakehouse_table(name, source, columns, hidden=(), unique=None):
         'Source = Sql.Database(#"Fabric SQL Endpoint", #"Lakehouse Name")',
         f'Data = try Source{{[Schema="dbo", Item={m_text(source)}]}}[Data] otherwise #table(type table [{row_type}], {{}})',
         'Selected = Table.SelectColumns(Data, {' + ', '.join(m_text(n) for n in names) + '}, MissingField.UseNull)',
-        'Typed = Table.TransformColumnTypes(Selected, {' + ', '.join(f'{{{m_text(n)}, {M_TYPES[k]}}}' for n, k in columns) + '})',
     ]
+    previous = 'Selected'
+    iso = [n for n, k in columns if k == 'isodate']
+    if iso:
+        steps.append('Dated = Table.TransformColumns(Selected, {' + ', '.join(
+            f'{{{m_text(n)}, each try Date.From(Text.Start(Text.From(_), 10)) otherwise null, type date}}' for n in iso) + '})')
+        previous = 'Dated'
+    steps.append(f'Typed = Table.TransformColumnTypes({previous}, {{' + ', '.join(
+        f'{{{m_text(n)}, {M_TYPES[k]}}}' for n, k in columns if k != 'isodate') + '})')
     last = 'Typed'
     if unique:
         steps.append(f'Keyed = Table.SelectRows(Typed, each [{unique}] <> null and [{unique}] <> "")')
@@ -89,6 +128,7 @@ def output_tables():
     tables.append(lakehouse_table(LOAD_STATUS, LOAD_STATUS, [(c, kinds.get(c, 'text')) for c in LOAD_STATUS_COLUMNS]))
     tables.append(lakehouse_table(ORG_TABLE, 'copilot_org_data', [(c, 'text') for c in ORG_COLUMNS],
                                   hidden={'PersonId_Normalized'}, unique='PersonId_Normalized'))
+    tables += [lakehouse_table(name, name, columns, unique=OPTIONAL_UNIQUE.get(name)) for name, columns in OPTIONAL.items()]
     return tables
 
 
@@ -165,6 +205,31 @@ def measure_specs():
     return rows
 
 
+def optional_measure_specs():
+    """Measures over optional-module tables; blank when the module isn't installed."""
+    tokens = "'azure_ai_tokens'[Metric] IN {\"InputTokens\", \"OutputTokens\"}"
+    return [
+        ('Azure AI', 'Azure AI Cost', "SUM('azure_ai_spend'[Cost])", '#,0.00'),
+        ('Azure AI', 'Azure AI Tokens', f"CALCULATE(SUM('azure_ai_tokens'[Value]), {tokens})", '#,0'),
+        ('Azure AI', 'Foundry Resources', "DISTINCTCOUNT('arg_foundry_resources'[ResourceId])", '#,0'),
+        ('Copilot Studio', 'Studio Credits Used',
+         "SUM('studio_tenant_daily'[prepaid_consumed]) + SUM('studio_tenant_daily'[payg_consumed])", '#,0'),
+        ('Copilot Studio', 'Studio Credits Entitled', "SUM('studio_tenant_daily'[entitled_quantity])", '#,0'),
+        ('Copilot Studio', 'Studio Agent Billed Credits', "SUM('studio_agent'[billed_credit])", '#,0'),
+        ('Governance', 'Defender AI Agents', "DISTINCTCOUNT('defender_ai_agents'[AgentId])", '#,0'),
+        ('Governance', 'Shadow AI Tools', "DISTINCTCOUNT('defender_shadow_ai_daily'[Tool])", '#,0'),
+        ('Governance', 'Shadow AI Events', "SUM('defender_shadow_ai_daily'[Events])", '#,0'),
+        ('Governance', 'Power Platform Environments', "DISTINCTCOUNT('arg_environments'[EnvironmentId])", '#,0'),
+        ('Governance', 'Configured Agents', "DISTINCTCOUNT('arg_agent_config'[AgentName])", '#,0'),
+        ('Governance', 'Registered Agents', "COUNTROWS('agents_365')", '#,0'),
+        ('Agent Evaluator', 'Evaluated Sessions', "COUNTROWS('agent_sessions')", '#,0'),
+        ('Agent Evaluator', 'Session Error Rate',
+         "DIVIDE(CALCULATE(COUNTROWS('agent_sessions'), 'agent_sessions'[error_count] > 0), COUNTROWS('agent_sessions'))", '0.0%'),
+        ('Feedback', 'Feedback Items', "DISTINCTCOUNT('user_feedback'[Feedback Id])", '#,0'),
+        ('Commercial terms', 'Credit Rate', "MAX('commercial_terms'[credit_rate])", '#,0.0000'),
+    ]
+
+
 def measures_table():
     measures = [
         {'name': 'Min Group Size Value', 'expression': f"COALESCE(MAX('{SETTINGS}'[MinGroupSize]), 0)", 'formatString': '0',
@@ -179,6 +244,8 @@ def measures_table():
          'expression': f"DIVIDE(CALCULATE(COUNTROWS('{PERSON_MAP}'), NOT ISBLANK('{PERSON_MAP}'[UPN_Normalized])), COUNTROWS('{PERSON_MAP}'))"},
         {'name': 'Last Loaded', 'displayFolder': 'Data quality', 'expression': f"MAX('{LOAD_STATUS}'[LoadedAt])"},
     ]
+    measures += [{'name': name, 'expression': value, 'formatString': fmt, 'displayFolder': f'Optional\\{folder}'}
+                 for folder, name, value, fmt in optional_measure_specs()]
     for item in measures:
         item['lineageTag'] = tag(MEASURES, item['name'])
     return {'name': MEASURES, 'lineageTag': tag(MEASURES),
@@ -202,6 +269,7 @@ def relationships():
         rels.append(relationship(name, 'MetricDate', 'Calendar', 'Date'))
         rels += [relationship(name, key, dim, key) for key, dim in DIM_LINKS.items() if key in names]
     rels.append(relationship(PERSON_MAP, 'UPN_Normalized', ORG_TABLE, 'PersonId_Normalized'))
+    rels.append(relationship('agent_sessions', 'primary_agent_schema', 'agent_catalogue', 'agent_schema'))
     return rels
 
 

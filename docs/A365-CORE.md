@@ -61,6 +61,11 @@ signed in.
 De-identified exports have no UPN. Their people keep the export's own organisation attributes, but
 they don't join to org data.
 
+The model also reads optional-module tables (Azure AI, Copilot Studio, Defender, Resource Graph,
+agent evaluator and feedback) from the A365 Lakehouse. They stay empty unless those modules write
+there, or you add OneLake shortcuts to them in the A365 Lakehouse. Their measures sit in the
+`Optional` folders.
+
 ## Limits
 
 - Preview. Column names follow the current Viva exports and may change.
