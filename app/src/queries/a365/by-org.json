@@ -1,0 +1,15 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+  "width": "container",
+  "height": "container",
+  "mark": { "type": "bar" },
+  "encoding": {
+    "y": { "field": "Organization", "type": "nominal", "title": null, "sort": "-x", "axis": { "labelLimit": 220 } },
+    "x": { "field": "Active Users", "type": "quantitative", "title": "Copilot active people" },
+    "tooltip": [
+      { "field": "Organization", "type": "nominal", "title": "Organisation" },
+      { "field": "Active Users", "type": "quantitative", "title": "Active people", "format": ",.0f" },
+      { "field": "Actions", "type": "quantitative", "title": "Copilot actions", "format": ",.0f" }
+    ]
+  }
+}

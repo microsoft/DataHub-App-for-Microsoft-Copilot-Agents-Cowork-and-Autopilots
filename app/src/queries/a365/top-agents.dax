@@ -1,0 +1,20 @@
+// The fifteen agents with the most sessions, and how many people used each.
+EVALUATE
+SELECTCOLUMNS (
+    TOPN (
+        15,
+        FILTER (
+            SUMMARIZECOLUMNS (
+                'a365_agent_dim'[AgentName],
+                "Sessions", [Agent Sessions],
+                "Users", [Agent Users]
+            ),
+            NOT ISBLANK ( [Sessions] ) && NOT ISBLANK ( 'a365_agent_dim'[AgentName] )
+        ),
+        [Sessions], DESC
+    ),
+    "Agent", 'a365_agent_dim'[AgentName],
+    "Sessions", [Sessions],
+    "Users", [Users]
+)
+ORDER BY [Sessions] DESC

@@ -370,6 +370,9 @@ const OTHER_MODEL: FilterProfile = unfiltered("this model has no matching column
 /** What the Agent Evaluator model holds — dates, agents, environments — rather than conversations. */
 export const EVALUATOR_METADATA: FilterProfile = unfiltered("it describes what the Agent Evaluator model holds.");
 
+/** The A365 Core model, built from the Viva Insights exports rather than the audit log. */
+export const A365_CORE: FilterProfile = unfiltered("A365 Core reads the Viva Insights exports, which the filter bar doesn't reach yet.");
+
 /** The profile a query without its own takes: every filter on ValueLens, none elsewhere. */
 export function defaultProfile(connection: string, valueLensConnection: string): FilterProfile {
     return connection === valueLensConnection ? VALUE_LENS : OTHER_MODEL;

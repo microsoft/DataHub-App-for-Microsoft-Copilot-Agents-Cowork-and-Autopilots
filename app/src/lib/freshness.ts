@@ -89,6 +89,7 @@ export const PAGE_SOURCES: Readonly<Record<DestinationId, readonly FreshnessSour
     leaderboards: ["auditLog"],
     "work-patterns": ["m365Activity"],
     "agent-evaluation": ["agentEvaluation"],
+    a365: [],
     governance: ["agentRegistry"],
     readiness: ["auditLog"],
     consumption: ["cowork", "copilotStudio", "azure"],

@@ -1,0 +1,20 @@
+// Active people each week, one row per product, for the weekly trend.
+DEFINE
+    VAR weeks =
+        SUMMARIZECOLUMNS (
+            'Calendar'[Week Start],
+            "Copilot", [Copilot Active Users],
+            "Agents", [Agent Users],
+            "Cowork", [Cowork Active Users],
+            "GitHub Copilot", [GitHub Copilot Users]
+        )
+    VAR byProduct =
+        UNION (
+            SELECTCOLUMNS ( weeks, "Week Start", 'Calendar'[Week Start], "Product", "Microsoft 365 Copilot", "Users", [Copilot] ),
+            SELECTCOLUMNS ( weeks, "Week Start", 'Calendar'[Week Start], "Product", "Agents", "Users", [Agents] ),
+            SELECTCOLUMNS ( weeks, "Week Start", 'Calendar'[Week Start], "Product", "Cowork", "Users", [Cowork] ),
+            SELECTCOLUMNS ( weeks, "Week Start", 'Calendar'[Week Start], "Product", "GitHub Copilot", "Users", [GitHub Copilot] )
+        )
+EVALUATE
+    FILTER ( byProduct, NOT ISBLANK ( [Users] ) )
+ORDER BY [Week Start], [Product]

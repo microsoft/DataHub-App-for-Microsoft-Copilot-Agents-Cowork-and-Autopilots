@@ -15,6 +15,7 @@ import {
     Gauge,
     Globe,
     KeyRound,
+    Layers,
     LayoutDashboard,
     MessageSquareQuote,
     ShieldCheck,
@@ -27,7 +28,7 @@ import { isConnectionConfigured, type ModelReferences } from "@/lib/connections"
 import type { FilterKey } from "@/lib/filters";
 import { isAbsent, type SourceAvailability } from "@/lib/optional-sources";
 import { runtimeConfig } from "@/lib/runtime-config";
-import { consumptionConnection, evaluatorConnection } from "@/queries/shared";
+import { a365Connection, consumptionConnection, evaluatorConnection } from "@/queries/shared";
 
 /**
  * The top-level destinations the report pages were folded into, each
@@ -192,6 +193,20 @@ export const destinations = [
         stages: [
             { id: "agent-performance", label: "Performance", ready: true },
             { id: "agent-conversations", label: "Conversations & topics", ready: true },
+        ],
+    },
+    {
+        id: "a365",
+        label: "A365 Core",
+        blurb: "Copilot, agents, Cowork, credits and GitHub from the Viva Insights exports",
+        icon: Layers as LucideIcon,
+        filters: [] as FilterKey[],
+        connection: a365Connection,
+        stages: [
+            { id: "a365-overview", label: "Overview", ready: true },
+            { id: "a365-trend", label: "Weekly trend", ready: true },
+            { id: "a365-agents", label: "Top agents", ready: true },
+            { id: "a365-orgs", label: "By organisation", ready: true },
         ],
     },
     {

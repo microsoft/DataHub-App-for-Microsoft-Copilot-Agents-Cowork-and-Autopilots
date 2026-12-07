@@ -44,6 +44,7 @@ describe("prefetchTargets", () => {
             "work-patterns/m365-activity",
             "readiness/license-readiness",
             "agent-evaluation/agent-performance",
+            "a365/a365-overview",
             "governance/estate-health",
             "feedback/feedback",
             "executive/is-it-growing",

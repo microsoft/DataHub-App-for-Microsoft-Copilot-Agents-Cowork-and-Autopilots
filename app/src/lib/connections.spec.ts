@@ -54,6 +54,8 @@ describe("availableDestinations", () => {
         const withEvaluator = { ...valuelensOnly, ae: { workspaceId: WORKSPACE, itemId: ITEM } };
         expect(ids(withEvaluator)).toContain("agent-evaluation");
         expect(ids(withEvaluator)).not.toContain("consumption");
+        expect(ids(withEvaluator)).not.toContain("a365");
+        expect(ids({ ...valuelensOnly, dh: { workspaceId: WORKSPACE, itemId: ITEM } })).toContain("a365");
     });
 
     it("leaves out a page only once its source is confirmed empty", () => {
