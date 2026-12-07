@@ -14,7 +14,8 @@ and an organisational account with SQL read access to its tables. A browser link
 the lakehouse is not the SQL endpoint.
 
 In the PBIT prompt, set **Fabric SQL Endpoint** to the SQL server hostname and
-**Lakehouse Name** to its database name. The model uses `Sql.Database` and reads
+**Lakehouse Name** to its database name (`Analytics_Hub` for an installer-built
+lakehouse, unless renamed). The model uses `Sql.Database` and reads
 physical tables in the `dbo` schema. A different lakehouse with differently named
 tables is not a drop-in replacement.
 
@@ -84,7 +85,8 @@ attributes.
 API tables fill every week Viva doesn't have, and API policies fill any Viva
 lacks. Viva's weeks always win, so nothing is counted twice. A disabled API
 policy keeps its name but adds no allowance. The week still in
-progress waits for a later run. Where a person used several services in a day,
+progress waits for a later run, so totals can trail the Consumption Central
+report, which shows that part week. Where a person used several services in a day,
 the API splits their credits across services: those rows are flagged estimates,
 and the Credits chart subtitle says so. Each person's total is exact. The API's
 per-user and per-service reports can give slightly different daily totals (about
