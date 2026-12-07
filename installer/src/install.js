@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ClientSecretCredential } from '@azure/identity';
 import { APP_CATALOG_SCOPE, APP_GRAPH_SCOPE, checkTokens, createCredential, createTokenProvider, decodeJwt, GRAPH_CLI_APP_ID } from './auth.js';
-import { MANAGEMENT_API_ROLE, auditSource, notebooksFor, permissionsFor, readsFeed } from './catalog.js';
+import { MANAGEMENT_API_ROLE, auditSource, notebooksFor, permissionsFor, needsManagementFeed } from './catalog.js';
 import { armApi, keyVaultApi } from './clients/azure.js';
 import { auditSourcesApi } from './clients/audit-sources.js';
 import { connectionsApi, POWERAPPS_URL } from './clients/connections.js';
@@ -26,11 +26,13 @@ import {
 } from './steps/agent-evaluator.js';
 import { appDeployedSince, deployApp, ensureAppName, ensureFabricApp } from './steps/app.js';
 import { COWORK_DATAFLOW_NAME, connectCowork, consumptionModelWanted, consumptionSummary, ensureAzureAiAccess, ensureConsumptionModel, ensureLandingFolders } from './steps/consumption.js';
+import { ensureM365UsageModel, m365UsageSummary, validateM365UsageTarget } from './steps/m365-usage.js';
 import { checkAuditAccess, checkAuditCommand } from './steps/audit-check.js';
 import { coworkDataflowDefinition, isVivaId } from './transform/dataflow.js';
 import {
   agentEvaluatorModelDeployed,
   consumptionModelDeployed,
+  m365UsageModelDeployed,
   describeSchedule,
   ensureLakehouse,
   ensureNotebooks,
@@ -57,7 +59,7 @@ import { recordPendingHistory } from './steps/history-progress.js';
 import { loadCoworkNow, rerunFailed } from './steps/rerun.js';
 import { prepareNotebook, serialiseNotebook } from './transform/notebook.js';
 import { rlsOn, rlsSettings } from './transform/access.js';
-import { buildAgentEvaluatorModel, buildConsumptionModel, buildModel, loadTemplateModel } from './transform/model.js';
+import { buildAgentEvaluatorModel, buildConsumptionModel, buildM365UsageModel, buildModel, loadTemplateModel } from './transform/model.js';
 import { buildPipeline } from './transform/pipeline.js';
 import { c } from './ui.js';
 import { fabricUninstall } from './steps/fabric-uninstall.js';
@@ -347,6 +349,7 @@ export async function install(ctx, opts) {
     return true;
   }
 
+  validateM365UsageTarget(config);
   if (config.target === 'azure') return installAzure(ctx, opts);
 
   const sm = config.semanticModel;
@@ -371,6 +374,7 @@ export async function install(ctx, opts) {
     ...(withViva ? ['Viva Insights connection'] : []),
     ...(withModel ? ['Semantic model'] : []),
     ...(withConsumption ? ['Credit consumption'] : []),
+    ...(config.modules.m365Usage ? ['M365 Usage Analytics'] : []),
     ...(withAgentEvaluator ? ['Copilot Studio transcripts'] : []),
     ...(withResourceGraph ? ['Resource Graph access'] : []),
     ...(withReports ? ['Power BI reports'] : []),
@@ -411,6 +415,10 @@ export async function install(ctx, opts) {
   if (withConsumption) {
     step('Credit consumption');
     await consumptionSteps(ctx);
+  }
+  if (config.modules.m365Usage) {
+    step('M365 Usage Analytics');
+    await ensureM365UsageModel(ctx);
   }
   if (withAgentEvaluator) {
     step('Copilot Studio transcripts');
@@ -604,6 +612,7 @@ function deployedModels(config) {
     config.semanticModel,
     ...(consumptionModelDeployed(config) ? [config.consumption.model] : []),
     ...(agentEvaluatorModelDeployed(config) ? [config.agentEvaluator.model] : []),
+    ...(m365UsageModelDeployed(config) ? [config.m365Usage.model] : []),
   ];
 }
 
@@ -618,7 +627,7 @@ const joinNames = (names) => (names.length < 3 ? names.join(' and ') : `${names.
 export function fabricViewerModels(config) {
   const ws = config.fabric.workspaceId;
   if (!ws || !config.semanticModel.enabled) return [];
-  return [config.semanticModel, config.modules.consumption && config.consumption.model, config.modules.agentEvaluator && config.agentEvaluator.model]
+  return [config.semanticModel, config.modules.consumption && config.consumption.model, config.modules.agentEvaluator && config.agentEvaluator.model, config.target !== 'azure' && config.modules.m365Usage && config.m365Usage.model]
     .filter((m) => m && m.id)
     .map((m) => ({ workspaceId: ws, datasetId: /** @type {string} */ (/** @type {any} */ (m).id), name: /** @type {any} */ (m).name }));
 }
@@ -687,6 +696,7 @@ async function tryDeployApp(ctx, opts = {}) {
  */
 export async function update(ctx, opts = {}) {
   const { ui, config } = ctx;
+  validateM365UsageTarget(config);
   if (config.target === 'azure') {
     await updatePrereqs(ctx);
     return azureUpdate(ctx);
@@ -709,6 +719,7 @@ export async function update(ctx, opts = {}) {
     await ensureModelConnection(ctx);
   }
   if (config.modules.consumption) await consumptionSteps(ctx, { force: true });
+  if (config.modules.m365Usage) await ensureM365UsageModel(ctx, { force: true });
   if (config.modules.agentEvaluator || config.fabric.transcriptAccess?.length) await agentEvaluatorSteps(ctx, { force: true });
   if (resourceGraphOn(config)) await ensureAppResourceGraphAccess(ctx);
   // As in install: a step that fails and lets the update carry on leaves it unfinished.
@@ -786,6 +797,7 @@ function notFinished(ctx, what) {
  * @param {{ backfillDays?: number, wait: boolean, graphHistory?: boolean }} opts
  */
 export async function run(ctx, opts) {
+  validateM365UsageTarget(ctx.config);
   if (ctx.config.target === 'azure') return azureRun(ctx, opts);
   await offerStudioRun(ctx, { pipelineNext: true });
   const load = await chooseLoad(ctx, opts);
@@ -807,6 +819,7 @@ export { status };
  * @param {{ wait: boolean }} opts
  */
 export async function refresh(ctx, opts) {
+  validateM365UsageTarget(ctx.config);
   if (ctx.config.target === 'azure') return azureRefresh(ctx);
   if (!ctx.config.semanticModel.id) throw new Error('There is no semantic model yet. Run the installer and choose to deploy it.');
   if (deployedModels(ctx.config).length < 2) return refreshModel(ctx, opts);
@@ -1028,6 +1041,7 @@ export async function summary(ctx, opts = {}) {
     ui.info(`3. Keep ${c.bold('valuelens-install.json')}. It holds no secrets; re-run the installer with it to change or repair the set-up.`);
     if (config.modules.consumption) consumptionSummary(ctx);
     if (config.modules.agentEvaluator) agentEvaluatorSummary(ctx);
+    m365UsageSummary(ctx);
     dataSourcesSummary(ctx);
     flowsSummary(ctx);
     return;
@@ -1056,6 +1070,7 @@ export async function summary(ctx, opts = {}) {
   ui.info(`4. Keep ${c.bold('valuelens-install.json')}. It holds no secrets; re-run the installer with it to change or repair the set-up.`);
   if (config.modules.consumption) consumptionSummary(ctx);
   if (config.modules.agentEvaluator) agentEvaluatorSummary(ctx);
+  m365UsageSummary(ctx);
   dataSourcesSummary(ctx);
   flowsSummary(ctx);
 }
@@ -1066,6 +1081,7 @@ export async function summary(ctx, opts = {}) {
  */
 export function preview(o) {
   const { ui, config, sources } = o;
+  validateM365UsageTarget(config);
   const out = resolve(o.outDir);
   const fake = (/** @type {number} */ n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
   const f = config.fabric;
@@ -1073,6 +1089,8 @@ export function preview(o) {
   const withModel = sm.enabled !== false && !!sources.modelFile;
   const cc = config.consumption;
   const withConsumptionModel = withModel && !!config.modules.consumption && !!sources.consumptionModelFile;
+  const withM365UsageModel = withModel && !!config.modules.m365Usage;
+  if (withM365UsageModel && !sources.m365UsageModelFile) throw new Error('Missing M365 Usage Analytics - Fabric.pbit; preview requires the complete source package.');
   const withAzureAi = !!config.modules.consumption && !!cc.azureSubscriptionId;
   const ae = config.agentEvaluator;
   const withTranscripts = !!config.modules.agentEvaluator && ae.environments.length > 0;
@@ -1094,6 +1112,7 @@ export function preview(o) {
       semanticModel: withModel ? { ...sm, id: sm.id ?? fake(4), bound: true } : { ...sm, enabled: false },
       consumption: { ...cc, model: { ...cc.model, id: cc.model.id ?? fake(5), bound: true } },
       agentEvaluator: { ...ae, model: { ...ae.model, id: ae.model.id ?? fake(6), bound: true } },
+      m365Usage: { ...config.m365Usage, model: { ...config.m365Usage.model, id: config.m365Usage.model.id ?? fake(9), bound: true } },
     },
     user: { tenantId: config.tenantId ?? fake(0) },
   });
@@ -1113,6 +1132,7 @@ export function preview(o) {
     semanticModelId: withModel ? ctx.config.semanticModel.id : undefined,
     azureAi: withAzureAi,
     consumptionModelId: withConsumptionModel ? ctx.config.consumption.model.id : undefined,
+    m365UsageModelId: withM365UsageModel ? ctx.config.m365Usage.model.id : undefined,
     agentTranscripts: withTranscripts,
     agentEvaluatorModelId: withAgentEvaluatorModel ? ctx.config.agentEvaluator.model.id : undefined,
     coworkDataflowId: withDataflow ? cc.dataflowId ?? fake(7) : undefined,
@@ -1140,7 +1160,7 @@ export function preview(o) {
   writeFileSync(
     join(out, 'graph-permissions.txt'),
     `Microsoft Graph application permissions for the app registration:\n${permissionsFor(config.modules, config.dataSources, auditSource(config)).map((p) => `  ${p}\n`).join('')}` +
-      (readsFeed(auditSource(config)) ? `\nOffice 365 Management APIs application permissions:\n  ${MANAGEMENT_API_ROLE}\n` : ''),
+      (needsManagementFeed(config) ? `\nOffice 365 Management APIs application permissions:\n  ${MANAGEMENT_API_ROLE}\n` : ''),
     'utf8',
   );
   if (withModel) {
@@ -1171,7 +1191,15 @@ export function preview(o) {
     writeFileSync(join(out, 'agent-evaluator-model.bim'), `${JSON.stringify(bim, null, 2)}\n`, 'utf8');
   }
 
-  const models = [withModel ? 'model.bim' : '', withConsumptionModel ? 'consumption-model.bim' : '', withAgentEvaluatorModel ? 'agent-evaluator-model.bim' : ''].filter(Boolean);
+  if (withM365UsageModel) {
+    const bim = buildM365UsageModel(loadTemplateModel(/** @type {string} */ (sources.m365UsageModelFile)), {
+      server: sm.server ?? 'your-endpoint.datawarehouse.fabric.microsoft.com',
+      database: /** @type {string} */ (ctx.config.fabric.lakehouseName),
+      access: rlsSettings(ctx.config),
+    });
+    writeFileSync(join(out, 'm365-usage-model.bim'), `${JSON.stringify(bim, null, 2)}\n`, 'utf8');
+  }
+  const models = [withModel ? 'model.bim' : '', withConsumptionModel ? 'consumption-model.bim' : '', withAgentEvaluatorModel ? 'agent-evaluator-model.bim' : '', withM365UsageModel ? 'm365-usage-model.bim' : ''].filter(Boolean);
   ui.heading('Preview written');
   ui.info(out);
   ui.note(`Notebooks, pipeline-content.json, schedule.json${models.map((m) => `, ${m}`).join('')} and graph-permissions.txt, with placeholder IDs where none are known yet.`);

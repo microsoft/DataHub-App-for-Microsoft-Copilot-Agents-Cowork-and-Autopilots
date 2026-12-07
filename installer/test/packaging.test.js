@@ -27,6 +27,8 @@ test('packaging: ships every template the installer reads, and they exist', () =
   const files = sourceFiles();
   assert.ok(files.includes('fabric/pipelines/CopilotAdoptionPipeline.DataPipeline/pipeline-content.json'));
   assert.ok(files.includes('fabric/ValueLens - Fabric.pbit'));
+  assert.ok(files.includes('fabric/Add M365 Usage/M365 Usage Analytics - Fabric.pbit'));
+  assert.ok(files.includes('fabric/notebooks/M365_Usage_Audit_Ingester.ipynb'));
   assert.ok(files.includes('fabric/notebooks/Copilot_Audit_Log_Processor.ipynb'));
   assert.ok(files.some((f) => f.startsWith('fabric/notebooks/credit-consumption/')));
   assert.ok(files.some((f) => f.startsWith('fabric/notebooks/agent-evaluator/')));

@@ -66,6 +66,9 @@ flowchart LR
   credits**, **Copilot Cowork credits** and **Azure AI costs** cards make up
   [Credit consumption](../installer/README.md#credit-consumption). A source that needs more, such
   as a Power Platform environment for a flow, asks for it next.
+- **M365 Usage Analytics** is a separate optional Fabric report, off by default. It collects
+  operation-level audit metadata, not the existing Microsoft 365 usage reports.
+  [Setup and coverage limits](M365-USAGE.md).
 - **Names.** A new workspace is named `Analytics Hub` and its Lakehouse `Analytics_Hub`, or the
   next free name. Items retain legacy names for compatibility, such as `Analytics Hub Model`,
   `AnalyticsHub_Pipeline`, the `Analytics Hub SQL …` connection and the `Analytics Hub Data Collector` app registration. An install from

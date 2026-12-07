@@ -439,6 +439,28 @@ test('checkPrereqs: the Management Activity API (the default) needs ActivityFeed
   }
 });
 
+test('checkPrereqs: M365 Usage independently requires Management consent even with core Graph', async () => {
+  const config = emptyConfig();
+  config.modules.m365Usage = true;
+  config.audit.source = 'graph';
+  Object.assign(config.app, { appId: 'app-1', servicePrincipalId: 'sp-1' });
+  const api = fakeApis({ roles: [] });
+  api.graph.graphServicePrincipal = async () => ({
+    id: 'graph-sp', appRoles: [{ id: 'audit-role', value: 'AuditLogsQuery.Read.All' }],
+  });
+  api.graph.findServicePrincipal = async () => ({
+    id: 'management-sp', appRoles: [{ id: 'feed-role', value: 'ActivityFeed.Read' }],
+  });
+  for (const resourceId of ['graph-sp', 'management-sp']) {
+    api.graph.appRoleAssignments = async () => [{ resourceId, appRoleId: 'feed-role' }];
+    const item = (await checkPrereqs({ api, user: USER, config })).find((i) => i.id === 'm365-usage-audit');
+    assert.equal(item?.status, resourceId === 'management-sp' ? 'met' : 'missing');
+    assert.match(item?.howTo ?? '', /pay-as-you-go/);
+  }
+  config.modules.m365Usage = false;
+  assert.ok(!(await checkPrereqs({ api, user: USER, config })).some((i) => i.id === 'm365-usage-audit'));
+});
+
 test('checkPrereqs: Viva Insights analyst can\'t be read, so it is optional and "couldn\'t check", and says it can wait', async () => {
   const r = await run({});
   assert.equal(r['viva-analyst'].status, 'unknown');

@@ -20,6 +20,12 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+**M365 Usage Analytics (optional, Fabric only).** The DataHub App installer can deploy a separate
+audit ingester and eight-page Power BI report/model. Off by default; Graph history requires its own
+opt-in. Events are replay-safe, other-AI records retain their identity, unobserved responses stay
+unknown, and licence/readiness signals require verified source coverage. The main model and Azure
+route are unchanged. See [setup and release-validation gates](docs/M365-USAGE.md).
+
 **New: the DataHub Power BI template reads Cowork credits from the Cost Management API.** Viva
 Insights is now optional for Cowork / Work IQ credits: the API tables fill the weeks Viva lacks,
 and API spending policies fill any Viva doesn't have. Viva's weeks win, so nothing is counted

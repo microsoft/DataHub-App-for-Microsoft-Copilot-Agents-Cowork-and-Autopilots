@@ -140,6 +140,16 @@ if _summary['tables'].get('org') and _summary['tables']['org']['rows']:
 _summary['identity'] = globals().get('overlap_summary')
 # Why the audit table is empty, if the processor left out every record as test activity.
 _summary['auditExcluded'] = globals().get('audit_excluded')
+_usage_status = _resolve('m365_usage_source_status')
+if _usage_status:
+    try:
+        _status = spark.read.table(_usage_status)
+        _cols = [c for c in ['Source', 'Status', 'From', 'Through', 'Rows', 'Detail', 'CoverageDays', 'CopilotCoverageDays'] if c in _status.columns]
+        _summary['m365UsageSources'] = [
+            {k: (v if isinstance(v, (str, int, float, bool)) or v is None else str(v)) for k, v in row.asDict().items()}
+            for row in _status.select(*_cols).limit(100).collect()]
+    except Exception:
+        _summary['m365UsageSources'] = None
 
 _path = '/lakehouse/default/${DATA_CHECK_FILE}'
 _os.makedirs(_os.path.dirname(_path), exist_ok=True)

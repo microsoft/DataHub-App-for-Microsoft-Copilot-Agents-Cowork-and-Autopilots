@@ -11,6 +11,11 @@ import {
   AGENT365_FALLBACK,
   AGENT365_REGISTRY,
   AGENT_EVALUATOR_REFRESH_ACTIVITY,
+  M365_USAGE_WRAPPER,
+  M365_USAGE_REFRESH_ACTIVITY,
+  M365_USAGE_ACTIVITY,
+  WORKDAY_ACTIVITY,
+  ACCESS_ACTIVITY,
   CONSUMPTION_REFRESH_ACTIVITY,
   COWORK_DATAFLOW_ACTIVITY,
   firstRunParameters,
@@ -27,14 +32,17 @@ import { activityRuns, BUSY_RETRIES, BUSY_WAIT_MS, capacityBusy, jobIdFrom, load
 /** @typedef {import('../install.js').Ctx} Ctx */
 
 /** Steps that only reread what others loaded, so they run again when one of those reruns. */
-const REFRESHES = new Set([REFRESH_ACTIVITY, CONSUMPTION_REFRESH_ACTIVITY, AGENT_EVALUATOR_REFRESH_ACTIVITY]);
+const REFRESHES = new Set([REFRESH_ACTIVITY, CONSUMPTION_REFRESH_ACTIVITY, AGENT_EVALUATOR_REFRESH_ACTIVITY, M365_USAGE_REFRESH_ACTIVITY]);
 /**
  * Loads that read what another step wrote, where the pipeline only orders them (lane 2 waits on
  * Completed, so ordering alone says nothing about input). Each reruns, even after succeeding, when a
  * step it reads freshly reran: the Viva load reads the table the Cowork Dataflow refreshes.
  * @type {Record<string, string[]>}
  */
-export const DOWNSTREAM_READERS = { [VIVA_ACTIVITY]: [COWORK_DATAFLOW_ACTIVITY] };
+export const DOWNSTREAM_READERS = {
+  [VIVA_ACTIVITY]: [COWORK_DATAFLOW_ACTIVITY],
+  [M365_USAGE_WRAPPER]: ['Run_Audit_Log_Ingester', 'Run_Licensed_Users_Ingester', 'Conditionally_Run_Org_Data', WORKDAY_ACTIVITY, ACCESS_ACTIVITY],
+};
 
 /**
  * The steps whose output an activity reads.
@@ -250,6 +258,11 @@ export function runParameters(definition, config, jobId) {
   /** @type {Record<string, any>} */
   const out = {};
   for (const [k, p] of Object.entries(definition?.properties?.parameters ?? {})) out[k] = /** @type {any} */ (p)?.defaultValue;
+  const usage = config.m365Usage?.lastRun;
+  if (config.modules?.m365Usage && usage?.jobId === jobId) Object.assign(out, {
+    M365UsageMode: usage.graphHistory === true ? usage.mode : 'incremental', M365UsageBackfillDays: usage.days,
+    M365UsageGraphHistory: usage.graphHistory === true,
+  });
   return config.firstRun?.jobId === jobId ? { ...out, ...firstRunParameters(config.history.days, !!config.firstRun.graphHistory) } : out;
 }
 
@@ -290,7 +303,15 @@ export async function rerunFailed(ctx) {
   const when = utc(latest.startTimeUtc)?.toISOString().replace('T', ' ').slice(0, 16);
   ui.heading(`Rerunning what didn't load in the run${when ? ` from ${when} UTC` : ''}`);
 
+  if (config.modules.m365Usage) {
+    delete config.m365Usage.repairedInputs;
+    ctx.save();
+  }
   const result = await rerunSteps(activities, runs, params, makeExecutor(ctx));
+  if (config.modules.m365Usage && result.runs.get(M365_USAGE_ACTIVITY)?.status === 'Succeeded') {
+    config.m365Usage.repairedInputs = { jobId: latest.id, activities: [...result.runs].filter(([, r]) => r.status === 'Succeeded').map(([name]) => name) };
+    ctx.save();
+  }
   if (!result.reran.length) {
     ui.ok('Nothing to rerun: every load in the latest run worked, or was switched off.');
     return { reran: [], failed: [] };

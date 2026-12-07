@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NOTEBOOKS, NOTEBOOKS_DIR, SETUP_DIR } from './catalog.js';
 import { loadAsk } from './transform/data-agent.js';
-import { AGENT_EVALUATOR_TEMPLATE, CONSUMPTION_TEMPLATE, MODEL_TEMPLATE } from './transform/model.js';
+import { AGENT_EVALUATOR_TEMPLATE, CONSUMPTION_TEMPLATE, M365_USAGE_TEMPLATE, MODEL_TEMPLATE } from './transform/model.js';
 
 /** The source folder: the repo root when the installer runs from a checkout, `f` in the exe. */
 export const DEFAULT_SOURCE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -21,6 +21,7 @@ export const APP_DIR = 'app';
  * @property {string} [modelFile]  `ValueLens - Fabric.pbit`, read only when the semantic model is deployed.
  * @property {string} [consumptionModelFile]  `Consumption Central - Fabric.pbit`, for the credit consumption model.
  * @property {string} [agentEvaluatorModelFile]  `Agent Evaluator.pbit`, for the Agent Evaluator model.
+ * @property {string} [m365UsageModelFile] The separate Fabric M365 Usage Analytics template.
  * @property {string} [appDir]  The web app's source, when this checkout has it.
  * @property {import('./transform/data-agent.js').Ask} [ask]  The app's Ask catalogue and its queries, for the Fabric data agent.
  */
@@ -45,6 +46,7 @@ export function loadSources(dir = DEFAULT_SOURCE_DIR) {
   const modelFile = join(root, MODEL_TEMPLATE);
   const consumptionModelFile = join(root, CONSUMPTION_TEMPLATE);
   const agentEvaluatorModelFile = join(root, AGENT_EVALUATOR_TEMPLATE);
+  const m365UsageModelFile = join(root, M365_USAGE_TEMPLATE);
   const appDir = resolve(root, APP_DIR);
   return {
     dir: root,
@@ -53,6 +55,7 @@ export function loadSources(dir = DEFAULT_SOURCE_DIR) {
     modelFile: existsSync(modelFile) ? modelFile : undefined,
     consumptionModelFile: existsSync(consumptionModelFile) ? consumptionModelFile : undefined,
     agentEvaluatorModelFile: existsSync(agentEvaluatorModelFile) ? agentEvaluatorModelFile : undefined,
+    m365UsageModelFile: existsSync(m365UsageModelFile) ? m365UsageModelFile : undefined,
     appDir: existsSync(join(appDir, 'rayfin', 'rayfin.yml')) ? appDir : undefined,
     ask: loadAsk(root),
   };
