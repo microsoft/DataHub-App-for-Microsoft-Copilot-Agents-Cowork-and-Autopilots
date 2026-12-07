@@ -13,7 +13,7 @@ import {
   SCOPED_ROLE,
   scopedFilter,
 } from '../src/transform/access.js';
-import { buildAgentEvaluatorModel, buildConsumptionModel, buildModel, loadTemplateModel } from '../src/transform/model.js';
+import { buildAgentEvaluatorModel, buildConsumptionModel, buildM365UsageModel, buildModel, loadTemplateModel } from '../src/transform/model.js';
 import { realSources } from './fakes.js';
 
 const sources = realSources();
@@ -26,6 +26,7 @@ const build = {
     buildModel(loadTemplateModel(/** @type {string} */ (sources.modelFile)), { ...lake, modules: /** @type {any} */ (allModules), resourceGraph: true, access }),
   consumption: (access) => buildConsumptionModel(loadTemplateModel(/** @type {string} */ (sources.consumptionModelFile)), { ...lake, resourceGraph: true, access }),
   agentEvaluator: (access) => buildAgentEvaluatorModel(loadTemplateModel(/** @type {string} */ (sources.agentEvaluatorModelFile)), { ...lake, access }),
+  m365Usage: (access) => buildM365UsageModel(loadTemplateModel(/** @type {string} */ (sources.m365UsageModelFile)), { ...lake, access }),
 };
 const kinds = /** @type {(keyof typeof ACCESS_INVENTORY)[]} */ (Object.keys(ACCESS_INVENTORY));
 

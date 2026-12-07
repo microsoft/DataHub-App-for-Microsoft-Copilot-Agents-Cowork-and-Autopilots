@@ -54,12 +54,39 @@ placeholder. Import the notebook first.
 |---|---|---|---|
 | `EnableOrgDataPull` (on by default) | `Copilot_Org_Data_Direct_Ingester` | `REPLACE_WITH_ORG_DATA_NOTEBOOK_ID` | Nothing. Set it to `false` if you load org data yourself. |
 | `EnableM365Activity` | `Copilot_M365_Activity_Ingester` | `REPLACE_WITH_M365_ACTIVITY_NOTEBOOK_ID` | Turn off concealed names in the Microsoft 365 admin center (**Settings** > **Org settings** > **Services** > **Reports**). |
+| `EnableM365Usage` | `M365_Usage_Audit_Ingester` | `REPLACE_WITH_M365_USAGE_NOTEBOOK_ID` | Fabric only. Requires `ActivityFeed.Read` and Purview auditing; some AI logs need licensing or pay-as-you-go. The installer never enables billing. |
 | `EnableAgent365` | `Copilot_Agent365_Registry_Ingester` | `REPLACE_WITH_AGENT365_REGISTRY_NOTEBOOK_ID` | Needs an Agent 365 licence and the [extra Graph permissions](../../docs/PERMISSIONS.md). |
 | `EnableAgent365` | `Copilot_Agent365_Lander` | `REPLACE_WITH_AGENT365_LANDER_NOTEBOOK_ID` | Runs only if the registry ingester fails. Put the admin center export at `Files/agent365/agents.csv`. |
 | `EnableProductFeedback` | `Copilot_ProductFeedback_Ingester` | `REPLACE_WITH_PRODUCT_FEEDBACK_NOTEBOOK_ID` | Put the export in `Files/product_feedback/`, by hand or with the [flow](../flows/). |
 | `EnableDefender` | `Copilot_Defender_Ingester` | `REPLACE_WITH_DEFENDER_NOTEBOOK_ID` | Grant `ThreatHunting.Read.All` and `CloudApp-Discovery.Read.All` ([permissions](../../docs/PERMISSIONS.md)). Needs Defender for Endpoint P2 or Defender for Cloud Apps; a probe you aren't licensed for is skipped. Edit the AI watchlist at `Files/defender/ai_watchlist.csv` after the first run. |
 | `EnableDataverse` | `Copilot_Agent_Transcript_Parser`, from [Add Agent Evaluator](../Add%20Agent%20Evaluator/) | `REPLACE_WITH_TRANSCRIPT_PARSER_NOTEBOOK_ID` | Add the app registration as an application user in Dataverse. |
 | `EnableConsumption` | Retired | `REPLACE_WITH_CREDIT_CONSUMPTION_NOTEBOOK_ID` | Leave it `false`. Use [Add Credit Consumption](../Add%20Credit%20Consumption/) instead. |
+
+### Separate M365 Usage Analytics refresh
+
+`EnableM365Usage` defaults to false. This is audit-operation data, not the existing
+Graph usage-report branch. `M365UsageMode=incremental`, `M365UsageBackfillDays=30` and
+`M365UsageGraphHistory=false` are independent of the core audit settings. Only explicitly
+opt into Graph history for a backfill; keep it off on the regular schedule.
+Keep `M365UsageMode=incremental` when Graph history is false, even during a core backfill.
+The add-on deliberately rejects backfill mode without its own historical Graph opt-in.
+The manual branch follows **success** of the core processor, keeping both collectors
+sequential and retaining core failure propagation even when the optional branch is disabled.
+
+Publish the separate `M365 Usage Analytics - Fabric.pbit` in Import mode, using
+`Fabric SQL Endpoint` and `Lakehouse Name`. Put its refresh **inside the enabled branch**
+after `Run_M365_Usage_Ingester`, with an **On success** dependency. Gate that branch on
+successful core audit, licensed-user and org-data loads, and on Workday/access enrichment
+when used. Keep org collection enabled. Sync the SQL endpoint before refreshing (the
+installer uses `ValueLens_Refresh_Model`, with `CHECK_AUDIT_STATE=false`). Missing schemas
+or failed/incomplete collection must block this refresh, retaining previous model data.
+Never make the main model refresh depend on this add-on.
+
+The installer arranges this automatically after the main lane finishes, records source
+coverage via `dbo.m365_usage_source_status`, and reports failures through
+`Record_Load_Status`. Keep all eight report pages and the source-coverage guards: short
+or missing coverage is not zero usage. Disabling preserves stored data and shared feed
+subscriptions.
 
 ## If a run fails
 

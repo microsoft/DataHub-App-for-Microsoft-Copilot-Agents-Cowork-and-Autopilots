@@ -333,6 +333,36 @@
         }
       },
       {
+        "name": "Conditionally_Run_M365_Usage",
+        "description": "Optional Fabric-only M365 Usage Analytics. Runs after the core audit collector and processor, without overlapping audit-query quotas. Preserves previous output on failure. The installer adds a separately bound success-gated model refresh; manual setup must follow fabric/pipelines/README.md.",
+        "type": "IfCondition",
+        "dependsOn": [
+          { "activity": "Run_Audit_Log_Processor", "dependencyConditions": ["Succeeded"] }
+        ],
+        "typeProperties": {
+          "expression": { "value": "@pipeline().parameters.EnableM365Usage", "type": "Expression" },
+          "ifTrueActivities": [
+            {
+              "name": "Run_M365_Usage_Ingester",
+              "type": "TridentNotebook",
+              "dependsOn": [],
+              "policy": { "timeout": "0.02:00:00", "retry": 2, "retryIntervalInSeconds": 300, "secureOutput": false, "secureInput": false },
+              "typeProperties": {
+                "notebookId": "REPLACE_WITH_M365_USAGE_NOTEBOOK_ID",
+                "workspaceId": "REPLACE_WITH_WORKSPACE_ID",
+                "parameters": {
+                  "MODE": { "value": { "value": "@pipeline().parameters.M365UsageMode", "type": "Expression" }, "type": "string" },
+                  "BACKFILL_DAYS": { "value": { "value": "@pipeline().parameters.M365UsageBackfillDays", "type": "Expression" }, "type": "int" },
+                  "GRAPH_FOR_HISTORY": { "value": { "value": "@pipeline().parameters.M365UsageGraphHistory", "type": "Expression" }, "type": "bool" },
+                  "TIME_BUDGET_MIN": { "value": 90, "type": "int" }
+                }
+              }
+            }
+          ],
+          "ifFalseActivities": []
+        }
+      },
+      {
         "name": "Run_Agent365_CSV_Fallback",
         "description": "Fallback for tenants without Agent 365 API access. Runs the Agents 365 Lander (Files/agent365/agents.csv -> agents_365) only when Conditionally_Run_Agent365 fails; skipped otherwise. If no CSV is present it keeps the existing agents_365 snapshot and succeeds. The processor proceeds when this activity succeeds or is skipped.",
         "type": "TridentNotebook",
@@ -358,6 +388,10 @@
     ],
     "annotations": [],
     "parameters": {
+      "EnableM365Usage": { "type": "Boolean", "defaultValue": false },
+      "M365UsageMode": { "type": "String", "defaultValue": "incremental" },
+      "M365UsageBackfillDays": { "type": "Int", "defaultValue": 30 },
+      "M365UsageGraphHistory": { "type": "Boolean", "defaultValue": false },
       "EnableOrgDataPull": {
         "type": "Boolean",
         "defaultValue": true

@@ -17,6 +17,8 @@ INPUTS = {
 }
 ORG = "Conditionally_Run_Org_Data"
 M365 = "Conditionally_Run_M365_Activity"
+M365_USAGE = "Conditionally_Run_M365_Usage"
+M365_USAGE_INGESTER = "Run_M365_Usage_Ingester"
 FEEDBACK = "Conditionally_Run_Product_Feedback"
 DEFENDER = "Conditionally_Run_Defender"
 DATAVERSE = "Conditionally_Run_Dataverse_Transcripts"
@@ -150,11 +152,13 @@ class PipelineTests(unittest.TestCase):
             self.assertLess(order.index(source), order.index(PROCESSOR))
 
     def test_loads_run_in_two_lanes_and_optional_defaults_unchanged(self):
-        # Lane 1 is the audit log then the processor; lane 2 is one load after another, so a small
-        # capacity never runs more than two notebooks at once.
+        # Lane 1 is audit, processor and optional M365 Usage; lane 2 is one load after another.
         starts = {name for name, activity in self.activities.items() if not activity["dependsOn"]}
         self.assertEqual(starts, {"Run_Audit_Log_Ingester", "Run_Licensed_Users_Ingester"})
-        self.assertEqual(self.activities.keys(), starts | {PROCESSOR} | {step for step, _, _ in LANE_2})
+        self.assertEqual(self.activities.keys(), starts | {PROCESSOR, M365_USAGE} | {step for step, _, _ in LANE_2})
+        self.assertEqual(self.activities[M365_USAGE]["dependsOn"], [
+            {"activity": PROCESSOR, "dependencyConditions": ["Succeeded"]},
+        ])
         for step, previous, conditions in LANE_2:
             self.assertEqual(
                 self.activities[step]["dependsOn"], [{"activity": previous, "dependencyConditions": conditions}], step,
@@ -169,8 +173,24 @@ class PipelineTests(unittest.TestCase):
                 "EnableProductFeedback": False,
                 "EnableDefender": False,
                 "EnableAgent365": False,
+                "EnableM365Usage": False,
+                "M365UsageMode": "incremental",
+                "M365UsageBackfillDays": 30,
+                "M365UsageGraphHistory": False,
             },
         )
+
+    def test_m365_usage_never_swallows_a_core_failure_even_when_disabled(self):
+        for enabled in (set(), {M365_USAGE}):
+            for failed in ("Run_Audit_Log_Ingester", "Run_Licensed_Users_Ingester", PROCESSOR):
+                with self.subTest(enabled=enabled, failed=failed):
+                    status, ok = self.simulate({failed: "Failed"}, enabled)
+                    self.assertEqual(status[M365_USAGE], "Skipped")
+                    self.assertFalse(ok)
+        status, ok = self.simulate({M365_USAGE_INGESTER: "Failed"}, {M365_USAGE})
+        self.assertEqual(status[PROCESSOR], "Succeeded")
+        self.assertEqual(status[M365_USAGE], "Failed")
+        self.assertFalse(ok)
 
     def test_a_failed_optional_load_does_not_stop_the_rest_of_its_lane_or_the_processor(self):
         optional = [step for step, _, _ in LANE_2 if self.activities[step]["type"] == "IfCondition"]

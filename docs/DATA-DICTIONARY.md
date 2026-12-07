@@ -30,9 +30,11 @@ exact column names below (casing and spaces matter).
 
 ## Tier model — core vs optional
 
-Optional sources must **degrade to an empty table with the correct columns** when absent, so the
-template never breaks. Each one is wrapped in `try … otherwise` and switched by its `Enable_*`
-parameter.
+Every source, core included, **degrades to an empty table with the correct columns** when absent,
+so a missing table or column never fails refresh. Core tables are recommended because most pages
+depend on them. Optional sources are also wrapped in `try … otherwise` and switched by their
+`Enable_*` parameter. If the lakehouse has no `dbo` tables at all (wrong name or no access), refresh
+still fails so the mistake is visible.
 
 | # | Dashboard table | Lakehouse Delta name | Tier | Fabric producer | SharePoint producer |
 | --- | --- | --- | --- | --- | --- |
@@ -295,6 +297,15 @@ sets the output to `dbo.copilot_org_data` and allows the overwrite, as it does o
 ---
 
 ## Optional tables
+
+### M365 Usage Analytics (Fabric only)
+
+`M365_Usage_Audit_Ingester` writes `m365_usage_events` (non-AI event ledger),
+`m365_usage_rollup` (daily operation aggregates), `ai_app_interactions`,
+`connected_ai_app_interactions` and `m365_usage_source_status`.
+They serve a separate optional report, not the main DataHub App model.
+The existing `m365_activity_daily` Graph usage-report table is unchanged.
+See the [source contract, counting and coverage rules](M365-USAGE.md#what-is-collected).
 
 ### 4. `agents_365`
 Landed into the Lakehouse by **`Copilot_Agent365_Registry_Ingester`** (the default — Graph app-only,

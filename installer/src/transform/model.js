@@ -21,6 +21,7 @@ export const MODEL_TEMPLATE = `${SETUP_DIR}/ValueLens - Fabric.pbit`;
 export const CONSUMPTION_TEMPLATE = `${SETUP_DIR}/Add Credit Consumption/Consumption Central - Fabric.pbit`;
 /** The Agent Evaluator report, vendored from microsoft/AgentEvaluator-for-Copilot-Studio. */
 export const AGENT_EVALUATOR_TEMPLATE = `${SETUP_DIR}/Add Agent Evaluator/Agent Evaluator.pbit`;
+export const M365_USAGE_TEMPLATE = `${SETUP_DIR}/Add M365 Usage/M365 Usage Analytics - Fabric.pbit`;
 
 /** The table that has an incremental refresh policy. */
 export const AUDIT_TABLE = 'Chat + Agent Interactions (Audit Logs)';
@@ -191,6 +192,29 @@ export function buildConsumptionModel(template, settings) {
   addCopilotPaygSpend(model);
   addFoundryResources(model, !!settings.resourceGraph);
   if (settings.access) addAccessScope(model, 'consumption', settings.access);
+  return { compatibilityLevel: template.compatibilityLevel, model };
+}
+
+/**
+ * Separate Import model; retain the template's native SQL and coverage guards.
+ * @param {ModelBim} template
+ * @param {{ server: string, database: string, access?: AccessSettings }} settings
+ * @returns {ModelBim}
+ */
+export function buildM365UsageModel(template, settings) {
+  const model = structuredClone(template.model);
+  setMParameter(model, 'Fabric SQL Endpoint', settings.server);
+  setMParameter(model, 'Lakehouse Name', settings.database);
+  if (settings.access) {
+    // A stale/custom template must not silently turn a fact into an unfiltered import.
+    for (const name of ['M365Usage', 'M365UserStats', 'M365CopilotSessions']) {
+      if (!model.relationships?.some((r) => r.fromTable === name && r.fromColumn === 'UserId' &&
+        r.toTable === 'EntraUsers' && r.toColumn === 'userPrincipalName' && r.isActive !== false)) {
+        throw new Error(`The M365 Usage template lacks the secured ${name} -> EntraUsers relationship.`);
+      }
+    }
+    addAccessScope(model, 'm365Usage', settings.access);
+  }
   return { compatibilityLevel: template.compatibilityLevel, model };
 }
 

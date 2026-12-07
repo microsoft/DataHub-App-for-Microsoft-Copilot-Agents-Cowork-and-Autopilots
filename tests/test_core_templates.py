@@ -16,8 +16,8 @@ TEMPLATES = (
 PAGE_COUNT = 16
 # Separate Consumption Central report shipped as an optional add-on in each path.
 ADDON = "Add Credit Consumption"
-# Separate reports from other repositories, shipped as optional add-ons.
-ADDONS = {ADDON, "Add Agent Evaluator"}
+# Separate reports packaged as optional add-ons.
+ADDONS = {ADDON, "Add Agent Evaluator", "Add M365 Usage"}
 HIDDEN_PAGES = {"licenseprioritisation"}
 VALUE_PAGE = "0a7ca92c179ad5909bba"
 VALUE_TOGGLES = ("Time Saved", "Value Table")
@@ -86,7 +86,8 @@ class CoreTemplateTests(unittest.TestCase):
     def test_exactly_two_active_templates(self):
         # sharepoint/ holds unchanged ValueLens copies; tests/test_sharepoint_templates.py checks them.
         active = {p.relative_to(ROOT) for p in ROOT.rglob("*.pbit")
-                  if "archive" not in p.parts and "sharepoint" not in p.parts and not ADDONS & set(p.parts)}
+                  if "archive" not in p.parts and "sharepoint" not in p.parts
+                  and "DataHub PowerBI" not in p.parts and not ADDONS & set(p.parts)}
         self.assertEqual(active, set(TEMPLATES))
 
     def test_portable_parts_only(self):

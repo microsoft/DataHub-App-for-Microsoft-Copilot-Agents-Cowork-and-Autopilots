@@ -41,6 +41,28 @@ Cost Management now also needs `GroupMember.Read.All` to read the Cowork populat
 Cowork credits still load but aren't attributed to a policy. Update existing installs so they get the
 updated models, notebooks and app; on Azure this also adds migration `V013`.
 
+**M365 Usage Analytics (optional, Fabric only).** The DataHub App installer can deploy a separate
+audit ingester and eight-page Power BI report/model. Off by default; Graph history requires its own
+opt-in. Events are replay-safe, other-AI records retain their identity, unobserved responses stay
+unknown, and licence/readiness signals require verified source coverage. The main model and Azure
+route are unchanged. See [setup and release-validation gates](docs/M365-USAGE.md).
+
+**Fix: the DataHub Power BI template no longer fails refresh when a source is missing.** Every
+table, core ones included, now loads empty with its expected columns when a lakehouse table or
+column is absent; for example, an older `agents_365` without `Creator Id` no longer stops refresh.
+Refresh still fails if the lakehouse has no `dbo` tables at all, so a wrong name or missing access
+stays visible.
+
+**New: DataHub Power BI template.** [`DataHub PowerBI/`](DataHub%20PowerBI/README.md) adds a
+single multi-page Power BI template that blends adoption and estimated value with credits, cost
+and spending-policy recommendations. Connect it manually to an existing DataHub Fabric lakehouse
+by entering its SQL endpoint and lakehouse name; the installer does not deploy it. Incremental
+refresh is off, so each refresh loads full history; the template is prewired, so turning it on
+needs no query edits. The [instruction guide](docs/POWER-BI-GUIDE.md) covers parameters, pages,
+org filtering, sharing and how to turn incremental refresh on. A helper,
+`scripts/Restore-DataHub-PowerBI-Defaults.py`, restores parameter defaults that a PBIT export
+cleared.
+
 **Org-scoped access: Power BI role membership is now an administrator step.** The installer and
 the Access Scope notebook no longer assign Power BI role members. They load the scope data and
 refresh the models, and an administrator assigns membership in Power BI Service > semantic model >

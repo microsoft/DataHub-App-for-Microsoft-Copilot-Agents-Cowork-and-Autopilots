@@ -65,6 +65,18 @@ export function nextSteps(config, user = {}, opts = {}) {
     vivaQueryStep(config, user),
     entraRoleStep(config, user),
     m365ExportStep(config, user),
+    ...(config.target !== 'azure' && config.modules.m365Usage ? [{
+      id: 'm365-usage-coverage',
+      title: 'Verify M365 Usage Analytics coverage',
+      why: 'API consent alone does not enable audit logs. Short or unavailable coverage must not be interpreted as inactivity or a licence-reclaim recommendation.',
+      who: 'You and a Purview administrator',
+      steps: [
+        'Confirm Purview auditing and the licences needed by your selected logs. Non-Microsoft or connected AI logs may require pay-as-you-go; the installer never enables billing.',
+        'Run the pipeline and inspect dbo.m365_usage_source_status (Source, Status, From, Through, Rows, Detail, CoverageDays) and dbo.load_log.',
+        'Use the separate M365 Usage Analytics report. Older Graph history is off unless explicitly selected in Module connections; the core audit source is unchanged.',
+      ],
+      optional: true,
+    }] : []),
   ].filter(/** @returns {s is NextStep} */ (s) => !!s);
 }
 

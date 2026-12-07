@@ -83,6 +83,7 @@ export async function fabricUninstall(ctx) {
   if (!f.workspaceId) throw new Error('Nothing is installed yet.');
   const name = f.workspaceName ?? f.workspaceId;
   ui.heading('Uninstalling DataHub App on Fabric');
+  if (config.m365Usage?.model?.id || f.notebooks?.m365Usage) ui.note('This workspace also contains M365 Usage Analytics data and its separate model/report. They are deleted only if you confirm workspace deletion below. Shared Management Activity feed subscriptions are never stopped.');
   const sure = await ui.confirm(
     f.createdWorkspace
       ? `Delete workspace "${name}" and everything in it, including the Lakehouse data?`

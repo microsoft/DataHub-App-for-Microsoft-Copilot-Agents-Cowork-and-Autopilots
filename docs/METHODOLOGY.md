@@ -1211,7 +1211,7 @@ as it can inside Fabric, the image downloads as a PNG instead.
   (default 7). `Detail As Of` on each `agents_365` row shows when.
 - **Agent types are partly inferred, and only seen through Copilot interaction records.** The
   `T_` / `U_` / `P_` agent-ID prefixes behind three categories are not documented by Microsoft
-  ([§3.3](#agent-type-classification)). The Fabric ingester pulls only the `copilotInteraction`
+  ([§3.3](#agent-type-classification)). The core Fabric ingester pulls only the `copilotInteraction`
   record type, so Teams Facilitator (`TeamCopilotInteraction`) and connected AI app
   (`ConnectedAIAppInteraction`) activity is rare or missing. Adding those record types needs no new
   permission, but it would change interaction totals, so it is not done by default. The SharePoint
@@ -1219,6 +1219,15 @@ as it can inside Fabric, the image downloads as a PNG instead.
   Query from the agent ID, name and AppIdentity only (no PlatformAgentType or workload), so more of
   their rows can land in Unclassified agents
   ([coverage by variant](DATA-DICTIONARY.md#agent-type-and-publisher)).
+
+### Optional M365 Usage Analytics
+
+The separate Fabric [M365 Usage Analytics](M365-USAGE.md) report adds allowlisted Teams, Exchange,
+file and other-AI operations without changing core totals. It counts audit records once, deduplicates
+observed prompts with stable message keys, leaves unobserved responses unknown, and labels
+active-day cohorts correctly. Other-AI activity does not establish M365 Copilot licence use.
+Inactivity, reclaim and readiness signals require fresh completed source coverage; event min/max
+dates alone do not establish coverage. See [counting and limitations](M365-USAGE.md#counting-and-limitations).
 
 ---
 

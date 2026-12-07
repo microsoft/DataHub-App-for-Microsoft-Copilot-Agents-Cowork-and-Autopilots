@@ -222,8 +222,10 @@ sign-in broker: nothing loads them when the installer runs.
 
 - **Figures may not match the official Copilot reports.** The DataHub App reads the Purview audit
   log, which isn't the authoritative source. See the [disclaimer](../README.md#disclaimer).
-- **Only `CopilotInteraction` audit records are read**, so third-party AI logged as
-  `AIAppInteraction` isn't included.
+- **Core ingestion reads only `CopilotInteraction`.** The optional Fabric
+  [M365 Usage Analytics](M365-USAGE.md) collector also reads allowlisted M365 and other-AI operations.
+  Check its source status and [replay/repair guidance](M365-USAGE.md#replay-failure-and-repair);
+  empty content does not prove optional AI logging is enabled.
 - **Per-user Copilot Studio credits are best effort.** They come from an undocumented API route,
   and the flow only sees environments with credits allocated. Exports, where you add them, win.
 - **On a large tenant, audit records that arrive more than 3 days late are missed.** See

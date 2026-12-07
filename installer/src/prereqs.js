@@ -398,6 +398,24 @@ export async function checkPrereqs(ctx, opts = {}) {
           : { status: 'missing', detail: 'No Power BI Pro or Premium Per User licence is assigned to you.' };
       },
     ),
+    ...(config.modules.m365Usage && !azure ? [guard(
+      {
+        id: 'm365-usage-audit',
+        label: 'M365 Usage Analytics: ActivityFeed.Read and Purview auditing',
+        neededFor: 'Selected M365 and AI audit operations, independent of the core audit source.',
+        howTo: `Grant Office 365 Management APIs > ActivityFeed.Read application permission and admin consent. A Compliance Administrator must enable auditing in Purview: ${PURVIEW_AUDIT_URL}. Some AI logs require licensing or pay-as-you-go. The installer never enables billing; permission alone does not guarantee coverage.`,
+      },
+      async () => {
+        if (!config.app.servicePrincipalId) return { status: 'unknown', detail: 'Checked after the app exists. Logging, licensing and source coverage must also be verified.' };
+        const sp = await api.graph.findServicePrincipal(MANAGEMENT_API_APP_ID);
+        const role = sp?.appRoles?.find((/** @type {{ value: string }} */ r) => r.value === MANAGEMENT_API_ROLE);
+        const grants = await api.graph.appRoleAssignments(config.app.servicePrincipalId);
+        const granted = role && grants.some((/** @type {{ resourceId: string, appRoleId: string }} */ a) => a.resourceId === sp.id && a.appRoleId === role.id);
+        return granted
+          ? { status: 'met', detail: 'Feed consent is present. Inspect m365_usage_source_status after collection to verify actual logging availability and coverage.' }
+          : { status: 'missing', detail: 'The add-on always needs ActivityFeed.Read, including when the core audit source is Graph.' };
+      },
+    )] : []),
     guard(
       {
         id: 'copilot-licences',

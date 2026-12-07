@@ -185,7 +185,7 @@ export const itemRef = (ref) => `(ref ${ref})`;
  * @param {import('../config.js').InstallConfig} config
  * @param {import('../config.js').ModelConfig} m
  */
-export const modelKey = (config, m) => (m === config.consumption?.model ? 'consumption' : m === config.agentEvaluator?.model ? 'agentEvaluator' : 'main');
+export const modelKey = (config, m) => (m === config.m365Usage?.model ? 'm365Usage' : m === config.consumption?.model ? 'consumption' : m === config.agentEvaluator?.model ? 'agentEvaluator' : 'main');
 
 /**
  * Creates a workspace item so that a run stopped part-way through doesn't leave a stray copy. The
@@ -533,6 +533,7 @@ export function notebookSettings(ctx, nb) {
   if (nb.key === 'accessScope') values = { MODE: 'all' };
   /** @type {Record<string, string> | undefined} */
   let expressions = nb.expressions;
+  if (nb.key === 'm365Usage') expressions = { GRAPH_FOR_HISTORY: 'False' };
   if (nb.key === 'studioConsumption') {
     expressions = { ...expressions, ENABLE_COST_MANAGEMENT: config.dataSources.copilotCost === 'api' ? 'True' : 'False' };
     values = { ...(values ?? {}), COWORK_GROUP_IDS: config.dataSources.copilotCost === 'api' ? (config.consumption.coworkGroupIds ?? []).join(',') : '' };
@@ -956,6 +957,8 @@ export function pipelineSignature(config) {
   if (consumptionModelDeployed(config)) parts.push(`consumption=${config.consumption.model.id}`);
   if (agentEvaluatorOn(config)) parts.push('agentEvaluator');
   if (agentEvaluatorModelDeployed(config)) parts.push(`ae=${config.agentEvaluator.model.id}`);
+  if (m365UsageModelDeployed(config)) parts.push(`m365Usage=${config.m365Usage.model.id}`);
+  if (config.modules.m365Usage) parts.push(`m365UsageHistory=${config.m365Usage.graphHistory === true}`);
   if (routerWanted(config.dataSources)) parts.push('router');
   if (workdayOn(config)) parts.push('workday');
   if (agent365Csv(config)) parts.push('agent365=csv');
@@ -1022,6 +1025,10 @@ export const agentEvaluatorOn = (config) => !!(config.modules.agentEvaluator && 
 export const agentEvaluatorModelDeployed = (config) =>
   !!(config.modules.agentEvaluator && modelDeployed(config) && config.agentEvaluator?.model?.id && config.agentEvaluator.model.bound);
 
+/** @param {import('../config.js').InstallConfig} config */
+export const m365UsageModelDeployed = (config) =>
+  config.target !== 'azure' && !!(config.modules.m365Usage && modelDeployed(config) && config.m365Usage?.model?.id && config.m365Usage.model.bound);
+
 /**
  * What the pipeline is built from, for this install.
  * @param {import('../config.js').InstallConfig} config
@@ -1040,6 +1047,8 @@ export function pipelineSettings(config) {
     consumptionModelId: consumptionModelDeployed(config) ? config.consumption.model.id : undefined,
     agentTranscripts: agentEvaluatorOn(config),
     agentEvaluatorModelId: agentEvaluatorOn(config) && agentEvaluatorModelDeployed(config) ? config.agentEvaluator.model.id : undefined,
+    m365UsageModelId: m365UsageModelDeployed(config) ? config.m365Usage.model.id : undefined,
+    m365UsageGraphHistory: config.m365Usage.graphHistory === true,
     uploadRouter: routerWanted(config.dataSources),
     workday: workdayOn(config),
     agent365Csv: agent365Csv(config),
