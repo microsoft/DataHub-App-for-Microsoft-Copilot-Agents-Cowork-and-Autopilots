@@ -187,6 +187,23 @@ class DataHubPowerBIDefaultTests(unittest.TestCase):
                         self.assertEqual(values, [allowed[(entity, column)]], name)
         self.assertEqual(found, {("Group By", "Attribute"): 3, ("Cowork Period", "Period"): 2})
 
+    def test_distributed_template_never_counts_the_latest_day_loaded_as_complete(self):
+        # Each load reads up to the minute it starts, so a week ending on the latest day
+        # loaded is a part week and would read as a fall. Same rule as the app's trends.
+        template = Path(__file__).resolve().parents[1] / "DataHub PowerBI" / "DataHub PowerBI Template.pbit"
+        expected = {
+            **{("Settings", f"Complete Week ({s})"): "VAR _ThroughDate = MIN(_DataEnd, TODAY()) - 1"
+               for s in ("Audit", "Feedback", "GitHub", "Studio", "Foundry")},
+            **{("CoworkBilling", m): "VAR _Cap = MIN( _AuditMax, TODAY() ) - 1"
+               for m in ("Cowork Value Hours per Week", "Cowork Value Strip Note")},
+        }
+        with zipfile.ZipFile(template) as archive:
+            model = json.loads(archive.read("DataModelSchema"))["model"]
+        measures = {(t["name"], m["name"]): RESTORE.text(m["expression"])
+                    for t in model["tables"] for m in t.get("measures", [])}
+        for key, line in expected.items():
+            self.assertIn(line, measures[key], key)
+
     def test_restores_both_query_copies_preserving_everything_else(self):
         original = fixture()
         rebuilt, changed, label_removed = RESTORE.build(original)

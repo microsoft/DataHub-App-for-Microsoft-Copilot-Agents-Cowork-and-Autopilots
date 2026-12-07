@@ -46,6 +46,10 @@ With Copilot Cost Management on, its summary and source cards now say Cost Manag
 instead. A skipped source whose page another source still fills says its visuals stay empty, not the
 whole page.
 
+**Fixed: the DataHub Power BI template no longer counts the latest day loaded as complete.** After
+a refresh on a Sunday, the week's trends and Cowork's hours per week took that part Sunday as a
+whole day, so the week read low. As in the app, a week now counts once the next day has loaded.
+
 **M365 Usage Analytics (optional, Fabric only).** The DataHub App installer can deploy a separate
 audit ingester and eight-page Power BI report/model. Off by default; Graph history requires its own
 opt-in. Events are replay-safe, other-AI records retain their identity, unobserved responses stay

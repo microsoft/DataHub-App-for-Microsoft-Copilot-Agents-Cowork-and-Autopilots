@@ -79,7 +79,8 @@ refresh. Refresh still fails if the lakehouse has no `dbo` tables at all, which
 usually means a wrong lakehouse name or no access. A blank visual is not proof
 of zero usage. The Group By slicers open on **All users** and the Cowork Period
 slicer on **Current period (4 weeks)**, so pages show data even without org
-attributes.
+attributes. Weekly trends show whole weeks only. As in the app, the latest day
+loaded is treated as a part day, so a week appears once the next day has loaded.
 
 **Cowork credits without Viva.** Viva Insights is optional. The Cost Management
 API tables fill every week Viva doesn't have, and API policies fill any Viva
