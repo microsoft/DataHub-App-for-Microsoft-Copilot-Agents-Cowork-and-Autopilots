@@ -47,6 +47,20 @@ opt-in. Events are replay-safe, other-AI records retain their identity, unobserv
 unknown, and licence/readiness signals require verified source coverage. The main model and Azure
 route are unchanged. See [setup and release-validation gates](docs/M365-USAGE.md).
 
+**New: the DataHub Power BI template reads Cowork credits from the Cost Management API.** Viva
+Insights is now optional for Cowork / Work IQ credits: the API tables fill the weeks Viva lacks,
+and API spending policies fill any Viva doesn't have. Viva's weeks win, so nothing is counted
+twice, and the week still in progress waits for a later run. A disabled API policy keeps its name
+but adds no allowance. Credits the API splits across services
+are flagged as estimates, and the Credits chart subtitle says so. See
+[Power BI guide](docs/POWER-BI-GUIDE.md#source-coverage). The previous template, which needs Viva
+for Cowork credits, moves to `DataHub PowerBI/archive/`.
+
+**Fixed: DataHub Power BI cost pages showed 0 without org data.** The Group By slicers saved
+"Organisation", which tenants without org attributes don't have, so every visual on the page
+filtered to nothing. They now open on "All users", and the Cowork Period slicer opens on
+"Current period (4 weeks)" rather than a fixed "All history" length.
+
 **Fix: the DataHub Power BI template no longer fails refresh when a source is missing.** Every
 table, core ones included, now loads empty with its expected columns when a lakehouse table or
 column is absent; for example, an older `agents_365` without `Creator Id` no longer stops refresh.
