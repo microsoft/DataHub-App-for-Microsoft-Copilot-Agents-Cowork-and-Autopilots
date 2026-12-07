@@ -26,6 +26,9 @@ class Settings:
     sql_reader_client_id: str = ""
     sample_data: bool = False
     cost_management: bool = False
+    # Cowork group object IDs (comma- or semicolon-separated): the Cowork population when spending policies can't
+    # be read. Checked by the cost_management job, so a bad ID fails only that job.
+    cowork_group_ids: str = ""
     azure_ai_subscription: str = ""
     payg_subscriptions: tuple = ()
     drop_site_id: str = ""
@@ -81,6 +84,7 @@ class Settings:
             sql_reader_client_id=env.get("VALUELENS_SQL_READER_CLIENT_ID", ""),
             sample_data=(env.get("VALUELENS_SAMPLE_DATA") or "").strip().lower() in ("true", "1", "yes"),
             cost_management=_bool(env, "VALUELENS_COST_MANAGEMENT", False),
+            cowork_group_ids=(env.get("VALUELENS_COWORK_GROUP_IDS") or "").strip(),
             azure_ai_subscription=(env.get("VALUELENS_AZURE_AI_SUBSCRIPTION") or "").strip(),
             payg_subscriptions=tuple(s.strip() for s in (env.get("VALUELENS_PAYG_SUBSCRIPTIONS") or "").split(",")
                                      if s.strip()),

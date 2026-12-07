@@ -10,6 +10,7 @@ import { ConcentrationPanel } from "@/components/concentration-panel";
 import { stageAnchor } from "@/components/destinations";
 import { ChartPanel } from "@/components/report-panels";
 import { Section } from "@/components/section";
+import { useFilterContext } from "@/hooks/filter.context";
 import { useTableQuery } from "@/hooks/use-table-query";
 import { useValueAssumptions } from "@/hooks/value-assumptions.context";
 import { treatAs } from "@/lib/dax-filters";
@@ -27,10 +28,12 @@ const spec = ladderSpec();
  * Expert-equivalent hours per person in the last full month, by how often
  * people used Copilot that month, and how much of those hours the busiest
  * people account for. Both read the same month, under the page's effort
- * scenario.
+ * scenario. Under Activity = Cowork both count Cowork alone.
  */
 export function ValueByHabitStage() {
     const { scenario } = useValueAssumptions();
+    const { filters, applicable } = useFilterContext();
+    const product = applicable.includes("audience") && filters.audience === "cowork" ? "Cowork" : "Copilot";
     const extra = useMemo(() => [treatAs("'Effort Scenario'[Scenario]", [scenario])], [scenario]);
     const result = useTableQuery(source, extra);
 
@@ -64,7 +67,7 @@ export function ValueByHabitStage() {
                     emptyDescription={
                         active
                             ? `Every habit held fewer than ${MIN_PEOPLE} people in ${month}, too few to show.`
-                            : "Nobody used Copilot in the last full month the selected dates reach."
+                            : `Nobody used ${product} in the last full month the selected dates reach.`
                     }
                 />
                 <ConcentrationPanel
@@ -79,7 +82,7 @@ export function ValueByHabitStage() {
                 />
             </div>
             <p className={cn(SMALL, "max-w-[90ch] text-muted-foreground")}>
-                Comparison, not cause. Heavier users may simply have more work that suits Copilot.
+                Comparison, not cause. Heavier users may simply have more work that suits {product}.
                 {hidden.length > 0 &&
                     ` ${hidden.join(", ")} ${hidden.length === 1 ? "isn't" : "aren't"} shown: fewer than ${MIN_PEOPLE} people.`}
             </p>

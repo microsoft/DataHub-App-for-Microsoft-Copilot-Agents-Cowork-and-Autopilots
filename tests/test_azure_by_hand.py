@@ -891,6 +891,7 @@ PUTS = [  # The page's other puts, as it has them: what's run, with yours filled
     (dataset("model", "Analytics Hub Model"), None, "var model = 'model-1'"),
     ("put sampleData true", None, "param sampleData = true"),
     ("put copilotCostManagement true", None, "param copilotCostManagement = true"),
+    ("put coworkGroupIds '<id>,<id>'", "put coworkGroupIds 'g-1,g-2'", "param coworkGroupIds = 'g-1,g-2'"),
     ("put askMode create", None, "param askMode = 'create'"),
     ("put auditHistoryDays 90", None, "param auditHistoryDays = 90"),
     ("put runSchedule '0 6 * * *'", None, "param runSchedule = '0 6 * * *'"),

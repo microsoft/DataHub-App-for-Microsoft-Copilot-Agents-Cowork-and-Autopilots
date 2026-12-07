@@ -63,6 +63,23 @@ describe("adoptionTrendHeadline", () => {
         expect(adoptionTrendHeadline("sessions", plenty)(table(trendColumns, []))).toBeUndefined();
         expect(adoptionTrendHeadline("hours", plenty)(table(trendColumns, [trend.rows[0]]))).toBeUndefined();
     });
+
+    it("follows Cowork's own series under Cowork", () => {
+        const coworkColumns = [WEEK, "Used Cowork", "Cowork", "All Sessions", "Hours"];
+        const cowork = table(coworkColumns, [
+            ["2026-05-04T00:00:00", 12, 2.5, 30, 6.5],
+            ["2026-05-11T00:00:00", 21, 2.2, 46, 9.9],
+            ["2026-05-18T00:00:00", 18, 2.8, 50, 8.1],
+        ]);
+
+        expect(adoptionTrendHeadline("users", plenty, true)(cowork)).toBe(
+            "People using Cowork peaked in the week of 11 May 2026, at 21.",
+        );
+        expect(adoptionTrendHeadline("sessionsPerUser", plenty, true)(cowork)).toBe(
+            "Cowork sessions per user peaked in the week of 18 May 2026, at 2.8.",
+        );
+        expect(adoptionTrendHeadline("sessions", plenty, true)(cowork)).toBe("Sessions peaked in the week of 18 May 2026, at 50.");
+    });
 });
 
 describe("habitMixHeadline", () => {

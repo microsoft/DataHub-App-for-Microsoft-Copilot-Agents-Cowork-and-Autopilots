@@ -7,11 +7,12 @@
 
 import { forwardRef } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DataTable, VisualTheme } from "@microsoft/fabric-visuals-core";
 import { DataToContext } from "@/hooks/data-to.context";
+import { onlyStages, pageStages, StageFilterContext, type StageFilter } from "@/hooks/stage-filter.context";
 import { ThemeContext } from "@/hooks/theme.context";
-import { ChartPanel } from "./report-panels";
+import { ChartPanel, NoteCard } from "./report-panels";
 
 const { downloadTableCsv, captureChart, copyOrDownloadImage } = vi.hoisted(() => ({
     downloadTableCsv: vi.fn(),
@@ -120,5 +121,41 @@ describe("ChartPanel actions", () => {
         renderChart();
         await choose("Copy as image");
         expect(screen.getByRole("status")).toHaveTextContent("Downloaded");
+    });
+});
+
+describe("NoteCard", () => {
+    beforeEach(() => window.localStorage.clear());
+
+    function renderNote(filter: StageFilter) {
+        return render(
+            <StageFilterContext.Provider value={filter}>
+                <NoteCard title="How this is worked out" notes={[{ term: "Rate", text: "$35 an hour" }]} />
+            </StageFilterContext.Provider>,
+        );
+    }
+
+    const details = () => document.querySelector("details") as HTMLDetailsElement;
+
+    it("opens again on its own page once opened there, and nowhere else", () => {
+        const first = renderNote(pageStages("cost-vs-value"));
+        expect(details().open).toBe(false);
+        act(() => {
+            details().open = true;
+            details().dispatchEvent(new Event("toggle"));
+        });
+        expect(screen.getByRole("article")).toHaveAttribute("data-export");
+        first.unmount();
+
+        const again = renderNote(pageStages("cost-vs-value"));
+        expect(details().open).toBe(true);
+        again.unmount();
+
+        for (const filter of [pageStages("estimated-value"), onlyStages(["cost-vs-value"])]) {
+            const other = renderNote(filter);
+            expect(details().open).toBe(false);
+            expect(screen.getByRole("article")).not.toHaveAttribute("data-export");
+            other.unmount();
+        }
     });
 });

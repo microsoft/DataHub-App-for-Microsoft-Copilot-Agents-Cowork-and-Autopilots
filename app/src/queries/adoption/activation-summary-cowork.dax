@@ -1,0 +1,48 @@
+DEFINE
+    // Cowork's population: everyone in a spending policy with Cowork on, or,
+    // without one, in the installer's Cowork groups, as of the latest
+    // snapshot. Only org filters reach it; dates, license and activity don't.
+    MEASURE 'Cowork Policy Members'[ValueLens Cowork Population] =
+        CALCULATE(
+            DISTINCTCOUNT('Cowork Policy Members'[user_id]),
+            KEEPFILTERS('Cowork Policy Members'[is_current] = TRUE())
+        )
+    // Members with Cowork activity inside the filters. A member without a UPN
+    // can't be matched to activity, so counts as inactive.
+    MEASURE 'Cowork Policy Members'[ValueLens Cowork Population Active] =
+        VAR CoworkMembers =
+            CALCULATETABLE(
+                VALUES('Cowork Policy Members'[user_principal_name]),
+                KEEPFILTERS('Cowork Policy Members'[is_current] = TRUE()),
+                KEEPFILTERS('Cowork Policy Members'[user_principal_name] <> BLANK())
+            )
+        RETURN
+            CALCULATE(
+                DISTINCTCOUNT('Chat + Agent Interactions (Audit Logs)'[Audit_UserId]),
+                KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Is Usage Row] = TRUE()),
+                KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Is_Cowork] = TRUE()),
+                KEEPFILTERS(TREATAS(CoworkMembers, 'Chat + Agent Interactions (Audit Logs)'[Audit_UserId]))
+            )
+EVALUATE
+VAR Population = [ValueLens Cowork Population]
+VAR Active = [ValueLens Cowork Population Active]
+VAR Users = [Cowork Users]
+RETURN
+    ROW(
+        "Cowork Population", Population,
+        "Cowork Active", Active,
+        "Cowork Inactive", IF(NOT ISBLANK(Population), MAX(0, Population - Active)),
+        "Cowork Active Pct", DIVIDE(Active, Population),
+        "Cowork Users", Users,
+        // People with Cowork activity who aren't in the population.
+        "Cowork Outside", MAX(0, Users - Active),
+        "Population As Of", CALCULATE(MAX('Cowork Policy Members'[last_seen_date]), REMOVEFILTERS('Cowork Policy Members')),
+        // Where the current members came from: "api" (spending policies) or
+        // "groups" (the installer's Cowork groups). Each load writes one.
+        "Population Source",
+            CALCULATE(
+                CONCATENATEX(VALUES('Cowork Policy Members'[source]), 'Cowork Policy Members'[source], ","),
+                KEEPFILTERS('Cowork Policy Members'[is_current] = TRUE()),
+                REMOVEFILTERS('Cowork Policy Members')
+            )
+    )

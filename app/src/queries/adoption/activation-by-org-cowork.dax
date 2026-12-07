@@ -1,0 +1,35 @@
+DEFINE
+    // As in activation-summary-cowork.dax: the Cowork population, and the
+    // part of it with Cowork activity inside the filters.
+    MEASURE 'Cowork Policy Members'[ValueLens Cowork Population] =
+        CALCULATE(
+            DISTINCTCOUNT('Cowork Policy Members'[user_id]),
+            KEEPFILTERS('Cowork Policy Members'[is_current] = TRUE())
+        )
+    MEASURE 'Cowork Policy Members'[ValueLens Cowork Population Active] =
+        VAR CoworkMembers =
+            CALCULATETABLE(
+                VALUES('Cowork Policy Members'[user_principal_name]),
+                KEEPFILTERS('Cowork Policy Members'[is_current] = TRUE()),
+                KEEPFILTERS('Cowork Policy Members'[user_principal_name] <> BLANK())
+            )
+        RETURN
+            CALCULATE(
+                DISTINCTCOUNT('Chat + Agent Interactions (Audit Logs)'[Audit_UserId]),
+                KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Is Usage Row] = TRUE()),
+                KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Is_Cowork] = TRUE()),
+                KEEPFILTERS(TREATAS(CoworkMembers, 'Chat + Agent Interactions (Audit Logs)'[Audit_UserId]))
+            )
+EVALUATE
+FILTER(
+    SUMMARIZECOLUMNS(
+        'Chat + Agent Org Data'[Organization],
+        "Cowork Active", [ValueLens Cowork Population Active],
+        // Blank, not zero, where the org has no members, so it drops out.
+        "Cowork Inactive",
+            VAR Population = [ValueLens Cowork Population]
+            RETURN IF(NOT ISBLANK(Population), MAX(0, Population - [ValueLens Cowork Population Active]))
+    ),
+    NOT ISBLANK('Chat + Agent Org Data'[Organization])
+)
+ORDER BY [Cowork Active] DESC

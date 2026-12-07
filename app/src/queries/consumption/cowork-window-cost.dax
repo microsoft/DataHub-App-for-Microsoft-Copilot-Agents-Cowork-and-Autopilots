@@ -28,9 +28,42 @@ DEFINE
                 NOT ISBLANK(Used),
                 Prepaid * [Cowork Prepaid Rate Value] + (Used - Prepaid) * [Cowork PAYG Rate Value]
             )
+    // The Cowork service alone, without Work IQ: zero when the dates hold
+    // only Work IQ credits. Its cost is its share of the priced credits, so
+    // the pack is shared by both services in proportion.
+    MEASURE 'Settings'[ValueLens Cowork Service Window Credits] =
+        VAR Lo = [Reporting Start]
+        VAR Hi = [Reporting End]
+        RETURN
+            IF(
+                NOT ISBLANK([ValueLens Cowork Window Credits]),
+                COALESCE(
+                    CALCULATE(
+                        SUM('CreditsWeekly'[CreditsUsed]),
+                        REMOVEFILTERS('Date'),
+                        KEEPFILTERS(
+                            FILTER(
+                                ALL('CreditsWeekly'[MetricDate]),
+                                'CreditsWeekly'[MetricDate] >= Lo && 'CreditsWeekly'[MetricDate] <= Hi
+                            )
+                        ),
+                        KEEPFILTERS('CreditsWeekly'[ServiceName] = "Cowork")
+                    ),
+                    0
+                )
+            )
+    MEASURE 'Settings'[ValueLens Cowork Service Window Cost] =
+        VAR Used = [ValueLens Cowork Window Credits]
+        RETURN
+            IF(
+                NOT ISBLANK(Used),
+                DIVIDE([ValueLens Cowork Window Cost] * [ValueLens Cowork Service Window Credits], Used, 0)
+            )
 EVALUATE
 ROW(
     "Credits", [ValueLens Cowork Window Credits],
     "Prepaid Credits", [ValueLens Cowork Window Prepaid],
-    "Cost", [ValueLens Cowork Window Cost]
+    "Cost", [ValueLens Cowork Window Cost],
+    "Cowork Credits", [ValueLens Cowork Service Window Credits],
+    "Cowork Cost", [ValueLens Cowork Service Window Cost]
 )

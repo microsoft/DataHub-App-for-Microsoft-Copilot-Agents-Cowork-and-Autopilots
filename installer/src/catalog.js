@@ -516,6 +516,12 @@ export function notebooksFor(modules, opts = {}) {
 }
 
 /**
+ * Graph application permissions for Copilot Cost Management (copilotCost=api): the beta reports and policies,
+ * and group members to expand the spending policies' groups into the Cowork population.
+ */
+export const COST_MANAGEMENT_PERMISSIONS = ['CopilotCostManagement.Read.All', 'GroupMember.Read.All'];
+
+/**
  * Graph application permissions the app registration needs, de-duplicated and sorted.
  * Org data's User.Read.All is always included, because org data is always collected.
  * Agent 365 from its CSV export needs none of the registry's permissions. The `auto` audit source
@@ -532,7 +538,7 @@ export function permissionsFor(modules, dataSources, source = 'graph') {
     for (const p of MODULES[id].permissions) set.add(p);
   }
   if (source === 'auto') set.add(SENTINEL_PERMISSION);
-  if (modules.consumption && dataSources?.copilotCost === 'api') set.add('CopilotCostManagement.Read.All');
+  if (modules.consumption && dataSources?.copilotCost === 'api') for (const p of COST_MANAGEMENT_PERMISSIONS) set.add(p);
   return [...set].sort();
 }
 

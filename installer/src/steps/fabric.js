@@ -536,6 +536,7 @@ export function notebookSettings(ctx, nb) {
   if (nb.key === 'm365Usage') expressions = { GRAPH_FOR_HISTORY: 'False' };
   if (nb.key === 'studioConsumption') {
     expressions = { ...expressions, ENABLE_COST_MANAGEMENT: config.dataSources.copilotCost === 'api' ? 'True' : 'False' };
+    values = { ...(values ?? {}), COWORK_GROUP_IDS: config.dataSources.copilotCost === 'api' ? (config.consumption.coworkGroupIds ?? []).join(',') : '' };
   }
   if (nb.key === 'resourceGraph') {
     const rg = normaliseResourceGraph(config.resourceGraph);

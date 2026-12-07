@@ -75,8 +75,38 @@ export function overlapSpan(a: DateSpan | undefined, b: DateSpan | undefined): D
     return from <= to ? { from, to } : undefined;
 }
 
+function daysBetween(from: string, to: string): number {
+    return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
 export function spanDays(span: DateSpan): number {
-    return Math.round((Date.parse(`${span.to}T00:00:00Z`) - Date.parse(`${span.from}T00:00:00Z`)) / 86_400_000) + 1;
+    return daysBetween(span.from, span.to) + 1;
+}
+
+/** The ISO date `days` after `date`; before it when negative. */
+export function addDays(date: string, days: number): string {
+    return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** A Sunday: weeks run Sunday to Saturday, as Consumption Central's credit weeks do. */
+export const WEEK_ANCHOR = "2023-01-01";
+
+/**
+ * The whole weeks inside a span, each starting on `anchor` or a multiple of
+ * seven days from it, or undefined when no whole week fits. Partial weeks at
+ * either end would make a weekly average read low.
+ */
+export function completeWeeks(span: DateSpan | undefined, anchor: string = WEEK_ANCHOR): DateSpan | undefined {
+    if (!span) return undefined;
+    const mod7 = (days: number) => ((days % 7) + 7) % 7;
+    const late = mod7(daysBetween(anchor, span.from));
+    const from = late === 0 ? span.from : addDays(span.from, 7 - late);
+    const to = addDays(span.to, -mod7(daysBetween(anchor, span.to) - 6));
+    return from <= to ? { from, to } : undefined;
+}
+
+export function spanWeeks(span: DateSpan): number {
+    return spanDays(span) / 7;
 }
 
 /** An average calendar month, so a licence's monthly price can be spread over any run of days. */
@@ -130,10 +160,11 @@ export type SourceValues = ReadonlyMap<string, Partial<Record<Scenario, number>>
  */
 export const UNLICENSED_CHAT = "Unlicensed Copilot Chat";
 
-export function readSourceValues(table: DataTable | undefined): SourceValues {
+/** Each source's value, or with `"Hours"` its expert-equivalent hours, under each scenario. */
+export function readSourceValues(table: DataTable | undefined, column: "Value" | "Hours" = "Value"): SourceValues {
     const values = new Map<string, Partial<Record<Scenario, number>>>();
     if (!table) return values;
-    const [source, licence, scenario, value] = ["Source", "Licence", "Scenario", "Value"].map((name) =>
+    const [source, licence, scenario, value] = ["Source", "Licence", "Scenario", column].map((name) =>
         columnIndex(table, name),
     );
     for (const row of table.rows) {
@@ -168,6 +199,11 @@ function sum(parts: readonly (number | undefined)[]): number | undefined {
 /** Value over cost, when both are known and there is a cost to cover. */
 export function returnOn(value: number | undefined, cost: number | undefined): number | undefined {
     return value === undefined || cost === undefined || cost <= 0 ? undefined : value / cost;
+}
+
+/** An amount a week, over `weeks` whole weeks, when both are known. */
+export function perWeek(amount: number | undefined, weeks: number | undefined): number | undefined {
+    return amount === undefined || !weeks ? undefined : amount / weeks;
 }
 
 /** Each cost in the value's currency. A credit cost is undefined when Consumption Central isn't set up. */
@@ -212,6 +248,59 @@ export function compare(values: SourceValues, costs: Costs, scenario: Scenario, 
     };
 }
 
+/** The activity source Cowork's work is recorded under. */
+export const COWORK_SOURCE = "Cowork";
+
+/** Cowork's credits against Cowork's own work, over whole weeks, as the Cowork filter shows it. */
+export interface CoworkComparison {
+    /** Whole weeks compared; undefined when the dates hold no whole week. */
+    weeks: number | undefined;
+    /** Cowork's expert-equivalent hours and their value, under the chosen scenario. */
+    hours: number | undefined;
+    value: number | undefined;
+    /** Cowork credits alone, in the value's currency. */
+    cost: number | undefined;
+    /** Value over cost, under the chosen scenario, then the conservative and optimistic ones. */
+    ratio: number | undefined;
+    low: number | undefined;
+    high: number | undefined;
+    hoursPerWeek: number | undefined;
+    valuePerWeek: number | undefined;
+    costPerWeek: number | undefined;
+    /** Cost over hours: what each hour must be worth for Cowork to cover its cost. */
+    breakEvenRate: number | undefined;
+}
+
+/**
+ * Cowork's figures alone: its value and hours against its credits, and each
+ * a week when the dates hold whole weeks. `values` and `hours` come from
+ * `readSourceValues` with each column.
+ */
+export function compareCowork(
+    values: SourceValues,
+    hours: SourceValues,
+    cost: number | undefined,
+    scenario: Scenario,
+    weeks: number | undefined,
+): CoworkComparison {
+    const own = values.get(COWORK_SOURCE);
+    const value = own?.[scenario];
+    const worked = hours.get(COWORK_SOURCE)?.[scenario];
+    return {
+        weeks,
+        hours: worked,
+        value,
+        cost,
+        ratio: returnOn(value, cost),
+        low: returnOn(own?.Conservative, cost),
+        high: returnOn(own?.Optimistic, cost),
+        hoursPerWeek: perWeek(worked, weeks),
+        valuePerWeek: perWeek(value, weeks),
+        costPerWeek: perWeek(cost, weeks),
+        breakEvenRate: cost === undefined || worked === undefined || worked <= 0 ? undefined : cost / worked,
+    };
+}
+
 export type PairId = "licences" | "studio" | "cowork";
 
 /**
@@ -228,7 +317,7 @@ export const PAIRS: readonly { id: PairId; cost: string; source: string; value: 
         chart: "Licences → Licensed users' Copilot",
     },
     { id: "studio", cost: "Copilot Studio credits", source: "Agents", value: "Agents", chart: "Studio credits → Agents" },
-    { id: "cowork", cost: "Cowork / Work IQ credits", source: "Cowork", value: "Cowork", chart: "Cowork credits → Cowork" },
+    { id: "cowork", cost: "Cowork credits", source: COWORK_SOURCE, value: "Cowork", chart: "Cowork credits → Cowork" },
 ];
 
 export interface PairLine {

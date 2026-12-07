@@ -7,6 +7,7 @@
 
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { connection, FORMAT_HOURS, FORMAT_WHOLE } from "../shared";
+import coworkQuery from "./organization-value-cowork.dax?raw";
 import query from "./organization-value.dax?raw";
 
 export const ORGANIZATION_COLUMN = "Chat + Agent Org DataOrganization";
@@ -25,6 +26,17 @@ const columnMetadata: ColumnMetadataMap = {
     "[AI Assisted Value]": { name: "AI Assisted Value", displayName: "Estimated value", format: FORMAT_WHOLE },
 };
 
+const coworkColumnMetadata: ColumnMetadataMap = {
+    "Chat + Agent Org Data[Organization]": { name: ORGANIZATION_COLUMN, displayName: "Organization" },
+    "[Active Users]": { name: "Active Users", displayName: "Active users", format: FORMAT_WHOLE },
+    "[Expert Equivalent Hours]": {
+        name: "Expert Equivalent Hours",
+        displayName: "Expert-equivalent hours",
+        format: FORMAT_HOURS,
+    },
+    "[AI Assisted Value]": { name: "AI Assisted Value", displayName: "Estimated value", format: FORMAT_WHOLE },
+};
+
 /**
  * Organization contribution to the estimate, kept as a grid rather than a
  * second bar chart.
@@ -32,7 +44,10 @@ const columnMetadata: ColumnMetadataMap = {
  * The grid keeps users, weekly hours and value visible together instead of
  * asking the reader to reconcile a duplicate ranked bar with the task-group
  * chart above it. The query keeps the organizations with the most value.
+ * Under Cowork it reads total hours, for the page to divide by its whole weeks.
  */
-export function organizationValue() {
-    return { connection, query, columnMetadata };
+export function organizationValue({ cowork = false }: { cowork?: boolean } = {}) {
+    return cowork
+        ? { connection, query: coworkQuery, columnMetadata: coworkColumnMetadata }
+        : { connection, query, columnMetadata };
 }

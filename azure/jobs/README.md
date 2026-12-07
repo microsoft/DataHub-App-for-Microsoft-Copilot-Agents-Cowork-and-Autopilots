@@ -14,7 +14,7 @@ in step with the Fabric notebooks by the golden tests in `tests/`. No Spark or J
 | collect | Licensed users (`Reports.Read.All`), then Copilot interactions from the Purview audit log (`AuditLogsQuery.Read.All`) | core |
 | | Org data from `/users` (`User.Read.All`) | orgData |
 | | Microsoft 365 daily activity reports (`Reports.Read.All`) | m365Activity |
-| | Copilot Studio credits and Viva (Copilot Chat) credits from the drop folder; Azure AI spend, tokens and Copilot pay-as-you-go from Azure Resource Manager | consumption |
+| | Copilot Studio credits and Viva (Copilot Chat) credits from the drop folder; Azure AI spend, tokens and Copilot pay-as-you-go from Azure Resource Manager; with `VALUELENS_COST_MANAGEMENT`, Copilot Cost Management and the Cowork population from Microsoft Graph (`CopilotCostManagement.Read.All`, `GroupMember.Read.All`, `User.Read.All`) | consumption |
 | | The Agent 365 registry, from the newest CSV export in the drop folder | agent365 |
 | | Product feedback, from every CSV export in the drop folder | productFeedback |
 | | Workday org data, from the newest CSV export in the drop folder, after the org data | workday (a data source, with orgData) |
@@ -144,6 +144,22 @@ on its own, and the others still run.
     subscription.
   - The block of pure helpers is a verbatim copy of the one in `pull_azure_ai.py` and the notebook,
     and `tests/test_azure_ai_collectors.py` keeps the copies identical.
+- **cost_management** (`collect/cost_management.py`) runs when `VALUELENS_COST_MANAGEMENT` is `true`,
+  except in demo mode. It reads the Microsoft Graph beta Copilot Cost Management API with the client
+  in `valuelens_core/cost_management.py`, which `Ingest_Studio`'s cost cell copies.
+  - `copilot_cost_balance`, `copilot_cost_service_daily` and `copilot_cost_funding_monthly`: the
+    tenant's balance and its daily and monthly usage, 30 days back on the first run and 7 after.
+  - `copilot_cost_policy`, `cowork_policy_members` and `cowork_credits_api_weekly`: the spending
+    policies, the Cowork population (the members of enabled policies with Cowork enabled) and each
+    person's weekly credits, 26 weeks back on the first run. When no policy can be read, or none has
+    Cowork enabled, the population is the members of the groups in `VALUELENS_COWORK_GROUP_IDS`. See
+    the [data dictionary](../../fabric/Add%20Credit%20Consumption/DATA-DICTIONARY.md#cowork-from-copilot-cost-management).
+  - Everything is read before anything is written, and a failed read stops the collector before it
+    writes any table. The Cowork reads have exceptions. HTTP 403 is logged with the permission to
+    grant (`CopilotCostManagement-Policy.Read.All`, `CopilotCostManagement-Assignment.Read.All`,
+    `CopilotCostManagement-UserData.Read.All` or `GroupMember.Read.All`), and leaves only the tables
+    that need it as they were. HTTP 404 on a day's usage leaves the day out. Any other failed Cowork
+    read is logged and leaves the three Cowork tables as they were; the other tables are still written.
 
 - **resource_graph** (`collect/resource_graph.py`, module `resourceGraph`) ports the Fabric notebook
   `Copilot_Resource_Graph_Ingester`. It writes daily snapshots of `arg_agent_config`,
@@ -191,9 +207,12 @@ state is ignored. Where the folder lives depends on the networking mode:
 | `viva_credits_weekly` | viva | by `metric_date` |
 | `viva_spending_policy` | viva | snapshot |
 | `azure_ai_spend`, `azure_ai_tokens`, `copilot_payg_spend`, `azure_deployment_health`, `azure_solution_spend`, `azure_billing_reconciliation` | azure_ai | snapshot of the lake table, which keeps older days |
+| `copilot_cost_balance`, `copilot_cost_service_daily`, `copilot_cost_funding_monthly`, `copilot_cost_policy`, `cowork_policy_members` | cost_management | snapshot of the lake table |
+| `cowork_credits_api_weekly` | cost_management | by `metric_date` |
 | `arg_agent_config`, `arg_agent_detail`, `arg_environments`, `arg_agent_flows`, `arg_foundry_resources`, `arg_status` | resource_graph | snapshot |
 
-`azure/sql/migrations/V002__consumption.sql`, `V004__resource_graph.sql` and `V011__arg_agent_detail.sql` create every table up front, so a refresh before
+`azure/sql/migrations/V002__consumption.sql`, `V004__resource_graph.sql`, `V011__arg_agent_detail.sql`,
+`V012__copilot_cost_management.sql` and `V013__cowork_policy_members.sql` create every table up front, so a refresh before
 the first collection finds empty tables. A table whose source has never run is skipped at
 publish. The consumption tables never trigger the full refresh of the incremental Copilot model.
 
@@ -400,6 +419,8 @@ The job reads its settings from environment variables. Bicep sets them.
 | `VALUELENS_ARG_AGENTS`, `VALUELENS_ARG_FOUNDRY` | resourceGraph: `false` turns off the agent or Foundry probes. Both default to `true`. |
 | `VALUELENS_AZURE_AI_SUBSCRIPTION` | consumption: the subscription for Azure OpenAI / AI Foundry costs and metrics. When it is empty, Azure AI and pay-as-you-go are skipped. |
 | `VALUELENS_PAYG_SUBSCRIPTIONS` | consumption: other subscriptions, as a comma list, whose Copilot pay-as-you-go costs are read |
+| `VALUELENS_COST_MANAGEMENT` | consumption: `true` reads Copilot Cost Management (the `cost_management` collector). The default is `false`. |
+| `VALUELENS_COWORK_GROUP_IDS` | consumption: Cowork group object IDs, comma- or semicolon-separated. Their members are the Cowork population when no spending policy with Cowork enabled can be read. |
 | `VALUELENS_DROP_SITE_ID`, `VALUELENS_DROP_DRIVE_ID`, `VALUELENS_DROP_FOLDER` | consumption, agent365, productFeedback and workday, private networking: the SharePoint drop folder (see above). When unset, the job reads the `landing` container. |
 | `VALUELENS_WORKDAY_MODE` | workday: `auto` (the default), `enrich` or `standalone`, as the notebook's `MODE` |
 | `VALUELENS_WORKDAY_OUTPUT_TABLE`, `VALUELENS_WORKDAY_ALLOW_BASE_OVERWRITE` | workday: `dbo.copilot_org_data_workday_preview` (the default) or `dbo.copilot_org_data`, which needs the overwrite set to `true`. Bicep sets both from the installer, so a redeploy resets them. |

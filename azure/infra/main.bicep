@@ -37,6 +37,8 @@ param runSteps string = 'collect,process,publish,refresh'
 param sampleData bool = false
 @description('Collect the optional Microsoft Graph Copilot Cost Management beta data.')
 param copilotCostManagement bool = false
+@description('Entra group IDs Cowork is enabled for, comma-separated: the Cowork population when Cost Management cannot list spending policies.')
+param coworkGroupIds string = ''
 
 @description('Entra principal that administers SQL. Defaults to the managed identity so the migrate job can create database users.')
 param sqlAdminLogin string = ''
@@ -280,6 +282,7 @@ module apps 'modules/containerapps.bicep' = {
     runSteps: runSteps
     sampleData: sampleData
     copilotCostManagement: copilotCostManagement
+    coworkGroupIds: coworkGroupIds
     storageAccountName: storage.outputs.name
     sqlServerFqdn: sql.outputs.serverFqdn
     sqlDatabaseName: sql.outputs.databaseName

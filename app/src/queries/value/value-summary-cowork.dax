@@ -1,0 +1,6 @@
+EVALUATE
+ROW(
+    "Expert Equivalent Hours", [Expert Equivalent Hours],
+    "AI Assisted Value", [AI Assisted Value],
+    "Currency Symbol", [Currency Symbol Value]
+)
