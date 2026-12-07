@@ -157,10 +157,12 @@ def test_model_matches_generator_and_outputs():
     for src in m_sources:
         text = src if isinstance(src, str) else "\n".join(src)
         assert not re.search(r"type table \[[^\]]*= type ", text)
-    # Every person-level measure is blanked below the minimum group size.
+    # Every person-level measure is blanked below the minimum group size. Ratios of guarded measures
+    # (no direct fact-column reads) and hidden helpers wrapped by a guarded measure inherit it.
     measures = [m for m in tables["A365 Measures"]["measures"]
-                if m.get("displayFolder") not in (None, "Data quality") and not m["displayFolder"].startswith("Optional")]
-    assert measures and all("[Min Group Size Value]" in m["expression"] for m in measures)
+                if m.get("displayFolder") not in (None, "Data quality") and not m["displayFolder"].startswith("Optional")
+                and not m.get("isHidden") and re.search(r"'a365_\w+'\[", m["expression"])]
+    assert len(measures) > 20 and all("[Min Group Size Value]" in m["expression"] for m in measures)
     # Optional-module tables load empty when absent, and ISO text dates become real dates.
     for name in builder.OPTIONAL:
         assert "otherwise #table(" in tables[name]["partitions"][0]["source"]["expression"]
@@ -183,7 +185,8 @@ def test_template_matches_generator_and_model():
     expressions = {e["name"]: e["expression"] for e in schema["model"]["expressions"]}
     assert all(str(expressions[p]).startswith("null meta") for p in builder.PROMPTED)
     pages = json.loads(files["definition/pages/pages.json"])["pageOrder"]
-    assert len(pages) == 7 and pages[0] == "overview"
+    assert pages == [p["name"] for p in builder.PAGES] and pages[0] == "overview" and pages[-1] == "guide"
+    assert {"adoption", "value", "agents", "policies"} <= set(pages)
     fields = {(t["name"], o["name"]) for t in schema["model"]["tables"] for o in t.get("columns", []) + t.get("measures", [])}
     def refs(node):
         if isinstance(node, dict):

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+  "width": "container",
+  "height": "container",
+  "mark": { "type": "bar" },
+  "encoding": {
+    "y": { "field": "Service", "type": "nominal", "title": null, "sort": "-x", "axis": { "labelLimit": 240 } },
+    "x": { "field": "Cost", "type": "quantitative", "title": "Cost (USD)" },
+    "tooltip": [
+      { "field": "Service", "type": "nominal", "title": "Service" },
+      { "field": "Cost", "type": "quantitative", "title": "Cost", "format": "$,.0f" },
+      { "field": "Credits", "type": "quantitative", "title": "Credits", "format": ",.0f" },
+      { "field": "Users", "type": "quantitative", "title": "People", "format": ",.0f" }
+    ]
+  }
+}

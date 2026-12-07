@@ -1961,6 +1961,66 @@
         ]
       },
       {
+        "name": "Adoption Stage",
+        "lineageTag": "eeb166cd-119e-5310-b416-20b05043d9d8",
+        "columns": [
+          {
+            "type": "calculatedTableColumn",
+            "name": "Stage",
+            "dataType": "string",
+            "isNameInferred": true,
+            "isDataTypeInferred": true,
+            "sourceColumn": "[Stage]",
+            "lineageTag": "9ae5d2fa-b20b-5dc4-826b-43fec6351a6f",
+            "summarizeBy": "none",
+            "sortByColumn": "Sort Order"
+          },
+          {
+            "type": "calculatedTableColumn",
+            "name": "Sort Order",
+            "dataType": "int64",
+            "isNameInferred": true,
+            "isDataTypeInferred": true,
+            "sourceColumn": "[Sort Order]",
+            "lineageTag": "a5d4b908-48a7-5c5b-b67d-acdba4fa224d",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "type": "calculatedTableColumn",
+            "name": "Min Days",
+            "dataType": "int64",
+            "isNameInferred": true,
+            "isDataTypeInferred": true,
+            "sourceColumn": "[Min Days]",
+            "lineageTag": "980b2147-ffb2-5234-bbda-3e9722e3cc3e",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "type": "calculatedTableColumn",
+            "name": "Max Days",
+            "dataType": "int64",
+            "isNameInferred": true,
+            "isDataTypeInferred": true,
+            "sourceColumn": "[Max Days]",
+            "lineageTag": "fd8bc915-c1f8-5451-aa1f-7ef0e41ea4b9",
+            "summarizeBy": "none",
+            "isHidden": true
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Adoption Stage",
+            "mode": "import",
+            "source": {
+              "type": "calculated",
+              "expression": "SELECTCOLUMNS({\n    (\"Inactive\", 0, 0, 0),\n    (\"Beginner\", 1, 1, 5),\n    (\"Developing\", 2, 6, 10),\n    (\"Habitual\", 3, 11, 15),\n    (\"Power\", 4, 16, 999)\n}, \"Stage\", [Value1], \"Sort Order\", [Value2], \"Min Days\", [Value3], \"Max Days\", [Value4])"
+            }
+          }
+        ]
+      },
+      {
         "name": "A365 Settings",
         "lineageTag": "9dc1d8c7-0144-5fe9-b7ed-a236884426e8",
         "isHidden": true,
@@ -2206,6 +2266,133 @@
             "formatString": "#,0.00",
             "displayFolder": "GitHub",
             "lineageTag": "1bc899b3-de97-5c82-a139-aeb7f5fe0a09"
+          },
+          {
+            "name": "Billed Agent Sessions",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_agent_billed_day'[AgentSessions])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_agent_billed_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Agents",
+            "lineageTag": "ba1a0f82-783d-5686-8d08-e5aa015dbd84"
+          },
+          {
+            "name": "Credit Users",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = CALCULATE(DISTINCTCOUNT('a365_consumption_person_day'[PersonId]), 'a365_consumption_person_day'[Total_Copilot_Credits_used] > 0)\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_consumption_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Consumption",
+            "lineageTag": "cc1386bb-e63d-5693-81cc-3299b3a364d0"
+          },
+          {
+            "name": "GitHub Chat Requests",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_github_person_day'[User_initiated_chat_requests])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_github_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "GitHub",
+            "lineageTag": "d399c936-5fda-526b-a76e-74ae9b7a550d"
+          },
+          {
+            "name": "GitHub AI Credits Used",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_github_person_day'[Total_GitHub_AI_Credits_used])\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_github_person_day'[PersonId]) < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "GitHub",
+            "lineageTag": "e65a314f-b17b-5428-b080-645dd8d44da2"
+          },
+          {
+            "name": "Copilot Active Days per User per Week",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = DIVIDE(SUM('a365_m365_person_week'[Total_Copilot_active_days]), COUNTROWS(FILTER(SUMMARIZE('a365_m365_person_week', 'a365_m365_person_week'[PersonId], 'a365_m365_person_week'[MetricDate]),\n    CALCULATE(SUM('a365_m365_person_week'[Total_Copilot_active_days])) > 0)))\nRETURN IF(n > 0 && DISTINCTCOUNT('a365_m365_person_week'[PersonId]) < n, BLANK(), v)",
+            "formatString": "0.0",
+            "displayFolder": "Copilot",
+            "lineageTag": "c6e4aea6-27be-5cd8-9a46-555ada2ce073"
+          },
+          {
+            "name": "Copilot Usage Rate",
+            "expression": "DIVIDE([Copilot Active Users], [Copilot Enabled Users])",
+            "formatString": "0.0%",
+            "displayFolder": "Copilot",
+            "lineageTag": "d2e105b0-d67a-56f5-8867-4e90b8708ac5"
+          },
+          {
+            "name": "Assisted Hours per Active User",
+            "expression": "DIVIDE([Copilot Assisted Hours], [Copilot Active Users])",
+            "formatString": "#,0.0",
+            "displayFolder": "Copilot",
+            "lineageTag": "c1a7722e-39ed-51f1-9600-764f65c420c0"
+          },
+          {
+            "name": "Agent Sessions per User",
+            "expression": "DIVIDE([Agent Sessions], [Agent Users])",
+            "formatString": "#,0.0",
+            "displayFolder": "Agents",
+            "lineageTag": "86588f92-f22d-569f-acc1-4821a8b2c287"
+          },
+          {
+            "name": "Cost per Agent Session",
+            "expression": "DIVIDE([Agent Cost], [Billed Agent Sessions])",
+            "formatString": "#,0.000",
+            "displayFolder": "Agents",
+            "lineageTag": "e06f2b3f-368a-5047-8ddf-77e5ea6228fd"
+          },
+          {
+            "name": "Hours Saved per Use Case Session",
+            "expression": "DIVIDE([Use Case Hours Saved], [Use Case Sessions])",
+            "formatString": "#,0.00",
+            "displayFolder": "Agents",
+            "lineageTag": "105ff895-4f82-5a20-b265-1c9516ad97f7"
+          },
+          {
+            "name": "Cowork Tasks per User",
+            "expression": "DIVIDE([Cowork Tasks Completed], [Cowork Active Users])",
+            "formatString": "#,0.0",
+            "displayFolder": "Cowork",
+            "lineageTag": "ce90dd52-74a6-5186-a4f8-2f4dcbbe0d28"
+          },
+          {
+            "name": "Cowork Cost per Task",
+            "expression": "DIVIDE([Cowork Cost], [Cowork Tasks Completed])",
+            "formatString": "#,0.00",
+            "displayFolder": "Cowork",
+            "lineageTag": "ba0fa422-a8e5-54f2-a067-d7cad72de25f"
+          },
+          {
+            "name": "Credits per User",
+            "expression": "DIVIDE([Credits Used], [Credit Users])",
+            "formatString": "#,0",
+            "displayFolder": "Consumption",
+            "lineageTag": "6826e0dc-7f7a-53ac-b02d-c119e1af2e10"
+          },
+          {
+            "name": "Cost per Credit User",
+            "expression": "DIVIDE([Credits Cost (USD)], [Credit Users])",
+            "formatString": "#,0.00",
+            "displayFolder": "Consumption",
+            "lineageTag": "9cfb5533-a24d-5af6-9464-4d9aa412e82b"
+          },
+          {
+            "name": "GitHub Cost per User",
+            "expression": "DIVIDE([GitHub Copilot Cost], [GitHub Copilot Users])",
+            "formatString": "#,0.00",
+            "displayFolder": "GitHub",
+            "lineageTag": "99586622-cc7c-509a-851a-be69dbf9fdfc"
+          },
+          {
+            "name": "Copilot Stage Users (Context)",
+            "expression": "VAR lo = MIN('Adoption Stage'[Min Days])\nVAR hi = MAX('Adoption Stage'[Max Days])\nVAR people = ADDCOLUMNS(VALUES('a365_m365_person_week'[PersonId]),\n    \"@days\", CALCULATE(SUM('a365_m365_person_week'[Total_Copilot_active_days])),\n    \"@enabled\", CALCULATE(SUM('a365_m365_person_week'[Total_Copilot_enabled_days])))\nRETURN COUNTROWS(FILTER(people, [@enabled] > 0 && [@days] >= lo && [@days] <= hi))",
+            "formatString": "#,0",
+            "isHidden": true,
+            "displayFolder": "Copilot",
+            "lineageTag": "5fd35db2-7cba-5910-bee1-5e5e608682a4"
+          },
+          {
+            "name": "Copilot Stage Users",
+            "expression": "VAR n = [Min Group Size Value]\nVAR last = CALCULATE(MAX('a365_m365_person_week'[MetricDate]), REMOVEFILTERS('Calendar'))\nVAR first = EOMONTH(last, -2) + 1\nVAR finish = EOMONTH(last, -1)\nVAR v = IF(HASONEVALUE('Calendar'[Month]), [Copilot Stage Users (Context)],\n    CALCULATE([Copilot Stage Users (Context)], REMOVEFILTERS('Calendar'),\n        'Calendar'[Date] >= first, 'Calendar'[Date] <= finish))\nRETURN IF(n > 0 && v < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Copilot",
+            "lineageTag": "22fade58-fbf6-5210-8c4d-080956454922"
+          },
+          {
+            "name": "Copilot Stage Share",
+            "expression": "DIVIDE([Copilot Stage Users], CALCULATE([Copilot Stage Users], REMOVEFILTERS('Adoption Stage')))",
+            "formatString": "0.0%",
+            "displayFolder": "Copilot",
+            "lineageTag": "b4b78768-912f-5c0a-8d1d-00fe91740afe"
           },
           {
             "name": "People Linked to Org Data",

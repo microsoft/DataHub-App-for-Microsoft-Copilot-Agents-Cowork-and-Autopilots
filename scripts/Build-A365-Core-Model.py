@@ -153,6 +153,27 @@ def calendar_table():
             'partitions': [{'name': 'Calendar', 'mode': 'import', 'source': {'type': 'calculated', 'expression': expression}}]}
 
 
+STAGE_TABLE = 'Adoption Stage'
+# Active days in a month, matching the main DataHub template's adoption stages.
+STAGES = [('Inactive', 0, 0, 0), ('Beginner', 1, 1, 5), ('Developing', 2, 6, 10),
+          ('Habitual', 3, 11, 15), ('Power', 4, 16, 999)]
+
+
+def stage_table():
+    rows = ',\n    '.join(f'("{s}", {o}, {lo}, {hi})' for s, o, lo, hi in STAGES)
+    expression = (f'SELECTCOLUMNS({{\n    {rows}\n}}, "Stage", [Value1], "Sort Order", [Value2], '
+                  '"Min Days", [Value3], "Max Days", [Value4])')
+    cols = [('Stage', 'string', False), ('Sort Order', 'int64', True), ('Min Days', 'int64', True),
+            ('Max Days', 'int64', True)]
+    columns = [{'type': 'calculatedTableColumn', 'name': name, 'dataType': dt, 'isNameInferred': True,
+                'isDataTypeInferred': True, 'sourceColumn': f'[{name}]', 'lineageTag': tag(STAGE_TABLE, name),
+                'summarizeBy': 'none', **({'isHidden': True} if hidden else {})}
+               for name, dt, hidden in cols]
+    columns[0]['sortByColumn'] = 'Sort Order'
+    return {'name': STAGE_TABLE, 'lineageTag': tag(STAGE_TABLE), 'columns': columns,
+            'partitions': [{'name': STAGE_TABLE, 'mode': 'import', 'source': {'type': 'calculated', 'expression': expression}}]}
+
+
 def settings_table():
     expression = ('let\n    Settings = #table(type table [MinGroupSize = Int64.Type, HourlyRate = number],\n'
                   '        {{Number.RoundDown(try Number.From(#"Min Group Size") otherwise 0),\n'
@@ -201,8 +222,56 @@ def measure_specs():
         ('GitHub', 'Code Acceptance Rate', g,
          f"DIVIDE(SUM('{g}'[Code_completions_accepted]), SUM('{g}'[Code_completions_suggested]))", '0.0%'),
         ('GitHub', 'GitHub Copilot Cost', g, f"SUM('{g}'[Cost])", '#,0.00'),
+        ('Agents', 'Billed Agent Sessions', b, f"SUM('{b}'[AgentSessions])", '#,0'),
+        ('Consumption', 'Credit Users', s,
+         f"CALCULATE(DISTINCTCOUNT('{s}'[PersonId]), '{s}'[Total_Copilot_Credits_used] > 0)", '#,0'),
+        ('GitHub', 'GitHub Chat Requests', g, f"SUM('{g}'[User_initiated_chat_requests])", '#,0'),
+        ('GitHub', 'GitHub AI Credits Used', g, f"SUM('{g}'[Total_GitHub_AI_Credits_used])", '#,0'),
+        ('Copilot', 'Copilot Active Days per User per Week', m,
+         f"DIVIDE(SUM('{m}'[Total_Copilot_active_days]), COUNTROWS(FILTER(SUMMARIZE('{m}', '{m}'[PersonId], '{m}'[MetricDate]),\n"
+         f"    CALCULATE(SUM('{m}'[Total_Copilot_active_days])) > 0)))", '0.0'),
     ]
     return rows
+
+
+def ratio_specs():
+    """Ratios of guarded measures, so they inherit the minimum group size."""
+    return [
+        ('Copilot', 'Copilot Usage Rate', 'DIVIDE([Copilot Active Users], [Copilot Enabled Users])', '0.0%'),
+        ('Copilot', 'Assisted Hours per Active User', 'DIVIDE([Copilot Assisted Hours], [Copilot Active Users])', '#,0.0'),
+        ('Agents', 'Agent Sessions per User', 'DIVIDE([Agent Sessions], [Agent Users])', '#,0.0'),
+        ('Agents', 'Cost per Agent Session', 'DIVIDE([Agent Cost], [Billed Agent Sessions])', '#,0.000'),
+        ('Agents', 'Hours Saved per Use Case Session', 'DIVIDE([Use Case Hours Saved], [Use Case Sessions])', '#,0.00'),
+        ('Cowork', 'Cowork Tasks per User', 'DIVIDE([Cowork Tasks Completed], [Cowork Active Users])', '#,0.0'),
+        ('Cowork', 'Cowork Cost per Task', 'DIVIDE([Cowork Cost], [Cowork Tasks Completed])', '#,0.00'),
+        ('Consumption', 'Credits per User', 'DIVIDE([Credits Used], [Credit Users])', '#,0'),
+        ('Consumption', 'Cost per Credit User', 'DIVIDE([Credits Cost (USD)], [Credit Users])', '#,0.00'),
+        ('GitHub', 'GitHub Cost per User', 'DIVIDE([GitHub Copilot Cost], [GitHub Copilot Users])', '#,0.00'),
+    ]
+
+
+def stage_measures():
+    """Copilot users per adoption stage: a month on the axis, or else the last full month loaded."""
+    m = 'a365_m365_person_week'
+    base = (f"VAR lo = MIN('{STAGE_TABLE}'[Min Days])\nVAR hi = MAX('{STAGE_TABLE}'[Max Days])\n"
+            f"VAR people = ADDCOLUMNS(VALUES('{m}'[PersonId]),\n"
+            f"    \"@days\", CALCULATE(SUM('{m}'[Total_Copilot_active_days])),\n"
+            f"    \"@enabled\", CALCULATE(SUM('{m}'[Total_Copilot_enabled_days])))\n"
+            "RETURN COUNTROWS(FILTER(people, [@enabled] > 0 && [@days] >= lo && [@days] <= hi))")
+    outer = (f"VAR n = [Min Group Size Value]\n"
+             f"VAR last = CALCULATE(MAX('{m}'[MetricDate]), REMOVEFILTERS('Calendar'))\n"
+             "VAR first = EOMONTH(last, -2) + 1\nVAR finish = EOMONTH(last, -1)\n"
+             "VAR v = IF(HASONEVALUE('Calendar'[Month]), [Copilot Stage Users (Context)],\n"
+             "    CALCULATE([Copilot Stage Users (Context)], REMOVEFILTERS('Calendar'),\n"
+             "        'Calendar'[Date] >= first, 'Calendar'[Date] <= finish))\n"
+             "RETURN IF(n > 0 && v < n, BLANK(), v)")
+    share = ("DIVIDE([Copilot Stage Users], CALCULATE([Copilot Stage Users], REMOVEFILTERS('Adoption Stage')))")
+    return [
+        {'name': 'Copilot Stage Users (Context)', 'expression': base, 'formatString': '#,0', 'isHidden': True,
+         'displayFolder': 'Copilot'},
+        {'name': 'Copilot Stage Users', 'expression': outer, 'formatString': '#,0', 'displayFolder': 'Copilot'},
+        {'name': 'Copilot Stage Share', 'expression': share, 'formatString': '0.0%', 'displayFolder': 'Copilot'},
+    ]
 
 
 def optional_measure_specs():
@@ -239,6 +308,9 @@ def measures_table():
     ]
     for folder, name, fact, value, fmt in measure_specs():
         measures.append({'name': name, 'expression': guarded(fact, value), 'formatString': fmt, 'displayFolder': folder})
+    measures += [{'name': name, 'expression': value, 'formatString': fmt, 'displayFolder': folder}
+                 for folder, name, value, fmt in ratio_specs()]
+    measures += stage_measures()
     measures += [
         {'name': 'People Linked to Org Data', 'displayFolder': 'Data quality', 'formatString': '0.0%',
          'expression': f"DIVIDE(CALCULATE(COUNTROWS('{PERSON_MAP}'), NOT ISBLANK('{PERSON_MAP}'[UPN_Normalized])), COUNTROWS('{PERSON_MAP}'))"},
@@ -284,7 +356,7 @@ def build_model():
             'dataAccessOptions': {'legacyRedirects': True, 'returnErrorValuesAsNull': True},
             'defaultPowerBIDataSourceVersion': 'powerBI_V3',
             'sourceQueryCulture': 'en-US',
-            'tables': [*output_tables(), calendar_table(), settings_table(), measures_table()],
+            'tables': [*output_tables(), calendar_table(), stage_table(), settings_table(), measures_table()],
             'relationships': relationships(),
             'expressions': expressions,
             'annotations': [{'name': '__PBI_TimeIntelligenceEnabled', 'value': '0'},

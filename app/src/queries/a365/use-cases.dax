@@ -1,0 +1,24 @@
+// The fifteen agent use cases that saved the most hours.
+EVALUATE
+SELECTCOLUMNS (
+    TOPN (
+        15,
+        FILTER (
+            SUMMARIZECOLUMNS (
+                'a365_usecase_dim'[UseCaseName],
+                'a365_usecase_dim'[Category],
+                "Sessions", [Use Case Sessions],
+                "Hours Saved", [Use Case Hours Saved],
+                "Value", [Use Case Value]
+            ),
+            NOT ISBLANK ( [Hours Saved] ) && NOT ISBLANK ( 'a365_usecase_dim'[UseCaseName] )
+        ),
+        [Hours Saved], DESC
+    ),
+    "Use Case", 'a365_usecase_dim'[UseCaseName],
+    "Category", 'a365_usecase_dim'[Category],
+    "Sessions", [Sessions],
+    "Hours Saved", [Hours Saved],
+    "Value", [Value]
+)
+ORDER BY [Hours Saved] DESC

@@ -24,8 +24,9 @@ Deployment instructions do **not** live here. They live in the READMEs:
 Agent 365 Business Analytics exports from Viva Insights, a notebook that types them, keeps history and
 maps each person in `a365_person_map`, and a separate model joined to org data with a configurable
 minimum group size. Off by default; the pipeline (version 9) runs it after org data. The main model,
-existing loads and the Azure route are unchanged. A seven-page Power BI template reads it, and the app
-gets an A365 Core page when `fabric.yaml` has a `dh` model. See [A365 Core](docs/A365-CORE.md).
+existing loads and the Azure route are unchanged. An eleven-page Power BI template reads it, with adoption
+stages, value, credits and spending policies. The app gets an A365 Core page when `fabric.yaml` has a `dh`
+model, including a Data sources stage that shows each table's latest export load. See [A365 Core](docs/A365-CORE.md).
 
 **M365 Usage Analytics (optional, Fabric only).** The DataHub App installer can deploy a separate
 audit ingester and eight-page Power BI report/model. Off by default; Graph history requires its own

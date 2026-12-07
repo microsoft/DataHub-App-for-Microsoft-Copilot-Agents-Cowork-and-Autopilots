@@ -41,9 +41,10 @@ Need to create the lakehouse first? Follow [Fabric setup](../fabric/README.md).
 ## A365 Core template (preview)
 
 [`DataHub A365 Core Template.pbit`](DataHub%20A365%20Core%20Template.pbit) reports
-on the A365 Core lakehouse tables (`a365_*`, `opt_*`, `Org Data`) across seven
-pages: Overview, Microsoft 365 Copilot, Agents, Cowork & Credits, GitHub Copilot,
-Optional modules and Data quality.
+on the A365 Core lakehouse tables (`a365_*`, `opt_*`, `Org Data`) across eleven
+pages with a filter panel: Overview, Adoption, Tasks & Value, Agents, Cowork,
+Credits & Cost, Spending policies, GitHub Copilot, Optional modules, Data quality
+and Guide.
 
 1. Install A365 Core first; see [A365 Core](../docs/A365-CORE.md).
 2. Open the PBIT and enter the **Fabric SQL Endpoint** and **Lakehouse Name**.

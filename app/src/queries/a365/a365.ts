@@ -10,9 +10,17 @@ import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { a365Connection as connection, FORMAT_CREDITS, FORMAT_HOURS, FORMAT_MONEY, FORMAT_PERCENT, FORMAT_WHOLE } from "../shared";
 import byOrgQuery from "./by-org.dax?raw";
 import byOrgSpec from "./by-org.json";
+import creditsByServiceQuery from "./credits-by-service.dax?raw";
+import creditsByServiceSpec from "./credits-by-service.json";
+import policiesQuery from "./policies.dax?raw";
+import sourcesQuery from "./sources.dax?raw";
+import stagesQuery from "./stages.dax?raw";
+import stagesSpec from "./stages.json";
 import summaryQuery from "./summary.dax?raw";
 import topAgentsQuery from "./top-agents.dax?raw";
 import topAgentsSpec from "./top-agents.json";
+import useCasesQuery from "./use-cases.dax?raw";
+import useCasesSpec from "./use-cases.json";
 import weeklyQuery from "./weekly.dax?raw";
 import weeklySpec from "./weekly.json";
 
@@ -75,4 +83,77 @@ const byOrgColumns: ColumnMetadataMap = {
 /** Microsoft 365 Copilot use by organisation, largest first. */
 export function a365ByOrg() {
     return { connection, filters, query: byOrgQuery, columnMetadata: byOrgColumns, vegaLiteSpec: byOrgSpec as VisualizationSpec };
+}
+
+const stagesColumns: ColumnMetadataMap = {
+    "[Stage]": column("Stage", "Stage"),
+    "[Order]": column("Order", "Order", FORMAT_WHOLE),
+    "[Users]": column("Users", "People", FORMAT_WHOLE),
+    "[Share]": column("Share", "Share", FORMAT_PERCENT),
+};
+
+/** Microsoft 365 Copilot people by adoption stage in the last full month. */
+export function a365Stages() {
+    return { connection, filters, query: stagesQuery, columnMetadata: stagesColumns, vegaLiteSpec: stagesSpec as VisualizationSpec };
+}
+
+const useCasesColumns: ColumnMetadataMap = {
+    "[Use Case]": column("Use Case", "Use case"),
+    "[Category]": column("Category", "Category"),
+    "[Sessions]": column("Sessions", "Sessions", FORMAT_WHOLE),
+    "[Hours Saved]": column("Hours Saved", "Hours saved", FORMAT_HOURS),
+    "[Value]": column("Value", "Value", FORMAT_MONEY),
+};
+
+/** The fifteen agent use cases that saved the most hours. */
+export function a365UseCases() {
+    return { connection, filters, query: useCasesQuery, columnMetadata: useCasesColumns, vegaLiteSpec: useCasesSpec as VisualizationSpec };
+}
+
+const creditsByServiceColumns: ColumnMetadataMap = {
+    "[Service]": column("Service", "Service"),
+    "[Credits]": column("Credits", "Credits", FORMAT_CREDITS),
+    "[Cost]": column("Cost", "Cost (USD)", FORMAT_MONEY),
+    "[Users]": column("Users", "People", FORMAT_WHOLE),
+};
+
+/** Copilot credits and cost by service. */
+export function a365CreditsByService() {
+    return {
+        connection,
+        filters,
+        query: creditsByServiceQuery,
+        columnMetadata: creditsByServiceColumns,
+        vegaLiteSpec: creditsByServiceSpec as VisualizationSpec,
+    };
+}
+
+const policiesColumns: ColumnMetadataMap = {
+    "[Policy]": column("Policy", "Spending policy"),
+    "[Status]": column("Status", "Status"),
+    "[Plan Limit]": column("Plan Limit", "Plan limit", FORMAT_WHOLE),
+    "[User Limit]": column("User Limit", "User limit", FORMAT_WHOLE),
+    "[Credits]": column("Credits", "Credits used", FORMAT_CREDITS),
+    "[Cost]": column("Cost", "Cost (USD)", FORMAT_MONEY),
+    "[Users]": column("Users", "People", FORMAT_WHOLE),
+};
+
+/** Spending policies with their limits and the credits charged to each. */
+export function a365Policies() {
+    return { connection, filters, query: policiesQuery, columnMetadata: policiesColumns };
+}
+
+const sourcesColumns: ColumnMetadataMap = {
+    "[Table]": column("Table", "Table"),
+    "[Source]": column("Source", "Export table"),
+    "[Status]": column("Status", "Status"),
+    "[Rows]": column("Rows", "Rows", FORMAT_WHOLE),
+    "[From]": column("From", "From", "dd mmm yyyy"),
+    "[To]": column("To", "To", "dd mmm yyyy"),
+    "[Loaded]": column("Loaded", "Loaded", "dd mmm yyyy hh:mm"),
+};
+
+/** The latest load of each A365 Core table from the Viva Insights exports. */
+export function a365Sources() {
+    return { connection, filters, query: sourcesQuery, columnMetadata: sourcesColumns };
 }

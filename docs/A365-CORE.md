@@ -69,7 +69,16 @@ there, or you add OneLake shortcuts to them in the A365 Lakehouse. Their measure
 ## Report
 
 Open [`DataHub A365 Core Template.pbit`](../DataHub%20PowerBI/DataHub%20A365%20Core%20Template.pbit)
-and enter the A365 Lakehouse's SQL endpoint and name. It has seven pages, including Data quality.
+and enter the A365 Lakehouse's SQL endpoint and name. Its eleven pages follow the main template where
+the exports allow: Overview, Adoption (stages by active days), Tasks & Value, Agents, Cowork, Credits &
+Cost, Spending policies, GitHub Copilot, Optional modules, Data quality and Guide.
+
+## App
+
+The app's **A365 Core** page reads only this model. Its **Data sources** stage lists each table's latest
+load from the Viva exports. The other app pages still read the audit-log models.
+
+Audit-only insights (model choice, readiness, usage patterns, feedback) have no Viva export equivalent.
 
 ## Limits
 

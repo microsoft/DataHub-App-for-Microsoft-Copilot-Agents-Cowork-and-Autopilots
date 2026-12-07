@@ -32,6 +32,12 @@ describe("A365Screen", () => {
         expect(screen.queryByText(/exports are de-identified/)).toBeNull();
     });
 
+    it("names the Viva Insights exports as the source and when they last loaded", () => {
+        useSummaryQuery.mockReturnValue(summary({ "[Copilot Active Users]": 120, "[Last Loaded]": "2026-05-04T09:30:00Z" }));
+        render(<A365Screen />);
+        expect(screen.getByText(/From the Viva Insights exports, last loaded 4 May 2026/)).toBeTruthy();
+    });
+
     it("says the model didn't answer when the summary fails", () => {
         useSummaryQuery.mockReturnValue(summary(undefined, "Cannot find table 'a365_m365_person_week'."));
         render(<A365Screen />);

@@ -5,23 +5,42 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+import { DataGrid, type GridColumnDef } from "@microsoft/fabric-datagrid";
 import { stageAnchor } from "@/components/destinations";
 import { KpiCard, KpiStat } from "@/components/kpi-card";
-import { ChartPanel, KpiRowState } from "@/components/report-panels";
+import { ChartPanel, KpiRowState, Panel } from "@/components/report-panels";
 import { Section } from "@/components/section";
 import { SourceError } from "@/components/source-states";
 import { useStageFilter } from "@/hooks/stage-filter.context";
+import { useThemeContext } from "@/hooks/theme.context";
 import { useSummaryQuery, useTableQuery, type SummaryResult } from "@/hooks/use-table-query";
+import { gridHeight } from "@/lib/chart-height";
 import { isBusyMessage } from "@/lib/query-scheduler";
 import { readNumber } from "@/lib/summary-row";
+import { formatCell } from "@/lib/tree-grid";
 import { BODY } from "@/lib/type-scale";
-import { a365ByOrg, a365Summary, a365TopAgents, a365Weekly } from "@/queries/a365";
+import {
+    a365ByOrg,
+    a365CreditsByService,
+    a365Policies,
+    a365Sources,
+    a365Stages,
+    a365Summary,
+    a365TopAgents,
+    a365UseCases,
+    a365Weekly,
+} from "@/queries/a365";
 import { a365Connection } from "@/queries/shared";
 
 const SUMMARY = a365Summary();
 const WEEKLY = a365Weekly();
 const TOP_AGENTS = a365TopAgents();
 const BY_ORG = a365ByOrg();
+const STAGES = a365Stages();
+const USE_CASES = a365UseCases();
+const CREDITS = a365CreditsByService();
+const POLICIES = a365Policies();
+const SOURCES = a365Sources();
 const SOURCE = { anchor: stageAnchor("a365-overview"), page: "A365 Core", model: "DataHub App A365 Core" };
 
 const KPI_GRID = "grid gap-300 md:grid-cols-2 xl:grid-cols-5";
@@ -44,9 +63,13 @@ export function A365Screen() {
     return (
         <div className="flex flex-col gap-800">
             {show("a365-overview") && <OverviewStage summary={summary} />}
+            {show("a365-adoption") && <AdoptionStage />}
             {show("a365-trend") && <TrendStage />}
             {show("a365-agents") && <AgentsStage />}
+            {show("a365-value") && <ValueStage />}
+            {show("a365-credits") && <CreditsStage />}
             {show("a365-orgs") && <OrgsStage />}
+            {show("a365-sources") && <SourcesStage />}
         </div>
     );
 }
@@ -54,11 +77,12 @@ export function A365Screen() {
 function OverviewStage({ summary }: { summary: SummaryResult }) {
     const row = summary.row;
     const linked = readNumber(row, "[People Linked]");
+    const loaded = dateTimeText(row?.["[Last Loaded]"]);
     return (
         <Section
             id={stageAnchor("a365-overview")}
             title="Overview"
-            description="Who uses Microsoft 365 Copilot, agents, Cowork and GitHub Copilot, and what the credits cost."
+            description={`Who uses Microsoft 365 Copilot, agents, Cowork and GitHub Copilot, and what the credits cost. From the Viva Insights exports${loaded ? `, last loaded ${loaded}` : ""}.`}
         >
             <KpiRowState summary={summary} count={5} className={KPI_GRID} emptyTitle="No A365 exports yet" emptyDescription={EMPTY}>
                 <KpiCard
@@ -108,6 +132,27 @@ function OverviewStage({ summary }: { summary: SummaryResult }) {
     );
 }
 
+function AdoptionStage() {
+    const stages = useTableQuery(STAGES);
+    return (
+        <Section
+            id={stageAnchor("a365-adoption")}
+            title="Adoption stages"
+            description="Copilot-enabled people by active days in the last full month: Beginner 1–5, Developing 6–10, Habitual 11–15, Power 16 or more."
+        >
+            <ChartPanel
+                result={stages}
+                spec={STAGES.vegaLiteSpec}
+                height={360}
+                title="People by adoption stage"
+                subtitle="Hover for each stage's share"
+                emptyTitle="No adoption stages"
+                emptyDescription={EMPTY}
+            />
+        </Section>
+    );
+}
+
 function TrendStage() {
     const weekly = useTableQuery(WEEKLY);
     return (
@@ -142,6 +187,75 @@ function AgentsStage() {
     );
 }
 
+function ValueStage() {
+    const useCases = useTableQuery(USE_CASES);
+    return (
+        <Section
+            id={stageAnchor("a365-value")}
+            title="Value by use case"
+            description="Hours saved by agent use case, from the Agent 365 export."
+        >
+            <ChartPanel
+                result={useCases}
+                spec={USE_CASES.vegaLiteSpec}
+                height={480}
+                title="Hours saved by use case"
+                subtitle="The fifteen use cases that saved the most"
+                emptyTitle="No use cases in the export"
+                emptyDescription={EMPTY}
+            />
+        </Section>
+    );
+}
+
+const POLICY_COLUMNS: GridColumnDef[] = [
+    { id: "Policy", header: "Spending policy", width: 220 },
+    { id: "Status", header: "Status", width: 96 },
+    { id: "Plan Limit", header: "Plan limit", width: 108, numericStyling: true, cellRenderer: formatCell("whole") },
+    { id: "User Limit", header: "User limit", width: 108, numericStyling: true, cellRenderer: formatCell("whole") },
+    { id: "Credits", header: "Credits used", width: 120, numericStyling: true, cellRenderer: formatCell("whole") },
+    { id: "Cost", header: "Cost", width: 108, numericStyling: true, cellRenderer: formatCell("money") },
+    { id: "Users", header: "People", width: 88, numericStyling: true, cellRenderer: formatCell("whole") },
+];
+
+function CreditsStage() {
+    const credits = useTableQuery(CREDITS);
+    const policies = useTableQuery(POLICIES);
+    const { theme } = useThemeContext();
+    return (
+        <Section
+            id={stageAnchor("a365-credits")}
+            title="Credits and policies"
+            description="Copilot credit cost by service, and the spending policies the credits are charged to."
+        >
+            <ChartPanel
+                result={credits}
+                spec={CREDITS.vegaLiteSpec}
+                height={360}
+                title="Cost by service"
+                subtitle="Hover for credits and people"
+                emptyTitle="No credits in the export"
+                emptyDescription={EMPTY}
+            />
+            <Panel
+                result={policies}
+                height={gridHeight(policies.table?.rows.length ?? 4)}
+                emptyTitle="No spending policies"
+                emptyDescription={EMPTY}
+            >
+                {(table) => (
+                    <DataGrid
+                        columns={POLICY_COLUMNS}
+                        data={table}
+                        theme={theme}
+                        header={{ title: "Spending policies", subtitle: "Limits and the credits charged to each" }}
+                    />
+                )}
+            </Panel>
+        </Section>
+    );
+}
+
 function OrgsStage() {
     const orgs = useTableQuery(BY_ORG);
     return (
@@ -161,4 +275,61 @@ function OrgsStage() {
             />
         </Section>
     );
+}
+
+const SOURCE_COLUMNS: GridColumnDef[] = [
+    { id: "Table", header: "Table", width: 220 },
+    { id: "Source", header: "Export table", width: 220 },
+    { id: "Status", header: "Status", width: 96 },
+    { id: "Rows", header: "Rows", width: 96, numericStyling: true, cellRenderer: formatCell("whole") },
+    { id: "From", header: "From", width: 112, cellRenderer: dateText },
+    { id: "To", header: "To", width: 112, cellRenderer: dateText },
+    { id: "Loaded", header: "Loaded", width: 160, cellRenderer: dateTimeText },
+];
+
+function SourcesStage() {
+    const sources = useTableQuery(SOURCES);
+    const { theme } = useThemeContext();
+    return (
+        <Section
+            id={stageAnchor("a365-sources")}
+            title="Data sources"
+            description="Every figure on this page comes from the Viva Insights exports, loaded by the A365 Core dataflow and notebook. This is each table's latest load."
+        >
+            <Panel
+                result={sources}
+                height={gridHeight(sources.table?.rows.length ?? 8)}
+                emptyTitle="Nothing loaded yet"
+                emptyDescription={EMPTY}
+            >
+                {(table) => (
+                    <DataGrid
+                        columns={SOURCE_COLUMNS}
+                        data={table}
+                        theme={theme}
+                        header={{ title: "Load status", subtitle: "Rows and dates per table" }}
+                    />
+                )}
+            </Panel>
+        </Section>
+    );
+}
+
+function asDate(value: unknown): Date | undefined {
+    if (value instanceof Date) return Number.isNaN(value.getTime()) ? undefined : value;
+    if (typeof value !== "string" && typeof value !== "number") return undefined;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+function dateText(value: unknown): string | null {
+    const date = asDate(value);
+    return date ? date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : null;
+}
+
+function dateTimeText(value: unknown): string | undefined {
+    const date = asDate(value);
+    return date
+        ? date.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+        : undefined;
 }

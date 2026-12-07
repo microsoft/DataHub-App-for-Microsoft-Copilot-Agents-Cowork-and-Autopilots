@@ -36,53 +36,106 @@ INK, MUTED, ACCENT = '#20294F', '#606680', '#702B90'
 SEMIBOLD = "'''Segoe UI Semibold'', wf_segoe-ui_semibold, helvetica, arial, sans-serif'"
 REGULAR = "'''Segoe UI'', wf_segoe-ui_normal, helvetica, arial, sans-serif'"
 
-# Each page: (name, title, subtitle, kpi rows, line chart or None, two bar charts or a table).
 # Fields are (table, column) for columns, or a measure name in A365 Measures.
+PM = 'a365_person_map'
+ORG, FUNC = (PM, 'Organization'), (PM, 'FunctionType')
+STAGE = ('Adoption Stage', 'Stage')
+AGENT, USECASE = 'a365_agent_dim', 'a365_usecase_dim'
+POLICY = 'a365_spending_policy_dim'
+GUIDE = [
+    ('About', 'DataHub App A365 Core reads the Viva Insights Business Analytics exports (Microsoft 365 Copilot, '
+              'Agent 365, Cowork, Consumption Insights and GitHub Copilot) and joins them to Entra org data.'),
+    ('Filters', 'Date, organisation, function and licence filters on the right apply to every page.'),
+    ('Adoption stages', 'Copilot active days in a month: Beginner 1-5, Developing 6-10, Habitual 11-15, Power 16+, '
+                        'Inactive 0 with Copilot enabled. With no month selected, the last full month is shown.'),
+    ('Privacy', 'People are de-identified. Any person-level figure below the minimum group size is blank.'),
+    ('Value', 'Assisted value and use case value use the Hourly Rate parameter.'),
+    ('Not in A365 Core', 'Model fit, readiness, usage patterns, behaviours and feedback text need audit-log data '
+                         'and are in the main DataHub template.'),
+]
+
+# Each page: name, title, subtitle and rows of (height, [visuals]). Visuals share a row equally.
+# ('kpis', [measures]) | ('line', title, [measures]) | ('bar'|'col', title, measure, field)
+# ('stack', title, measure, category, series) | ('table', title, [fields], sort measure or field)
 PAGES = [
-    {'name': 'overview', 'title': 'Overview', 'sub': 'Copilot, agents, Cowork and credits from Viva Insights exports',
-     'kpis': [['Copilot Active Users', 'Agent Users', 'Agent Sessions', 'Cowork Active Users', 'Credits Used',
-               'GitHub Copilot Users', 'People Linked to Org Data']],
-     'line': ('Weekly active users', ['Copilot Active Users', 'Agent Users', 'Cowork Active Users']),
-     'bars': [('Agent sessions by agent', 'Agent Sessions', ('a365_agent_dim', 'AgentName')),
-              ('Credits used by service', 'Credits Used', ('a365_consumption_person_day', 'ServiceName'))]},
-    {'name': 'copilot', 'title': 'Microsoft 365 Copilot', 'sub': 'Weekly Copilot use per person',
-     'kpis': [['Copilot Active Users', 'Copilot Enabled Users', 'Copilot Actions', 'Copilot Chat Prompts',
-               'Copilot Assisted Hours', 'Copilot Assisted Value']],
-     'line': ('Weekly actions and prompts', ['Copilot Actions', 'Copilot Chat Prompts']),
-     'bars': [('Active users by organisation', 'Copilot Active Users', ('a365_person_map', 'Organization')),
-              ('Active users by function', 'Copilot Active Users', ('a365_person_map', 'FunctionType'))]},
-    {'name': 'agents', 'title': 'Agents', 'sub': 'Agent 365 sessions, billing and use cases',
-     'kpis': [['Agent Users', 'Agents Used', 'Agent Sessions', 'Agent Credits Used', 'Agent Cost',
-               'Use Case Hours Saved', 'Use Case Value']],
-     'line': ('Weekly agent sessions', ['Agent Sessions']),
-     'bars': [('Sessions by agent', 'Agent Sessions', ('a365_agent_dim', 'AgentName')),
-              ('Sessions by use case', 'Use Case Sessions', ('a365_usecase_dim', 'UseCaseName'))]},
-    {'name': 'cowork', 'title': 'Cowork & Credits', 'sub': 'Cowork tasks and Copilot credit consumption',
-     'kpis': [['Cowork Active Users', 'Cowork Tasks Completed', 'Cowork Credits Used', 'Cowork Cost',
-               'Credits Used', 'Credits Cost (USD)', 'Credit Sessions']],
-     'line': ('Weekly credits', ['Credits Used', 'Cowork Credits Used']),
-     'bars': [('Credits by service', 'Credits Used', ('a365_consumption_person_day', 'ServiceName')),
-              ('Credits by spending policy', 'Credits Used', ('a365_spending_policy_dim', 'SpendingPolicyName'))]},
+    {'name': 'overview', 'title': 'Overview', 'sub': 'How is our AI investment performing? Source: Viva Insights exports.',
+     'rows': [(72, [('kpis', ['Copilot Active Users', 'Copilot Usage Rate', 'Agent Users', 'Agent Sessions',
+                              'Cowork Active Users', 'Credits Cost (USD)', 'GitHub Copilot Users'])]),
+              (270, [('line', 'Weekly active users by product', ['Copilot Active Users', 'Agent Users',
+                                                                'Cowork Active Users', 'GitHub Copilot Users'])]),
+              (0, [('bar', 'Copilot active users by organisation', 'Copilot Active Users', ORG),
+                   ('bar', 'Credits cost by service', 'Credits Cost (USD)', ('a365_consumption_person_day', 'ServiceName'))])]},
+    {'name': 'adoption', 'title': 'Adoption', 'sub': 'Who is using Copilot, and how often?',
+     'rows': [(72, [('kpis', ['Copilot Enabled Users', 'Copilot Active Users', 'Copilot Usage Rate',
+                              'Copilot Active Days per User per Week', 'Copilot Actions', 'Copilot Chat Prompts'])]),
+              (290, [('col', 'Users by adoption stage', 'Copilot Stage Users', STAGE),
+                     ('stack', 'Adoption stage mix by month', 'Copilot Stage Share', (CAL, 'Month'), STAGE)]),
+              (0, [('bar', 'Usage rate by organisation', 'Copilot Usage Rate', ORG),
+                   ('bar', 'Active users by function', 'Copilot Active Users', FUNC)])]},
+    {'name': 'value', 'title': 'Tasks & Value', 'sub': 'What work is AI doing, and what is it worth?',
+     'rows': [(72, [('kpis', ['Copilot Assisted Hours', 'Assisted Hours per Active User', 'Copilot Assisted Value',
+                              'Use Case Sessions', 'Use Case Hours Saved', 'Hours Saved per Use Case Session',
+                              'Use Case Value'])]),
+              (250, [('line', 'Weekly Copilot assisted hours', ['Copilot Assisted Hours'])]),
+              (0, [('bar', 'Hours saved by use case', 'Use Case Hours Saved', (USECASE, 'UseCaseName')),
+                   ('bar', 'Use case value by category', 'Use Case Value', (USECASE, 'Category'))])]},
+    {'name': 'agents', 'title': 'Agents', 'sub': 'Which agents are used, by whom, and at what cost?',
+     'rows': [(72, [('kpis', ['Agents Used', 'Agent Users', 'Agent Sessions', 'Agent Sessions per User',
+                              'Agent Credits Used', 'Agent Cost', 'Cost per Agent Session'])]),
+              (230, [('line', 'Weekly agent sessions', ['Agent Sessions', 'Billed Agent Sessions']),
+                     ('bar', 'Agent users by organisation', 'Agent Users', ORG)]),
+              (0, [('table', 'Agent ranking', [(AGENT, 'AgentName'), (AGENT, 'CreatorType'), (AGENT, 'PublishingSource'),
+                                               'Agent Users', 'Agent Sessions', 'Agent Sessions per User',
+                                               'Agent Credits Used', 'Agent Cost', 'Cost per Agent Session',
+                                               'Use Case Hours Saved'], 'Agent Sessions')])]},
+    {'name': 'cowork', 'title': 'Cowork', 'sub': 'Cowork tasks, credits and cost',
+     'rows': [(72, [('kpis', ['Cowork Active Users', 'Cowork Tasks Completed', 'Cowork Tasks per User',
+                              'Cowork Credits Used', 'Cowork Cost', 'Cowork Cost per Task'])]),
+              (260, [('line', 'Weekly Cowork tasks and users', ['Cowork Tasks Completed', 'Cowork Active Users'])]),
+              (0, [('bar', 'Cowork users by organisation', 'Cowork Active Users', ORG),
+                   ('bar', 'Cowork cost by function', 'Cowork Cost', FUNC)])]},
+    {'name': 'consumption', 'title': 'Credits & Cost', 'sub': 'Where are Copilot credits going?',
+     'rows': [(72, [('kpis', ['Credit Users', 'Credits Used', 'Credits per User', 'Credits Cost (USD)',
+                              'Cost per Credit User', 'Credit Sessions'])]),
+              (250, [('line', 'Weekly credits cost', ['Credits Cost (USD)'])]),
+              (0, [('bar', 'Cost by service', 'Credits Cost (USD)', ('a365_consumption_person_day', 'ServiceName')),
+                   ('bar', 'Cost by organisation', 'Credits Cost (USD)', ORG),
+                   ('bar', 'Cost per user by function', 'Cost per Credit User', FUNC)])]},
+    {'name': 'policies', 'title': 'Spending policies', 'sub': 'Plan and user limits against credits used',
+     'rows': [(72, [('kpis', ['Credits Used', 'Credits Cost (USD)', 'Credit Users', 'Credits per User'])]),
+              (240, [('bar', 'Credits by spending policy', 'Credits Used', (POLICY, 'SpendingPolicyName')),
+                     ('bar', 'Credit users by spending policy', 'Credit Users', (POLICY, 'SpendingPolicyName'))]),
+              (0, [('table', 'Spending policies', [(POLICY, 'SpendingPolicyName'), (POLICY, 'Status'),
+                                                   (POLICY, 'PlanLimit'), (POLICY, 'UserLimit'), 'Credits Used',
+                                                   'Credits Cost (USD)', 'Credit Users', 'Credits per User'],
+                   'Credits Used')])]},
     {'name': 'github', 'title': 'GitHub Copilot', 'sub': 'Code completions, chat and AI credits',
-     'kpis': [['GitHub Copilot Users', 'Code Completions Accepted', 'Code Acceptance Rate', 'GitHub Copilot Cost']],
-     'line': ('Weekly accepted completions', ['Code Completions Accepted']),
-     'bars': [('Users by adoption phase', 'GitHub Copilot Users', ('a365_github_person_day', 'AI_adoption_phase')),
-              ('Users by organisation', 'GitHub Copilot Users', ('a365_person_map', 'Organization'))]},
+     'rows': [(72, [('kpis', ['GitHub Copilot Users', 'Code Completions Accepted', 'Code Acceptance Rate',
+                              'GitHub Chat Requests', 'GitHub AI Credits Used', 'GitHub Copilot Cost',
+                              'GitHub Cost per User'])]),
+              (250, [('line', 'Weekly completions and chat', ['Code Completions Accepted', 'GitHub Chat Requests'])]),
+              (0, [('bar', 'Users by adoption phase', 'GitHub Copilot Users', ('a365_github_person_day', 'AI_adoption_phase')),
+                   ('bar', 'Users by organisation', 'GitHub Copilot Users', ORG)])]},
     {'name': 'optional', 'title': 'Optional modules',
      'sub': 'Azure AI, Copilot Studio, governance and evaluation. Blank until those modules load.',
-     'kpis': [['Azure AI Cost', 'Azure AI Tokens', 'Foundry Resources', 'Studio Credits Used',
-               'Studio Credits Entitled', 'Studio Agent Billed Credits', 'Credit Rate'],
-              ['Defender AI Agents', 'Shadow AI Tools', 'Power Platform Environments', 'Configured Agents',
-               'Registered Agents', 'Evaluated Sessions', 'Session Error Rate', 'Feedback Items']],
-     'line': None,
-     'bars': [('Azure AI cost by service', 'Azure AI Cost', ('azure_ai_spend', 'ServiceName')),
-              ('Studio billed credits by agent', 'Studio Agent Billed Credits', ('studio_agent', 'agent_name'))]},
+     'rows': [(72, [('kpis', ['Azure AI Cost', 'Azure AI Tokens', 'Foundry Resources', 'Studio Credits Used',
+                              'Studio Credits Entitled', 'Studio Agent Billed Credits', 'Credit Rate'])]),
+              (72, [('kpis', ['Defender AI Agents', 'Shadow AI Tools', 'Power Platform Environments', 'Configured Agents',
+                              'Registered Agents', 'Evaluated Sessions', 'Session Error Rate', 'Feedback Items'])]),
+              (0, [('bar', 'Azure AI cost by service', 'Azure AI Cost', ('azure_ai_spend', 'ServiceName')),
+                   ('bar', 'Studio billed credits by agent', 'Studio Agent Billed Credits', ('studio_agent', 'agent_name'))])]},
     {'name': 'dataquality', 'title': 'Data quality', 'sub': 'Rows and date range for each table on each load',
-     'kpis': [['People Linked to Org Data', 'Last Loaded']],
-     'line': None,
-     'table': ('Load status', 'a365_load_status',
-               ['TableName', 'Source', 'Status', 'RowCount', 'MinDate', 'MaxDate', 'LoadedAt'])},
+     'rows': [(72, [('kpis', ['People Linked to Org Data', 'Last Loaded'])]),
+              (0, [('table', 'Load status', [('a365_load_status', c) for c in
+                                             ('TableName', 'Source', 'Status', 'RowCount', 'MinDate', 'MaxDate', 'LoadedAt')],
+                    ('a365_load_status', 'LoadedAt'))])]},
+    {'name': 'guide', 'title': 'Guide', 'sub': 'How to read this report', 'filters': False,
+     'rows': [(0, [('text', GUIDE)])]},
 ]
+# Filter panel slicers, synced across pages: (key, header, field, mode).
+SLICERS = [('date', 'DATE', (CAL, 'Date'), 'Between'), ('org', 'ORGANISATION', ORG, 'Dropdown'),
+           ('func', 'FUNCTION', FUNC, 'Dropdown'), ('lic', 'COPILOT LICENSED', (PM, 'IsCopilotLicensed'), 'Dropdown')]
+LEFT, CONTENT_W, GAP, BOTTOM = 16, 1084, 8, 708
 
 
 def lit(value: str) -> dict:
@@ -140,7 +193,7 @@ def accent_bar(page: str) -> dict:
 
 
 def heading(page: str, title: str, sub: str) -> dict:
-    return container(page, 'heading', 16, 6, 1248, 56, 1000, {
+    return container(page, 'heading', LEFT, 10, CONTENT_W, 48, 1000, {
         'visualType': 'textbox',
         'objects': {'general': [{'properties': {'paragraphs': [
             {'textRuns': [{'value': title, 'textStyle': {'fontWeight': 'bold', 'fontFamily': 'Segoe UI',
@@ -151,28 +204,31 @@ def heading(page: str, title: str, sub: str) -> dict:
                                    'padding': [{'properties': {k: lit('4D') for k in ('top', 'bottom', 'left', 'right')}}]}})
 
 
-def kpi_row(page: str, row: int, names: list[str], y: float) -> list[dict]:
+def field_of(f: str | tuple[str, str]) -> dict:
+    return measure(f) if isinstance(f, str) else column(*f)
+
+
+def kpi_row(page: str, key: str, names: list[str], x: float, y: float, width: float, h: float) -> list[dict]:
     """One classic single-value card per measure, spread evenly across the row."""
-    gap, width = 8, 1248
-    w = (width - gap * (len(names) - 1)) / len(names)
+    w = (width - GAP * (len(names) - 1)) / len(names)
     cards = []
     for i, m in enumerate(names):
-        cards.append(container(page, f'kpi{row}-{m}', round(16 + i * (w + gap), 2), y, round(w, 2), 80,
-                               2000 + row * 100 + i, {
+        cards.append(container(page, f'{key}-{m}', round(x + i * (w + GAP), 2), y, round(w, 2), h, 2000 + int(y) + i, {
             'visualType': 'card',
             'query': {'queryState': {'Values': {'projections': [projection(measure(m), m)]}}},
             'objects': {
-                'labels': [{'properties': {'fontSize': lit('20D'), 'fontFamily': lit(SEMIBOLD),
+                'labels': [{'properties': {'fontSize': lit('18D'), 'fontFamily': lit(SEMIBOLD),
                                            'color': color(INK)}}],
-                'categoryLabels': [{'properties': {'show': lit('true'), 'fontSize': lit('9D'),
+                'categoryLabels': [{'properties': {'show': lit('true'), 'fontSize': lit('8D'),
                                                    'color': color(MUTED)}}]},
             'visualContainerObjects': {
                 'general': [{'properties': {'altText': lit(f"'{m}'")}}],
                 'title': [{'properties': {'show': lit('false')}}]}}))
     return cards
 
-def line_chart(page: str, title: str, names: list[str], y: float, h: float) -> dict:
-    return container(page, 'line', 16, y, 1248, h, 3000, {
+
+def line_chart(page: str, key: str, title: str, names: list[str], x: float, y: float, w: float, h: float) -> dict:
+    return container(page, key, x, y, w, h, 3000 + int(y), {
         'visualType': 'lineChart',
         'query': {'queryState': {
             'Category': {'projections': [projection(column(CAL, 'Week Start'), 'Week', active=True)]},
@@ -184,44 +240,120 @@ def line_chart(page: str, title: str, names: list[str], y: float, h: float) -> d
 
 
 def bar_chart(page: str, key: str, title: str, m: str, field: tuple[str, str], x: float, y: float,
-              w: float, h: float, color_id: int) -> dict:
-    return container(page, key, x, y, w, h, 4000 + int(x), {
-        'visualType': 'clusteredBarChart',
+              w: float, h: float, color_id: int, kind: str = 'clusteredBarChart') -> dict:
+    # Stages read in stage order; everything else ranks by the measure.
+    sort = (column(*field), 'Ascending') if field == STAGE else (measure(m), 'Descending')
+    return container(page, key, x, y, w, h, 4000 + int(x) + int(y), {
+        'visualType': kind,
         'query': {'queryState': {
             'Category': {'projections': [projection(column(*field), active=True)]},
             'Y': {'projections': [projection(measure(m), m)]}},
-            'sortDefinition': {'sort': [{'field': measure(m), 'direction': 'Descending'}]}},
+            'sortDefinition': {'sort': [{'field': sort[0], 'direction': sort[1]}]}},
         'objects': {'dataPoint': [{'properties': {'fill': {'solid': {'color': {'expr': {
             'ThemeDataColor': {'ColorId': color_id, 'Percent': 0}}}}}}}]},
         'visualContainerObjects': title_objects(title, f'{title}. Bar chart.'),
         'drillFilterOtherVisuals': True})
 
 
-def table_visual(page: str, title: str, table: str, cols: list[str], y: float, h: float) -> dict:
-    return container(page, 'table', 16, y, 1248, h, 3000, {
+def stacked_chart(page: str, key: str, title: str, m: str, category: tuple[str, str], series: tuple[str, str],
+                  x: float, y: float, w: float, h: float) -> dict:
+    return container(page, key, x, y, w, h, 4000 + int(x) + int(y), {
+        'visualType': 'hundredPercentStackedColumnChart',
+        'query': {'queryState': {
+            'Category': {'projections': [projection(column(*category), active=True)]},
+            'Series': {'projections': [projection(column(*series))]},
+            'Y': {'projections': [projection(measure(m), m)]}},
+            'sortDefinition': {'sort': [{'field': column(*category), 'direction': 'Ascending'}]}},
+        'visualContainerObjects': title_objects(title, f'{title}. 100% stacked column chart.'),
+        'drillFilterOtherVisuals': True})
+
+
+def table_visual(page: str, key: str, title: str, fields: list, sort, x: float, y: float, w: float, h: float) -> dict:
+    return container(page, key, x, y, w, h, 3000 + int(y), {
         'visualType': 'tableEx',
-        'query': {'queryState': {'Values': {'projections': [projection(column(table, c)) for c in cols]}},
-                  'sortDefinition': {'sort': [{'field': column(table, 'LoadedAt'), 'direction': 'Descending'}]}},
+        'query': {'queryState': {'Values': {'projections': [
+            projection(field_of(f), f if isinstance(f, str) else None) for f in fields]}},
+            'sortDefinition': {'sort': [{'field': field_of(sort), 'direction': 'Descending'}]}},
         'visualContainerObjects': title_objects(title, f'{title}. Table.')})
+
+
+def text_visual(page: str, key: str, sections: list[tuple[str, str]], x: float, y: float, w: float, h: float) -> dict:
+    paragraphs = []
+    for head, body in sections:
+        paragraphs.append({'textRuns': [{'value': head, 'textStyle': {
+            'fontWeight': 'bold', 'fontFamily': 'Segoe UI', 'fontSize': '11pt', 'color': INK}}]})
+        paragraphs.append({'textRuns': [{'value': body, 'textStyle': {
+            'fontFamily': 'Segoe UI', 'fontSize': '10pt', 'color': MUTED}}]})
+        paragraphs.append({'textRuns': [{'value': ''}]})
+    return container(page, key, x, y, w, h, 3000, {
+        'visualType': 'textbox',
+        'objects': {'general': [{'properties': {'paragraphs': paragraphs}}]},
+        'visualContainerObjects': {'general': [{'properties': {'altText': lit("'Guide to this report'")}}]}})
+
+
+def filter_panel(page: str) -> list[dict]:
+    x, w = 1108, 164
+    out = [container(page, 'filter-panel', x, 10, w, 698, 500, {
+        'visualType': 'shape',
+        'objects': {'shape': [{'properties': {'tileShape': lit("'rectangle'")}}],
+                    'fill': [{'properties': {'fillColor': color('#FFFFFF'), 'transparency': lit('0D')},
+                              'selector': {'id': 'default'}}],
+                    'outline': [{'properties': {'show': lit('true'), 'lineColor': color('#E3E5EF'),
+                                                'weight': lit('1D')}, 'selector': {'id': 'default'}}]},
+        'visualContainerObjects': {'background': [{'properties': {'show': lit('false')}}],
+                                   'border': [{'properties': {'show': lit('false')}}]}}),
+        container(page, 'filter-title', x + 8, 18, w - 16, 22, 600, {
+            'visualType': 'textbox',
+            'objects': {'general': [{'properties': {'paragraphs': [{'textRuns': [{'value': 'FILTERS', 'textStyle': {
+                'fontWeight': 'bold', 'fontFamily': 'Segoe UI', 'fontSize': '9pt', 'color': ACCENT}}]}]}}]},
+            'visualContainerObjects': {'padding': [{'properties': {
+                k: lit('0D') for k in ('top', 'bottom', 'left', 'right')}}]}})]
+    y = 46
+    for key, header, field, mode in SLICERS:
+        h = 120 if mode == 'Between' else 76
+        out.append(container(page, f'slicer-{key}', x + 6, y, w - 12, h, 700 + y, {
+            'visualType': 'slicer',
+            'query': {'queryState': {'Values': {'projections': [projection(column(*field), active=True)]}}},
+            'objects': {
+                'data': [{'properties': {'mode': lit(f"'{mode}'")}}],
+                'header': [{'properties': {'show': lit('true'), 'text': lit(f"'{header}'"), 'textSize': lit('8D'),
+                                           'fontColor': color('#52617A')}}],
+                'items': [{'properties': {'textSize': lit('8D'), 'fontColor': color(INK)}}],
+                'selection': [{'properties': {'selectAllCheckboxEnabled': lit('true')}}]},
+            'visualContainerObjects': {'general': [{'properties': {'altText': lit(f"'{header.title()} filter'")}}]},
+            'syncGroup': {'groupName': f'A365 {key}', 'fieldChanges': True, 'filterChanges': True}}))
+        y += h + 10
+    return out
 
 
 def page_visuals(spec: dict) -> list[dict]:
     p = spec['name']
+    filters = spec.get('filters', True)
+    width = CONTENT_W if filters else 1248
     out = [accent_bar(p), heading(p, spec['title'], spec['sub'])]
+    if filters:
+        out.extend(filter_panel(p))
     y = 66
-    for i, row in enumerate(spec['kpis']):
-        out.extend(kpi_row(p, i, row, y))
-        y += 88
-    if spec.get('table'):
-        title, table, cols = spec['table']
-        out.append(table_visual(p, title, table, cols, y, 704 - y))
-        return out
-    if spec['line']:
-        out.append(line_chart(p, spec['line'][0], spec['line'][1], y, 250))
-        y += 258
-    h = 704 - y
-    for i, (title, m, field) in enumerate(spec['bars']):
-        out.append(bar_chart(p, f'bar{i}', title, m, field, 16 + i * 632, y, 616, h, 2 if i == 0 else 3))
+    for r, (height, items) in enumerate(spec['rows']):
+        h = height or BOTTOM - y
+        w = (width - GAP * (len(items) - 1)) / len(items)
+        for i, item in enumerate(items):
+            x, key, kind = round(LEFT + i * (w + GAP), 2), f'r{r}v{i}', item[0]
+            vw = round(w, 2)
+            if kind == 'kpis':
+                out.extend(kpi_row(p, key, item[1], x, y, vw, h))
+            elif kind == 'line':
+                out.append(line_chart(p, key, item[1], item[2], x, y, vw, h))
+            elif kind in ('bar', 'col'):
+                out.append(bar_chart(p, key, item[1], item[2], item[3], x, y, vw, h, 2 + i % 3,
+                                     'clusteredBarChart' if kind == 'bar' else 'clusteredColumnChart'))
+            elif kind == 'stack':
+                out.append(stacked_chart(p, key, item[1], item[2], item[3], item[4], x, y, vw, h))
+            elif kind == 'table':
+                out.append(table_visual(p, key, item[1], item[2], item[3], x, y, vw, h))
+            elif kind == 'text':
+                out.append(text_visual(p, key, item[1], x, y, vw, h))
+        y += h + GAP
     return out
 
 

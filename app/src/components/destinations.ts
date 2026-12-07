@@ -204,9 +204,13 @@ export const destinations = [
         connection: a365Connection,
         stages: [
             { id: "a365-overview", label: "Overview", ready: true },
+            { id: "a365-adoption", label: "Adoption stages", ready: true },
             { id: "a365-trend", label: "Weekly trend", ready: true },
             { id: "a365-agents", label: "Top agents", ready: true },
+            { id: "a365-value", label: "Value by use case", ready: true },
+            { id: "a365-credits", label: "Credits and policies", ready: true },
             { id: "a365-orgs", label: "By organisation", ready: true },
+            { id: "a365-sources", label: "Data sources", ready: true },
         ],
     },
     {

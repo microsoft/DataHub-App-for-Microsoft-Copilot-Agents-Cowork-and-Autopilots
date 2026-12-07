@@ -1,0 +1,15 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+  "width": "container",
+  "height": "container",
+  "mark": { "type": "bar" },
+  "encoding": {
+    "x": { "field": "Stage", "type": "nominal", "title": null, "sort": { "field": "Order", "order": "ascending" }, "axis": { "labelAngle": 0 } },
+    "y": { "field": "Users", "type": "quantitative", "title": "People" },
+    "tooltip": [
+      { "field": "Stage", "type": "nominal", "title": "Stage" },
+      { "field": "Users", "type": "quantitative", "title": "People", "format": ",.0f" },
+      { "field": "Share", "type": "quantitative", "title": "Share", "format": ".1%" }
+    ]
+  }
+}
