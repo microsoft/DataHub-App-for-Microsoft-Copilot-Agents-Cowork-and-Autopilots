@@ -15,10 +15,11 @@ import { parse, View, type Scene, type SceneItem } from "vega";
 import "@/test/vega-formats";
 import type { TopLevelSpec } from "vega-lite";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
-import { toValueTaskTree, valueByTask } from "./value-by-task";
+import { toCoworkValueTree, toValueTaskTree, valueByTask } from "./value-by-task";
 import { costValueSpec, pairTable, type PairLine } from "./cost-vs-value";
 import { toDataTable } from "@/lib/to-data-table";
 import { liveColumns } from "./live-columns.fixture";
+import { coworkTaskRows } from "./cowork-task-rows.fixture";
 import taskRows from "./__fixtures__/value-by-task.rows.json";
 
 type Row = Record<string, string | number | boolean | null>;
@@ -91,6 +92,36 @@ describe("time saved by task renders", () => {
     const identity = Object.fromEntries(tasks.columns.map((column) => [column.name, { name: column.name }]));
 
     it("draws one bar per task, sized by expert-equivalent hours per week", async () => {
+        const bars = await renderBars(vegaLiteSpec, rows, identity);
+
+        expectDrawable(bars, rows.length);
+        expectProportional(bars, "Expert Equivalent Hours Per Week");
+    });
+
+    it("puts the task with the most hours per week at the top", async () => {
+        const bars = await renderBars(vegaLiteSpec, rows, identity);
+        const top = bars.reduce((first, bar) => (bar.bounds.y1 < first.bounds.y1 ? bar : first));
+        expect(top.datum["Expert Equivalent Hours Per Week"]).toBe(
+            Math.max(...rows.map((row) => row["Expert Equivalent Hours Per Week"] as number)),
+        );
+    });
+});
+
+describe("Cowork time saved by task renders", () => {
+    const WEEKS = 8;
+    const { vegaLiteSpec, columnMetadata } = valueByTask({ cowork: true });
+    const table = toDataTable(
+        {
+            columns: liveColumns.valueByTaskCowork.map((name) => ({ name })),
+            rows: coworkTaskRows(WEEKS).map((row) => liveColumns.valueByTaskCowork.map((name) => row[name])),
+        } as never,
+        columnMetadata,
+    );
+    const { tasks } = toCoworkValueTree(table, WEEKS);
+    const rows = tasks.rows.map((row) => Object.fromEntries(tasks.columns.map((column, i) => [column.name, row[i]]))) as Row[];
+    const identity = Object.fromEntries(tasks.columns.map((column) => [column.name, { name: column.name }]));
+
+    it("draws one bar per Cowork task, sized by hours per week", async () => {
         const bars = await renderBars(vegaLiteSpec, rows, identity);
 
         expectDrawable(bars, rows.length);

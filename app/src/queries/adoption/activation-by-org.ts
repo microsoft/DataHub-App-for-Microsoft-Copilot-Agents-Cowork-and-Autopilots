@@ -8,6 +8,7 @@
 import type { VisualizationSpec } from "@microsoft/fabric-visuals";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { connection, FORMAT_WHOLE } from "../shared";
+import coworkQuery from "./activation-by-org-cowork.dax?raw";
 import query from "./activation-by-org.dax?raw";
 import spec from "./activation-by-org.json";
 
@@ -55,9 +56,27 @@ const fieldsByCohort: Record<ActivationCohort, { active: string; inactive: strin
     cowork: { active: "Cowork Active", inactive: "Cowork NotUsing" },
 };
 
+const coworkColumnMetadata: ColumnMetadataMap = {
+    "Chat + Agent Org Data[Organization]": {
+        name: ORGANIZATION_COLUMN,
+        displayName: "Organization",
+    },
+    "[Cowork Active]": { name: "Cowork Active", displayName: "Active Cowork policy members", format: FORMAT_WHOLE },
+    "[Cowork Inactive]": { name: "Cowork Inactive", displayName: "Inactive Cowork policy members", format: FORMAT_WHOLE },
+};
+
+/** The Cowork population query's count columns; each adds up across organizations. */
+export const COWORK_POPULATION_COUNT_COLUMNS = ["Cowork Active", "Cowork Inactive"] as const;
+
 interface ActivationByOrgParams {
     /** Which cohort's active/inactive pair to plot. Defaults to `all`. */
     cohort?: ActivationCohort;
+    /**
+     * With the `cowork` cohort, split the Cowork population instead: policy
+     * members with Cowork activity against those without. Needs the model's
+     * 'Cowork Policy Members' table.
+     */
+    population?: boolean;
 }
 
 /**
@@ -66,9 +85,14 @@ interface ActivationByOrgParams {
  * cohort parameter only selects which columns the spec binds to. Every
  * organization comes back, so the screen can rank the cohort's own active
  * users and fold the rest into Other; the spec draws rows in the order given.
+ * `counts` are the columns Other adds up.
  */
 export function activationByOrg(params?: ActivationByOrgParams) {
-    const { active, inactive } = fieldsByCohort[params?.cohort ?? "all"];
+    const cohort = params?.cohort ?? "all";
+    const population = cohort === "cowork" && params?.population === true;
+    const { active, inactive } = population
+        ? { active: "Cowork Active", inactive: "Cowork Inactive" }
+        : fieldsByCohort[cohort];
 
     const vegaLiteSpec = JSON.parse(
         JSON.stringify(spec)
@@ -77,5 +101,13 @@ export function activationByOrg(params?: ActivationByOrgParams) {
             .replaceAll("__ORG__", ORGANIZATION_COLUMN),
     ) as VisualizationSpec;
 
-    return { connection, query, columnMetadata, vegaLiteSpec, organization: ORGANIZATION_COLUMN, active };
+    return {
+        connection,
+        query: population ? coworkQuery : query,
+        columnMetadata: population ? coworkColumnMetadata : columnMetadata,
+        vegaLiteSpec,
+        organization: ORGANIZATION_COLUMN,
+        active,
+        counts: population ? COWORK_POPULATION_COUNT_COLUMNS : ACTIVATION_COUNT_COLUMNS,
+    };
 }

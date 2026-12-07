@@ -1,0 +1,5 @@
+EVALUATE
+ROW(
+    "First Week", CALCULATE(MIN('CreditsWeekly'[MetricDate]), KEEPFILTERS('CreditsWeekly'[ServiceName] = "Cowork")),
+    "Last Week", CALCULATE(MAX('CreditsWeekly'[MetricDate]), KEEPFILTERS('CreditsWeekly'[ServiceName] = "Cowork"))
+)

@@ -47,4 +47,20 @@ export const liveColumns = {
     // Authored from the model's measure definitions, not captured live: no published model was
     // reachable when these were written.
     valueByHabit: ["[Month]", "[Cohort]", "[People]", "[Hours]", "[Count]", "[Cumulative]", "[Total]"],
+    // Cowork reads totals, for the page to divide by whole weeks. Authored from the base queries'
+    // columns and measures, not captured live: no published model had Cowork data.
+    valueSummaryCowork: ["[Expert Equivalent Hours]", "[AI Assisted Value]", "[Currency Symbol]"],
+    valueByTaskCowork: [
+        "Chat + Agent Interactions (Audit Logs)[Cowork Task Category]",
+        "[Is Grand Total]",
+        "[Activity Share]",
+        "[Expert Equivalent Hours]",
+        "[AI Assisted Value]",
+    ],
+    organizationValueCowork: [
+        "Chat + Agent Org Data[Organization]",
+        "[Active Users]",
+        "[Expert Equivalent Hours]",
+        "[AI Assisted Value]",
+    ],
 } as const;

@@ -166,6 +166,44 @@ export async function planCowork(ctx) {
   cc.vivaQuery = query;
 }
 
+/** What Graph Cost Management collects, said before it's turned on. */
+export const COST_MANAGEMENT_NOTE = 'Graph Cost Management is beta and requires admin consent for CopilotCostManagement.Read.All and GroupMember.Read.All. It reads the Cowork population from the spending policies, and Cowork credits by person, estimated when someone also uses other Copilot services.';
+
+const GROUP_IDS_HINT = 'Entra group object IDs (GUIDs), comma-separated.';
+
+/**
+ * Entra group IDs typed as one comma-separated list. "none" or nothing is no groups.
+ * @param {string | undefined} text
+ * @returns {{ ids: string[], error?: string }}
+ */
+export function parseGroupIds(text) {
+  const trimmed = String(text ?? '').trim();
+  if (trimmed.toLowerCase() === 'none') return { ids: [] };
+  const ids = [...new Set(trimmed.split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean))];
+  const bad = ids.filter((id) => !isVivaId(id));
+  return bad.length ? { ids, error: `${bad.join(', ')} ${bad.length === 1 ? 'is not a group ID' : 'are not group IDs'}. Use ${GROUP_IDS_HINT}` } : { ids };
+}
+
+/**
+ * Asks for the Entra groups Cowork is enabled for. Graph Cost Management reads the Cowork population from
+ * the spending policies; these groups are the population when it can't list them. Optional.
+ * @param {Ctx} ctx
+ */
+export async function planCoworkGroups(ctx) {
+  const { ui, config } = ctx;
+  const cc = config.consumption;
+  if (!config.modules.consumption || config.dataSources.copilotCost !== 'api') return;
+  const saved = cc.coworkGroupIds ?? [];
+  ui.note(`Cost Management reads the Cowork population from the spending policies. If it can't list them, the population is the members of these Entra groups.${saved.length ? ' Type none to clear them.' : ''}`);
+  const answer = await ui.input('Cowork Entra group IDs, comma-separated (optional)', {
+    default: saved.join(','),
+    validate: (v) => parseGroupIds(v).error ?? true,
+  });
+  const { ids } = parseGroupIds(answer);
+  if (ids.length) cc.coworkGroupIds = ids;
+  else delete cc.coworkGroupIds;
+}
+
 /**
  * Creates the Dataflow that reads Cowork credits from Viva Insights, or points it at a new query.
  * Once it exists its definition is only replaced when the query changes, so the sign-ins the

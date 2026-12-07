@@ -17,6 +17,7 @@ param runSchedule string
 param runSteps string
 param sampleData bool = false
 param copilotCostManagement bool = false
+param coworkGroupIds string = ''
 param storageAccountName string
 param sqlServerFqdn string
 param sqlDatabaseName string
@@ -107,6 +108,7 @@ var jobEnv = concat(commonEnv, [
   { name: 'VALUELENS_SQL_READER_CLIENT_ID', value: sqlReaderClientId }
   { name: 'VALUELENS_SAMPLE_DATA', value: sampleData ? 'true' : 'false' }
   { name: 'VALUELENS_COST_MANAGEMENT', value: copilotCostManagement ? 'true' : 'false' }
+  { name: 'VALUELENS_COWORK_GROUP_IDS', value: coworkGroupIds }
   { name: 'VALUELENS_AZURE_AI_SUBSCRIPTION', value: azureAiSubscriptionId }
   { name: 'VALUELENS_PAYG_SUBSCRIPTIONS', value: paygSubscriptionIds }
   { name: 'VALUELENS_DROP_SITE_ID', value: dropSiteId }

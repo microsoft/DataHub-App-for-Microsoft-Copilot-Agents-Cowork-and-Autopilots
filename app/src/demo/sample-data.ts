@@ -50,11 +50,18 @@ export function literals(query: string, table: string, column: string): string[]
     return match ? [...match[1].matchAll(/"((?:[^"]|"")*)"/g)].map(value => value[1].replace(/""/g, '"')) : undefined;
 }
 
+/** The days every `column >= DATE(...) ... column <= DATE(...)` pair in the query allows: a page's own dates narrow the filter bar's. */
 export function dateRange(query: string, column = "'Calendar'[Date]") {
     const escaped = column.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const match = new RegExp(`${escaped}\\s*>=\\s*DATE\\(\\s*(\\d+),\\s*(\\d+),\\s*(\\d+)\\s*\\)[\\s\\S]*?${escaped}\\s*<=\\s*DATE\\(\\s*(\\d+),\\s*(\\d+),\\s*(\\d+)\\s*\\)`, "i").exec(query);
-    const iso = (index: number) => `${match![index]}-${match![index + 1].padStart(2, "0")}-${match![index + 2].padStart(2, "0")}`;
-    return match ? { from: iso(1), to: iso(4) } : undefined;
+    const pairs = new RegExp(`${escaped}\\s*>=\\s*DATE\\(\\s*(\\d+),\\s*(\\d+),\\s*(\\d+)\\s*\\)[\\s\\S]*?${escaped}\\s*<=\\s*DATE\\(\\s*(\\d+),\\s*(\\d+),\\s*(\\d+)\\s*\\)`, "gi");
+    let range: { from: string; to: string } | undefined;
+    for (const match of query.matchAll(pairs)) {
+        const iso = (index: number) => `${match[index]}-${match[index + 1].padStart(2, "0")}-${match[index + 2].padStart(2, "0")}`;
+        const from = iso(1);
+        const to = iso(4);
+        range = range ? { from: from > range.from ? from : range.from, to: to < range.to ? to : range.to } : { from, to };
+    }
+    return range;
 }
 
 export function orgAttribute(query: string): "org" | "country" | "job" | "user" {

@@ -21,7 +21,7 @@
     "tooltip": [
       { "field": "Category", "type": "nominal", "title": "__TITLE__" },
       { "field": "Tasks", "type": "quantitative", "title": "Tasks", "format": ",.0f" },
-      { "field": "Share", "type": "quantitative", "title": "Share of all tasks", "format": ".1%" }
+      { "field": "Share", "type": "quantitative", "title": "__SHARE__", "format": ".1%" }
     ]
   }
 }

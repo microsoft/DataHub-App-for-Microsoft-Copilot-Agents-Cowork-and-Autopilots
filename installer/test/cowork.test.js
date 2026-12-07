@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyDataFlags, parseCli } from '../src/cli.js';
 import { emptyConfig } from '../src/config.js';
-import { connectCowork, COWORK_DATAFLOW_NAME, ensureCoworkDataflow, planCowork } from '../src/steps/consumption.js';
-import { coworkDataflowOn } from '../src/steps/fabric.js';
+import { connectCowork, COWORK_DATAFLOW_NAME, ensureCoworkDataflow, parseGroupIds, planCowork, planCoworkGroups } from '../src/steps/consumption.js';
+import { coworkDataflowOn, notebookSettings } from '../src/steps/fabric.js';
 import { COWORK_DATAFLOW_TABLE, coworkDataflowDefinition, coworkMashup, coworkQueryMetadata, isVivaId } from '../src/transform/dataflow.js';
 import { buildPipeline, COWORK_DATAFLOW_ACTIVITY, COWORK_WRAPPER_ACTIVITY, findActivity } from '../src/transform/pipeline.js';
 import { UPLOAD_DIR } from '../src/uploads.js';
@@ -210,6 +210,56 @@ test('flags: --studio-flow, --flow-environment and the Viva IDs go with install 
   config.uploads.flowEnvironment = { url: 'https://contoso.crm.dynamics.com', id: 'env-1' };
   applyDataFlags(config, { dataSources: {}, flowEnvironment: 'https://contoso.crm.dynamics.com' });
   assert.equal(config.uploads.flowEnvironment.id, 'env-1', 'the same environment keeps what was found for it');
+});
+
+const GROUP_A = '0a0a0a0a-1111-2222-3333-444444444444';
+const GROUP_B = '0b0b0b0b-1111-2222-3333-444444444444';
+
+test('Cowork groups: --cowork-groups fills the record; none clears it; other text is refused', () => {
+  const args = parseCli(['--data', 'copilotCost=api', '--cowork-groups', ` ${GROUP_A.toUpperCase()}, ${GROUP_B},${GROUP_A} `]);
+  assert.deepEqual(args.coworkGroupIds, [GROUP_A, GROUP_B], 'trimmed, lower-cased and de-duplicated');
+  assert.throws(() => parseCli(['--cowork-groups', `${GROUP_A},sales`]), /--cowork-groups: sales is not a group ID/);
+  assert.throws(() => parseCli(['run', '--cowork-groups', GROUP_A]), /--cowork-groups go with install/);
+  const config = emptyConfig();
+  applyDataFlags(config, args);
+  assert.deepEqual(config.consumption.coworkGroupIds, [GROUP_A, GROUP_B]);
+  applyDataFlags(config, { dataSources: {} });
+  assert.deepEqual(config.consumption.coworkGroupIds, [GROUP_A, GROUP_B], 'no flag keeps them');
+  applyDataFlags(config, parseCli(['--cowork-groups', 'none']));
+  assert.equal(config.consumption.coworkGroupIds, undefined);
+  assert.deepEqual(parseGroupIds(''), { ids: [] });
+});
+
+test('Cowork groups: asked only with Cost Management; the answer reaches the notebook', async () => {
+  const off = setup({ answers: [GROUP_A] });
+  await planCoworkGroups(off.ctx);
+  assert.deepEqual(off.ui.asked, [], 'Cost Management is off');
+
+  const t = setup({ answers: [`${GROUP_A}, ${GROUP_B}`] });
+  t.config.dataSources.copilotCost = 'api';
+  await planCoworkGroups(t.ctx);
+  assert.deepEqual(t.config.consumption.coworkGroupIds, [GROUP_A, GROUP_B]);
+  const nb = { key: 'studioConsumption', file: 'Ingest_Studio.ipynb', parameters: [] };
+  const values = (/** @type {any} */ c) => notebookSettings(c, /** @type {any} */ (nb)).values;
+  assert.equal(values(t.ctx)?.COWORK_GROUP_IDS, `${GROUP_A},${GROUP_B}`);
+
+  const keep = setup();
+  keep.config.dataSources.copilotCost = 'api';
+  keep.config.consumption.coworkGroupIds = [GROUP_A];
+  await planCoworkGroups(keep.ctx);
+  assert.deepEqual(keep.config.consumption.coworkGroupIds, [GROUP_A], 'the saved groups are the default');
+  assert.match(keep.ui.text(), /Type none to clear them/);
+
+  const clear = setup({ answers: ['none'] });
+  clear.config.dataSources.copilotCost = 'api';
+  clear.config.consumption.coworkGroupIds = [GROUP_A];
+  await planCoworkGroups(clear.ctx);
+  assert.equal(clear.config.consumption.coworkGroupIds, undefined);
+  assert.equal(values(clear.ctx)?.COWORK_GROUP_IDS, '');
+
+  const bad = setup({ answers: ['sales'] });
+  bad.config.dataSources.copilotCost = 'api';
+  await assert.rejects(planCoworkGroups(bad.ctx), /is not a group ID/);
 });
 
 const VIVA_CONN = { connectionId: 'c-viva', kind: 'VivaInsights' };

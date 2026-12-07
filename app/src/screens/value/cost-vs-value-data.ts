@@ -8,16 +8,15 @@
 import { useMemo } from "react";
 import type { DataTable } from "@microsoft/fabric-visuals-core";
 import { useCommercialTerms } from "@/hooks/commercial-terms.context";
+import { useFilterContext } from "@/hooks/filter.context";
 import { useReportingCurrency } from "@/hooks/reporting-currency";
 import { useConsumptionSummary, useConsumptionTable } from "@/hooks/use-consumption-query";
 import { useSummaryQuery, useTableQuery, type TableResult } from "@/hooks/use-table-query";
 import { useValueAssumptions, type Scenario } from "@/hooks/value-assumptions.context";
-import { isConnectionConfigured } from "@/lib/connections";
 import { dateBetween, treatAs } from "@/lib/dax-filters";
 import type { NotFiltered } from "@/lib/filter-profiles";
 import { FILTER_KEYS, type FilterKey } from "@/lib/filters";
 import { readNumber, readText } from "@/lib/summary-row";
-import { runtimeConfig } from "@/lib/runtime-config";
 import {
     consumptionByProduct,
     consumptionDates,
@@ -29,9 +28,9 @@ import {
     reportingDateFilter,
     studioAgents,
 } from "@/queries/consumption";
-import { consumptionConnection } from "@/queries/shared";
 import {
     compare,
+    compareCowork,
     costValueAgents,
     costValueBySource,
     costValueWindow,
@@ -42,19 +41,28 @@ import {
     readAgentCredits,
     readAgentValues,
     readSourceValues,
+    spanWeeks,
     toValueCurrency,
     type AgentMatch,
     type Comparison,
+    type CoworkComparison,
     type Costs,
     type DateSpan,
     type PairId,
     type PairLine,
 } from "@/queries/value";
+import {
+    comparedDays,
+    CONSUMPTION_CONFIGURED,
+    COST_IGNORED_FILTERS,
+    COWORK_IGNORED_FILTERS,
+    creditsState,
+    SKIP,
+    useCoworkWeeks,
+    type CreditsState,
+} from "@/hooks/use-cowork-weeks";
 
-/** Costs aren't recorded by license, activity or agent, so only the date and org filters narrow this stage. */
-export const COST_IGNORED_FILTERS: readonly FilterKey[] = FILTER_KEYS.filter(
-    (key) => key !== "dateRange" && key !== "organizations",
-);
+export { CONSUMPTION_CONFIGURED, COST_IGNORED_FILTERS, COWORK_IGNORED_FILTERS, type CreditsState };
 
 /** The credit queries take the compared dates themselves, so the filter bar's dates aren't applied twice. */
 const CREDIT_IGNORES: readonly FilterKey[] = ["dateRange", ...COST_IGNORED_FILTERS];
@@ -62,21 +70,6 @@ const CREDIT_IGNORES: readonly FilterKey[] = ["dateRange", ...COST_IGNORED_FILTE
 function orgReason(notFilteredBy: readonly NotFiltered[] | undefined): string | undefined {
     return notFilteredBy?.find((entry) => entry.key === "organizations")?.reason;
 }
-
-/** Whether the install set up Consumption Central, where the credit costs come from. */
-export const CONSUMPTION_CONFIGURED = isConnectionConfigured(runtimeConfig().semanticModels, consumptionConnection);
-
-/**
- * Whether the credit costs can be counted: Consumption Central isn't set up
- * (`off`), is still answering, couldn't be read, holds dates that miss the
- * activity entirely (`apart`), or is `ready`.
- */
-export type CreditsState =
-    | { kind: "off" }
-    | { kind: "loading" }
-    | { kind: "error"; message: string }
-    | { kind: "apart"; held: DateSpan | undefined }
-    | { kind: "ready" };
 
 const STUDIO = /studio/i;
 const AZURE = /azure|foundry/i;
@@ -95,9 +88,11 @@ function sumKnown(parts: readonly (number | undefined)[]): number | undefined {
     return known.length === 0 ? undefined : known.reduce((a, b) => a + b, 0);
 }
 
-const SKIP = { connection: "", query: "" };
-
 export interface CostVsValue {
+    /** `cowork` when the Activity filter picks Cowork: Cowork's credits against Cowork's work, over whole weeks. */
+    mode: "all" | "cowork";
+    /** The filter-bar filters this comparison doesn't take. */
+    ignored: readonly FilterKey[];
     rate: number;
     scenario: Scenario;
     /** ISO code of the reporting currency every figure here is in. */
@@ -112,18 +107,37 @@ export interface CostVsValue {
     convertible: boolean;
     /** The days compared, once known. */
     span: DateSpan | undefined;
-    /** The days ValueLens holds activity for inside the date filter, once known. */
+    /**
+     * The days ValueLens holds activity for inside the date filter, once known.
+     * Under Cowork, from Cowork's first use: later days without it are zeros.
+     */
     activity: DateSpan | undefined;
+    /** The last day ValueLens holds any activity for inside the date filter. */
+    dataTo: string | undefined;
+    /** The dates Consumption Central holds credits for: Cowork's credit weeks, under Cowork. */
+    held: DateSpan | undefined;
+    /** Under Cowork, the whole weeks compared; undefined until known or when none fits. */
+    weeks: DateSpan | undefined;
     credits: CreditsState;
     users: number | undefined;
     licencePrice: number;
     /** Whether the licence price is the US list price because none is saved. */
     listPrice: boolean;
-    /** Each cost in US dollars, as billed. */
-    usd: { licences: number | undefined; studio: number | undefined; cowork: number | undefined; total: number | undefined };
+    /** Each cost in US dollars, as billed. Work IQ's credits are left out of the total. */
+    usd: {
+        licences: number | undefined;
+        studio: number | undefined;
+        cowork: number | undefined;
+        workIq: number | undefined;
+        total: number | undefined;
+    };
     /** Each cost in the reporting currency, undefined until it can be converted. */
     costs: Costs;
+    /** Work IQ's credits in the reporting currency: left out, as ValueLens doesn't record that work. */
+    workIq: number | undefined;
     comparison: Comparison;
+    /** Cowork alone, a week at a time: the headline figures under Cowork. */
+    cowork: CoworkComparison;
     pairs: PairLine[];
     agents: AgentMatch;
     azure: { cost: number | undefined; currency: string | undefined };
@@ -138,17 +152,20 @@ export interface CostVsValue {
 /**
  * Everything the Cost vs value stage reads: the activity's dates, licences and
  * currency from ValueLens, value by source and by agent over the dates both
- * models hold, and the credit costs from Consumption Central.
+ * models hold, and the credit costs from Consumption Central. Under Activity =
+ * Cowork, only Cowork's work and Cowork's credits, over whole weeks.
  */
 export function useCostVsValue(): CostVsValue {
     const { rate, scenario } = useValueAssumptions();
     const terms = useCommercialTerms();
+    const { filters, applicable } = useFilterContext();
+    const cowork = applicable.includes("audience") && filters.audience === "cowork";
+    const ignored = cowork ? COWORK_IGNORED_FILTERS : COST_IGNORED_FILTERS;
 
-    const windowSource = costValueWindow();
-    const activityWindow = useSummaryQuery(windowSource, [], COST_IGNORED_FILTERS);
+    const activityWindow = useSummaryQuery(costValueWindow(), [], COST_IGNORED_FILTERS);
     const firstActivity = isoDate(activityWindow.row?.["[First Date]"]);
     const lastActivity = isoDate(activityWindow.row?.["[Last Date]"]);
-    const activity = useMemo(
+    const allActivity = useMemo(
         () => (firstActivity && lastActivity ? { from: firstActivity, to: lastActivity } : undefined),
         [firstActivity, lastActivity],
     );
@@ -156,26 +173,32 @@ export function useCostVsValue(): CostVsValue {
     const currency = useReportingCurrency(modelSymbol);
     const users = readNumber(activityWindow.row, "[Licensed Users]");
 
-    const dates = useConsumptionSummary(CONSUMPTION_CONFIGURED ? consumptionDates() : { ...consumptionDates(), ...SKIP });
+    // Under Cowork, the same whole weeks the Adoption page counts Cowork's hours over.
+    const coworkWeeks = useCoworkWeeks(cowork);
+
+    const dates = useConsumptionSummary(
+        CONSUMPTION_CONFIGURED && !cowork ? consumptionDates() : { ...consumptionDates(), ...SKIP },
+    );
     const firstCredit = isoDate(dates.row?.["[First Date]"]);
     const lastCredit = isoDate(dates.row?.["[Last Date]"]);
-    const held = useMemo(
+    const allHeld = useMemo(
         () => (firstCredit && lastCredit ? { from: firstCredit, to: lastCredit } : undefined),
         [firstCredit, lastCredit],
     );
+    const allOverlap = useMemo(() => overlapSpan(allActivity, allHeld), [allActivity, allHeld]);
+    const allCredits = creditsState(CONSUMPTION_CONFIGURED, dates, allOverlap, allHeld);
 
-    const overlap = useMemo(() => overlapSpan(activity, held), [activity, held]);
-    const credits: CreditsState = !CONSUMPTION_CONFIGURED
-        ? { kind: "off" }
-        : dates.error !== undefined
-          ? { kind: "error", message: dates.error }
-          : !dates.loaded
-            ? { kind: "loading" }
-            : overlap
-              ? { kind: "ready" }
-              : { kind: "apart", held };
-    const span = credits.kind === "ready" ? overlap : credits.kind === "loading" ? undefined : activity;
+    const activity = cowork ? coworkWeeks.activity : allActivity;
+    const held = cowork ? coworkWeeks.held : allHeld;
+    const credits = cowork ? coworkWeeks.credits : allCredits;
     const ready = credits.kind === "ready";
+    const basis = cowork ? coworkWeeks.basis : comparedDays(allCredits, allOverlap, allActivity);
+    const weeks = coworkWeeks.weeks;
+    const span = weeks ?? basis;
+    // Credits are weekly, so under Cowork they're counted only over whole weeks.
+    const costed = ready && (!cowork || weeks !== undefined);
+    // Licences, Copilot Studio, agents and Azure have no place in Cowork's own figures.
+    const allCosts = ready && !cowork;
 
     const valueExtra = useMemo(
         () =>
@@ -189,47 +212,43 @@ export function useCostVsValue(): CostVsValue {
         [valueExtra, scenario, span],
     );
     const bySourceSource = costValueBySource();
-    const bySource = useTableQuery(
-        span ? bySourceSource : { ...bySourceSource, query: "" },
-        valueExtra,
-        COST_IGNORED_FILTERS,
-    );
+    const bySource = useTableQuery(span ? bySourceSource : { ...bySourceSource, query: "" }, valueExtra, ignored);
     const agentValueSource = costValueAgents();
     const agentValues = useTableQuery(
-        span && ready ? agentValueSource : { ...agentValueSource, query: "" },
+        span && allCosts ? agentValueSource : { ...agentValueSource, query: "" },
         agentExtra,
         COST_IGNORED_FILTERS,
     );
 
-    const creditExtra = useMemo(() => (ready && span ? [reportingDateFilter(span.from, span.to)] : []), [ready, span]);
+    const creditExtra = useMemo(() => (costed && span ? [reportingDateFilter(span.from, span.to)] : []), [costed, span]);
     const byProductSource = consumptionByProduct();
     const byProduct = useConsumptionTable(
-        ready ? byProductSource : { ...byProductSource, ...SKIP },
+        allCosts ? byProductSource : { ...byProductSource, ...SKIP },
         creditExtra,
         CREDIT_IGNORES,
     );
     const coworkSource = coworkWindowCost();
     const coworkCost = useConsumptionSummary(
-        ready ? coworkSource : { ...coworkSource, ...SKIP },
+        costed ? coworkSource : { ...coworkSource, ...SKIP },
         creditExtra,
         CREDIT_IGNORES,
     );
     const notes = useConsumptionSummary(
-        ready ? consumptionNotes() : { ...consumptionNotes(), ...SKIP },
+        allCosts ? consumptionNotes() : { ...consumptionNotes(), ...SKIP },
         creditExtra,
         FILTER_KEYS,
     );
     const studioSource = studioAgents();
     const agentExtraCredits = useMemo(() => [groupByFilter(undefined)], []);
     const agentCredits = useConsumptionTable(
-        ready ? studioSource : { ...studioSource, ...SKIP },
+        allCosts ? studioSource : { ...studioSource, ...SKIP },
         agentExtraCredits,
         CREDIT_IGNORES,
     );
 
     // A cost the org filter can't narrow would be set against the org's value alone, so it is left out.
-    const studioReason = ready ? orgReason(byProduct.notFilteredBy) : undefined;
-    const coworkReason = ready ? orgReason(coworkCost.notFilteredBy) : undefined;
+    const studioReason = allCosts ? orgReason(byProduct.notFilteredBy) : undefined;
+    const coworkReason = costed ? orgReason(coworkCost.notFilteredBy) : undefined;
     const notFilteredBy = useMemo<NotFiltered[]>(
         () => [
             ...(studioReason
@@ -249,11 +268,15 @@ export function useCostVsValue(): CostVsValue {
     const code = currency.code;
 
     const usd = useMemo(() => {
-        const licences = users !== undefined && span ? licenceCost(users, licencePrice, span) : undefined;
-        const studio = ready && !studioReason ? productCost(byProduct.table, STUDIO) : undefined;
-        const cowork = ready && !coworkReason ? readNumber(coworkCost.row, "[Cost]") : undefined;
-        return { licences, studio, cowork, total: sumKnown([licences, studio, cowork]) };
-    }, [users, span, licencePrice, ready, byProduct.table, coworkCost.row, studioReason, coworkReason]);
+        const licences = !cowork && users !== undefined && span ? licenceCost(users, licencePrice, span) : undefined;
+        const studio = allCosts && !studioReason ? productCost(byProduct.table, STUDIO) : undefined;
+        const counted = costed && !coworkReason;
+        // The Cowork service's own credits: Work IQ's share of the same weekly credits pays for work ValueLens doesn't record.
+        const coworkOnly = counted ? readNumber(coworkCost.row, "[Cowork Cost]") : undefined;
+        const both = counted ? readNumber(coworkCost.row, "[Cost]") : undefined;
+        const workIq = !cowork && both !== undefined && both - (coworkOnly ?? 0) > 0 ? both - (coworkOnly ?? 0) : undefined;
+        return { licences, studio, cowork: coworkOnly, workIq, total: sumKnown([licences, studio, coworkOnly]) };
+    }, [cowork, users, span, licencePrice, allCosts, costed, byProduct.table, coworkCost.row, studioReason, coworkReason]);
 
     const costs = useMemo<Costs>(
         () => ({
@@ -263,19 +286,28 @@ export function useCostVsValue(): CostVsValue {
         }),
         [usd, code, exchangeRate],
     );
+    const workIq = toValueCurrency(usd.workIq, code, exchangeRate);
 
     const sourceValues = useMemo(() => readSourceValues(bySource.table), [bySource.table]);
+    const sourceHours = useMemo(() => readSourceValues(bySource.table, "Hours"), [bySource.table]);
     const comparison = useMemo(() => compare(sourceValues, costs, scenario, rate), [sourceValues, costs, scenario, rate]);
+    const weekCount = weeks ? spanWeeks(weeks) : undefined;
+    const coworkComparison = useMemo(
+        () => compareCowork(sourceValues, sourceHours, costs.cowork, scenario, weekCount),
+        [sourceValues, sourceHours, costs.cowork, scenario, weekCount],
+    );
     const pairIds = useMemo<PairId[]>(
         () =>
-            ready
-                ? [
-                      "licences",
-                      ...(studioReason ? [] : (["studio"] as const)),
-                      ...(coworkReason ? [] : (["cowork"] as const)),
-                  ]
-                : ["licences"],
-        [ready, studioReason, coworkReason],
+            cowork
+                ? ["cowork"]
+                : ready
+                  ? [
+                        "licences",
+                        ...(studioReason ? [] : (["studio"] as const)),
+                        ...(coworkReason ? [] : (["cowork"] as const)),
+                    ]
+                  : ["licences"],
+        [cowork, ready, studioReason, coworkReason],
     );
     const pairs = useMemo(() => pairLines(sourceValues, costs, scenario, pairIds), [sourceValues, costs, scenario, pairIds]);
     const agents = useMemo(
@@ -286,29 +318,33 @@ export function useCostVsValue(): CostVsValue {
     // A skipped query keeps its last result, so its error counts only while it runs.
     const summaryError =
         activityWindow.error ??
+        (cowork ? coworkWeeks.error : undefined) ??
         (span ? bySource.error : undefined) ??
-        (ready ? (byProduct.error ?? coworkCost.error) : undefined);
+        (allCosts ? byProduct.error : undefined) ??
+        (costed ? coworkCost.error : undefined);
     const summaryLoading =
         summaryError === undefined &&
         (!activityWindow.loaded ||
+            (cowork && !coworkWeeks.loaded) ||
             terms.status === "loading" ||
             credits.kind === "loading" ||
             (activity !== undefined && !bySource.table) ||
-            (ready && (!byProduct.table || !coworkCost.loaded)));
+            (allCosts && !byProduct.table) ||
+            (costed && !coworkCost.loaded));
     const summary: TableResult = {
         table: bySource.table,
         error: summaryError,
         isLoading: summaryLoading,
         refetch: () => {
             activityWindow.refetch();
+            if (cowork) coworkWeeks.refetch();
+            else if (CONSUMPTION_CONFIGURED) dates.refetch();
             if (span) bySource.refetch();
-            if (ready) {
-                byProduct.refetch();
-                coworkCost.refetch();
-            }
+            if (allCosts) byProduct.refetch();
+            if (costed) coworkCost.refetch();
         },
     };
-    const agentError = ready ? ((span ? agentValues.error : undefined) ?? agentCredits.error) : undefined;
+    const agentError = allCosts ? ((span ? agentValues.error : undefined) ?? agentCredits.error) : undefined;
     const agentResult: TableResult = {
         table: agentValues.table,
         error: agentError,
@@ -320,6 +356,8 @@ export function useCostVsValue(): CostVsValue {
     };
 
     return {
+        mode: cowork ? "cowork" : "all",
+        ignored,
         rate,
         scenario,
         code,
@@ -329,16 +367,24 @@ export function useCostVsValue(): CostVsValue {
         convertible: dollar || exchangeRate !== undefined,
         span,
         activity,
+        dataTo: lastActivity,
+        held,
+        weeks,
         credits,
         users,
         licencePrice,
         listPrice: saved?.licensePrice === undefined,
         usd,
         costs,
+        workIq,
         comparison,
+        cowork: coworkComparison,
         pairs,
         agents,
-        azure: { cost: ready ? productCost(byProduct.table, AZURE) : undefined, currency: readText(notes.row, "[Azure Currency]") },
+        azure: {
+            cost: allCosts ? productCost(byProduct.table, AZURE) : undefined,
+            currency: allCosts ? readText(notes.row, "[Azure Currency]") : undefined,
+        },
         summary,
         agentResult,
         notFilteredBy,

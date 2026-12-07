@@ -1,0 +1,12 @@
+EVALUATE
+SELECTCOLUMNS(
+    SUMMARIZECOLUMNS(
+        'Chat + Agent Interactions (Audit Logs)'[Cowork Task Category],
+        "TaskCount", [AI Tasks],
+        "ShareOfActivity", [Activity Share]
+    ),
+    "Dimension", "Cowork task",
+    "Category", 'Chat + Agent Interactions (Audit Logs)'[Cowork Task Category],
+    "Tasks", [TaskCount],
+    "Share", [ShareOfActivity]
+)

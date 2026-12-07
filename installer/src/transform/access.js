@@ -53,7 +53,7 @@ export const ACCESS_INVENTORY = {
   },
   valuelens: {
     org: { table: 'Chat + Agent Org Data', key: 'PersonId', attributes: { department: 'Organization', country: 'country' } },
-    viaOrg: ['Chat + Agent Interactions (Audit Logs)', 'M365 Activity', 'Org Attribute Source'],
+    viaOrg: ['Chat + Agent Interactions (Audit Logs)', 'M365 Activity', 'Org Attribute Source', 'Cowork Policy Members'],
     direct: [{ table: 'Copilot Licensed', key: 'UPN_Normalized' }],
     allOnly: [
       'ProductFeedback',

@@ -728,6 +728,14 @@ check) with `Status` *ok*, *empty*,
 *forbidden*, *error* or *skipped* (turned off), `Rows`, `Source` and `Detail` (the error, or which
 inventory file was read). The dashboard uses it to say why a section is empty.
 
+### 8. Cowork population
+
+**`cowork_policy_members`** → `Cowork Policy Members`: one row per person × Cowork spending policy, or per
+Cowork group set in the installer, written with Copilot Cost Management (beta). Rows with `is_current`
+true are the Cowork population. The installer adds the table, related to the org data by
+`user_principal_name`, so org filters and org-scoped access apply. It's empty until the first load. Columns
+are in the [credit consumption data dictionary](../fabric/Add%20Credit%20Consumption/DATA-DICTIONARY.md#cowork_policy_members).
+
 ### Run status
 
 **`load_log`** → `Load Log` (DataHub App model): `AnalyticsHub_Load_Status` writes one row per

@@ -1,0 +1,19 @@
+DEFINE
+    // Everyone in Cowork's population at any point in the week: in a spending
+    // policy with Cowork on or, without one, in the installer's Cowork groups.
+    // Weeks before the first snapshot are blank. Only org filters reach it.
+    MEASURE 'Cowork Policy Members'[ValueLens Cowork Members In Week] =
+        VAR WeekFrom = MIN('Chat + Agent Interactions (Audit Logs)'[WeekStart])
+        VAR WeekTo = MAX('Chat + Agent Interactions (Audit Logs)'[WeekStart]) + 6
+        RETURN
+            CALCULATE(
+                DISTINCTCOUNT('Cowork Policy Members'[user_id]),
+                KEEPFILTERS('Cowork Policy Members'[first_seen_date] <= WeekTo),
+                KEEPFILTERS('Cowork Policy Members'[last_seen_date] >= WeekFrom)
+            )
+EVALUATE
+SUMMARIZECOLUMNS(
+    'Chat + Agent Interactions (Audit Logs)'[WeekStart],
+    "Policy members", [ValueLens Cowork Members In Week]
+)
+ORDER BY 'Chat + Agent Interactions (Audit Logs)'[WeekStart]

@@ -7,6 +7,7 @@
 
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { connection, FORMAT_HOURS, FORMAT_WHOLE } from "../shared";
+import coworkQuery from "./value-summary-cowork.dax?raw";
 import query from "./value-summary.dax?raw";
 
 const columnMetadata: ColumnMetadataMap = {
@@ -29,13 +30,28 @@ const columnMetadata: ColumnMetadataMap = {
     "[Currency Symbol]": { name: "Currency Symbol", displayName: "Currency symbol" },
 };
 
+const coworkColumnMetadata: ColumnMetadataMap = {
+    "[Expert Equivalent Hours]": {
+        name: "Expert Equivalent Hours",
+        displayName: "Expert-equivalent hours",
+        format: FORMAT_HOURS,
+    },
+    "[AI Assisted Value]": { name: "AI Assisted Value", displayName: "AI assisted value", format: FORMAT_WHOLE },
+    "[Currency Symbol]": { name: "Currency Symbol", displayName: "Currency symbol" },
+};
+
 /**
  * The four figures that replace the report's Estimated Value card stack.
  *
  * The report leaves the value measures BLANK until the what-if parameters are
  * in context. The stage applies those parameter filters outside the query, so
  * this module only reads the measures the model already owns.
+ *
+ * Under Cowork it reads totals, for the page to divide by the whole weeks Cost
+ * vs value counts: the model's weekly measures count part weeks too.
  */
-export function valueSummary() {
-    return { connection, query, columnMetadata };
+export function valueSummary({ cowork = false }: { cowork?: boolean } = {}) {
+    return cowork
+        ? { connection, query: coworkQuery, columnMetadata: coworkColumnMetadata }
+        : { connection, query, columnMetadata };
 }

@@ -57,7 +57,8 @@ export function habitSummary() {
  * The group the filter bar narrows to when Inactive can't be measured, or
  * `undefined` when it can. Only Copilot has a seat list, so there is no
  * licensed base to be idle against for unlicensed users, agents or Cowork;
- * the model blanks Inactive for the same three.
+ * the model blanks Inactive for the same three. Cowork's Inactive, policy
+ * members with no Cowork use, is measured on Activation instead.
  */
 export function inactiveNotMeasuredFor(state: FilterState, applicable: readonly FilterKey[]): string | undefined {
     if (applicable.includes("audience")) {

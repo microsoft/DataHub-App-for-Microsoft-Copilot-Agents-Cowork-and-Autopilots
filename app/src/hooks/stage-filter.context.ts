@@ -22,6 +22,8 @@ export interface StageFilter {
      * for a click. A download or a report pack prints them in full.
      */
     deferDetail: boolean;
+    /** The stage whose tab is open on a live page, which keys the blocks it remembers as opened or closed. */
+    page?: StageId;
 }
 
 const ALL: StageFilter = { show: () => true, inPack: false, deferDetail: false };
@@ -45,5 +47,5 @@ export function onlyStages(stages: readonly StageId[]): StageFilter {
 
 /** A filter showing one destination stage, or every stage, as when a whole page is downloaded. */
 export function pageStages(stage: StageId | "all"): StageFilter {
-    return stage === "all" ? ALL : { show: (id) => id === stage, inPack: false, deferDetail: true };
+    return stage === "all" ? ALL : { show: (id) => id === stage, inPack: false, deferDetail: true, page: stage };
 }
