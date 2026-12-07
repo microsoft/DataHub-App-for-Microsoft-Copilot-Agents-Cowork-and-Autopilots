@@ -5,7 +5,7 @@
  */
 import { checkbox, confirm, input, password, select } from '@inquirer/prompts';
 import { inspectFile } from './staging.js';
-import { dataSource, MODE_LABELS, routedSources } from './uploads.js';
+import { dataSource, MODE_LABELS, routedSources, skipNote } from './uploads.js';
 
 const useColour = process.stdout.isTTY && !process.env.NO_COLOR;
 /** @param {string} code */
@@ -272,7 +272,7 @@ export function createUi(opts = {}) {
           }
           modes[card.id] = await select({
             message: card.label,
-            choices: card.modes.map((m) => ({ name: m.label, value: m.value, description: modeHint(card, m.value) })),
+            choices: card.modes.map((m) => ({ name: m.label, value: m.value, description: modeHint(card, m.value, modes) })),
             default: selected,
           });
         } else line(`${c.green('✔')} ${card.label} ${c.cyan(card.modes.find((m) => m.value === modes[card.id])?.label ?? MODE_LABELS[modes[card.id]])}`);
@@ -336,13 +336,15 @@ export function createUi(opts = {}) {
  * What choosing a mode means for one source, under its name in the list.
  * @param {import('./uploads.js').SourceCard} card
  * @param {import('./uploads.js').SourceMode} mode
+ * @param {import('./uploads.js').DataSourceModes} [modes]  The choices so far, for what skipping leaves empty.
  */
-export function modeHint(card, mode) {
+export function modeHint(card, mode, modes) {
   const own = card.modes.find((m) => m.value === mode)?.hint;
   if (own) return own;
   if (mode === 'api') return card.uploadable ? 'Read on every run. If the API can\'t be reached, an uploaded export is used instead.' : 'Read on every run.';
   if (mode === 'csv') return card.export ? `${card.export.where} ${card.export.files}` : 'Upload the export.';
-  return card.page ? `Not collected. The ${card.page} page stays empty until you turn it on.` : 'Not collected.';
+  const note = modes ? skipNote(card.id, modes) : card.page ? `The ${card.page} page stays empty until you turn it on.` : '';
+  return note ? `Not collected. ${note}` : 'Not collected.';
 }
 
 /** @param {number} ms */

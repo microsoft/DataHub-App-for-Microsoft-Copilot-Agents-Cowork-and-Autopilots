@@ -34,6 +34,7 @@ export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
  * @property {{ where: string, url: string, files: string }} [export]  Where the admin downloads the CSV.
  * @property {SourceMode[]} [exportModes]  The modes that still need the export. Default csv.
  * @property {string} [page]  The dashboard page that stays dormant when it is skipped.
+ * @property {DataSourceId} [coveredBy]  Another source that supplies the same data, so skipping this one leaves nothing empty while it is on.
  * @property {Partial<Record<SourceMode, string>>} [modeLabels]  Overrides MODE_LABELS, e.g. "Connected (Dataflow)".
  * @property {Partial<Record<SourceMode, string>>} [hints]  What the mode does, shown under the card.
  * @property {string} [group]  A heading the card sits under with the others that share it, e.g. "Credit consumption".
@@ -162,6 +163,7 @@ export const DATA_SOURCES = [
     modes: ['api', 'csv', 'skip'],
     defaultMode: 'skip',
     page: 'Consumption Central',
+    coveredBy: 'copilotCost',
     group: CREDIT_GROUP,
     modeLabels: { api: 'Connected (Dataflow)' },
     hints: {
@@ -224,6 +226,21 @@ export const dataSource = (id) => /** @type {DataSourceInfo} */ (DATA_SOURCES.fi
 export function modeLabel(source, mode) {
   const s = typeof source === 'string' ? dataSource(source) : source;
   return s?.modeLabels?.[mode] ?? MODE_LABELS[mode];
+}
+
+/**
+ * What skipping a source leaves empty, given how the others arrive. A page another source still
+ * fills isn't empty, and a source another one covers leaves nothing out. The web wizard mirrors it.
+ * @param {DataSourceInfo | DataSourceId} source
+ * @param {DataSourceModes} ds
+ * @returns {string}  Empty when the source has no page.
+ */
+export function skipNote(source, ds) {
+  const s = typeof source === 'string' ? dataSource(source) : source;
+  if (s.coveredBy && ds[s.coveredBy] !== 'skip') return `${dataSource(s.coveredBy).label} supplies it instead.`;
+  if (!s.page) return '';
+  const shared = DATA_SOURCES.some((o) => o.id !== s.id && o.page === s.page && ds[o.id] !== 'skip');
+  return shared ? `Its ${s.page} visuals stay empty.` : `The ${s.page} page stays empty.`;
 }
 
 /**
@@ -528,6 +545,7 @@ export function routerSignaturesJson(ds) {
  * @property {SourceMode} [optInMode]
  * @property {boolean} uploadable  A CSV can be uploaded for it.
  * @property {string} [page]
+ * @property {DataSourceId} [coveredBy]
  * @property {{ where: string, url: string, files: string }} [export]
  * @property {SourceMode[]} [exportModes]  The modes that still need the export.
  * @property {string} [group]
@@ -549,6 +567,7 @@ export function sourceCards(ds) {
     ...(s.optInMode ? { optInMode: s.optInMode } : {}),
     uploadable: UPLOADABLE_SOURCES.includes(s.id),
     ...(s.page ? { page: s.page } : {}),
+    ...(s.coveredBy ? { coveredBy: s.coveredBy } : {}),
     ...(s.group ? { group: s.group } : {}),
     ...(s.export ? { export: s.export, exportModes: exportModesOf(s) } : {}),
   }));

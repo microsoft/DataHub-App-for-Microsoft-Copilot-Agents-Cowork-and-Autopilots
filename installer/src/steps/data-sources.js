@@ -18,6 +18,7 @@ import {
   routedSources,
   routerWanted,
   SHAREPOINT_SUBDIR,
+  skipNote,
   sourceCards,
   UPLOAD_DIR,
   UPLOAD_FOLDERS,
@@ -141,8 +142,8 @@ export function dataSourcesSummary(ctx) {
   ui.heading('Data sources');
   for (const s of DATA_SOURCES) {
     const mode = ds[s.id];
-    const dormant = mode === 'skip' && s.page ? c.dim(`  ${s.page} page stays empty`) : '';
-    ui.info(`${s.label}: ${modeLabel(s.id, mode)}${dormant}`);
+    const note = mode === 'skip' ? skipNote(s, ds) : '';
+    ui.info(`${s.label}: ${modeLabel(s.id, mode)}${note ? c.dim(`  ${note}`) : ''}`);
     if (s.export && exportModesOf(s).includes(mode)) ui.note(`  ${s.export.where} ${s.export.url}`);
   }
   if (!routedSources(ds).length) return;

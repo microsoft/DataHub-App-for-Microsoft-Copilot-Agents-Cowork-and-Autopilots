@@ -41,6 +41,11 @@ Cost Management now also needs `GroupMember.Read.All` to read the Cowork populat
 Cowork credits still load but aren't attributed to a policy. Update existing installs so they get the
 updated models, notebooks and app; on Azure this also adds migration `V013`.
 
+**Fixed: the installer no longer says skipped Cowork credits leave Consumption Central empty.**
+With Copilot Cost Management on, its summary and source cards now say Cost Management supplies them
+instead. A skipped source whose page another source still fills says its visuals stay empty, not the
+whole page.
+
 **M365 Usage Analytics (optional, Fabric only).** The DataHub App installer can deploy a separate
 audit ingester and eight-page Power BI report/model. Off by default; Graph history requires its own
 opt-in. Events are replay-safe, other-AI records retain their identity, unobserved responses stay
