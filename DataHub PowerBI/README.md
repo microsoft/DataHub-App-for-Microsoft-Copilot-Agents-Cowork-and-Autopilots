@@ -38,6 +38,19 @@ For source coverage, parameter values, page descriptions, org filtering,
 refresh and sharing, see the **[Power BI instruction guide](../docs/POWER-BI-GUIDE.md)**.
 Need to create the lakehouse first? Follow [Fabric setup](../fabric/README.md).
 
+## A365 Core template (preview)
+
+[`DataHub A365 Core Template.pbit`](DataHub%20A365%20Core%20Template.pbit) reports
+on the A365 Core lakehouse tables (`a365_*`, `opt_*`, `Org Data`) across seven
+pages: Overview, Microsoft 365 Copilot, Agents, Cowork & Credits, GitHub Copilot,
+Optional modules and Data quality.
+
+1. Install A365 Core first; see [A365 Core](../docs/A365-CORE.md).
+2. Open the PBIT and enter the **Fabric SQL Endpoint** and **Lakehouse Name**.
+3. Sign in and choose **Load**. Optional-module cards stay blank until those modules load.
+
+Regenerate it after model changes with `python scripts\Build-A365-Core-Template.py`.
+
 ## Restore defaults after exporting
 
 If a new PBIT export has blank parameter defaults, close its open template

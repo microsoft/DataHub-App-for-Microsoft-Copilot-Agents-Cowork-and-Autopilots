@@ -66,6 +66,11 @@ agent evaluator and feedback) from the A365 Lakehouse. They stay empty unless th
 there, or you add OneLake shortcuts to them in the A365 Lakehouse. Their measures sit in the
 `Optional` folders.
 
+## Report
+
+Open [`DataHub A365 Core Template.pbit`](../DataHub%20PowerBI/DataHub%20A365%20Core%20Template.pbit)
+and enter the A365 Lakehouse's SQL endpoint and name. It has seven pages, including Data quality.
+
 ## Limits
 
 - Preview. Column names follow the current Viva exports and may change.
