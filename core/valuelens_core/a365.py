@@ -262,11 +262,21 @@ def _upn(row):
     return None
 
 
+def is_flag_set(value):
+    """True for licence-style flags such as True, 1, 'true' or 'Yes'."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value > 0
+    return str(value or '').strip().lower() in ('true', '1', 'yes', 'y')
+
+
 def build_person_map(sightings, people=(), identified=False):
     """One row per export PersonId, linked to org data by UPN where the export allows it.
 
     `sightings` are per (PersonId, PeopleHistoricalId) rows with FirstSeen, LastSeen and any of
-    Organization, FunctionType and a UPN column; `people` are the exports' people-metadata rows.
+    Organization, FunctionType, IsCopilotLicensed (from the M365 export's Copilot_Enabled_User) and a
+    UPN column; `people` are the exports' people-metadata rows.
     """
     by_hid, by_pid = {}, {}
     for row in people:
@@ -297,6 +307,8 @@ def build_person_map(sightings, people=(), identified=False):
         for f in ('Organization', 'FunctionType'):
             if p[f] is None:
                 p[f] = _text(row.get(f))
+        if is_flag_set(row.get('IsCopilotLicensed')):
+            p['IsCopilotLicensed'] = 'true'
         p['UPN_Normalized'] = p['UPN_Normalized'] or _upn(row)
     result = []
     for pid in sorted(persons):
@@ -311,3 +323,347 @@ def build_person_map(sightings, people=(), identified=False):
         p['MatchMethod'] = 'identified' if p['UPN_Normalized'] else 'export_attributes'
         result.append({c: p[c] for c in PERSON_MAP_COLUMNS})
     return result
+
+# --- Interaction synthesis -------------------------------------------------------------------
+# The DataHub App report's interaction table was built for audit logs: one row per Copilot prompt.
+# Viva exports carry counts, not events, so each counted action becomes one audit-shaped row with
+# its derived columns precomputed. Threads, days and behaviours are modelled, not observed.
+
+INTERACTIONS = 'a365_copilot_interactions'
+INTERACTION_COLUMNS = [
+    ('Source', 'text'), ('Audit_UserId', 'text'), ('PeopleHistoricalId', 'text'), ('CreationDate', 'timestamp'),
+    ('InteractionDate', 'date'), ('ActivityDate', 'date'), ('WeekStart', 'date'), ('MonthStart', 'date'),
+    ('AppHost', 'text'), ('AppHost_Norm', 'text'), ('Thread_Key', 'long'), ('Message_Key', 'long'),
+    ('Message_isPrompt', 'text'), ('AgentId', 'text'), ('AgentName', 'text'), ('Agent_LinkID', 'text'),
+    ('Agent_Type', 'text'), ('Is_Agent_Activity', 'bool'), ('AccessedResource_Type', 'text'),
+    ('Behavior_Enriched_Full', 'text'), ('Value_Outcome', 'text'), ('Usage_Mode', 'text'), ('Expertise_Role', 'text'),
+    ('License_Status', 'text'), ('Environment', 'text'), ('AI_Model', 'text'), ('Is_Cowork', 'bool'),
+    ('Agent_Filter_Normalized', 'text'), ('Work_Weight_Grade', 'text'), ('Work_Weight_Grade_Sort', 'long'),
+    ('Cowork_Task_Category', 'text'), ('Task_Breakdown_Category', 'text'), ('Task_Breakdown_Group', 'text'),
+    ('Is_Prompt_Row', 'bool'), ('Is_Observed_Prompt', 'bool'), ('Is_Usage_Row', 'bool'),
+    ('Task_Engagement_Mode', 'text'), ('Session_Model_Tier', 'text'), ('Session_Model_Tier_Sort', 'long'),
+    ('Expertise_Role_All_Cohorts', 'text'), ('Organization', 'text'), ('FunctionType', 'text'),
+]
+
+# Behaviour -> (Value Outcome, Usage_Mode, Expertise_Role, Task Breakdown Group), as the report's
+# Behavior Value Map and processor define them.
+BEHAVIOURS = {
+    'General Chat': ('General AI Productivity', '1 - Asking', None, 'General Chat & Q&A'),
+    'Enterprise Searching': ('Search Time Saved', '2 - Finding', 'Knowledge Navigator', 'Search & Research'),
+    'Web Searching': ('Search Time Saved', '2 - Finding', 'Researcher', 'Search & Research'),
+    'People Lookup': ('Search Time Saved', '2 - Finding', 'Knowledge Navigator', 'Search & Research'),
+    'File Retrieval': ('Search Time Saved', '2 - Finding', 'Knowledge Navigator', 'Search & Research'),
+    'Knowledge Base': ('Search Time Saved', '2 - Finding', 'Researcher', 'Search & Research'),
+    'Email Summarising': ('Time Saved (Email)', '3 - Consuming', 'Executive Assistant', 'Email'),
+    'Meeting Prep': ('Time Saved (Meetings)', '3 - Consuming', 'Meeting Coordinator', 'Meetings'),
+    'Document Summarising': ('Time Saved (Documents)', '3 - Consuming', 'Content Writer', 'Document Summarisation'),
+    'Presentation Summarising': ('Time Saved (Documents)', '3 - Consuming', 'Presentation Designer',
+                                 'Document Summarisation'),
+    'Document Drafting': ('Content Output', '4 - Producing', 'Content Writer', 'Document Creation'),
+    'Email Drafting': ('Time Saved (Email)', '4 - Producing', 'Communications Specialist', 'Email'),
+    'Excel Assistance': ('Spreadsheet Time Saved', '4 - Producing', 'Spreadsheet Specialist', 'Data & Analysis'),
+    'Presentation Creation': ('Content Output', '4 - Producing', 'Presentation Designer', 'Presentations'),
+    'Teams Messaging': ('Communication Time Saved', '4 - Producing', 'Collaboration Lead', 'Collaboration & Workflows'),
+    'Note Taking': ('Time Saved (Documents)', '4 - Producing', 'Content Writer', 'Document Creation'),
+    'Coaching': ('Skills Development', '4 - Producing', 'Coach', 'Specialist Support'),
+    'Research & Analysis': ('Data-Driven Decisions', '4 - Producing', 'Business Analyst', 'Search & Research'),
+    'Sales & Customer': ('Revenue Enablement', '4 - Producing', 'Sales Consultant', 'Specialist Support'),
+    'HR & People': ('HR Process Automation', '4 - Producing', 'HR Specialist', 'Specialist Support'),
+    'Compliance & Policy': ('Compliance & Risk', '4 - Producing', 'Compliance Specialist', 'Specialist Support'),
+    'IT & Service Desk': ('Service Desk Deflection', '4 - Producing', 'IT Specialist', 'Specialist Support'),
+    'Content Generation': ('Content Output', '4 - Producing', 'Content Writer', 'Document Creation'),
+    'Data & Reporting': ('Data-Driven Decisions', '4 - Producing', 'Data Analyst', 'Data & Analysis'),
+    'Ideation & Creative': ('Content Output', '4 - Producing', 'Visual Designer', 'Creative & Design'),
+    'Domain-Specific Agent': ('Specialist Expertise', '4 - Producing', 'Domain Expert', 'Specialist Support'),
+    'General Assistance': ('General AI Productivity', '5 - Delegating', None, 'General Chat & Q&A'),
+}
+
+# Agent name keywords, in the Behavior Value Map's order.
+AGENT_KEYWORDS = [
+    ('Coaching', r'coach|mentor|learning|career'),
+    ('Research & Analysis', r'research|analy|insight|intelligence'),
+    ('Sales & Customer', r'sales|commercial|customer|crm|revenue'),
+    ('HR & People', r'\bhr\b|recruit|talent|onboard|people'),
+    ('Compliance & Policy', r'policy|compliance|legal|audit|risk'),
+    ('IT & Service Desk', r'service|support|help|ticket|incident'),
+    ('Content Generation', r'summar|draft|translat|editor'),
+    ('Data & Reporting', r'data|report|dashboard|metric'),
+    ('Knowledge Base', r'knowledge|faq|wiki|buddy|guide'),
+    ('Ideation & Creative', r'idea|brainstorm|creative|design'),
+]
+
+# Resource types that count as working material, and the Office app each signals.
+_MATERIAL = {'docx': 'Word', 'xlsx': 'Excel', 'pptx': 'PowerPoint', 'EmailMessage': 'Outlook', 'Event': 'Outlook',
+             'TeamsMessage': 'Teams', 'aspx': None}
+_GRADES = {'Strong fit': 0, 'Fair fit': 1, 'Worth a look': 2, 'Unclassified': 3}
+_COWORK = {  # kind -> (resource type, category, group, engagement mode, behaviour, expertise, grade)
+    'output': ('text/markdown', 'Document & content creation', 'Document Creation', '4 - Producing',
+               'Content Generation', 'Content Writer', 'Strong fit'),
+    'plugin': ('application/json', 'Analysis & Research', 'Data & Analysis', '3 - Consuming',
+               'Research & Analysis', 'Business Analyst', 'Strong fit'),
+    'other': (None, 'General assistance / Other', 'General Chat & Q&A', '1 - Asking',
+              'General Assistance', None, 'Worth a look'),
+}
+THREAD_SIZE = 3
+
+
+def stable_key(text):
+    """Deterministic positive 60-bit integer for a string (Python's hash() varies per process)."""
+    import hashlib
+    return int(hashlib.md5(text.encode('utf-8')).hexdigest()[:15], 16)
+
+
+def _n(row, column):
+    try:
+        value = to_number(row.get(column))
+    except (TypeError, ValueError):
+        return 0
+    return 0 if value is None or value != value else max(0, int(round(value)))
+
+
+def model_tier(model):
+    m = (model or '').lower()
+    if not m or 'no model logged' in m:
+        return 'Not attributed', 3
+    if 'opus' in m or 'gpt-6' in m:
+        return 'Frontier (premium cost)', 1
+    if any(k in m for k in ('sonnet', 'claude', 'gpt-5', 'gpt-4')):
+        return 'Workhorse (mid cost)', 2
+    return 'Not attributed', 3
+
+
+def agent_behaviour(name, publishing_source=None):
+    text = (name or '').lower()
+    for behaviour, pattern in AGENT_KEYWORDS:
+        if re.search(pattern, text):
+            return behaviour
+    return 'Domain-Specific Agent' if (publishing_source or '').lower() == 'copilot studio' else 'General Assistance'
+
+
+def agent_type(creator_type):
+    kind = (creator_type or '').strip().lower()
+    if kind == 'microsoft':
+        return 'Microsoft first-party agents - non-published'
+    if kind == 'user':
+        return 'Published by your organisation'
+    return 'Unclassified agents'
+
+
+def _allocate(total, parts, default):
+    """Split `total` across (behaviour, resource, count) parts in order; the remainder takes `default`."""
+    out, left = [], total
+    for behaviour, resource, count in parts:
+        take = min(left, count)
+        if take:
+            out.append((behaviour, resource, take))
+            left -= take
+    if left:
+        out.append((*default, left))
+    return out
+
+
+def _cycle(total, behaviours):
+    """Spread `total` evenly across (behaviour, resource) pairs."""
+    k = len(behaviours)
+    return [(b, r, total // k + (1 if i < total % k else 0)) for i, (b, r) in enumerate(behaviours)
+            if total // k + (1 if i < total % k else 0)]
+
+
+def m365_plan(row):
+    """(AppHost, behaviour, resource type, licensed, count) for one person-week of the M365 Copilot export."""
+    licensed = bool(_n(row, 'Copilot_Enabled_User')) if row.get('Copilot_Enabled_User') is not None else True
+    chat = {app: _n(row, f'Copilot_Chat_prompts_submitted_in_{col}') for app, col in (
+        ('Microsoft365Chat', 'Microsoft_365_Copilot_app'), ('Microsoft Teams', 'Teams'), ('Outlook', 'Outlook'),
+        ('Word', 'Word'), ('Excel', 'Excel'), ('PowerPoint', 'PowerPoint'))}
+    remainder = max(0, _n(row, 'Copilot_Chat_prompts_submitted') - sum(chat.values()))
+    plan = []
+    pool = chat['Microsoft365Chat'] + remainder
+    ask, catch, draft = (_n(row, f'Copilot_Chat_{c}_prompts') for c in ('Ask_and_find', 'Catch_up', 'Draft_and_brainstorm'))
+    ask, catch, draft = min(ask, pool), min(catch, max(0, pool - ask)), min(draft, max(0, pool - ask - catch))
+    for b, r, n in (_cycle(ask, [('Enterprise Searching', 'aspx'), ('Web Searching', 'WebSearchQuery'),
+                                 ('People Lookup', 'People'), ('File Retrieval', 'docx')])
+                    + _cycle(catch, [('Email Summarising', 'EmailMessage'), ('Meeting Prep', 'Event'),
+                                     ('Document Summarising', 'docx')])
+                    + _cycle(draft, [('Document Drafting', None), ('Email Drafting', None)])
+                    + [('General Chat', None, pool - ask - catch - draft)]):
+        plan.append(('Microsoft365Chat', b, r, n))
+    in_app = {
+        'Microsoft Teams': [('Teams Messaging', 'TeamsMessage'), ('Meeting Prep', 'Event')],
+        'Outlook': [('Email Summarising', 'EmailMessage'), ('Email Drafting', 'EmailMessage')],
+        'Word': [('Document Drafting', 'docx'), ('Document Summarising', 'docx')],
+        'Excel': [('Excel Assistance', 'xlsx')],
+        'PowerPoint': [('Presentation Creation', 'pptx')],
+    }
+    for app, behaviours in in_app.items():
+        plan += [(app, b, r, n) for b, r, n in _cycle(chat[app], behaviours)]
+
+    def actions(col, app):
+        return max(0, _n(row, f'Copilot_actions_taken_in_{col}') - chat.get(app, 0))
+
+    plan += [('Microsoft Teams', *p) for p in _allocate(actions('Teams', 'Microsoft Teams'), [
+        ('Meeting Prep', 'Event', _n(row, 'Intelligent_recap_actions_taken')
+         + _n(row, 'Summarize_meeting_actions_taken_using_Copilot_in_Teams'))], ('Teams Messaging', 'TeamsMessage'))]
+    plan += [('Outlook', *p) for p in _allocate(actions('Outlook', 'Outlook'), [
+        ('Email Summarising', 'EmailMessage', _n(row, 'Summarize_email_thread_actions_taken_using_Copilot_in_Outlook'))],
+        ('Email Drafting', 'EmailMessage'))]
+    plan += [('Word', *p) for p in _allocate(actions('Word', 'Word'), [
+        ('Document Summarising', 'docx', _n(row, 'Summarize_Word_document_actions_taken_using_Copilot_in_Word'))],
+        ('Document Drafting', 'docx'))]
+    plan += [('Excel', 'Excel Assistance', 'xlsx', actions('Excel', 'Excel'))]
+    plan += [('PowerPoint', *p) for p in _allocate(actions('Powerpoint', 'PowerPoint'), [
+        ('Presentation Summarising', 'pptx',
+         _n(row, 'Summarize_presentation_actions_taken_using_Copilot_in_PowerPoint'))], ('Presentation Creation', 'pptx'))]
+    plan += [('OneNote', 'Note Taking', None, _n(row, 'Copilot_actions_taken_in_OneNote')),
+             ('Microsoft Edge', 'Web Searching', 'WebSearchQuery', _n(row, 'Copilot_actions_taken_in_Edge')),
+             ('Microsoft365Chat', 'General Chat', None, actions('Microsoft_365_Copilot_app', 'Microsoft365Chat'))]
+    plan = [(a, b, r, licensed, n) for a, b, r, n in plan if n]
+    for app, col in (('Microsoft365Chat', 'Copilot_app'), ('Microsoft Teams', 'Teams'), ('Microsoft Edge', 'Edge'),
+                     ('Outlook', 'Outlook'), ('Word', 'Word'), ('Excel', 'Excel'), ('PowerPoint', 'PowerPoint')):
+        n = _n(row, f'Copilot_Chat_prompts_submitted_in_{col}_without_Copilot_license')
+        if n:
+            plan.append((app, 'General Chat', None, False, n))
+    return plan
+
+
+def _week_start(day):
+    from datetime import timedelta
+    return day - timedelta(days=day.weekday())
+
+
+def _row(source, person, day, thread, index, app, behaviour, resource, licensed=True, **extra):
+    from datetime import datetime
+    outcome, mode, expertise, group = BEHAVIOURS[behaviour]
+    material = resource in _MATERIAL
+    grade = extra.pop('grade', 'Fair fit' if material else 'Worth a look')
+    tier, tier_sort = model_tier(extra.get('AI_Model'))
+    is_cowork = source == 'cowork'
+    is_agent = source in ('agent', 'cowork')
+    record = {
+        'Source': source, 'Audit_UserId': person['PersonId'], 'PeopleHistoricalId': person.get('PeopleHistoricalId'),
+        'CreationDate': datetime(day.year, day.month, day.day), 'InteractionDate': day, 'ActivityDate': day,
+        'WeekStart': _week_start(day), 'MonthStart': day.replace(day=1), 'AppHost': app,
+        'AppHost_Norm': 'Teams' if app == 'Microsoft Teams' else app, 'Thread_Key': stable_key(thread),
+        'Message_Key': stable_key(f'{thread}|{index}'), 'Message_isPrompt': 'TRUE', 'AgentId': None, 'AgentName': None,
+        'Agent_LinkID': None, 'Agent_Type': None, 'Is_Agent_Activity': is_agent, 'AccessedResource_Type': resource,
+        'Behavior_Enriched_Full': behaviour, 'Value_Outcome': outcome, 'Usage_Mode': mode, 'Expertise_Role': expertise,
+        'License_Status': 'M365 Copilot Licensed' if licensed else 'Unlicensed',
+        'Environment': 'Licensed' if licensed else 'Unlicensed', 'AI_Model': None, 'Is_Cowork': is_cowork,
+        'Agent_Filter_Normalized': 'Cowork' if is_cowork else 'Agents' if is_agent else 'Copilot',
+        'Work_Weight_Grade': grade, 'Work_Weight_Grade_Sort': _GRADES[grade], 'Cowork_Task_Category': None,
+        'Task_Breakdown_Category': behaviour, 'Task_Breakdown_Group': group, 'Is_Prompt_Row': True,
+        'Is_Observed_Prompt': True, 'Is_Usage_Row': True, 'Task_Engagement_Mode': mode,
+        'Session_Model_Tier': tier, 'Session_Model_Tier_Sort': tier_sort, 'Expertise_Role_All_Cohorts': expertise,
+        'Organization': person.get('Organization'), 'FunctionType': person.get('FunctionType'),
+    }
+    record.update(extra)
+    if record['AI_Model'] is not None:
+        record['Session_Model_Tier'], record['Session_Model_Tier_Sort'] = model_tier(record['AI_Model'])
+    return record
+
+
+def m365_interactions(row):
+    """Audit-shaped rows for one person-week: one per counted action, spread over its active days."""
+    from datetime import timedelta
+    start, pid = to_date(row.get('MetricDate')), _text(row.get('PersonId'))
+    if start is None or pid is None:
+        return []
+    person = {'PersonId': pid, 'PeopleHistoricalId': _text(row.get('PeopleHistoricalId')),
+              'Organization': _text(row.get('Organization')), 'FunctionType': _text(row.get('FunctionType'))}
+    days = min(7, max(1, _n(row, 'Total_Copilot_active_days')))
+    out, turn = [], 0
+    for part, (app, behaviour, resource, licensed, count) in enumerate(m365_plan(row)):
+        per_day = {}
+        for _ in range(count):
+            per_day.setdefault(turn % days, 0)
+            per_day[turn % days] += 1
+            turn += 1
+        for offset, n in sorted(per_day.items()):
+            day = start + timedelta(days=offset)
+            for i in range(n):
+                thread = f'm365|{pid}|{day}|{part}|{i // THREAD_SIZE}'
+                out.append(_row('m365', person, day, thread, i % THREAD_SIZE, app, behaviour, resource, licensed))
+    return out
+
+
+def agent_interactions(person, agent_id, day, billed, conversational, agent=None):
+    """One row per agent session for a person, agent and day.
+
+    `billed` holds (service, model, sessions); conversational sessions beyond those are added without a model.
+    """
+    agent = agent or {}
+    name, source = _text(agent.get('AgentName')), _text(agent.get('PublishingSource'))
+    behaviour = agent_behaviour(name, source)
+    common = {'AgentId': agent_id, 'AgentName': name, 'Agent_LinkID': agent_id,
+              'Agent_Type': agent_type(agent.get('CreatorType'))}
+    sessions = [((service or 'Agent'), model) for service, model, n in billed for _ in range(max(0, int(n or 0)))]
+    host = 'Copilot Studio' if (source or '').lower() == 'copilot studio' else 'Microsoft365Chat'
+    sessions += [(host, None)] * max(0, int(conversational or 0) - len(sessions))
+    out = []
+    for i, (service, model) in enumerate(sessions):
+        app = 'Microsoft Scout' if service == 'Scout' else service
+        thread = f'agent|{person["PersonId"]}|{agent_id}|{day}|{i}'
+        out.append(_row('agent', person, day, thread, 0, app, behaviour, None, person.get('Licensed', True),
+                        AI_Model=model, **common))
+    return out
+
+
+def cowork_interactions(person, day, tasks, with_output=0, with_plugin=0):
+    """One row per completed Cowork task: tasks with output, then plugin tasks, then the rest."""
+    out = []
+    for kind, n in (('output', min(tasks, with_output)), ('plugin', min(max(0, tasks - with_output), with_plugin)),
+                    ('other', max(0, tasks - with_output - with_plugin))):
+        resource, category, group, mode, behaviour, expertise, grade = _COWORK[kind]
+        for i in range(n):
+            thread = f'cowork|{person["PersonId"]}|{day}|{kind}|{i}'
+            out.append(_row('cowork', person, day, thread, 0, 'Cowork', behaviour, resource,
+                            person.get('Licensed', True), grade=grade,
+                            Usage_Mode='5 - Delegating', Cowork_Task_Category=category,
+                            Task_Breakdown_Category=category, Task_Breakdown_Group=group,
+                            Task_Engagement_Mode=mode, Expertise_Role_All_Cohorts=expertise))
+    return out
+
+def build_interactions(m365_rows, agent_rows, billed_rows, cowork_rows, agent_dim_rows, person_rows,
+                       max_agent_sessions=50):
+    """All audit-shaped rows from the processed tables (dicts with None for blanks).
+
+    Agent sessions per person, agent and day are capped at `max_agent_sessions` so automated agents
+    with hundreds of billed runs don't swamp the people-centred pages.
+    """
+    people = {r['PersonId']: r for r in person_rows if r.get('PersonId')}
+    agents = {r['AgentId']: r for r in agent_dim_rows if r.get('AgentId')}
+
+    def person(row):
+        base = people.get(row.get('PersonId'), {})
+        return {'PersonId': row['PersonId'], 'PeopleHistoricalId': row.get('PeopleHistoricalId'),
+                'Organization': _text(base.get('Organization')), 'FunctionType': _text(base.get('FunctionType')),
+                'Licensed': is_flag_set(base.get('IsCopilotLicensed'))}
+
+    for row in m365_rows:
+        yield from m365_interactions(row)
+    billed, conversational = {}, {}
+    for row in billed_rows:
+        key = (row.get('PersonId'), row.get('AgentId'), to_date(row.get('MetricDate')))
+        billed.setdefault(key, []).append((_text(row.get('ServiceName')), _text(row.get('Model')),
+                                           _n(row, 'AgentSessions')))
+    for row in agent_rows:
+        key = (row.get('PersonId'), row.get('AgentId'), to_date(row.get('MetricDate')))
+        conversational[key] = conversational.get(key, 0) + _n(row, 'Conversational_agent_sessions')
+    seen = {}
+    for row in list(billed_rows) + list(agent_rows):
+        key = (row.get('PersonId'), row.get('AgentId'), to_date(row.get('MetricDate')))
+        if None not in key and key not in seen:
+            seen[key] = row
+    for key, row in seen.items():
+        pid, agent_id, day = key
+        parts, left = [], max_agent_sessions
+        for service, model, n in billed.get(key, []):
+            parts.append((service, model, min(n, left)))
+            left -= parts[-1][2]
+        yield from agent_interactions(person(row), agent_id, day, parts,
+                                      min(conversational.get(key, 0), max_agent_sessions), agents.get(agent_id))
+    for row in cowork_rows:
+        day = to_date(row.get('MetricDate'))
+        if day is None or not row.get('PersonId'):
+            continue
+        yield from cowork_interactions(person(row), day, _n(row, 'Cowork_tasks_completed'),
+                                       _n(row, 'Cowork_tasks_with_output'), _n(row, 'Cowork_tasks_with_plugin_usage'))

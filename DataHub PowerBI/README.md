@@ -52,6 +52,22 @@ and Guide.
 
 Regenerate it after model changes with `python scripts\Build-A365-Core-Template.py`.
 
+## A365 full template (preview)
+
+[`DataHub A365 Full Template.pbit`](DataHub%20A365%20Full%20Template.pbit) is the main template with
+A365 Core in place of the Purview audit data. Its pages and measures are unchanged. Five tables (audit
+interactions, org data, licensed users, weekly credits and spending policies) read the A365 Lakehouse;
+the rest still read the main Lakehouse.
+
+1. Install A365 Core and run its processor notebook; see [A365 Core](../docs/A365-CORE.md).
+2. Keep the A365 Lakehouse in the same workspace as the main Lakehouse.
+3. Open the PBIT and enter the main template's parameters, plus **A365 Lakehouse Name**.
+4. Refresh. If it fails with "connection from the data source pool could not be granted", refresh again
+   with lower parallelism (in the service: the REST refresh with `"maxParallelism": 2`).
+
+Leave **A365 Lakehouse Name** blank to load the main Lakehouse as before. Regenerate the template after
+the main template changes with `python scripts\Build-A365-Full-Template.py` (`--check` reports drift).
+
 ## Restore defaults after exporting
 
 If a new PBIT export has blank parameter defaults, close its open template

@@ -111,6 +111,8 @@ for output, spec in OUTPUTS.items():
     parts.append(t.select(
         'PersonId', 'PeopleHistoricalId', 'MetricDate',
         *[(F.col(c) if c in t.columns else F.lit(None)).cast('string').alias(c) for c in ('Organization', 'FunctionType')],
+        (F.col('Copilot_Enabled_User').cast('double') > 0 if 'Copilot_Enabled_User' in t.columns
+         else F.lit(None).cast('boolean')).alias('IsCopilotLicensed'),
         (F.col(upn) if upn else F.lit(None)).cast('string').alias('UserPrincipalName')))
 sightings = []
 if parts:
@@ -121,6 +123,7 @@ if parts:
         F.min('MetricDate').alias('FirstSeen'), F.max('MetricDate').alias('LastSeen'),
         F.first('Organization', ignorenulls=True).alias('Organization'),
         F.first('FunctionType', ignorenulls=True).alias('FunctionType'),
+        F.max('IsCopilotLicensed').alias('IsCopilotLicensed'),
         F.first('UserPrincipalName', ignorenulls=True).alias('UserPrincipalName')).collect()]
 people = [r.asDict() for t in PEOPLE_TABLES if t in present for r in spark.table(t).collect()]
 person_map = build_person_map(sightings, people, identified)
@@ -132,6 +135,36 @@ matched = sum(1 for r in person_map if r['UPN_Normalized'])
 status.append({'TableName': PERSON_MAP, 'Source': 'exports', 'Status': 'loaded', 'RowCount': len(person_map),
                'MinDate': None, 'MaxDate': None, 'LoadedAt': loaded_at,
                'Detail': f'{matched} linked to org data by UPN' if identified else 'De-identified export: org data joins need an identified export.'})
+
+# Interactions: one audit-shaped row per counted action, for the full DataHub App report.
+INTERACTION_TYPES = {'text': T.StringType(), 'long': T.LongType(), 'bool': T.BooleanType(), 'date': T.DateType(),
+                     'timestamp': T.TimestampType()}
+interaction_schema = T.StructType([T.StructField(c, INTERACTION_TYPES[k], True) for c, k in INTERACTION_COLUMNS])
+names = [c for c, _ in INTERACTION_COLUMNS]
+
+
+def rows_of(table):
+    return [r.asDict() for r in spark.table(table).collect()] if spark.catalog.tableExists(table) else []
+
+
+def as_tuple(record):
+    return tuple(record[c] for c in names)
+
+
+m365 = spark.table('a365_m365_person_week') if spark.catalog.tableExists('a365_m365_person_week') else None
+parts = [] if m365 is None else [m365.rdd.map(lambda r: r.asDict()).flatMap(m365_interactions).map(as_tuple)]
+others = [as_tuple(r) for r in build_interactions(
+    [], rows_of('a365_agent_person_day'), rows_of('a365_agent_billed_day'), rows_of('a365_cowork_person_day'),
+    rows_of('a365_agent_dim'), person_map)]
+interactions = spark.createDataFrame(others, interaction_schema)
+for part in parts:
+    interactions = spark.createDataFrame(part, interaction_schema).unionByName(interactions)
+interactions.write.format('delta').mode('overwrite').option('overwriteSchema', 'true').saveAsTable(INTERACTIONS)
+interactions = spark.table(INTERACTIONS)
+span = interactions.agg(F.count('*'), F.min('InteractionDate'), F.max('InteractionDate')).first()
+status.append({'TableName': INTERACTIONS, 'Source': 'exports', 'Status': 'loaded', 'RowCount': span[0],
+               'MinDate': span[1], 'MaxDate': span[2], 'LoadedAt': loaded_at,
+               'Detail': 'Modelled from export counts: one row per action, agent session or Cowork task.'})
 
 status_schema = T.StructType([
     T.StructField('TableName', T.StringType()), T.StructField('Source', T.StringType()),

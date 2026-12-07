@@ -282,8 +282,8 @@ const SOURCE_COLUMNS: GridColumnDef[] = [
     { id: "Source", header: "Export table", width: 220 },
     { id: "Status", header: "Status", width: 96 },
     { id: "Rows", header: "Rows", width: 96, numericStyling: true, cellRenderer: formatCell("whole") },
-    { id: "From", header: "From", width: 112, cellRenderer: dateText },
-    { id: "To", header: "To", width: 112, cellRenderer: dateText },
+    { id: "Data From", header: "From", width: 112, cellRenderer: dateText },
+    { id: "Data To", header: "To", width: 112, cellRenderer: dateText },
     { id: "Loaded", header: "Loaded", width: 160, cellRenderer: dateTimeText },
 ];
 

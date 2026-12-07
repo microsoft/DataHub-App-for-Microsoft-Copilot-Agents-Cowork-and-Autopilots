@@ -148,8 +148,8 @@ const sourcesColumns: ColumnMetadataMap = {
     "[Source]": column("Source", "Export table"),
     "[Status]": column("Status", "Status"),
     "[Rows]": column("Rows", "Rows", FORMAT_WHOLE),
-    "[From]": column("From", "From", "dd mmm yyyy"),
-    "[To]": column("To", "To", "dd mmm yyyy"),
+    "[Data From]": column("Data From", "From", "dd mmm yyyy"),
+    "[Data To]": column("Data To", "To", "dd mmm yyyy"),
     "[Loaded]": column("Loaded", "Loaded", "dd mmm yyyy hh:mm"),
 };
 

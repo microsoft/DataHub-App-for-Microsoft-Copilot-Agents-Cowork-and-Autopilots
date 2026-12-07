@@ -56,6 +56,7 @@ signed in.
 | `a365_m365_person_week`, `a365_agent_person_day`, `a365_agent_billed_day`, `a365_agent_usecase_person_day`, `a365_cowork_person_day`, `a365_consumption_person_day`, `a365_github_person_day` | Typed history, merged on each load, so older weeks are kept after Viva drops them. |
 | `a365_agent_dim`, `a365_usecase_dim`, `a365_spending_policy_dim` | Agent, use case and spending policy details. |
 | `a365_person_map` | One row per export `PersonId`, with `PeopleHistoricalId`, `UPN_Normalized` and `MatchMethod` (`identified` or `export_attributes`). The model joins it to `copilot_org_data` by UPN. |
+| `a365_copilot_interactions` | Audit-shaped rows modelled from the M365, agent and Cowork exports, for the full template. Counts match the exports; sessions, hosts and timings within a day are modelled, not observed. |
 | `a365_load_status` | Rows, date range and outcome for each table on each load. |
 
 De-identified exports have no UPN. Their people keep the export's own organisation attributes, but
@@ -75,6 +76,16 @@ Cost, Spending policies, GitHub Copilot, Optional modules, Data quality and Guid
 
 Stages use the last full month loaded, or the latest month if none is full. Use cases rank by sessions;
 hours saved and value stay blank unless the export includes minutes per use case.
+
+For the main template's pages, use
+[`DataHub A365 Full Template.pbit`](../DataHub%20PowerBI/DataHub%20A365%20Full%20Template.pbit); see
+[its steps](../DataHub%20PowerBI/README.md#a365-full-template-preview). Known gaps:
+
+- GitHub, Copilot Studio, Azure, agent inventory and feedback still read the main Lakehouse, so their
+  people don't join to A365 org data.
+- A person counts as licensed when an M365 export row flags `Copilot_Enabled_User`, or the people
+  metadata says so. People seen only in agent or Cowork exports count as unlicensed.
+- Export date ranges can differ by export (for example, M365 one month and agents the next).
 
 ## App
 

@@ -17,8 +17,8 @@ RETURN
         "Source", 'a365_load_status'[Source],
         "Status", 'a365_load_status'[Status],
         "Rows", 'a365_load_status'[RowCount],
-        "From", 'a365_load_status'[MinDate],
-        "To", 'a365_load_status'[MaxDate],
+        "Data From", 'a365_load_status'[MinDate],
+        "Data To", 'a365_load_status'[MaxDate],
         "Loaded", 'a365_load_status'[LoadedAt]
     )
 ORDER BY [Table]

@@ -28,6 +28,11 @@ existing loads and the Azure route are unchanged. An eleven-page Power BI templa
 stages, value, credits and spending policies. The app gets an A365 Core page when `fabric.yaml` has a `dh`
 model, including a Data sources stage that shows each table's latest export load. See [A365 Core](docs/A365-CORE.md).
 
+**A365 full template (preview).** `DataHub A365 Full Template.pbit` is the main template with A365 Core
+in place of the Purview audit data: the notebook models audit-shaped rows in `a365_copilot_interactions`,
+and five tables read the A365 Lakehouse when **A365 Lakehouse Name** is set. People flagged
+`Copilot_Enabled_User` in the M365 export now count as licensed.
+
 **M365 Usage Analytics (optional, Fabric only).** The DataHub App installer can deploy a separate
 audit ingester and eight-page Power BI report/model. Off by default; Graph history requires its own
 opt-in. Events are replay-safe, other-AI records retain their identity, unobserved responses stay

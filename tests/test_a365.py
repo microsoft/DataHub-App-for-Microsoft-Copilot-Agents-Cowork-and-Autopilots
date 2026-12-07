@@ -95,6 +95,14 @@ def test_person_map_deidentified_uses_export_attributes():
                    'FirstSeen': date(2026, 1, 1), 'LastSeen': date(2026, 1, 22)}
 
 
+def test_person_map_takes_licence_from_m365_sightings_when_metadata_lacks_it():
+    rows = build_person_map([
+        {'PersonId': 'a', 'FirstSeen': '2026-01-01', 'LastSeen': '2026-01-01', 'IsCopilotLicensed': True},
+        {'PersonId': 'b', 'FirstSeen': '2026-01-01', 'LastSeen': '2026-01-01', 'IsCopilotLicensed': None},
+    ])
+    assert [(r['PersonId'], r['IsCopilotLicensed']) for r in rows] == [('a', 'true'), ('b', None)]
+
+
 def test_person_map_identified_links_by_upn():
     rows = build_person_map([
         {'PersonId': ' Ann@Contoso.test ', 'FirstSeen': '2026-01-01', 'LastSeen': '2026-01-01'},
@@ -200,3 +208,67 @@ def test_template_matches_generator_and_model():
                 yield from refs(v)
     used = {r for n, d in files.items() if n.endswith("visual.json") for r in refs(json.loads(d))}
     assert len(used) > 40 and used <= fields, used - fields
+
+def test_m365_interactions_emit_one_row_per_action_with_stable_keys():
+    from valuelens_core.a365 import INTERACTION_COLUMNS, m365_interactions
+    row = {'PersonId': 'p1', 'MetricDate': '2026-11-02', 'Total_Copilot_active_days': 2, 'Copilot_Enabled_User': 1,
+           'Copilot_Chat_prompts_submitted': 5, 'Copilot_Chat_prompts_submitted_in_Microsoft_365_Copilot_app': 5,
+           'Copilot_Chat_Ask_and_find_prompts': 2, 'Copilot_actions_taken_in_Teams': 3,
+           'Intelligent_recap_actions_taken': 1, 'Copilot_Chat_prompts_submitted_in_Edge_without_Copilot_license': 1}
+    rows = m365_interactions(row)
+    assert len(rows) == 5 + 3 + 1
+    assert {r['InteractionDate'] for r in rows} == {date(2026, 11, 2), date(2026, 11, 3)}
+    assert all(set(r) == {c for c, _ in INTERACTION_COLUMNS} for r in rows)
+    assert len({r['Message_Key'] for r in rows}) == len(rows)
+    assert [r['Message_Key'] for r in m365_interactions(row)] == [r['Message_Key'] for r in rows]
+    teams = [r['Behavior_Enriched_Full'] for r in rows if r['AppHost'] == 'Microsoft Teams']
+    assert sorted(teams) == ['Meeting Prep', 'Teams Messaging', 'Teams Messaging']
+    assert [r['License_Status'] for r in rows if r['AppHost'] == 'Microsoft Edge'] == ['Unlicensed']
+
+
+def test_build_interactions_caps_agent_sessions_and_splits_cowork_tasks():
+    from valuelens_core.a365 import build_interactions
+    billed = [{'PersonId': 'p1', 'AgentId': 'a1', 'MetricDate': '2026-12-02', 'ServiceName': 'Scout',
+               'Model': 'claude-opus', 'AgentSessions': 80}]
+    convo = [{'PersonId': 'p1', 'AgentId': 'a2', 'MetricDate': '2026-12-02', 'Conversational_agent_sessions': 2}]
+    cowork = [{'PersonId': 'p1', 'MetricDate': '2026-12-03', 'Cowork_tasks_completed': 4,
+               'Cowork_tasks_with_output': 1, 'Cowork_tasks_with_plugin_usage': 1}]
+    dim = [{'AgentId': 'a2', 'AgentName': 'Sales helper', 'CreatorType': 'User', 'PublishingSource': 'Copilot Studio'}]
+    rows = list(build_interactions([], convo, billed, cowork, dim, [{'PersonId': 'p1', 'Organization': 'Org A'}],
+                                   max_agent_sessions=10))
+    scout = [r for r in rows if r['AgentId'] == 'a1']
+    assert len(scout) == 10 and scout[0]['AppHost'] == 'Microsoft Scout'
+    assert scout[0]['Session_Model_Tier'] == 'Frontier (premium cost)'
+    studio = [r for r in rows if r['AgentId'] == 'a2']
+    assert [(r['AppHost'], r['Behavior_Enriched_Full'], r['Agent_Type']) for r in studio] == \
+        [('Copilot Studio', 'Sales & Customer', 'Published by your organisation')] * 2
+    cw = [r for r in rows if r['Is_Cowork']]
+    assert [r['Cowork_Task_Category'] for r in cw] == ['Document & content creation', 'Analysis & Research',
+                                                        'General assistance / Other', 'General assistance / Other']
+    assert {r['Agent_Filter_Normalized'] for r in cw} == {'Cowork'} and cw[0]['Organization'] == 'Org A'
+    assert {r['License_Status'] for r in rows} == {'Unlicensed'}
+    licensed = build_interactions([], [], [], cowork, [], [{'PersonId': 'p1', 'IsCopilotLicensed': 'true'}])
+    assert {r['License_Status'] for r in licensed} == {'M365 Copilot Licensed'}
+
+def test_full_template_builder_routes_a365_tables_and_is_current():
+    import importlib.util
+    import zipfile
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location('build_full', root / 'scripts' / 'Build-A365-Full-Template.py')
+    builder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builder)
+    base = builder.BASE.read_bytes()
+    rebuilt = builder.build(base)
+    model = builder.model_of(rebuilt)
+    names = {e['name']: builder.text_of(e['expression']) for e in model['expressions']}
+    assert builder.PARAMETER in names and 'A365Source' in names
+    assert 'A365Source' in names['FabricTable'] and 'A365Source' in names['GetTable']
+    partitions = [builder.text_of(p['source'].get('expression', '')) for t in model['tables'] for p in t['partitions']]
+    assert sum(text.count('(A365Enabled or List.Contains') for text in partitions) >= 4
+    with zipfile.ZipFile(builder.io.BytesIO(base)) as old, zipfile.ZipFile(builder.io.BytesIO(rebuilt)) as new:
+        assert old.namelist() == new.namelist()
+        assert all(old.read(n) == new.read(n) for n in old.namelist() if n != 'DataModelSchema')
+    with pytest.raises(ValueError):
+        builder.build(rebuilt)
+    assert builder.main(['--check']) == 0
