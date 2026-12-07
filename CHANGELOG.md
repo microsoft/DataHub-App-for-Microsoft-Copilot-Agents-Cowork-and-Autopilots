@@ -53,7 +53,8 @@ and API spending policies fill any Viva doesn't have. Viva's weeks win, so nothi
 twice, and the week still in progress waits for a later run. A disabled API policy keeps its name
 but adds no allowance. Credits the API splits across services
 are flagged as estimates, and the Credits chart subtitle says so. See
-[Power BI guide](docs/POWER-BI-GUIDE.md#source-coverage).
+[Power BI guide](docs/POWER-BI-GUIDE.md#source-coverage). The previous template, which needs Viva
+for Cowork credits, moves to `DataHub PowerBI/archive/`.
 
 **Fixed: DataHub Power BI cost pages showed 0 without org data.** The Group By slicers saved
 "Organisation", which tenants without org attributes don't have, so every visual on the page

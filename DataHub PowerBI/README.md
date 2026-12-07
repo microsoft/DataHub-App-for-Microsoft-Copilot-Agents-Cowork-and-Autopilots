@@ -12,6 +12,10 @@ Fabric lakehouse; the installer does not deploy this version.
 folder. It contains no data or connection details; you supply your own lakehouse
 when you open it. Do not commit a populated PBIX to this repository.
 
+It reads Cowork credits from the Cost Management API tables, Viva Insights or
+both. The previous template, which needs Viva for Cowork credits, is in
+[`archive/`](archive/) for reference.
+
 ## Connect your lakehouse
 
 1. Use a current Power BI Desktop release on Windows.
