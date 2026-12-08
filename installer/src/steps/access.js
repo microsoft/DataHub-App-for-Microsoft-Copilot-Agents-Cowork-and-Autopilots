@@ -22,6 +22,21 @@ const isEmail = (/** @type {string} */ v) => (/^[^\s@]+@[^\s@]+$/.test(v.trim())
 const isLinkOrEmpty = (/** @type {string} */ v) => (!v.trim() || /^https:\/\/\S+$/i.test(v.trim()) ? true : 'Enter an https:// link, or leave it empty');
 
 /**
+ * A user by email, or a group by name or object ID. Null when there's no such one; undefined when the
+ * lookup failed, e.g. an expired sign-in or a missing permission, after saying why.
+ * @param {Ctx} ctx
+ * @param {string} name
+ */
+export async function lookUpPrincipal(ctx, name) {
+  try {
+    return await ctx.api.graph.resolvePrincipal(name);
+  } catch (err) {
+    ctx.ui.warn(`Couldn't look up "${name}": ${/** @type {any} */ (err)?.message ?? err}`);
+    return undefined;
+  }
+}
+
+/**
  * The saved access contact, or undefined when its domain isn't one of the tenant's verified domains,
  * e.g. a record carried over from another tenant. Kept when the domains can't be read.
  * @param {Ctx} ctx
@@ -71,7 +86,8 @@ export async function planAccess(ctx) {
   } else {
     for (;;) {
       const name = (await ui.input('Group name or object ID', { default: access.createdGroup ? undefined : access.groupName ?? access.groupId })).trim();
-      const found = await api.graph.resolvePrincipal(name).catch(() => null);
+      const found = await lookUpPrincipal(ctx, name);
+      if (found === undefined) continue;
       if (found?.kind === 'group') {
         if (found.id !== access.groupId) delete access.appShared;
         Object.assign(access, { groupId: found.id, groupName: found.displayName, createdGroup: false });
@@ -357,7 +373,8 @@ export async function accessCommand(ctx, models, redeploy) {
     }
     const names = (await ui.input(action === 'owner' ? 'Owner email' : 'Emails or group names, separated by commas')).split(/[,;]/).map((s) => s.trim()).filter(Boolean);
     for (const name of names) {
-      const p = await api.graph.resolvePrincipal(name).catch(() => null);
+      const p = await lookUpPrincipal(ctx, name);
+      if (p === undefined) continue;
       if (!p || (action === 'owner' && p.kind !== 'user')) {
         ui.warn(`No ${action === 'owner' ? 'user' : 'user or group'} called "${name}"`);
         continue;
