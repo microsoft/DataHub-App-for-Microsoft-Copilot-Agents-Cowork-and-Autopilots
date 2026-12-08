@@ -1,0 +1,23 @@
+// One row of headline figures across the A365 Core exports. Every measure
+// blanks itself below the model's minimum group size.
+EVALUATE
+ROW (
+    "Copilot Active Users", [Copilot Active Users],
+    "Copilot Enabled Users", [Copilot Enabled Users],
+    "Copilot Actions", [Copilot Actions],
+    "Copilot Assisted Hours", [Copilot Assisted Hours],
+    "Agent Users", [Agent Users],
+    "Agents Used", [Agents Used],
+    "Agent Sessions", [Agent Sessions],
+    "Agent Credits Used", [Agent Credits Used],
+    "Cowork Active Users", [Cowork Active Users],
+    "Cowork Tasks Completed", [Cowork Tasks Completed],
+    "Cowork Credits Used", [Cowork Credits Used],
+    "Credits Used", [Credits Used],
+    "Credits Cost", [Credits Cost (USD)],
+    "GitHub Copilot Users", [GitHub Copilot Users],
+    "Code Acceptance Rate", [Code Acceptance Rate],
+    "GitHub Copilot Cost", [GitHub Copilot Cost],
+    "People Linked", [People Linked to Org Data],
+    "Last Loaded", [Last Loaded]
+)

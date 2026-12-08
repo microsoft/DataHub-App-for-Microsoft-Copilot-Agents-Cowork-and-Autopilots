@@ -20,6 +20,26 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+**A365 Core (preview, optional, Fabric only).** The installer can add a Dataflow Gen2 that reads the
+Agent 365 Business Analytics exports from Viva Insights, a notebook that types them, keeps history and
+maps each person in `a365_person_map`, and a separate model joined to org data with a configurable
+minimum group size. Off by default; the pipeline (version 9) runs it after org data. The main model,
+existing loads and the Azure route are unchanged. An eleven-page Power BI template reads it, with adoption
+stages, value, credits and spending policies. The app gets an A365 Core page when `fabric.yaml` has a `dh`
+model, including a Data sources stage that shows each table's latest export load. See [A365 Core](in-progress/a365-core/README.md).
+
+**A365 dashboard in the installer (preview).** With A365 Core on, the installer also deploys the
+`DataHub App A365 Full Model` (the main dashboard on A365 data) and publishes the A365 Core and full
+reports. The pipeline refreshes the full model after the Core model, two tables at a time. The only manual
+step is the Dataflow sign-in. The installer download now includes the A365 model and templates; before, it
+left them out.
+
+**A365 full template (preview).** `DataHub A365 Full Template.pbit` is the main template with A365 Core
+in place of the Purview audit data: the notebook models audit-shaped rows in `a365_copilot_interactions`,
+and six tables, including the agent registry, read the A365 Lakehouse when **A365 Lakehouse Name** is set.
+Weekly measures count complete Sunday-to-Saturday weeks only. People flagged
+`Copilot_Enabled_User` in the M365 export now count as licensed.
+
 **Cowork view.** With Activity = Cowork, every page now shows Cowork's figures alone.
 
 - **Activation:** counts the members of spending policies with Cowork on, read from Copilot Cost

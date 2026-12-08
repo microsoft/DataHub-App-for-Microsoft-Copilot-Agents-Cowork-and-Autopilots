@@ -15,11 +15,12 @@ import { preflightChecks, reportPreflight } from '../prereqs.js';
 import { c } from '../ui.js';
 import { CURRENCIES, DEFAULT_CURRENCY, describeReporting, parseRate } from '../currency.js';
 import { estimateShort } from '../estimate.js';
-import { AGENT_EVALUATOR_MODEL_NAME, CONSUMPTION_MODEL_NAME, M365_USAGE_MODEL_NAME, DATA_AGENT_NAME, flowIdentity, MODEL_NAME, secretMode } from '../config.js';
+import { A365_CORE_MODEL_NAME, A365_DATAFLOW_NAME, A365_FULL_MODEL_NAME, AGENT_EVALUATOR_MODEL_NAME, CONSUMPTION_MODEL_NAME, M365_USAGE_MODEL_NAME, DATA_AGENT_NAME, flowIdentity, MODEL_NAME, secretMode } from '../config.js';
 import { MIN_NODE, nodeVersionOk } from './app.js';
 import { agentEvaluatorModelWanted, fabricReadRoleReview, planAgentEvaluator } from './agent-evaluator.js';
 import { AZURE_AI_ROLES, consumptionModelWanted, COWORK_DATAFLOW_NAME, planConsumption, planCowork, planCoworkGroups } from './consumption.js';
 import { m365UsageModelWanted, validateM365UsageTarget } from './m365-usage.js';
+import { a365CoreModelWanted, a365FullModelWanted, planA365Core, validateA365CoreTarget } from './a365-core.js';
 import { FLOW_NAMES, flowsSkipped, flowsWanted, planFlows } from './flows.js';
 import { adminPack, canWriteSecrets, checkExistingApp, MAX_SECRET_DAYS, NOTEBOOK_SECRET_DAYS, notebookSecretDays, reportAppCheck, ResumeLater, writeAdminPack } from './identity.js';
 import { planResourceGraph, resourceGraphGrants, resourceGraphKinds, resourceGraphOn, scopeName } from './resource-graph.js';
@@ -590,6 +591,9 @@ export async function plan(ctx, pre, section) {
     }
     config.modules = modulesFromSources(config.dataSources);
     validateM365UsageTarget(config);
+    validateA365CoreTarget(config);
+    if (config.modules.a365Core) await planA365Core(ctx);
+    config.modules = modulesFromSources(config.dataSources);
     if (config.modules.m365Usage) {
       ui.note('M365 Usage Analytics reads recent Management Activity feed content by default. Purview auditing and ActivityFeed.Read are required even if the core uses Graph. AI logs may require licensing or pay-as-you-go; the installer never enables billing.');
       config.m365Usage.graphHistory = await ui.confirm('Also read older M365 Usage Analytics history with Graph audit search on backfill runs? This is separate from the core audit source and consumes shared tenant audit-query quotas.', config.m365Usage.graphHistory === true);
@@ -1163,6 +1167,8 @@ export async function reserveNames(ctx) {
   if (sm.enabled && consumptionModelWanted(ctx) && !cc.model.id) cc.model.name = model(cc.model, CONSUMPTION_MODEL_NAME);
   if (sm.enabled && agentEvaluatorModelWanted(ctx) && !ae.model.id) ae.model.name = model(ae.model, AGENT_EVALUATOR_MODEL_NAME);
   if (m365UsageModelWanted(ctx) && !config.m365Usage.model.id) config.m365Usage.model.name = model(config.m365Usage.model, M365_USAGE_MODEL_NAME);
+  if (a365CoreModelWanted(ctx) && !config.a365.model.id) config.a365.model.name = model(config.a365.model, A365_CORE_MODEL_NAME);
+  if (a365FullModelWanted(ctx) && !config.a365.fullModel.id) config.a365.fullModel.name = model(config.a365.fullModel, A365_FULL_MODEL_NAME);
   for (const w of reportsWanted(ctx)) {
     if (!w.model.report?.id) w.model.report = { ...w.model.report, name: pick(`Report:${modelKey(config, w.model)}`, reportItems, startFrom(w.model.report?.name, w.name), reportNames) };
   }
@@ -1290,6 +1296,9 @@ export function planReview(ctx, pre) {
   if (config.modules.consumption && config.dataSources.coworkCredits === 'api') {
     creates.push({ kind: 'Dataflow Gen2', name: cc.dataflowName ?? COWORK_DATAFLOW_NAME, isNew: !cc.dataflowId, detail: 'Reads Cowork credits from your Viva Insights query before each Viva load.' });
   }
+  if (config.modules.a365Core && config.dataSources.a365Core === 'api') {
+    creates.push({ kind: 'Dataflow Gen2', name: config.a365.dataflowName ?? A365_DATAFLOW_NAME, isNew: !config.a365.dataflowId, detail: 'Reads the Agent 365 Business Analytics exports from Viva Insights before the A365 Core notebook.' });
+  }
   const env = config.uploads.flowEnvironment;
   for (const kind of flowsWanted(config)) {
     creates.push({
@@ -1305,6 +1314,8 @@ export function planReview(ctx, pre) {
     if (consumptionModelWanted(ctx)) creates.push(modelItem(cc.model));
     if (agentEvaluatorModelWanted(ctx)) creates.push(modelItem(ae.model));
     if (m365UsageModelWanted(ctx)) creates.push(modelItem(config.m365Usage.model));
+    if (a365CoreModelWanted(ctx)) creates.push(modelItem(config.a365.model));
+    if (a365FullModelWanted(ctx)) creates.push(modelItem(config.a365.fullModel));
     creates.push({
       kind: 'Connection',
       name: sm.connectionName ?? (f.workspaceId ? connectionName(f.workspaceId) : 'Analytics Hub SQL connection'),
@@ -1468,6 +1479,8 @@ export async function confirmPlan(ctx, pre) {
     const app = config.fabricApp.enabled ? `, and the DataHub App ${config.fabricApp.itemId ? '' : c.dim('(new)')}` : '';
     ui.info(`Power BI:    ${config.semanticModel.name} ${config.semanticModel.id ? '' : c.dim('(new)')}`.trimEnd() + consumption + evaluator + app.trimEnd());
     if (m365UsageModelWanted(ctx)) ui.info(`M365 Usage:  ${config.m365Usage.model.name} (separate Import model; Graph history ${config.m365Usage.graphHistory ? 'on for backfills' : 'off'})`);
+    if (a365CoreModelWanted(ctx)) ui.info(`A365 Core:   ${config.a365.model.name} ${config.a365.model.id ? '' : c.dim('(new, preview)')}`.trimEnd());
+    if (a365FullModelWanted(ctx)) ui.info(`A365 board:  ${config.a365.fullModel.name} ${config.a365.fullModel.id ? '' : c.dim('(new, preview)')}`.trimEnd());
     const reports = reportsWanted(ctx).map((w) => `${w.model.report?.name ?? w.name} ${w.model.report?.id ? '' : c.dim('(new)')}`.trimEnd());
     if (reports.length) ui.info(`Reports:     ${reports.join(', ')}`);
     if (dataAgentWanted(ctx)) ui.info(`Ask:         ${config.dataAgent.name} ${config.dataAgent.id ? '' : c.dim('(new data agent)')}`.trimEnd());

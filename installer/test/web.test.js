@@ -150,6 +150,7 @@ test('what to collect: the essentials are ticked and locked, every extra has a d
     ['orgData', true, 'Always collected'],
     ['m365Activity', true, false],
     ['m365Usage', false, false],
+    ['a365Core', false, false],
     ['agent365', false, false],
     ['productFeedback', false, false],
     ['consumption', false, false],

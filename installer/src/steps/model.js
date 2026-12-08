@@ -91,6 +91,8 @@ export function pendingReloads(config) {
     config.modules?.consumption && !(azure && config.azure?.sampleData === true) && config.consumption?.model,
     config.modules?.agentEvaluator && !(azure && config.azure?.sampleData === true) && config.agentEvaluator?.model,
     !azure && config.modules?.m365Usage && config.m365Usage?.model,
+    !azure && config.modules?.a365Core && config.a365?.model,
+    !azure && config.modules?.a365Core && config.a365?.fullModel,
   ].filter((m) => !!m && !!m.id && !!m.reload).map((m) => /** @type {import('../config.js').ModelConfig} */ (m));
 }
 
@@ -435,6 +437,8 @@ export async function ensureModelConnection(ctx) {
     if (config.consumption?.model) config.consumption.model.bound = false;
     if (config.agentEvaluator?.model) config.agentEvaluator.model.bound = false;
     if (config.m365Usage?.model) config.m365Usage.model.bound = false;
+    if (config.a365?.model) config.a365.model.bound = false;
+    if (config.a365?.fullModel) config.a365.fullModel.bound = false;
     // Saved with the record above; the secrets it replaces are then removed from the app.
     await promoteSecret(ctx, sm, objectId, secret.keyId);
   }

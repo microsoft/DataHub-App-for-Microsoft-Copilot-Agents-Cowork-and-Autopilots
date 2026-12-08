@@ -23,6 +23,12 @@ export const consumptionConnection = "cc";
  */
 export const evaluatorConnection = "ae";
 
+/**
+ * The DataHub App A365 Core model, bound as an optional fourth connection
+ * so the A365 Core page can read the Viva Insights exports.
+ */
+export const a365Connection = "dh";
+
 /** Count of people, sessions or items. */
 export const FORMAT_WHOLE = "#,0";
 /** Share of a population, returned by the model as a fraction. */

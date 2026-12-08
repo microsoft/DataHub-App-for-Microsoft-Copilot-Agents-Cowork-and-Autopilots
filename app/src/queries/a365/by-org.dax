@@ -1,0 +1,20 @@
+// Microsoft 365 Copilot use by the organisation in the export, largest first.
+EVALUATE
+SELECTCOLUMNS (
+    TOPN (
+        15,
+        FILTER (
+            SUMMARIZECOLUMNS (
+                'a365_m365_person_week'[Organization],
+                "Active Users", [Copilot Active Users],
+                "Actions", [Copilot Actions]
+            ),
+            NOT ISBLANK ( [Active Users] ) && NOT ISBLANK ( 'a365_m365_person_week'[Organization] )
+        ),
+        [Active Users], DESC
+    ),
+    "Organization", 'a365_m365_person_week'[Organization],
+    "Active Users", [Active Users],
+    "Actions", [Actions]
+)
+ORDER BY [Active Users] DESC

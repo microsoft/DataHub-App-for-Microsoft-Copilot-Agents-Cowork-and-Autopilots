@@ -50,7 +50,7 @@ export const needsManagementFeed = (config) => config.target !== 'azure' && (rea
  */
 export const graphHistoryOn = (config) => readsFeed(auditSource(config)) && config.audit?.graphHistory === true;
 
-/** @typedef {'core' | 'orgData' | 'm365Activity' | 'm365Usage' | 'agent365' | 'productFeedback' | 'consumption' | 'agentEvaluator' | 'defender'} ModuleId */
+/** @typedef {'core' | 'orgData' | 'm365Activity' | 'm365Usage' | 'a365Core' | 'agent365' | 'productFeedback' | 'consumption' | 'agentEvaluator' | 'defender'} ModuleId */
 
 /**
  * @typedef {object} ModuleInfo
@@ -105,6 +105,16 @@ export const MODULES = {
     permissions: [],
     azure: { supported: false, graphRoles: [] },
     pipelineParameter: 'EnableM365Usage',
+  },
+  a365Core: {
+    id: 'a365Core',
+    label: 'A365 Core (preview)',
+    description: 'From the Viva Insights Business Analytics exports (Microsoft 365 Copilot and Agent 365, with Cowork, Consumption Insights and GitHub Copilot optional), joined to org data. Shows usage, agents and credits in a separate Fabric model. Needs a Viva Insights Analyst to sign in to the Dataflow once.',
+    required: false,
+    defaultOn: false,
+    permissions: [],
+    azure: { supported: false, graphRoles: [] },
+    pipelineParameter: null,
   },
   agent365: {
     id: 'agent365',
@@ -165,9 +175,9 @@ export const MODEL_MODULES = /** @type {const} */ (['core', 'orgData', 'm365Acti
 export const ESSENTIAL_MODULES = /** @type {const} */ (['core', 'orgData']);
 
 /** Modules the Data sources screen can switch on, in order. */
-export const OPTIONAL_MODULES = /** @type {const} */ (['m365Activity', 'm365Usage', 'agent365', 'productFeedback', 'consumption', 'agentEvaluator', 'defender']);
+export const OPTIONAL_MODULES = /** @type {const} */ (['m365Activity', 'm365Usage', 'a365Core', 'agent365', 'productFeedback', 'consumption', 'agentEvaluator', 'defender']);
 
-/** @typedef {'auditIngester' | 'licensedUsers' | 'processor' | 'dataCheck' | 'orgData' | 'm365Activity' | 'm365Usage' | 'agent365Registry' | 'agent365Lander' | 'productFeedback' | 'refreshModel' | 'azureAi' | 'studioConsumption' | 'vivaConsumption' | 'agentTranscripts' | 'uploadRouter' | 'workdayLander' | 'loadStatus' | 'defender' | 'resourceGraph' | 'accessScope'} NotebookKey */
+/** @typedef {'auditIngester' | 'licensedUsers' | 'processor' | 'dataCheck' | 'orgData' | 'm365Activity' | 'm365Usage' | 'a365Core' | 'agent365Registry' | 'agent365Lander' | 'productFeedback' | 'refreshModel' | 'azureAi' | 'studioConsumption' | 'vivaConsumption' | 'agentTranscripts' | 'uploadRouter' | 'workdayLander' | 'loadStatus' | 'defender' | 'resourceGraph' | 'accessScope'} NotebookKey */
 
 /**
  * A text change the installer makes to its copy of a notebook. `find` must occur exactly once.
@@ -216,6 +226,15 @@ export const NOTEBOOKS = [
     credentials: true,
     parameters: ['MODE', 'BACKFILL_DAYS', 'GRAPH_FOR_HISTORY', 'TIME_BUDGET_MIN'],
     placeholder: 'REPLACE_WITH_M365_USAGE_NOTEBOOK_ID',
+  },
+  {
+    key: 'a365Core',
+    file: 'DataHub_A365_Core_Processor.ipynb',
+    displayName: 'DataHub_A365_Core_Processor',
+    module: 'a365Core',
+    credentials: false,
+    parameters: [],
+    placeholder: null,
   },
   {
     key: 'auditIngester',
@@ -440,7 +459,7 @@ export const NOTEBOOKS = [
   },
 ];
 
-/** @typedef {{ orgData: boolean, m365Activity: boolean, m365Usage?: boolean, agent365: boolean, productFeedback: boolean, consumption: boolean, agentEvaluator: boolean, defender?: boolean }} ModuleChoice */
+/** @typedef {{ orgData: boolean, m365Activity: boolean, m365Usage?: boolean, a365Core?: boolean, agent365: boolean, productFeedback: boolean, consumption: boolean, agentEvaluator: boolean, defender?: boolean }} ModuleChoice */
 
 /** @returns {ModuleChoice} */
 export function defaultModules() {
@@ -448,6 +467,7 @@ export function defaultModules() {
     orgData: MODULES.orgData.defaultOn,
     m365Activity: MODULES.m365Activity.defaultOn,
     m365Usage: MODULES.m365Usage.defaultOn,
+    a365Core: MODULES.a365Core.defaultOn,
     agent365: MODULES.agent365.defaultOn,
     productFeedback: MODULES.productFeedback.defaultOn,
     consumption: MODULES.consumption.defaultOn,
@@ -462,7 +482,7 @@ export function defaultModules() {
  * @returns {ModuleChoice}
  */
 export function normaliseModules(choice) {
-  return { ...defaultModules(), ...(choice ?? {}), orgData: true, m365Usage: choice?.m365Usage === true };
+  return { ...defaultModules(), ...(choice ?? {}), orgData: true, m365Usage: choice?.m365Usage === true, a365Core: choice?.a365Core === true };
 }
 
 /**
@@ -484,6 +504,7 @@ export function enabledModules(modules) {
   if (modules.orgData) out.push('orgData');
   if (modules.m365Activity) out.push('m365Activity');
   if (modules.m365Usage) out.push('m365Usage');
+  if (modules.a365Core) out.push('a365Core');
   if (modules.agent365) out.push('agent365');
   if (modules.productFeedback) out.push('productFeedback');
   if (modules.consumption) out.push('consumption');

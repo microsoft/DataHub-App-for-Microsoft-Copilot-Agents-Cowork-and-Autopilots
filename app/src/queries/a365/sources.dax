@@ -1,0 +1,24 @@
+// The latest load of each A365 Core table: where it came from, how many rows
+// and which dates it covers.
+EVALUATE
+VAR latest =
+    ADDCOLUMNS (
+        VALUES ( 'a365_load_status'[TableName] ),
+        "@at", CALCULATE ( MAX ( 'a365_load_status'[LoadedAt] ) )
+    )
+RETURN
+    SELECTCOLUMNS (
+        FILTER (
+            'a365_load_status',
+            'a365_load_status'[LoadedAt]
+                = MAXX ( FILTER ( latest, [TableName] = EARLIER ( 'a365_load_status'[TableName] ) ), [@at] )
+        ),
+        "Table", 'a365_load_status'[TableName],
+        "Source", 'a365_load_status'[Source],
+        "Status", 'a365_load_status'[Status],
+        "Rows", 'a365_load_status'[RowCount],
+        "Data From", 'a365_load_status'[MinDate],
+        "Data To", 'a365_load_status'[MaxDate],
+        "Loaded", 'a365_load_status'[LoadedAt]
+    )
+ORDER BY [Table]

@@ -24,6 +24,7 @@ export const SCREENS: Readonly<Record<DestinationId, ComponentType>> = {
     "agent-evaluation": lazy(() =>
         import("./agent-evaluation").then((module) => ({ default: module.AgentEvaluationScreen })),
     ),
+    a365: lazy(() => import("./a365").then((module) => ({ default: module.A365Screen }))),
     governance: lazy(() => import("./governance").then((module) => ({ default: module.GovernanceScreen }))),
     assumptions: lazy(() => import("./assumptions").then((module) => ({ default: module.AssumptionsScreen }))),
     appendix: lazy(() => import("./appendix").then((module) => ({ default: module.AppendixScreen }))),

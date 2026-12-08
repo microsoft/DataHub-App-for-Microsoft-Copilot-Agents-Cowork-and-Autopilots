@@ -29,7 +29,7 @@ test('Azure target gates modules and mirrors Graph roles', () => {
   const choices = azureModuleChoices({ orgData: true, m365Activity: true, agent365: true, productFeedback: true, consumption: true, agentEvaluator: true });
   assert.equal(choices.find((c) => c.value === 'core')?.disabled, 'Always collected');
   assert.equal(choices.find((c) => c.value === 'm365Activity')?.checked, true);
-  for (const c of choices.filter((ch) => !MODULES[ch.value].azure.supported)) assert.equal(c.disabled, c.value === 'm365Usage' ? 'Fabric only' : 'Coming soon on Azure', c.value);
+  for (const c of choices.filter((ch) => !MODULES[ch.value].azure.supported)) assert.equal(c.disabled, c.value === 'm365Usage' || c.value === 'a365Core' ? 'Fabric only' : 'Coming soon on Azure', c.value);
   assert.equal(choices.find((c) => c.value === 'agent365')?.disabled, false);
   assert.deepEqual(azureGraphRolesFor({ orgData: true, m365Activity: true, agent365: false, productFeedback: false, consumption: false, agentEvaluator: false }), [
     'AuditLogsQuery.Read.All',

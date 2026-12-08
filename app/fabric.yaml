@@ -13,3 +13,6 @@ profiles:
       ae:
         workspaceId: "<Agent Evaluator workspace ID>"
         itemId: "<Agent Evaluator semantic model ID>"
+      dh:
+        workspaceId: "<A365 Core workspace ID>"
+        itemId: "<A365 Core semantic model ID>"

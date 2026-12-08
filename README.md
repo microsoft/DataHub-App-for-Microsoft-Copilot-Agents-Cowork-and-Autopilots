@@ -173,6 +173,8 @@ organisation filtering and sharing. The installer does not deploy this version.
 - [All docs](docs/README.md): the data, permissions and costs.
 - [App guide](docs/APP-GUIDE.md) · [Installer reference](installer/README.md) ·
   [Release notes](CHANGELOG.md)
+- In progress: the next version, A365 Core, is a preview in [in-progress](in-progress/README.md). Not
+  released.
 - Archived: parked ideas, like the Copilot Managed App, are in [ideas](ideas/README.md). Not
   supported.
 - [Support](SUPPORT.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) ·

@@ -19,7 +19,7 @@ export const UPLOAD_FOLDERS = [UPLOAD_DIR, FEEDBACK_DIR, AGENT365_DIR, WORKDAY_D
 export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 
 /** @typedef {'api' | 'reports' | 'csv' | 'skip'} SourceMode */
-/** @typedef {'core' | 'orgData' | 'workday' | 'm365Activity' | 'm365Usage' | 'agent365' | 'productFeedback' | 'studioCredits' | 'copilotCost' | 'coworkCredits' | 'azureAi' | 'agentEvaluator' | 'defender' | 'resourceGraph'} DataSourceId */
+/** @typedef {'core' | 'orgData' | 'workday' | 'm365Activity' | 'm365Usage' | 'a365Core' | 'agent365' | 'productFeedback' | 'studioCredits' | 'copilotCost' | 'coworkCredits' | 'azureAi' | 'agentEvaluator' | 'defender' | 'resourceGraph'} DataSourceId */
 /** @typedef {Record<DataSourceId, SourceMode>} DataSourceModes */
 
 /**
@@ -87,6 +87,15 @@ export const DATA_SOURCES = [
     modes: ['api', 'skip'],
     defaultMode: 'skip',
     hints: { api: 'Recent Management Activity feed by default. Older Graph history is a separate explicit choice. Missing logs or short coverage are unknown, not zero usage.' },
+  },
+  {
+    id: 'a365Core',
+    label: 'A365 Core (preview, Fabric only)',
+    description: 'Viva Insights Business Analytics exports for Microsoft 365 Copilot and Agent 365, plus Cowork, Consumption Insights and GitHub Copilot if you have them, joined to org data in a separate model.',
+    modes: ['api', 'skip'],
+    defaultMode: 'skip',
+    modeLabels: { api: 'Connected (Dataflow)' },
+    hints: { api: 'A Fabric Dataflow reads your Viva Insights queries. A Viva Insights Analyst signs in to it once. Small groups are hidden below the minimum group size you set.' },
   },
   {
     id: 'agent365',
@@ -463,6 +472,7 @@ export function normaliseDataSources(saved, modules, consumption = {}, uploads =
         azureAi: modules.consumption && consumption.azureSubscriptionId ? 'api' : 'skip',
         agentEvaluator: modules.agentEvaluator ? 'api' : 'skip',
         m365Usage: modules.m365Usage ? 'api' : 'skip',
+        a365Core: modules.a365Core ? 'api' : 'skip',
         defender: modules.defender ? 'api' : 'skip',
       };
   const out = { ...defaultDataSources(), ...legacy };
@@ -491,6 +501,7 @@ export function modulesFromSources(ds) {
     consumption: on('studioCredits') || on('copilotCost') || on('coworkCredits') || on('azureAi'),
     agentEvaluator: on('agentEvaluator'),
     m365Usage: ds.m365Usage === 'api',
+    a365Core: ds.a365Core === 'api',
     defender: on('defender'),
   };
 }

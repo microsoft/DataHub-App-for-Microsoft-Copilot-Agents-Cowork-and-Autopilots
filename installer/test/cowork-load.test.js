@@ -8,6 +8,7 @@ import { coworkConnections, coworkNextStep, STAGING_ITEMS_NOTE, VIVA_LOAD_FILE }
 import { DOWNSTREAM_READERS, evaluate, loadCoworkNow, PUBLISH_POLL_MS, PUBLISH_RETRY_MS, rerunSteps, runParameters } from '../src/steps/rerun.js';
 import { countedFailures, coworkSkipForFirstLoad, runPipeline } from '../src/steps/run.js';
 import {
+  A365_DATAFLOW_ACTIVITY,
   buildPipeline,
   CONSUMPTION_REFRESH_ACTIVITY,
   COWORK_DATAFLOW_ACTIVITY,
@@ -132,7 +133,8 @@ test('reasons: "Job instance failed without detail error" on the Cowork Dataflow
   assert.equal(classifyFailure(UNSIGNED).kind, 'other');
   const reasons = JSON.parse(statusConfigJson()).reasons;
   assert.equal(reasons[0].activity, COWORK_DATAFLOW_ACTIVITY, 'the notebook gets the step it is tied to');
-  assert.ok(reasons.slice(1).every((/** @type {any} */ r) => !('activity' in r)));
+  assert.equal(reasons[1].activity, A365_DATAFLOW_ACTIVITY);
+  assert.ok(reasons.slice(2).every((/** @type {any} */ r) => !('activity' in r)));
 });
 
 test('cards: a skipped Dataflow is a to-do, and the Viva load after it isn\'t green', () => {

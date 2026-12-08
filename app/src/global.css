@@ -460,6 +460,26 @@
     --color-data-10: var(--vl-ink);
   }
 
+  /* A365 Core leads with blue, one series per product. */
+  .palette-a365 {
+    --color-brand: var(--vl-blue);
+    --color-brand-foreground: var(--vl-blue-text);
+    --color-primary: var(--vl-blue-text);
+    --color-ring: var(--vl-blue-text);
+    --color-accent: var(--vl-blue-tint);
+    --color-accent-foreground: var(--vl-blue-text);
+    --color-data-1: var(--vl-blue);
+    --color-data-2: var(--vl-cyan);
+    --color-data-3: var(--vl-plum);
+    --color-data-4: var(--vl-teal-data);
+    --color-data-5: var(--vl-amber-data);
+    --color-data-6: var(--vl-lavender);
+    --color-data-7: var(--vl-navy);
+    --color-data-8: var(--vl-periwinkle-data);
+    --color-data-9: var(--vl-slate);
+    --color-data-10: var(--vl-ink);
+  }
+
   /* Governance leads with steel, the registry seen as an estate to look after
      rather than activity to celebrate. */
   .palette-governance {

@@ -1,0 +1,19 @@
+// Microsoft 365 Copilot people by adoption stage: active days in the last full
+// month. The model blanks any stage below its minimum group size.
+EVALUATE
+SELECTCOLUMNS (
+    FILTER (
+        ADDCOLUMNS (
+            VALUES ( 'Adoption Stage'[Stage] ),
+            "@order", CALCULATE ( MIN ( 'Adoption Stage'[Sort Order] ) ),
+            "@users", [Copilot Stage Users],
+            "@share", [Copilot Stage Share]
+        ),
+        NOT ISBLANK ( [@users] )
+    ),
+    "Stage", 'Adoption Stage'[Stage],
+    "Order", [@order],
+    "Users", [@users],
+    "Share", [@share]
+)
+ORDER BY [Order]

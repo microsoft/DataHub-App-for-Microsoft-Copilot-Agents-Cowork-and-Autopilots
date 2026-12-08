@@ -1,0 +1,15 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+  "width": "container",
+  "height": "container",
+  "mark": { "type": "bar" },
+  "encoding": {
+    "y": { "field": "Agent", "type": "nominal", "title": null, "sort": "-x", "axis": { "labelLimit": 220 } },
+    "x": { "field": "Sessions", "type": "quantitative", "title": "Sessions" },
+    "tooltip": [
+      { "field": "Agent", "type": "nominal", "title": "Agent" },
+      { "field": "Sessions", "type": "quantitative", "title": "Sessions", "format": ",.0f" },
+      { "field": "Users", "type": "quantitative", "title": "People", "format": ",.0f" }
+    ]
+  }
+}

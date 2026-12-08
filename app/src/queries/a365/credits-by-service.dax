@@ -1,0 +1,18 @@
+// Copilot credits and cost by service, largest cost first.
+EVALUATE
+SELECTCOLUMNS (
+    FILTER (
+        SUMMARIZECOLUMNS (
+            'a365_consumption_person_day'[ServiceName],
+            "Credits", [Credits Used],
+            "Cost", [Credits Cost (USD)],
+            "Users", [Credit Users]
+        ),
+        NOT ISBLANK ( [Cost] ) && NOT ISBLANK ( 'a365_consumption_person_day'[ServiceName] )
+    ),
+    "Service", 'a365_consumption_person_day'[ServiceName],
+    "Credits", [Credits],
+    "Cost", [Cost],
+    "Users", [Users]
+)
+ORDER BY [Cost] DESC

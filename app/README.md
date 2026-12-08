@@ -102,7 +102,8 @@ From this folder (`app`):
 2. In [`fabric.yaml`](fabric.yaml), replace `workspaceId` and `itemId` under `vl` with your
    ValueLens model's IDs. They're in the model's URL:
    `app.powerbi.com/groups/<workspaceId>/datasets/<itemId>`. Do the same under `cc` for
-   Consumption Central and `ae` for Agent Evaluator, or delete those blocks to hide their pages.
+   Consumption Central, `ae` for Agent Evaluator and `dh` for the A365 Core model (preview), or
+   delete those blocks to hide their pages.
 3. Deploy, and sign in when asked:
    ```powershell
    npx rayfin up --workspace-uri "https://app.fabric.microsoft.com/groups/<workspace-id>"

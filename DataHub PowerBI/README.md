@@ -42,6 +42,11 @@ For source coverage, parameter values, page descriptions, org filtering,
 refresh and sharing, see the **[Power BI instruction guide](../docs/POWER-BI-GUIDE.md)**.
 Need to create the lakehouse first? Follow [Fabric setup](../fabric/README.md).
 
+## A365 templates (in progress)
+
+The A365 Core and A365 full templates are previews in
+[in-progress/a365-core](../in-progress/a365-core/README.md). They aren't part of this release.
+
 ## Restore defaults after exporting
 
 If a new PBIT export has blank parameter defaults, close its open template

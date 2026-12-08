@@ -1,0 +1,24 @@
+// Spending policies with their limits, and the credits charged to each.
+EVALUATE
+SELECTCOLUMNS (
+    FILTER (
+        SUMMARIZECOLUMNS (
+            'a365_spending_policy_dim'[SpendingPolicyName],
+            'a365_spending_policy_dim'[Status],
+            'a365_spending_policy_dim'[PlanLimit],
+            'a365_spending_policy_dim'[UserLimit],
+            "Credits", [Credits Used],
+            "Cost", [Credits Cost (USD)],
+            "Users", [Credit Users]
+        ),
+        NOT ISBLANK ( 'a365_spending_policy_dim'[SpendingPolicyName] )
+    ),
+    "Policy", 'a365_spending_policy_dim'[SpendingPolicyName],
+    "Status", 'a365_spending_policy_dim'[Status],
+    "Plan Limit", 'a365_spending_policy_dim'[PlanLimit],
+    "User Limit", 'a365_spending_policy_dim'[UserLimit],
+    "Credits", [Credits],
+    "Cost", [Cost],
+    "Users", [Users]
+)
+ORDER BY [Credits] DESC
