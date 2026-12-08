@@ -156,9 +156,11 @@ def test_launcher_paths_and_future_release_titles():
 
 def test_release_history_and_compatibility_are_explained():
     changelog = text("CHANGELOG.md")
-    unreleased = changelog.split("\n## 2026-", 1)[0]
-    assert "**DataHub App naming.**" in unreleased
+    unreleased, released = changelog.split("\n## 2026-", 1)
     assert "## Unreleased" in unreleased
+    release_070 = released.split("\n## 2026-", 1)[0]
+    assert release_070.startswith("12-08 — DataHub App installer 0.7.0")
+    assert "**DataHub App naming.**" in release_070
     assert "## 2026-10-26 — Analytics Hub installer 0.6.8" in changelog
     guide = text("docs/INSTALL.md")
     assert "## Names and compatibility" in guide

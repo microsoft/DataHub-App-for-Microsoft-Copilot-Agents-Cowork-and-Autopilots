@@ -6,9 +6,8 @@ and [Install](INSTALL.md).
 
 ## Which version this covers
 
-- This guide covers the latest installer release, **0.6.9**, and `main`. The steps are the same in
-  both, except for org-scoped access. In 0.6.9, the installer adds the Power BI role members. On
-  `main`, an administrator assigns the viewer group to **Scoped viewers** in Power BI Service >
+- This guide covers the latest installer release, **0.7.0**, and `main`. For org-scoped access,
+  an administrator assigns the viewer group to **Scoped viewers** in Power BI Service >
   semantic model > **Security**. See
   [Row-level security](CUSTOMIZATION-AND-SECURITY.md#datahub-app-org-scoped-access).
 - Things you install keep their names, such as **Analytics Hub Model**, the **Analytics Hub

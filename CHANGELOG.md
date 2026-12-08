@@ -20,6 +20,38 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+## 2026-12-08 — DataHub App installer 0.7.0
+
+**What changed since 0.6.9:** Opt-in preview Copilot credit APIs: the Power Platform reports API
+for Copilot Studio usage, and Copilot Cost Management (Graph beta). A Cowork view with Cowork-only
+figures and policy-based populations. Optional M365 Usage Analytics and A365 Core previews (Fabric,
+off by default). A DataHub Power BI template. Power BI role membership for org-scoped access is now
+an administrator step. Fixes are below.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.0/install.ps1 | iex`,
+or open installer 0.7.0, and choose **Update**, so you get the updated models, notebooks and app.
+On Azure, this adds migrations `V012` and `V013`. With org-scoped access on, review the Power BI role
+members afterwards (see below). The tag also publishes the `valuelens-jobs` and `valuelens-web`
+images as `0.7.0`.
+
+**New: preview Copilot credit APIs (opt-in).** Both are off by default; existing sources are unchanged.
+
+- **Copilot Studio usage reports (preview).** A second daily flow reads the Power Platform reports
+  API, the replacement for the licensing endpoints the Studio flow calls. Its days take precedence
+  over the licensing flow's; exports still win, and the licensing flow stays as the fallback. Choose
+  **New API: Power Platform reports (preview)** for Copilot Studio in the installer, or
+  `install --data studioCredits=reports`. It needs Power Automate Premium and a Global, Power
+  Platform or Dynamics 365 administrator signed in to **Power Platform for Admins V2**. Not in
+  sovereign clouds.
+- **Copilot Cost Management (Graph beta).** Reads the tenant credit balance and aggregate service
+  and funding usage into separate `copilot_cost_*` tables, shown in the Consumption overview. Choose
+  it in the installer, or `install --data copilotCost=api`. It needs `CopilotCostManagement.Read.All`,
+  admin-consented. With org-scoped access on, only viewers with an `all` scope see it.
+
+See [Manual install](docs/MANUAL-INSTALL.md#copilot-cost-management-beta) and
+[Permissions](docs/PERMISSIONS.md).
+
 **A365 Core (preview, optional, Fabric only).** The installer can add a Dataflow Gen2 that reads the
 Agent 365 Business Analytics exports from Viva Insights, a notebook that types them, keeps history and
 maps each person in `a365_person_map`, and a separate model joined to org data with a configurable
@@ -140,6 +172,8 @@ titles and future release titles now use DataHub App. Existing resource names,
 authorization values, download names and links remain compatible; released entries below retain
 the name used at the time. Screenshots and videos still show earlier branding. See
 [Names and compatibility](docs/INSTALL.md#names-and-compatibility).
+
+## 2026-11-03 — Analytics Hub installer 0.6.9
 
 **Group by: all meaningful loaded org attributes.** The main app, Cowork/Studio and Agent
 Evaluator no longer hide useful business attributes because they are numeric, boolean or dates,
