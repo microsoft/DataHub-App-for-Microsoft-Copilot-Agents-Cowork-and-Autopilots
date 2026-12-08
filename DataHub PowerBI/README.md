@@ -5,7 +5,8 @@ Cowork and Autopilots: adoption, tasks and value, readiness, governance,
 credits, cost and spending-policy recommendations.
 
 **Manual setup for now.** This report connects to an existing curated DataHub
-Fabric lakehouse; the installer does not deploy this version.
+Fabric lakehouse, including one the installer built; the installer does not
+deploy this version.
 
 **Template:** download
 [`DataHub PowerBI Template.pbit`](DataHub%20PowerBI%20Template.pbit) from this
@@ -24,6 +25,7 @@ both. The previous template, which needs Viva for Cowork credits, is in
 3. Open `DataHub PowerBI Template.pbit` and enter:
    - **Fabric SQL Endpoint:** the server hostname, not a browser URL or full connection string.
    - **Lakehouse Name:** the database/lakehouse containing the curated `dbo` tables.
+     The installer names it `Analytics_Hub` unless you changed it.
 4. Review the rate assumptions, leave `RangeStart` and `RangeEnd` as they are,
    then choose **Load**. Each refresh loads full history; incremental refresh is
    off by default.

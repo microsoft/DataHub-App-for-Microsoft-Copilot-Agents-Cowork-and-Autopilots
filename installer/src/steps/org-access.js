@@ -9,7 +9,7 @@ import { notebookJobParameters } from '../clients/fabric.js';
 import { HttpError } from '../http.js';
 import { commandLine } from '../launch.js';
 import { ACCESS_INVENTORY, ACCESS_PEOPLE_TABLE, ORG_ATTRIBUTES, rlsOn } from '../transform/access.js';
-import { ensureViewerGroup } from './access.js';
+import { ensureViewerGroup, lookUpPrincipal } from './access.js';
 import { azureConsumptionModelDeployed, grantLandingWrite, isPrivate, onceRunFinished, startAndWaitJob } from './azure/index.js';
 import { refreshModel } from './model.js';
 import { BUSY_RETRIES, BUSY_WAIT_MS, capacityBusy, waitForJob } from './run.js';
@@ -578,10 +578,11 @@ const isEmail = (/** @type {string} */ v) => (/^[^\s@]+@[^\s@]+$/.test(v.trim())
  * @param {{ allowDefault?: boolean, default?: string }} [o]
  */
 async function askPerson(ctx, message, o = {}) {
-  const { ui, api } = ctx;
+  const { ui } = ctx;
   const answer = (await ui.input(message, { default: o.default, validate: (v) => (o.allowDefault && v.trim() === '*' ? true : isEmail(v)) })).trim();
   if (answer === '*') return { upn: '*', id: undefined };
-  const p = await api.graph.resolvePrincipal(answer).catch(() => null);
+  const p = await lookUpPrincipal(ctx, answer);
+  if (p === undefined) return null;
   if (!p || p.kind !== 'user') {
     ui.warn(`No user called "${answer}"`);
     return null;

@@ -28,6 +28,7 @@ import {
   routedSources,
   routerSignaturesJson,
   routerWanted,
+  skipNote,
   sourceCards,
   UPLOAD_DIR,
   UPLOAD_KINDS,
@@ -490,6 +491,21 @@ test('web ui: the Data sources answer checks its modes and staged files', async 
   assert.match(String(ui.answer(p2?.id, { uploads: [] }).error), /at least one/);
   assert.deepEqual(ui.answer(p2?.id, { modes: { productFeedback: 'skip' }, uploads: [fb.token] }), { ok: true }, 'modes are ignored when locked');
   assert.equal((await locked).modes.productFeedback, 'csv');
+});
+
+test('skipNote: a skipped source says what stays empty only when nothing else fills it', () => {
+  const page = 'Consumption Central';
+  const onPage = DATA_SOURCES.filter((s) => s.page === page).map((s) => s.id);
+  const cover = /** @type {import('../src/uploads.js').DataSourceId} */ (DATA_SOURCES.find((s) => s.id === 'coworkCredits')?.coveredBy);
+  assert.ok(cover && onPage.length > 2);
+  const label = DATA_SOURCES.find((s) => s.id === cover)?.label;
+  const ds = { ...defaultDataSources(), ...Object.fromEntries(onPage.map((id) => [id, 'skip'])) };
+
+  assert.equal(skipNote('coworkCredits', { ...ds, [cover]: 'api' }), `${label} supplies it instead.`);
+  const other = /** @type {string} */ (onPage.find((id) => id !== 'coworkCredits' && id !== cover));
+  assert.equal(skipNote('coworkCredits', { ...ds, [other]: 'api' }), `Its ${page} visuals stay empty.`);
+  assert.equal(skipNote('coworkCredits', ds), `The ${page} page stays empty.`);
+  assert.equal(sourceCards(ds).find((c) => c.id === 'coworkCredits')?.coveredBy, cover);
 });
 
 test('web session: Upload exports is offered once an install loads exports', () => {

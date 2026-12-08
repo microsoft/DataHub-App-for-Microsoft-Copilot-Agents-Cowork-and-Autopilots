@@ -1476,7 +1476,7 @@ export async function confirmPlan(ctx, pre) {
     const consumption = consumptionModelWanted(ctx) ? `, ${cm.name} ${cm.id ? '' : c.dim('(new)')}`.trimEnd() : '';
     const am = config.agentEvaluator.model;
     const evaluator = agentEvaluatorModelWanted(ctx) ? `, ${am.name} ${am.id ? '' : c.dim('(new)')}`.trimEnd() : '';
-    const app = config.fabricApp.enabled ? `, and the DataHub App ${config.fabricApp.itemId ? '' : c.dim('(new)')}` : '';
+    const app = config.fabricApp.enabled ? `, and the web app ${config.fabricApp.itemId ? '' : c.dim('(new)')}` : '';
     ui.info(`Power BI:    ${config.semanticModel.name} ${config.semanticModel.id ? '' : c.dim('(new)')}`.trimEnd() + consumption + evaluator + app.trimEnd());
     if (m365UsageModelWanted(ctx)) ui.info(`M365 Usage:  ${config.m365Usage.model.name} (separate Import model; Graph history ${config.m365Usage.graphHistory ? 'on for backfills' : 'off'})`);
     if (a365CoreModelWanted(ctx)) ui.info(`A365 Core:   ${config.a365.model.name} ${config.a365.model.id ? '' : c.dim('(new, preview)')}`.trimEnd());

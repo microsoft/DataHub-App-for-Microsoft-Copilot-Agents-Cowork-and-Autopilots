@@ -61,6 +61,24 @@ Cost Management now also needs `GroupMember.Read.All` to read the Cowork populat
 Cowork credits still load but aren't attributed to a policy. Update existing installs so they get the
 updated models, notebooks and app; on Azure this also adds migration `V013`.
 
+**Fixed: the installer no longer says skipped Cowork credits leave Consumption Central empty.**
+With Copilot Cost Management on, its summary and source cards now say Cost Management supplies them
+instead. A skipped source whose page another source still fills says its visuals stay empty, not the
+whole page.
+
+**Fixed: the DataHub Power BI template no longer counts the latest day loaded as complete.** After
+a refresh on a Sunday, the week's trends and Cowork's hours per week took that part Sunday as a
+whole day, so the week read low. As in the app, a week now counts once the next day has loaded.
+
+**Fixed: org-scoped access says why it can't find someone.** When a lookup fails, for example
+because the sign-in expired or a permission is missing, giving someone a scope, choosing the viewer
+group or adding members now says why, instead of "No user called …".
+
+**Fixed: department views and department scopes in Consumption Central.** When the org data comes
+from DataHub's own org table, Consumption Central now fills Department from it, so department
+slicers and department-scoped viewers see their users' rows instead of none. Update existing
+installs to get the updated model.
+
 **M365 Usage Analytics (optional, Fabric only).** The DataHub App installer can deploy a separate
 audit ingester and eight-page Power BI report/model. Off by default; Graph history requires its own
 opt-in. Events are replay-safe, other-AI records retain their identity, unobserved responses stay

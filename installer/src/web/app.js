@@ -1248,6 +1248,17 @@ function renderPrompt(item) {
 function renderSources(item) {
   const modes = Object.fromEntries(item.cards.map((c) => [c.id, c.mode]));
   const wantsCsv = () => item.cards.some((c) => c.uploadable && modes[c.id] === 'csv');
+  // Mirrors skipNote in uploads.js: a page another source still fills isn't empty.
+  const skipNote = (c) => {
+    const cover = c.coveredBy && modes[c.coveredBy] !== 'skip' ? item.cards.find((x) => x.id === c.coveredBy) : null;
+    if (cover) return `${cover.label} supplies it instead.`;
+    if (!c.page) return '';
+    return item.cards.some((x) => x.id !== c.id && x.page === c.page && modes[x.id] !== 'skip') ? `Its ${c.page} visuals stay empty.` : `The ${c.page} page stays empty.`;
+  };
+  // One choice can change another card's note, so every card repaints.
+  const repaint = () => {
+    for (const p of paints) p();
+  };
   const card = (c) => {
     const where = h('p', { class: 'src-where' });
     const optIn = c.optInMode && !c.locked && !item.lockModes;
@@ -1264,7 +1275,7 @@ function renderSources(item) {
       put(where, [
         hint && m !== 'skip' ? [h('span', { class: 's-d' }, hint), ' '] : null,
         c.export && ((c.exportModes ?? ['csv']).includes(m) || item.lockModes) ? [h('span', { class: 's-d' }, 'Export from '), linkify(`${c.export.where}  ${c.export.url}`)] : null,
-        m === 'skip' ? h('span', { class: 's-d' }, c.page ? `The ${c.page} page stays empty.` : 'Not collected.') : null,
+        m === 'skip' ? h('span', { class: 's-d' }, skipNote(c) || 'Not collected.') : null,
       ]);
       where.hidden = !where.childNodes.length;
       picker.hidden = !item.lockModes && !wantsCsv();
@@ -1276,13 +1287,13 @@ function renderSources(item) {
         radios.push(input);
         input.addEventListener('change', () => {
           modes[c.id] = m.value;
-          paint();
+          repaint();
         });
         return h('label', { class: 'src-mode' }, input, m.label);
       }));
     if (enable) enable.addEventListener('change', () => {
       modes[c.id] = enable.checked ? c.optInMode : 'skip';
-      paint();
+      repaint();
     });
     paints.push(paint);
     return h('div', { class: 'src', role: 'group', 'aria-label': c.label },

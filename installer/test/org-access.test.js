@@ -316,6 +316,22 @@ test('the menu: give someone a scope adds them to the group; turning it off keep
   assert.deepEqual(config.access?.rls, { enabled: false, orgAttribute: 'department', applied: [] });
 });
 
+test('the menu: a failed lookup says why, not that there is no such user', async () => {
+  const { graph, added } = viewerGraph();
+  graph.resolvePrincipal = async () => {
+    throw new HttpError('GET /users/dan: 401 Lifetime validation failed, the token is expired.', { status: 401, method: 'GET', url: '/users/dan' });
+  };
+  const { ctx, ui, lakeFiles } = fabricInstall({ graph, answers: ['add', 'Dan@contoso.com', 'done'] });
+  lakeFiles.map.set(FABRIC_SCOPE_FILE, scopeCsv(seedRows(['ana@contoso.com'], by)));
+
+  await orgAccessCommand(ctx, async () => {});
+
+  const out = ui.text();
+  assert.match(out, /Couldn't look up "Dan@contoso.com": .*expired/);
+  assert.doesNotMatch(out, /No user called/);
+  assert.deepEqual(added, []);
+});
+
 test('apply on Azure: writes scope data and refreshes through the access job; role membership stays manual', async () => {
   const fabric = fakeFabric();
   const arm = fakeArm();
