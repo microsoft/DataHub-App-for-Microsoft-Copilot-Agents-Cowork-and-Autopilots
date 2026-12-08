@@ -10,6 +10,7 @@ the main model, pipeline loads or the Azure route.
 |---|---|
 | [`DataHub A365 Core Template.pbit`](DataHub%20A365%20Core%20Template.pbit) | Eleven-page report on the A365 Core model. |
 | [`DataHub A365 Full Template.pbit`](DataHub%20A365%20Full%20Template.pbit) | The main DataHub template, with A365 data in place of the audit data. |
+| [`DataHub A365 App Model.pbit`](DataHub%20A365%20App%20Model.pbit) | The DataHub App's model, with A365 data in place of the audit data. Built by `scripts/Build-A365-App-Model.py`. Deploy it by hand for now; the installer doesn't build it yet. |
 
 The installer deploys both, with the rest of A365 Core, behind the **A365 Core (preview)** option. Your
 only manual step is one Dataflow sign-in.
