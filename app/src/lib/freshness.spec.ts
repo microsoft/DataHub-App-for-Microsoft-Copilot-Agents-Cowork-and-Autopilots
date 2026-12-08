@@ -5,7 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as modules from "./optional-modules";
 import {
     describeFreshness,
     describeLoadIssues,
@@ -43,6 +44,8 @@ describe("formatFreshnessDate", () => {
 });
 
 describe("describeFreshness", () => {
+    afterEach(() => vi.restoreAllMocks());
+
     it("lists each source with its date, in page order", () => {
         expect(
             describeFreshness(["auditLog", "copilotStudio"], { auditLog: "2026-10-07T00:00:00", copilotStudio: "2026-10-06" }, today),
@@ -57,6 +60,11 @@ describe("describeFreshness", () => {
         expect(describeFreshness(["cowork", "copilotStudio", "azure"], { copilotStudio: "2026-10-06", azure: null }, today)).toBe(
             "Copilot Studio to 6 Oct",
         );
+    });
+
+    it("names the Viva Insights exports when they replace the audit log", () => {
+        vi.spyOn(modules, "vivaUsageOn").mockReturnValue(true);
+        expect(describeFreshness(["auditLog"], { auditLog: "2026-10-07" }, today)).toBe("Viva Insights to 7 Oct");
     });
 
     it("is undefined when no source has a date", () => {

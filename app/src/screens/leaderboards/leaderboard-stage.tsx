@@ -43,6 +43,7 @@ import {
     type LeaderboardCohort,
 } from "@/queries/work";
 import { LeaderboardConcentration } from "./leaderboard-concentration";
+import { usageSource } from "@/lib/optional-modules";
 
 type Breakdown = "people" | "tasks";
 
@@ -359,7 +360,7 @@ export function LeaderboardStage() {
                     title={`No ${SESSIONS_NOUN[cohort]} in this selection`}
                     description={
                         cohort === "cowork"
-                            ? "Cowork sessions are ranked here as soon as the audit log records them. If you expected some, widen the dates or clear a filter."
+                            ? `Cowork sessions are ranked here as soon as ${usageSource()} records them. If you expected some, widen the dates or clear a filter.`
                             : "No one matching the filters used Copilot in the selected period. Widen the dates or clear a filter."
                     }
                 />

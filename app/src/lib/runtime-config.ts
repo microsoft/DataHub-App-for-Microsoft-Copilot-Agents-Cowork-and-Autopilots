@@ -78,6 +78,8 @@ export interface RuntimeModules {
     core?: boolean;
     /** The cross-vendor view. Absent unless the installer recorded it as chosen. */
     crossVendor?: boolean;
+    /** ValueLens reads the Viva Insights (Agent 365) exports instead of the Purview audit log. Absent means the audit log. */
+    vivaUsage?: boolean;
 }
 
 export class RuntimeConfigError extends Error {
@@ -361,6 +363,7 @@ export function parseModules(json: unknown): RuntimeModules | undefined {
         ...(typeof modules.resourceGraph === "boolean" ? { resourceGraph: modules.resourceGraph } : {}),
         ...(typeof modules.core === "boolean" ? { core: modules.core } : {}),
         ...(typeof modules.crossVendor === "boolean" ? { crossVendor: modules.crossVendor } : {}),
+        ...(typeof modules.vivaUsage === "boolean" ? { vivaUsage: modules.vivaUsage } : {}),
     };
 }
 

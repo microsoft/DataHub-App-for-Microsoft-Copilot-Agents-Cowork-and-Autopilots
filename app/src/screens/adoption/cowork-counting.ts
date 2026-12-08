@@ -8,6 +8,7 @@
 import type { Note } from "@/components/report-panels";
 import { creditSourcesText, type CreditSources } from "@/hooks/use-cowork-credit-sources";
 import { formatFreshnessDate } from "@/lib/freshness";
+import { vivaUsageOn } from "@/lib/optional-modules";
 
 export interface CoworkCounting {
     /** Where the population came from: "api" (spending policies) or "groups" (the installer's Cowork groups). */
@@ -52,7 +53,9 @@ export function coworkCountingNotes(
         },
         {
             term: "Activity",
-            text: `The audit log${complete ? `, complete to ${complete}` : ""}. Purview can take up to 24 hours to log activity, so recent days can still fill in.`,
+            text: vivaUsageOn()
+                ? `The Viva Insights exports${complete ? `, complete to ${complete}` : ""}. They refresh when their queries do, so recent days may not be in yet.`
+                : `The audit log${complete ? `, complete to ${complete}` : ""}. Purview can take up to 24 hours to log activity, so recent days can still fill in.`,
         },
         { term: "Credits", text: creditSourcesText(credits) },
         {

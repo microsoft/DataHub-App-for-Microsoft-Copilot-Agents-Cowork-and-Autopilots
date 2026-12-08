@@ -20,6 +20,7 @@ import { selectedCohort } from "@/lib/filters";
 import { rowChartHeight } from "@/lib/chart-height";
 import { readNumber, readText, toSummaryRow } from "@/lib/summary-row";
 import { toDataTable } from "@/lib/to-data-table";
+import { vivaUsageOn } from "@/lib/optional-modules";
 import { topNote, topWithOther } from "@/lib/top-n";
 import { taskBreakdown, taskDimensions, topOutcome, workSummary, type TaskDimension } from "@/queries/work";
 import { COWORK_TASK_HEADLINE, TASK_BREAKDOWN_HEADLINES } from "./headlines";
@@ -38,6 +39,9 @@ const cards = [
     { id: "agents", label: "Agents", tasks: "[Agent Tasks]", users: "[Agent Users]", rate: "[Agent Rate]" },
     { id: "cowork", label: "Cowork", tasks: "[Cowork Tasks]", users: "[Cowork Users]", rate: "[Cowork Rate]" },
 ] as const;
+
+// The Viva Insights exports carry no workflow action, so that lens would be one blank bar.
+const pickableDimensions = () => (vivaUsageOn() ? taskDimensions.filter((option) => option.id !== "action") : taskDimensions);
 
 const PICKABLE = ["licensed", "unlicensed", "agents", "cowork"] as const;
 
@@ -173,7 +177,7 @@ export function TasksStage() {
                         </span>
                         <SegmentedControl
                             label="Break down by"
-                            options={taskDimensions}
+                            options={pickableDimensions()}
                             value={dimension}
                             onChange={setDimension}
                         />

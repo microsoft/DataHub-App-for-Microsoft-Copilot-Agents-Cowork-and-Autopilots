@@ -28,6 +28,7 @@ import { toDataTable } from "@/lib/to-data-table";
 import { m365ByOrg, m365CopilotIndex, m365CopilotSummary, SMALL_GROUP_MIN_PEOPLE } from "@/queries/work-patterns";
 import { CONCEALED_FIX } from "./copy";
 import { copilotGapHeadline } from "./headlines";
+import { usageSource } from "@/lib/optional-modules";
 
 const SUMMARY = m365CopilotSummary();
 const INDEX = m365CopilotIndex();
@@ -43,7 +44,7 @@ function notes(org: OrgAttribute): Note[] {
     return [
         {
             term: "Copilot users",
-            text: "Anyone with Copilot Chat or agent activity in the audit log during the selection. Everyone else active on Microsoft 365 is the comparison group.",
+            text: `Anyone with Copilot Chat or agent activity in ${usageSource()} during the selection. Everyone else active on Microsoft 365 is the comparison group.`,
         },
         {
             term: "Licensed",

@@ -19,6 +19,7 @@ import type { GovernanceMode } from "@/queries/governance";
 import { ResourceGraphPanel } from "./resource-graph-panel";
 import { useResourceGraphSummary } from "./resource-graph-summary";
 import { WithoutAgent365Note } from "./without-agent-365-note";
+import { usageSource } from "@/lib/optional-modules";
 
 const ESTATE = agentEstateSummary();
 const LIFECYCLE = agentLifecycle();
@@ -30,7 +31,7 @@ function linkageMessage(linkage: RegistryLinkage): string | undefined {
     switch (linkage.kind) {
         case "none":
             return (
-                `None of the ${formatKpi(linkage.unmatchedSessions, "whole")} agent sessions in the audit log ` +
+                `None of the ${formatKpi(linkage.unmatchedSessions, "whole")} agent sessions in ${usageSource()} ` +
                 `match an agent in the registry, so no registered agent shows any use and every shared agent ` +
                 `reads as unused. Leaderboards lists the agents people did use by their audit-log names.`
             );
@@ -66,7 +67,9 @@ const FLAG_NOTES = [
     },
     {
         term: "Shared, no recorded use",
-        text: "The agent is shared with others, but the audit log records nobody using it. A candidate to retire.",
+        get text() {
+            return `The agent is shared with others, but ${usageSource()} records nobody using it. A candidate to retire.`;
+        },
     },
 ] as const;
 
@@ -136,7 +139,7 @@ function RegistryEstateHealth({ summary }: { summary: SummaryResult }) {
                 count={4}
                 className={KPI_GRID}
                 emptyTitle="No agents in the registry"
-                emptyDescription="Run the Agent 365 registry ingester, or load a registry export, and refresh the model. Governance reads the registry, not the audit log."
+                emptyDescription={`Run the Agent 365 registry ingester, or load a registry export, and refresh the model. Governance reads the registry, not ${usageSource()}.`}
             >
                 <KpiCard
                     label="Registered agents"

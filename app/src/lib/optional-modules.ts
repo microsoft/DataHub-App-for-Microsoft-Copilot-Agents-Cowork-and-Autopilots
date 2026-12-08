@@ -24,6 +24,26 @@ export function valueLensOn(): boolean {
 }
 
 /**
+ * Whether the ValueLens model reads the Viva Insights (Agent 365) exports
+ * rather than the Purview audit log. Set as `modules.vivaUsage` in the
+ * runtime config for a model built by `scripts/Build-A365-App-Model.py`.
+ */
+export function vivaUsageOn(): boolean {
+    return runtimeConfig().modules?.vivaUsage === true;
+}
+
+/** "the audit log", or "the Viva Insights data" when ValueLens reads those instead. */
+export function usageSource(): string {
+    return vivaUsageOn() ? "the Viva Insights data" : "the audit log";
+}
+
+/** `usageSource()` with a capital first letter, to open a sentence. */
+export function usageSourceSentence(): string {
+    const source = usageSource();
+    return source.charAt(0).toUpperCase() + source.slice(1);
+}
+
+/**
  * Whether the cross-vendor view shows: chosen as an installer module, or
  * turned on for a build with `VITE_CROSS_VENDOR_DEMO=true`.
  */

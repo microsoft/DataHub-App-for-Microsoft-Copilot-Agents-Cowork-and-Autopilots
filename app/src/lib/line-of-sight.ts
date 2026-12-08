@@ -12,6 +12,8 @@
  * strong that join is. Nothing here is computed from data.
  */
 
+import { vivaUsageOn } from "@/lib/optional-modules";
+
 export type LinkEvidence = "Observed" | "Declared" | "Not mapped";
 
 export type StepId = "work" | "usage" | "use-case" | "process" | "impact";
@@ -61,7 +63,9 @@ export function chain(scenario: boolean): ChainStep[] {
             id: "usage",
             name: "AI usage",
             question: "What are people doing with AI?",
-            source: "Copilot and agent audit log: active people, habit, agents.",
+            get source() {
+                return `Copilot and agent ${vivaUsageOn() ? "Viva Insights exports" : "audit log"}: active people, habit, agents.`;
+            },
             join: "Same person and organisation keys, same time windows.",
             evidence: "Observed",
             href: "#/adoption/adoption",

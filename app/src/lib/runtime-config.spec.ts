@@ -472,6 +472,11 @@ describe("parseSemanticModels", () => {
             });
             expect(parseModules({ modules: { ...deployedModels.modules, core: "no", crossVendor: 1 } })).toEqual(deployedModels.modules);
         });
+
+        it("reads the Viva Insights usage choice only when the config states it", () => {
+            expect(parseModules({ modules: { ...deployedModels.modules, vivaUsage: true } })?.vivaUsage).toBe(true);
+            expect(parseModules({ modules: { ...deployedModels.modules, vivaUsage: "yes" } })).toEqual(deployedModels.modules);
+        });
     });
 
     describe("parseReporting", () => {

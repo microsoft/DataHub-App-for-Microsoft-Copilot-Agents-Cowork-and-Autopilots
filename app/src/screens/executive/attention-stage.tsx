@@ -31,6 +31,7 @@ import { CONSUMPTION_CONFIGURED } from "@/screens/value/cost-vs-value-data";
 import { attentionItems, type AttentionItem } from "./executive-attention";
 import { formatDay, tableRecords } from "./executive-data";
 import type { ExecutiveData } from "./use-executive-data";
+import { usageSource } from "@/lib/optional-modules";
 
 const FEEDBACK_EXTRA = [FEEDBACK_ON_CALENDAR];
 const SKIP = { connection: "", query: "" };
@@ -71,7 +72,7 @@ function registryNote(linkage: RegistryLinkage, registryAgents: number | undefin
         case "partial":
             return `${formatKpi(linkage.unmatchedSessions, "whole")} agent sessions came from agents it doesn't list.${when}`;
         case "none":
-            return `None of the ${formatKpi(linkage.unmatchedSessions, "whole")} agent sessions match an agent it lists, so agents go by the names the audit log gives them.${when}`;
+            return `None of the ${formatKpi(linkage.unmatchedSessions, "whole")} agent sessions match an agent it lists, so agents go by the names ${usageSource()} gives them.${when}`;
         default:
             return registryAgents === undefined
                 ? undefined
