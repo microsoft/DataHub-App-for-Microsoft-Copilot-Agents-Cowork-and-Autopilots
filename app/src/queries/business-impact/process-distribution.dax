@@ -1,0 +1,74 @@
+// Item distributions behind the connected Team and Agent impact panels.
+// Each band counts an item once; "excluded" rows explain what a chart leaves out.
+EVALUATE
+CALCULATETABLE(
+    VAR Clearings =
+        ADDCOLUMNS(
+            FILTER(
+                'Accounting items',
+                'Accounting items'[Account type] = "D"
+                    && 'Accounting items'[Clearing document] <> ""
+                    && NOT ISBLANK('Accounting items'[Posting date])
+                    && NOT ISBLANK('Accounting items'[Clearing date])
+                    && 'Accounting items'[Clearing date] >= 'Accounting items'[Posting date]
+            ),
+            "@Dated", NOT ISBLANK('Accounting items'[Due date]) && 'Accounting items'[Due date] >= DATE(1900, 1, 1),
+            "@Late", IF(
+                NOT ISBLANK('Accounting items'[Due date]) && 'Accounting items'[Clearing date] > 'Accounting items'[Due date],
+                MAX(1, DATEDIFF('Accounting items'[Due date], 'Accounting items'[Clearing date], DAY)),
+                0
+            )
+        )
+    VAR OpenSupplier =
+        FILTER('Accounting items', 'Accounting items'[Account type] = "K" && 'Accounting items'[Clearing document] = "")
+    VAR Blocks =
+        GROUPBY(
+            FILTER(OpenSupplier, 'Accounting items'[Payment block] <> ""),
+            'Accounting items'[Payment block],
+            "@Items", SUMX(CURRENTGROUP(), 1)
+        )
+    VAR Released =
+        ADDCOLUMNS(
+            FILTER(
+                'Requisitions',
+                'Requisitions'[Deleted] = ""
+                    && NOT ISBLANK('Requisitions'[Creation date])
+                    && NOT ISBLANK('Requisitions'[Release date])
+                    && 'Requisitions'[Release date] >= 'Requisitions'[Creation date]
+            ),
+            "@Days", DATEDIFF('Requisitions'[Creation date], 'Requisitions'[Release date], DAY)
+        )
+    VAR Orders = FILTER('Purchasing items', 'Purchasing items'[Deleted] = "")
+    VAR Journals =
+        ADDCOLUMNS('Journal lines', "@Flagged", 'Journal lines'[Reversal] <> "" || 'Journal lines'[Reversed] <> "")
+    VAR Sales =
+        ADDCOLUMNS(
+            'Sales items',
+            "@Delivery", 'Sales items'[Delivery block] <> "",
+            "@Billing", 'Sales items'[Header billing block] <> "" || 'Sales items'[Item billing block] <> ""
+        )
+    RETURN
+        UNION(
+            ROW("Process", "ar", "Band", "on-time", "Sort", 1, "Items", COALESCE(COUNTROWS(FILTER(Clearings, [@Dated] && [@Late] = 0)), 0), "Kind", "band"),
+            ROW("Process", "ar", "Band", "late-1-7", "Sort", 2, "Items", COALESCE(COUNTROWS(FILTER(Clearings, [@Dated] && [@Late] >= 1 && [@Late] <= 7)), 0), "Kind", "band"),
+            ROW("Process", "ar", "Band", "late-8-30", "Sort", 3, "Items", COALESCE(COUNTROWS(FILTER(Clearings, [@Dated] && [@Late] >= 8 && [@Late] <= 30)), 0), "Kind", "band"),
+            ROW("Process", "ar", "Band", "late-over-30", "Sort", 4, "Items", COALESCE(COUNTROWS(FILTER(Clearings, [@Dated] && [@Late] > 30)), 0), "Kind", "band"),
+            ROW("Process", "ar", "Band", "no-due-date", "Sort", 9, "Items", COALESCE(COUNTROWS(FILTER(Clearings, NOT [@Dated])), 0), "Kind", "excluded"),
+            ROW("Process", "ap", "Band", "no-block", "Sort", 1, "Items", COALESCE(COUNTROWS(FILTER(OpenSupplier, 'Accounting items'[Payment block] = "")), 0), "Kind", "band"),
+            SELECTCOLUMNS(Blocks, "Process", "ap", "Band", "block:" & 'Accounting items'[Payment block], "Sort", 2, "Items", [@Items], "Kind", "band"),
+            ROW("Process", "r2r", "Band", "not-flagged", "Sort", 1, "Items", COALESCE(COUNTROWS(FILTER(Journals, NOT [@Flagged])), 0), "Kind", "band"),
+            ROW("Process", "r2r", "Band", "flagged", "Sort", 2, "Items", COALESCE(COUNTROWS(FILTER(Journals, [@Flagged])), 0), "Kind", "band"),
+            ROW("Process", "buyer", "Band", "same-day", "Sort", 1, "Items", COALESCE(COUNTROWS(FILTER(Released, [@Days] = 0)), 0), "Kind", "band"),
+            ROW("Process", "buyer", "Band", "days-1-3", "Sort", 2, "Items", COALESCE(COUNTROWS(FILTER(Released, [@Days] >= 1 && [@Days] <= 3)), 0), "Kind", "band"),
+            ROW("Process", "buyer", "Band", "days-4-7", "Sort", 3, "Items", COALESCE(COUNTROWS(FILTER(Released, [@Days] >= 4 && [@Days] <= 7)), 0), "Kind", "band"),
+            ROW("Process", "buyer", "Band", "over-week", "Sort", 4, "Items", COALESCE(COUNTROWS(FILTER(Released, [@Days] > 7)), 0), "Kind", "band"),
+            ROW("Process", "buyer", "Band", "not-released", "Sort", 9, "Items", COALESCE([Requisition items], 0) - COALESCE(COUNTROWS(Released), 0), "Kind", "excluded"),
+            ROW("Process", "category", "Band", "with-contract", "Sort", 1, "Items", COALESCE(COUNTROWS(FILTER(Orders, 'Purchasing items'[Contract] <> "")), 0), "Kind", "band"),
+            ROW("Process", "category", "Band", "no-contract", "Sort", 2, "Items", COALESCE(COUNTROWS(FILTER(Orders, 'Purchasing items'[Contract] = "")), 0), "Kind", "band"),
+            ROW("Process", "sales", "Band", "no-block", "Sort", 1, "Items", COALESCE(COUNTROWS(FILTER(Sales, NOT [@Delivery] && NOT [@Billing])), 0), "Kind", "band"),
+            ROW("Process", "sales", "Band", "delivery-block", "Sort", 2, "Items", COALESCE(COUNTROWS(FILTER(Sales, [@Delivery])), 0), "Kind", "band"),
+            ROW("Process", "sales", "Band", "billing-block", "Sort", 3, "Items", COALESCE(COUNTROWS(FILTER(Sales, NOT [@Delivery] && [@Billing])), 0), "Kind", "band")
+        ),
+    REMOVEFILTERS('Date') /* IMPACT_YEAR_FILTER */
+)
+ORDER BY [Process], [Sort], [Items] DESC

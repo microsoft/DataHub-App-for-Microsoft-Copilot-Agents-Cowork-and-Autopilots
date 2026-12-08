@@ -16,3 +16,6 @@ profiles:
       dh:
         workspaceId: "<A365 Core workspace ID>"
         itemId: "<A365 Core semantic model ID>"
+      bi:
+        workspaceId: "<Optional Business impact workspace ID>"
+        itemId: "<Optional Business impact semantic model ID>"
