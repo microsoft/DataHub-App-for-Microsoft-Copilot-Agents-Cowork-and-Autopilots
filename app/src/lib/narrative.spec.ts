@@ -9,7 +9,7 @@ const available = (...ids: DestinationId[]) => destinations.filter((destination)
 describe("question-led navigation", () => {
     it("places existing deep links under the new chapters without changing their query destination", () => {
         expect(chapterFor("feedback", "feedback")?.id).toBe("adoption");
-        expect(chapterFor("work-patterns", "m365-suite")?.id).toBe("adoption");
+        expect(chapterFor("work-patterns", "m365-suite")?.id).toBe("readiness");
         expect(chapterFor("agent-evaluation", "agent-performance")?.id).toBe("governance");
         expect(chapterFor("business-impact", "impact-opportunities")?.id).toBe("readiness");
         expect(chapterFor("business-impact", "impact-processes")?.id).toBe("business-impact");

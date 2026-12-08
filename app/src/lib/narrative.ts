@@ -26,7 +26,6 @@ export const chapters: readonly ChapterDefinition[] = [
     { id: "adoption", label: "Adoption", question: "Are people adopting and engaging?", sections: [
         { destination: "adoption", label: "Engagement" },
         { destination: "leaderboards", label: "Leaderboards" },
-        { destination: "work-patterns", label: "Work patterns" },
         { destination: "feedback", label: "Feedback" },
         { destination: "github-copilot", label: "GitHub Copilot", stages: ["ghcp-reach", "ghcp-depth"] },
         { destination: "cross-vendor", label: "Vendor usage", stages: ["vendor-adoption", "vendor-coding", "vendor-usage"] },
@@ -53,6 +52,7 @@ export const chapters: readonly ChapterDefinition[] = [
     ] },
     { id: "readiness", label: "Expand", question: "Where should we expand AI next?", sections: [
         { destination: "readiness", label: "Rollout readiness" },
+        { destination: "work-patterns", label: "Work patterns" },
         { destination: "business-impact", label: "Process opportunities", stages: ["impact-opportunities"] },
         { destination: "github-copilot", label: "GitHub Copilot", stages: ["ghcp-expand"] },
         { destination: "finops", label: "Spend forecast", stages: ["fin-forecast"] },
