@@ -20,6 +20,15 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+## 2026-12-09 — DataHub App installer 0.7.1
+
+**What changed since 0.7.0:** A fix for the flow connection sign-in links. Nothing else changed.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.1/install.ps1 | iex`,
+or open installer 0.7.1, and choose **Update**. If the flows' connections are still not signed in
+to, Update gives new sign-in links.
+
 **Fixes**
 
 - **Flow connection sign-in links expired before use.** Each sign-in link works for about 10 minutes,
