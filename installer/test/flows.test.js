@@ -1029,8 +1029,11 @@ test('ensureFlows: --yes gives the links without waiting; checking gives up afte
   await ensureFlows(ctx);
   assert.equal(sleeps.filter((ms) => ms === CONNECT_POLL_MS).length, CONNECT_POLLS);
   assert.equal(asked.length, 2);
-  assert.match(text(), /Not signed in to yet: Analytics Hub - Power Platform API, Analytics Hub - OneLake\./);
-  assert.ok(text().includes(`${PAGE} (find "Analytics Hub - OneLake" and click Fix connection)`), 'no consent link: the Connections page instead');
+  assert.match(text(), /Not signed in to yet: Analytics Hub - Power Platform API, Analytics Hub - OneLake\. Use these new links/);
+  assert.equal(conns.calls.filter((x) => x.startsWith('consentLink shared-webcontents-2')).length, 2, 'links expire, so a fresh one after giving up');
+  assert.ok(text().includes(`${PAGE} (find "Analytics Hub - OneLake" and click Reconnect)`), 'no consent link: the Connections page instead');
+  assert.match(text(), /Reconnect asks for its Base Resource URL, https:\/\/onelake\.dfs\.fabric\.microsoft\.com, and Microsoft Entra ID Resource URI, https:\/\/storage\.azure\.com\./);
+  assert.match(text(), /Each link works for about 10 minutes\. After that, run ".*update" for new ones/);
 });
 
 test('ensureFlows: reuses signed-in connections by name, and deletes only its own unsigned, unused ones', async () => {

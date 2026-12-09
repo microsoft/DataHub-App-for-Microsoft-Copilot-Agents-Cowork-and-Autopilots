@@ -20,6 +20,14 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+**Fixes**
+
+- **Flow connection sign-in links expired before use.** Each sign-in link works for about 10 minutes,
+  so links printed during a long install or update, or with `--yes`, often failed and the connections
+  stayed unauthenticated. When checking gives up, the installer now prints new links. It also says
+  that links expire, and gives the Base Resource URL and Microsoft Entra ID Resource URI to type when
+  you click **Reconnect** in Power Automate, which leaves both blank.
+
 ## 2026-12-08 — DataHub App installer 0.7.0
 
 **What changed since 0.6.9:** Opt-in preview Copilot credit APIs: the Power Platform reports API

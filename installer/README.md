@@ -821,10 +821,11 @@ connections, and you as the flows' owner. See the
    to already.
 2. Gives one sign-in link for each, and says who signs in. If a link opens nothing, your browser
    blocked the pop-up: allow pop-ups for `make.powerautomate.com` and `login.microsoftonline.com`.
-   If there's no link, it names the connection to find on the environment's Connections page and
-   click **Fix connection**.
-3. Waits while you sign in. Choose **I've signed in, check now**, or **Do this later**. `--yes`
-   doesn't wait.
+   Each link works for about 10 minutes; run `update` for new ones. Or, on the environment's
+   Connections page, click **Reconnect** next to the connection and type the Base Resource URL and
+   Microsoft Entra ID Resource URI the installer shows: Power Automate leaves them blank.
+3. Waits while you sign in. Choose **I've signed in, check now**, or **Do this later**. If they're
+   still not signed in to, it gives new links. `--yes` doesn't wait.
 4. Once they're signed in to, points each flow at them and turns it on, so the Studio flow can run
    before the first pipeline load. Run `update` to finish this later.
 5. Deletes the connections it made before that nobody signed in to and no flow uses. It lists your
