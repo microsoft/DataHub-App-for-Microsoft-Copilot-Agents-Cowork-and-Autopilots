@@ -82,8 +82,10 @@ function assertWellFormed(def) {
     }
   };
   walk(def.actions);
+  for (const [name, a] of allActions(def.actions)) {
+    if (a.type === 'Compose') assert.ok(!a.runtimeConfiguration?.secureData?.properties?.includes('outputs'), `${name}: Power Automate won't save a Compose that hides its outputs`);
+  }
 }
-
 const kindOf = (/** @type {string[]} */ headers) => {
   const d = detectSource(headers);
   return d.ok ? d.kind.kind : d.reason;
