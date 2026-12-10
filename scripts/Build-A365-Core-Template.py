@@ -42,6 +42,7 @@ ORG, FUNC = (PM, 'Organization'), (PM, 'FunctionType')
 STAGE = ('Adoption Stage', 'Stage')
 AGENT, USECASE = 'a365_agent_dim', 'a365_usecase_dim'
 POLICY = 'a365_spending_policy_dim'
+TAX = 'a365_task_taxonomy_dim'
 GUIDE = [
     ('About', 'DataHub App A365 Core reads the Viva Insights Business Analytics exports (Microsoft 365 Copilot, '
               'Agent 365, Cowork, Consumption Insights and GitHub Copilot) and joins them to Entra org data.'),
@@ -50,6 +51,8 @@ GUIDE = [
                         'Inactive 0 with Copilot enabled. With no month selected, the last full month is shown.'),
     ('Privacy', 'People are de-identified. Any person-level figure below the minimum group size is blank.'),
     ('Value', 'Assisted value and use case value use the Hourly Rate parameter.'),
+    ('Use cases', 'Sessions count session x use-case occurrences. Cowork hours and value are modelled from the '
+                  'use-case taxonomy, not realised savings; Other use cases carry no value.'),
     ('Not in A365 Core', 'Model fit, readiness, usage patterns, behaviours and feedback text need audit-log data '
                          'and are in the main DataHub template.'),
 ]
@@ -79,6 +82,16 @@ PAGES = [
               (250, [('line', 'Weekly Copilot assisted hours', ['Copilot Assisted Hours'])]),
               (0, [('bar', 'Sessions by use case', 'Use Case Sessions', (USECASE, 'UseCaseName')),
                    ('bar', 'Sessions by use case category', 'Use Case Sessions', (USECASE, 'Category'))])]},
+    {'name': 'usecases', 'title': 'Use cases', 'sub': 'Which tasks do agents and Cowork handle, and how well?',
+     'rows': [(72, [('kpis', ['Agent Use Case Sessions', 'Agent Task Completion Rate', 'Cowork Use Case Sessions',
+                              'Cowork Use Case Users', 'Cowork Task Success Rate', 'Cowork Use Case Cost',
+                              'Cowork Assisted Hours (Use Cases)', 'Cowork Assisted Value (Use Cases)'])]),
+              (250, [('line', 'Weekly use-case sessions', ['Agent Use Case Sessions', 'Cowork Use Case Sessions']),
+                     ('bar', 'Cowork sessions by domain', 'Cowork Use Case Sessions', (TAX, 'Domain'))]),
+              (0, [('table', 'Top use cases', [(TAX, 'Domain'), (TAX, 'Category'), (TAX, 'UseCaseName'),
+                                               'Agent Use Case Sessions', 'Cowork Use Case Sessions',
+                                               'Cowork Task Success Rate', 'Cowork Use Case Cost',
+                                               'Cowork Assisted Hours (Use Cases)'], 'Cowork Use Case Sessions')])]},
     {'name': 'agents', 'title': 'Agents', 'sub': 'Which agents are used, by whom, and at what cost?',
      'rows': [(72, [('kpis', ['Agents Used', 'Agent Users', 'Agent Sessions', 'Agent Sessions per User',
                               'Agent Credits Used', 'Agent Cost', 'Cost per Agent Session'])]),

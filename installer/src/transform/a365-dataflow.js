@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { isVivaId } from './dataflow.js';
 
-/** @typedef {'m365' | 'agent365' | 'cowork' | 'consumption' | 'github'} A365ExportId */
+/** @typedef {'m365' | 'agent365' | 'cowork' | 'consumption' | 'github' | 'usecases'} A365ExportId */
 
 /** @type {Record<A365ExportId, { label: string, required: boolean, tables: [string, string | null][] }>} */
 export const A365_EXPORTS = {
@@ -16,6 +16,7 @@ export const A365_EXPORTS = {
     label: 'Agent 365', required: true, tables: [
       ['a365_raw_agent_activity', 'PersonAgentActivityMetrics'],
       ['a365_raw_agent_billed', 'AgentUserBilledMetrics'],
+      ['a365_raw_agent_resource_billed', 'AgentResourceBilledMetrics'],
       ['a365_raw_agent_usecase', 'AgentUseCaseMetrics'],
       ['a365_raw_agent_people', 'PeopleMetadata'],
       ['a365_raw_agent_meta', 'AgentMetadata'],
@@ -41,11 +42,33 @@ export const A365_EXPORTS = {
       ['a365_raw_github_people', 'GitHubCopilotDailyExportData_HR'],
     ],
   },
+  usecases: {
+    label: 'Agent 365 use cases', required: false, tables: [
+      ['a365_raw_usecase_activity', 'CoworkAndAgentUseCaseActivityView'],
+      ['a365_raw_agent_impact', 'A365CategoryImpact'],
+      ['a365_raw_cowork_usecase', 'CoworkUseCaseActivityView'],
+      ['a365_raw_task_taxonomy', 'A365TaskCategoryMetadata'],
+    ],
+  },
 };
+
+/**
+ * Raw tables every refresh must load. Any other table the export lacks or can't serve (exports differ by
+ * tenant and version) lands empty instead of failing the refresh; the notebook then keeps its previous data.
+ */
+export const A365_STRICT_TABLES = new Set(['a365_raw_m365_person', 'a365_raw_agent_activity']);
+
+/** Tables some exports serve as the export's only table, with no table name. */
+export const A365_SINGLE_TABLE_FALLBACK = new Set(['a365_raw_cowork_activity']);
+
+/** What a table that couldn't be read lands as. */
+const UNAVAILABLE = '#table(type table [DataHub_export_unavailable = text], {})';
 
 export const A365_EXPORT_IDS = /** @type {A365ExportId[]} */ (Object.keys(A365_EXPORTS));
 
-/** @typedef {{ partitionId: string, queries: Partial<Record<A365ExportId, string>>, workspaceId: string, lakehouseId: string }} A365DataflowOptions */
+/**
+ * @typedef {{ partitionId: string, queries: Partial<Record<A365ExportId, string>>, workspaceId: string, lakehouseId: string }} A365DataflowOptions
+ */
 
 /** @param {string} s  An M text literal. */
 const m = (s) => `"${s.replace(/"/g, '""')}"`;
@@ -84,12 +107,19 @@ export function a365Mashup(o) {
   for (const id of a365Exports(o)) {
     for (const [table, connectorTable] of A365_EXPORTS[id].tables) {
       const options = connectorTable ? `[SchemaType = "Pivoted", TableName = ${m(connectorTable)}]` : '[SchemaType = "Pivoted"]';
+      const read = (/** @type {string} */ opts) => `VivaInsights.Data(${m(o.partitionId.trim())}, null, ${m(/** @type {string} */ (o.queries[id]).trim())}, ${opts})`;
+      // Table.Buffer makes a bad table name or a service error surface inside the try.
+      const source = A365_STRICT_TABLES.has(table)
+        ? read(options)
+        : `try Table.Buffer(${read(options)}) otherwise ${A365_SINGLE_TABLE_FALLBACK.has(table)
+          ? `try Table.Buffer(${read('[SchemaType = "Pivoted"]')}) otherwise ${UNAVAILABLE}`
+          : UNAVAILABLE}`;
       const destination = `${table}_DataDestination`;
       // Column names keep letters, digits and _ (runs of anything else become one _), as the
       // notebook's sanitise() does; values become text with ISO dates.
       parts.push(`[DataDestinations = {[Definition = [Kind = "Reference", QueryName = "${destination}", IsNewTarget = true], Settings = [Kind = "Automatic", TypeSettings = [Kind = "Table"]]]}]
 shared ${table} = let
-    Source = VivaInsights.Data(${m(o.partitionId.trim())}, null, ${m(/** @type {string} */ (o.queries[id]).trim())}, ${options}),
+    Source = ${source},
     Renamed = Table.TransformColumnNames(Source, (n) => Text.Combine(List.Select(Text.Split(Text.Combine(List.Transform(Text.ToList(n), (c) => if Text.Contains("${ALLOWED}", c) then c else " ")), " "), (p) => p <> ""), "_")),
     AsText = Table.TransformColumns(Renamed, {}, each if _ is null then null else if _ is date then Date.ToText(_, "yyyy-MM-dd") else if _ is datetime then DateTime.ToText(_, "yyyy-MM-dd") else if _ is datetimezone then DateTimeZone.ToText(_, "yyyy-MM-dd") else Text.From(_, "en-US")),
     Typed = Table.TransformColumnTypes(AsText, List.Transform(Table.ColumnNames(AsText), each {_, type text}))
@@ -110,8 +140,9 @@ in
 /**
  * @param {string} displayName
  * @param {A365DataflowOptions} o
+ * @param {any[]} [connections]  The connections the Dataflow was saved with, so an update keeps its sign-ins.
  */
-export function a365QueryMetadata(displayName, o) {
+export function a365QueryMetadata(displayName, o, connections = []) {
   /** @type {Record<string, any>} */
   const queriesMetadata = {};
   for (const id of a365Exports(o)) {
@@ -122,7 +153,7 @@ export function a365QueryMetadata(displayName, o) {
       queriesMetadata[destination] = { queryId: queryId(destination), queryName: destination, isHidden: true, loadEnabled: false };
     }
   }
-  return { formatVersion: '202502', computeEngineSettings: {}, name: displayName, queryGroups: [], documentLocale: 'en-US', queriesMetadata, connections: [] };
+  return { formatVersion: '202502', computeEngineSettings: {}, name: displayName, queryGroups: [], documentLocale: 'en-US', queriesMetadata, connections };
 }
 
 /** @param {string} text */
@@ -131,8 +162,9 @@ const b64 = (text) => Buffer.from(text, 'utf8').toString('base64');
 /**
  * @param {string} displayName
  * @param {A365DataflowOptions} o
+ * @param {any[]} [connections]  The connections the Dataflow was saved with, so an update keeps its sign-ins.
  */
-export function a365DataflowDefinition(displayName, o) {
+export function a365DataflowDefinition(displayName, o, connections = []) {
   const platform = {
     $schema: 'https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json',
     metadata: { type: 'Dataflow', displayName },
@@ -140,7 +172,7 @@ export function a365DataflowDefinition(displayName, o) {
   };
   return {
     parts: [
-      { path: 'queryMetadata.json', payload: b64(JSON.stringify(a365QueryMetadata(displayName, o), null, 2)), payloadType: 'InlineBase64' },
+      { path: 'queryMetadata.json', payload: b64(JSON.stringify(a365QueryMetadata(displayName, o, connections), null, 2)), payloadType: 'InlineBase64' },
       { path: 'mashup.pq', payload: b64(a365Mashup(o)), payloadType: 'InlineBase64' },
       { path: '.platform', payload: b64(JSON.stringify(platform, null, 2)), payloadType: 'InlineBase64' },
     ],

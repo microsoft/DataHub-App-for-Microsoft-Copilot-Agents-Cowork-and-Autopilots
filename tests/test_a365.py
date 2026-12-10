@@ -43,6 +43,14 @@ def test_plan_declares_aliases_and_infers_the_rest():
     assert [p['name'] for p in plan if p['kind'] == 'infer'] == ['Cowork_tasks_new', 'Cowork_tasks_new_2']
 
 
+def test_single_table_cowork_export_keys_people_by_entra_id():
+    plan = column_plan('a365_cowork_person_day', ['UPN', 'EntraId', 'MetricDate', 'Cowork_tasks_completed'])
+    assert {p['name']: p['source'] for p in plan}['PersonId'] == 'EntraId'
+    _, out = apply_plan('a365_cowork_person_day', plan,
+                        [{'UPN': 'a@x', 'EntraId': 'e1', 'MetricDate': '2026-01-05', 'Cowork_tasks_completed': '2'}])
+    assert [r['PersonId'] for r in out] == ['e1']
+
+
 def test_apply_plan_types_values_dedupes_and_drops_undated_rows():
     raw = ['PersonId', 'MetricDate', 'Cowork_tasks_completed', 'Phase', 'Flag', 'PeopleHistoricalId']
     rows = [
@@ -135,7 +143,8 @@ def test_notebook_matches_generator_and_parses():
 def test_installer_dataflow_lists_the_same_exports():
     import pathlib, re
     js = (pathlib.Path(__file__).resolve().parents[1] / 'installer' / 'src' / 'transform' / 'a365-dataflow.js').read_text('utf-8')
-    found = re.findall(r"\['(a365_raw_\w+)', (?:'(\w+)'|null)\]", js)
+    exports = js.split('export const A365_EXPORTS')[1].split('\n};')[0]
+    found = re.findall(r"\['(a365_raw_\w+)', (?:'(\w+)'|null)\]", exports)
     expected = [(t, c or '') for spec in EXPORTS.values() for t, c in spec['tables']]
     assert found == expected
 
@@ -154,7 +163,10 @@ def test_model_matches_generator_and_outputs():
     model = bim["model"]
     tables = {t["name"]: t for t in model["tables"]}
     for name, out in OUTPUTS.items():
-        assert [c["name"] for c in tables[name]["columns"]] == [c["name"] for c in out["columns"]]
+        sourced = [c["name"] for c in tables[name]["columns"] if c.get("type") != "calculated"]
+        assert sourced == [c["name"] for c in out["columns"]]
+    assert ("a365_cowork_usecase_day", "SubSubCategoryID", "a365_task_taxonomy_dim", "SubSubCategoryID") in {
+        (r["fromTable"], r["fromColumn"], r["toTable"], r["toColumn"]) for r in model["relationships"]}
     assert [c["name"] for c in tables["a365_person_map"]["columns"]] == PERSON_MAP_COLUMNS
     rels = {(r["fromTable"], r["fromColumn"], r["toTable"], r["toColumn"]) for r in model["relationships"]}
     assert ("a365_person_map", "UPN_Normalized", "Org Data", "PersonId_Normalized") in rels
@@ -291,3 +303,53 @@ def test_a365_weeks_start_on_sunday_and_m365_days_fill_weekdays_first():
     rows = m365_interactions(row)
     assert {r['InteractionDate'] for r in rows} == {date(2026, 11, 2), date(2026, 11, 3)}
     assert {r['WeekStart'] for r in rows} == {date(2026, 11, 1)}
+
+
+def test_usecase_csv_files_pick_row_level_files_only():
+    from valuelens_core.a365 import usecase_csv_files
+    names = ['A365TaskCategoryMetadata.csv', 'A365CategoryImpact_sessions_2026-10-13_2026-12-10.csv',
+             'A365CategoryImpact_daily_totals_2026-10-13.csv', 'CoworkUseCaseActivityView_2026-10-23_2026-12-08.csv',
+             'CoworkUseCaseActivityView_assisted_by_usecase_day_2026-10-23.csv', 'README.md',
+             'CoworkAndAgentUseCaseActivityView_2026-10-13_2026-12-10.csv']
+    assert usecase_csv_files(names) == {
+        'a365_raw_usecase_activity': ['CoworkAndAgentUseCaseActivityView_2026-10-13_2026-12-10.csv'],
+        'a365_raw_agent_impact': ['A365CategoryImpact_sessions_2026-10-13_2026-12-10.csv'],
+        'a365_raw_cowork_usecase': ['CoworkUseCaseActivityView_2026-10-23_2026-12-08.csv'],
+        'a365_raw_task_taxonomy': ['A365TaskCategoryMetadata.csv']}
+
+
+def test_usecase_rows_without_person_survive_and_taxonomy_ids_stay_text():
+    plan = column_plan('a365_agent_impact_session', ['AgentId', 'StartTime', 'SessionId', 'SubSubCategoryID'])
+    _, rows = apply_plan('a365_agent_impact_session', plan, [
+        {'AgentId': 'a1', 'StartTime': '2026-10-13T11:45:07', 'SessionId': 's1', 'SubSubCategoryID': '25.06.01.06'},
+        {'AgentId': 'a1', 'StartTime': '2026-10-13T11:45:07', 'SessionId': 's1', 'SubSubCategoryID': '25.06.01.06'},
+        {'AgentId': 'a1', 'StartTime': '2026-10-13T12:00:00', 'SessionId': 's1', 'SubSubCategoryID': '25.06.01.06'}])
+    assert len(rows) == 2 and rows[0]['PersonId'] is None and rows[0]['MetricDate'] == date(2026, 10, 13)
+    tax = {c['name']: c['kind'] for c in OUTPUTS['a365_task_taxonomy_dim']['columns']}
+    assert all(tax[c] == 'text' for c in ('SubSubCategoryID', 'DomainID', 'CategoryID', 'SubcategoryID'))
+
+
+def test_split_counts_and_taxonomy_behaviour():
+    from valuelens_core.a365 import is_classified, split_counts, taxonomy_behaviour
+    assert split_counts(7, [('a', 3), ('b', 1), ('c', 0)]) == [('a', 5), ('b', 2)]
+    assert split_counts(0, [('a', 1)]) == [] and split_counts(3, []) == []
+    other = {'SubSubCategoryID': '00.00.00.00', 'Domain': 'Other', 'Category': 'Other', 'UseCaseName': 'Other'}
+    assert not is_classified(other) and taxonomy_behaviour(other) == 'General Assistance'
+    assert taxonomy_behaviour({'UseCaseName': 'Prepare meeting agenda', 'Domain': 'Productivity'}) == 'Meeting Prep'
+
+
+def test_cowork_interactions_follow_use_case_mix():
+    from valuelens_core.a365 import build_interactions
+    taxonomy = [{'SubSubCategoryID': '01.01.01.01', 'Domain': 'Sales', 'Category': 'Pipeline reporting',
+                 'UseCaseName': 'Build a sales dashboard'},
+                {'SubSubCategoryID': '00.00.00.00', 'Domain': 'Other', 'Category': 'Other', 'UseCaseName': 'Other'}]
+    cowork = [{'PersonId': 'p1', 'MetricDate': date(2026, 10, 23), 'Cowork_tasks_completed': 4}]
+    usecases = [{'PersonId': 'p1', 'MetricDate': date(2026, 10, 23), 'SubSubCategoryID': '01.01.01.01', 'UseCaseSessions': 3},
+                {'PersonId': 'p1', 'MetricDate': date(2026, 10, 23), 'SubSubCategoryID': '00.00.00.00', 'UseCaseSessions': 1}]
+    rows = list(build_interactions([], [], [], cowork, [], [], taxonomy_rows=taxonomy, cowork_usecase_rows=usecases))
+    cats = sorted((r['Cowork_Task_Category'], r['Work_Weight_Grade']) for r in rows)
+    assert len(rows) == 4
+    assert cats.count(('Pipeline reporting', 'Strong fit')) == 3
+    assert sum(1 for c in cats if c[1] == 'Worth a look') == 1
+    # Without the use-case export, Cowork tasks are still modelled.
+    assert len(list(build_interactions([], [], [], cowork, [], []))) == 4

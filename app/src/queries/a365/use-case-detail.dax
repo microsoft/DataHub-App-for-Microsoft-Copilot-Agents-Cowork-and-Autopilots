@@ -1,0 +1,36 @@
+// The twenty-five use cases with the most agent and Cowork sessions. Hours and value
+// are modelled from the use-case taxonomy; Other and unclassified use cases carry none.
+EVALUATE
+SELECTCOLUMNS (
+    TOPN (
+        25,
+        FILTER (
+            SUMMARIZECOLUMNS (
+                'a365_task_taxonomy_dim'[SubSubCategoryID],
+                'a365_task_taxonomy_dim'[Domain],
+                'a365_task_taxonomy_dim'[Category],
+                'a365_task_taxonomy_dim'[UseCaseName],
+                "Agents", [Agent Use Case Sessions],
+                "Completion", [Agent Task Completion Rate],
+                "Cowork", [Cowork Use Case Sessions],
+                "Success", [Cowork Task Success Rate],
+                "Cost", [Cowork Use Case Cost],
+                "Hours", [Cowork Assisted Hours (Use Cases)],
+                "Value", [Cowork Assisted Value (Use Cases)]
+            ),
+            NOT ISBLANK ( [Agents] ) || NOT ISBLANK ( [Cowork] )
+        ),
+        COALESCE ( [Agents], 0 ) + COALESCE ( [Cowork], 0 ), DESC
+    ),
+    "Use Case", 'a365_task_taxonomy_dim'[UseCaseName],
+    "Domain", 'a365_task_taxonomy_dim'[Domain],
+    "Category", 'a365_task_taxonomy_dim'[Category],
+    "Agent Sessions", [Agents],
+    "Agent Completion", [Completion],
+    "Cowork Sessions", [Cowork],
+    "Cowork Success", [Success],
+    "Cowork Cost", [Cost],
+    "Hours", [Hours],
+    "Value", [Value]
+)
+ORDER BY [Agent Sessions] + [Cowork Sessions] DESC

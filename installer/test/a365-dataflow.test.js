@@ -19,12 +19,39 @@ test('A365 mashup uses the proven connector form, one destination per raw table'
   assert.doesNotMatch(pq, /a365_raw_cowork|a365_raw_credits|a365_raw_github/);
 });
 
+test('A365 only the core activity tables can fail the refresh; the rest land empty', () => {
+  const pq = a365Mashup({ ...base, queries: { ...base.queries, cowork: G(6), github: G(7) } });
+  const source = (table) => pq.split(`shared ${table} = let`)[1].split('\n')[1];
+  assert.doesNotMatch(source('a365_raw_m365_person'), /try/);
+  assert.doesNotMatch(source('a365_raw_agent_activity'), /try/);
+  assert.match(source('a365_raw_agent_resource_billed'), /try Table\.Buffer\(.*TableName = "AgentResourceBilledMetrics"\]\)\) otherwise #table/);
+  assert.match(source('a365_raw_github_activity'), /otherwise #table\(type table \[DataHub_export_unavailable = text\], \{\}\)/);
+  // Single-table Cowork exports have no table name: try that next.
+  assert.match(source('a365_raw_cowork_activity'), new RegExp(`otherwise try Table\\.Buffer\\(VivaInsights\\.Data\\("${G(1)}", null, "${G(6)}", \\[SchemaType = "Pivoted"\\]\\)\\) otherwise #table`));
+});
+
+test('A365 definition keeps the connections it was saved with', () => {
+  const saved = [{ path: 'Lakehouse', kind: 'Lakehouse', connectionId: 'x' }];
+  const meta = JSON.parse(Buffer.from(a365DataflowDefinition('DataHub A365', base, saved).parts[0].payload, 'base64').toString('utf8'));
+  assert.deepEqual(meta.connections, saved);
+  assert.deepEqual(a365QueryMetadata('DataHub A365', base).connections, []);
+});
+
 test('A365 optional exports are added only when configured', () => {
   const pq = a365Mashup({ ...base, queries: { ...base.queries, cowork: G(6), github: G(7) } });
   assert.match(pq, /shared a365_raw_cowork_activity = /);
   assert.match(pq, /shared a365_raw_github_people = /);
   assert.doesNotMatch(pq, /a365_raw_credits/);
   assert.deepEqual(a365Exports({ ...base, queries: { ...base.queries, cowork: ' ' } }), ['m365', 'agent365']);
+});
+
+test('A365 use-case export lands its four tables by connector table name', () => {
+  const pq = a365Mashup({ ...base, queries: { ...base.queries, usecases: G(8) } });
+  for (const [table, connector] of A365_EXPORTS.usecases.tables) {
+    assert.match(pq, new RegExp(`shared ${table} = `));
+    assert.match(pq, new RegExp(`TableName = "${connector}"\\]`));
+  }
+  assert.equal(A365_EXPORTS.usecases.required, false);
 });
 
 test('A365 exports reject missing required queries and bad ids', () => {
@@ -42,7 +69,7 @@ test('A365 query metadata is stable and hides destinations', () => {
   assert.equal(raw.loadEnabled, false);
   assert.match(raw.queryId, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/);
   assert.equal(a.queriesMetadata.a365_raw_m365_person_DataDestination.isHidden, true);
-  assert.equal(Object.keys(a.queriesMetadata).length, 14);
+  assert.equal(Object.keys(a.queriesMetadata).length, 16);
 });
 
 test('A365 definition has the three parts and a signature that tracks the queries', () => {

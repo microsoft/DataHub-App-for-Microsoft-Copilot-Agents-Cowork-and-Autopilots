@@ -65,7 +65,12 @@ OPTIONAL = {
 }
 OPTIONAL_UNIQUE = {'agent_catalogue': 'agent_schema'}
 FACTS = [name for name, spec in OUTPUTS.items() if spec['kind'] == 'fact']
-DIM_LINKS = {'AgentId': 'a365_agent_dim', 'UseCaseId': 'a365_usecase_dim', 'SpendingPolicyId': 'a365_spending_policy_dim'}
+DIM_LINKS = {'AgentId': 'a365_agent_dim', 'UseCaseId': 'a365_usecase_dim', 'SpendingPolicyId': 'a365_spending_policy_dim',
+             'SubSubCategoryID': 'a365_task_taxonomy_dim'}
+TAXONOMY = 'a365_task_taxonomy_dim'
+# 'Other' and unclassifiable use cases carry no modelled value.
+IS_CLASSIFIED = (f"VAR id = '{TAXONOMY}'[SubSubCategoryID]\nVAR d = LOWER('{TAXONOMY}'[Domain])\n"
+                 "RETURN NOT ISBLANK(id) && id <> \"00.00.00.00\" && NOT d IN {\"other\", \"unclassifiable\", \"unclassified\"}")
 
 
 def tag(*parts):
@@ -122,6 +127,10 @@ def output_tables():
         tables.append(lakehouse_table(name, name, columns, hidden if spec['kind'] == 'fact' else (),
                                       unique=spec['keys'][0] if spec['kind'] == 'dim' else None))
     dates = {'FirstSeen', 'LastSeen'}
+    taxonomy = next(t for t in tables if t['name'] == TAXONOMY)
+    taxonomy['columns'].append({'type': 'calculated', 'name': 'Is Classified', 'dataType': 'boolean',
+                                'expression': IS_CLASSIFIED, 'lineageTag': tag(TAXONOMY, 'Is Classified'),
+                                'summarizeBy': 'none'})
     tables.append(lakehouse_table(PERSON_MAP, PERSON_MAP, [(c, 'date' if c in dates else 'text') for c in PERSON_MAP_COLUMNS],
                                   hidden={'PersonId', 'PeopleHistoricalId', 'UPN_Normalized'}, unique='PersonId'))
     kinds = {'RowCount': 'int', 'MinDate': 'date', 'MaxDate': 'date'}
@@ -184,9 +193,12 @@ def settings_table():
 
 
 def guarded(fact, value):
-    """Blank a result that covers fewer people than the minimum group size."""
-    return (f"VAR n = [Min Group Size Value]\nVAR v = {value}\n"
-            f"RETURN IF(n > 0 && DISTINCTCOUNT('{fact}'[PersonId]) < n, BLANK(), v)")
+    """Blank a result that covers fewer people than the minimum group size.
+
+    Rows without a PersonId come pre-aggregated (and suppressed) by the source, so they aren't re-checked.
+    """
+    return (f"VAR n = [Min Group Size Value]\nVAR v = {value}\nVAR people = DISTINCTCOUNTNOBLANK('{fact}'[PersonId])\n"
+            f"RETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)")
 
 
 def measure_specs():
@@ -230,8 +242,42 @@ def measure_specs():
         ('Copilot', 'Copilot Active Days per User per Week', m,
          f"DIVIDE(SUM('{m}'[Total_Copilot_active_days]), COUNTROWS(FILTER(SUMMARIZE('{m}', '{m}'[PersonId], '{m}'[MetricDate]),\n"
          f"    CALCULATE(SUM('{m}'[Total_Copilot_active_days])) > 0)))", '0.0'),
+        *usecase_measure_specs(),
     ]
     return rows
+
+
+def usecase_measure_specs():
+    """Agent 365 use-case measures. Sessions are session x use-case occurrences, not distinct sessions.
+
+    Agent hours and value come from the export; Cowork's are modelled from the taxonomy:
+    SuccessRate x HumanMinutesPerUseCase / 60 x AIMaxPerUseCase_Cowork (x HourlyWagePerUseCase for value).
+    """
+    av, ai, cu, tx = 'a365_usecase_activity_day', 'a365_agent_impact_session', 'a365_cowork_usecase_day', TAXONOMY
+    hours = (f"'{cu}'[SuccessRate] * RELATED('{tx}'[HumanMinutesPerUseCase]) / 60"
+             f" * RELATED('{tx}'[AIMaxPerUseCase_Cowork])")
+    return [
+        ('Use cases', 'Agent Use Case Sessions', ai, f"COALESCE(SUM('{ai}'[AgentSessions]), COUNTROWS('{ai}'))", '#,0'),
+        ('Use cases', 'Agent Use Case Users', ai, f"DISTINCTCOUNTNOBLANK('{ai}'[PersonId])", '#,0'),
+        ('Use cases', 'Agent Task Completion Rate', ai,
+         f"COALESCE(DIVIDE(SUM('{ai}'[AgentTaskCompletions]), SUM('{ai}'[AgentTaskEvaluations])),\n"
+         f"    CALCULATE(DIVIDE(SUM('{av}'[TaskCompletions]), SUM('{av}'[TaskEvaluations])), '{av}'[SourceDataset] = \"A365CategoryImpact\"))",
+         '0.0%'),
+        ('Use cases', 'Agent Assisted Hours (Use Cases)', ai, f"SUM('{ai}'[AgentAssistedHours])", '#,0.0'),
+        ('Use cases', 'Agent Assisted Value (Use Cases)', ai, f"SUM('{ai}'[AgentAssistedValue])", '#,0'),
+        ('Use cases', 'Cowork Use Case Sessions', cu,
+         f"COALESCE(SUM('{cu}'[UseCaseSessions]), DISTINCTCOUNTNOBLANK('{cu}'[SessionId]))", '#,0'),
+        ('Use cases', 'Cowork Use Case Users', cu, f"DISTINCTCOUNTNOBLANK('{cu}'[PersonId])", '#,0'),
+        ('Use cases', 'Cowork Task Success Rate', cu,
+         f"DIVIDE(SUM('{cu}'[SuccessRate]), COALESCE(SUM('{cu}'[UseCaseSessions]), COUNTROWS('{cu}')))", '0.0%'),
+        ('Use cases', 'Cowork Use Case Credits', cu, f"SUM('{cu}'[UseCaseBillableConsumedQuantity])", '#,0'),
+        ('Use cases', 'Cowork Use Case Cost', cu, f"SUM('{cu}'[UseCaseCostInUSD])", '#,0.00'),
+        ('Use cases', 'Cowork Assisted Hours (Use Cases)', cu, f"SUMX('{cu}', {hours})", '#,0.0'),
+        ('Use cases', 'Cowork Assisted Value (Use Cases)', cu,
+         f"SUMX('{cu}', {hours} * RELATED('{tx}'[HourlyWagePerUseCase]))", '#,0'),
+        ('Use cases', 'Use Case Completion Rate', av,
+         f"DIVIDE(SUM('{av}'[TaskCompletions]), SUM('{av}'[TaskEvaluations]))", '0.0%'),
+    ]
 
 
 def ratio_specs():
@@ -244,6 +290,10 @@ def ratio_specs():
         ('Agents', 'Hours Saved per Use Case Session', 'DIVIDE([Use Case Hours Saved], [Use Case Sessions])', '#,0.00'),
         ('Cowork', 'Cowork Tasks per User', 'DIVIDE([Cowork Tasks Completed], [Cowork Active Users])', '#,0.0'),
         ('Cowork', 'Cowork Cost per Task', 'DIVIDE([Cowork Cost], [Cowork Tasks Completed])', '#,0.00'),
+        ('Use cases', 'Cowork Cost per Use Case Session',
+         'DIVIDE([Cowork Use Case Cost], [Cowork Use Case Sessions])', '#,0.000'),
+        ('Use cases', 'Cowork Hours Saved per Use Case Session',
+         'DIVIDE([Cowork Assisted Hours (Use Cases)], [Cowork Use Case Sessions])', '#,0.00'),
         ('Consumption', 'Credits per User', 'DIVIDE([Credits Used], [Credit Users])', '#,0'),
         ('Consumption', 'Cost per Credit User', 'DIVIDE([Credits Cost (USD)], [Credit Users])', '#,0.00'),
         ('GitHub', 'GitHub Cost per User', 'DIVIDE([GitHub Copilot Cost], [GitHub Copilot Users])', '#,0.00'),

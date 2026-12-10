@@ -1,0 +1,29 @@
+// Use-case sessions by domain, one row per source (Agents, Cowork). Sessions count
+// session x use-case occurrences from the Agent 365 use-case exports.
+EVALUATE
+VAR _domains =
+    FILTER (
+        SUMMARIZECOLUMNS (
+            'a365_task_taxonomy_dim'[Domain],
+            "Agents", [Agent Use Case Sessions],
+            "Cowork", [Cowork Use Case Sessions]
+        ),
+        ( NOT ISBLANK ( [Agents] ) || NOT ISBLANK ( [Cowork] ) )
+            && NOT ISBLANK ( 'a365_task_taxonomy_dim'[Domain] )
+    )
+RETURN
+    UNION (
+        SELECTCOLUMNS (
+            FILTER ( _domains, NOT ISBLANK ( [Agents] ) ),
+            "Domain", 'a365_task_taxonomy_dim'[Domain],
+            "Source", "Agents",
+            "Sessions", [Agents]
+        ),
+        SELECTCOLUMNS (
+            FILTER ( _domains, NOT ISBLANK ( [Cowork] ) ),
+            "Domain", 'a365_task_taxonomy_dim'[Domain],
+            "Source", "Cowork",
+            "Sessions", [Cowork]
+        )
+    )
+ORDER BY [Sessions] DESC

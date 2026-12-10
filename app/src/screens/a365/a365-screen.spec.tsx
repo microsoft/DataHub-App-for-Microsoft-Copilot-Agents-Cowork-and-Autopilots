@@ -9,14 +9,21 @@ import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { A365Screen } from "./index";
 
-const { useSummaryQuery } = vi.hoisted(() => ({ useSummaryQuery: vi.fn() }));
-vi.mock("@/hooks/use-table-query", () => ({ useSummaryQuery, useTableQuery: vi.fn() }));
-vi.mock("@/hooks/stage-filter.context", () => ({ useStageFilter: () => ({ show: (id: string) => id === "a365-overview", inPack: false }) }));
+const { useSummaryQuery, useTableQuery, stage } = vi.hoisted(() => ({ useSummaryQuery: vi.fn(), useTableQuery: vi.fn(), stage: { id: "a365-overview" } }));
+vi.mock("@/hooks/use-table-query", () => ({ useSummaryQuery, useTableQuery }));
+vi.mock("@/hooks/stage-filter.context", () => ({ useStageFilter: () => ({ show: (id: string) => id === stage.id, inPack: false }) }));
+vi.mock("@/hooks/theme.context", () => ({ useThemeContext: () => ({ theme: "light" }) }));
+vi.mock("@/components/report-panels", () => ({
+    ChartPanel: ({ title }: { title: string }) => <div>{title}</div>,
+    KpiRowState: ({ children }: { children: unknown }) => <div>{children as never}</div>,
+    Panel: () => null,
+}));
 
 const summary = (row: Record<string, unknown> | undefined, error?: string) => ({ row, loaded: true, error, refetch: vi.fn() });
 
 afterEach(() => {
     vi.clearAllMocks();
+    stage.id = "a365-overview";
 });
 
 describe("A365Screen", () => {
@@ -42,5 +49,22 @@ describe("A365Screen", () => {
         useSummaryQuery.mockReturnValue(summary(undefined, "Cannot find table 'a365_m365_person_week'."));
         render(<A365Screen />);
         expect(screen.getByText(/didn't answer/)).toBeTruthy();
+    });
+
+    it("shows use cases by taxonomy domain once the use-case exports load", () => {
+        stage.id = "a365-value";
+        useSummaryQuery.mockReturnValue(summary({ "[Copilot Active Users]": 120 }));
+        useTableQuery.mockReturnValue({ table: { rows: [{ Domain: "Sales" }] }, error: undefined, isLoading: false, refetch: vi.fn() });
+        render(<A365Screen />);
+        expect(screen.getByText("Use-case sessions by domain")).toBeTruthy();
+    });
+
+    it("falls back to the agent use-case table when the taxonomy isn't in the model", () => {
+        stage.id = "a365-value";
+        useSummaryQuery.mockReturnValue(summary({ "[Copilot Active Users]": 120 }));
+        useTableQuery.mockReturnValue({ table: undefined, error: "Cannot find table 'a365_task_taxonomy_dim'.", isLoading: false, refetch: vi.fn() });
+        render(<A365Screen />);
+        expect(screen.getByText("Sessions by use case")).toBeTruthy();
+        expect(screen.queryByText("Use-case sessions by domain")).toBeNull();
     });
 });
