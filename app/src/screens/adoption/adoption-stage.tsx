@@ -17,7 +17,7 @@ import { useThemeContext } from "@/hooks/theme.context";
 import { useFilterContext } from "@/hooks/filter.context";
 import { formatWholeWeeks } from "@/hooks/use-cowork-weeks";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
-import { selectedCohort } from "@/lib/filters";
+import { PRODUCTS, selectedCohort } from "@/lib/filters";
 import { formatFreshnessDate } from "@/lib/freshness";
 import { readNumber, readText, type SummaryRow } from "@/lib/summary-row";
 import { toDataTable } from "@/lib/to-data-table";
@@ -28,20 +28,21 @@ import { useAdoptionSummary } from "./use-adoption-summary";
 import { useCoworkHours, type CoworkHours } from "./use-cowork-hours";
 import { useTrendWeeks, wholeWeekRows, withPopulation } from "./use-trend-weeks";
 
-/** The surfaces usage is reported across, alongside the overall total. */
+/** The products usage is reported across, alongside the overall total. */
 const surfaces = [
     { id: "overall", label: "Overall", usersColumn: "[Overall Users]", rateColumn: "[Overall SPUW]" },
-    { id: "licensed", label: "Licensed chat", usersColumn: "[Licensed Users]", rateColumn: "[Licensed SPUW]" },
-    { id: "unlicensed", label: "Unlicensed chat", usersColumn: "[Unlicensed Users]", rateColumn: "[Unlicensed SPUW]" },
+    { id: "copilot", label: "Copilot Chat", usersColumn: "[Chat Users]", rateColumn: "[Chat SPUW]" },
     { id: "agents", label: "Agents", usersColumn: "[Agent Users]", rateColumn: "[Agent SPUW]" },
     { id: "cowork", label: "Cowork", usersColumn: "[Cowork Users]", rateColumn: "[Cowork SPUW]" },
+    { id: "code", label: "Code", usersColumn: "[Code Users]", rateColumn: "[Code SPUW]" },
+    { id: "autopilot", label: "Autopilot", usersColumn: "[Autopilot Users]", rateColumn: "[Autopilot SPUW]" },
 ] as const;
 
 type Surface = (typeof surfaces)[number];
 
 const coworkSurface = surfaces.find((surface) => surface.id === "cowork")!;
 
-const PICKABLE = ["licensed", "unlicensed", "agents", "cowork"] as const;
+const PICKABLE = PRODUCTS;
 
 const trendMeasures: { id: AdoptionTrendMeasure; label: string }[] = [
     { id: "sessionsPerUser", label: "Per user" },
@@ -64,7 +65,7 @@ function SurfaceCard({ surface, row, emphasis, coworkHours }: {
     /** Show the Cowork card's own hours a week, as the All view does. */
     coworkHours: boolean;
 }) {
-    const absent = surface.id === "cowork" && readNumber(row, "[Cowork Users]") === undefined;
+    const absent = surface.id !== "overall" && readNumber(row, surface.usersColumn) === undefined;
     return (
         <KpiCard
             label={surface.label}
@@ -74,7 +75,7 @@ function SurfaceCard({ surface, row, emphasis, coworkHours }: {
             emphasis={emphasis}
             detail={
                 absent ? (
-                    "No Cowork activity in the selected period."
+                    `No ${surface.label} activity in the selected period.`
                 ) : (
                     <div className="flex flex-col gap-100">
                         <span className="block pb-100">sessions per user per week</span>
@@ -139,7 +140,7 @@ function CoworkHoursCard({ hours }: { hours: CoworkHours }) {
  * Stage two of the funnel: how much the people who activated actually use it.
  *
  * Sessions per user per week is the spine of this stage — it is the one figure
- * that is comparable across licensed chat, unlicensed chat and agents. Under
+ * that is comparable across Copilot Chat, Agents, Cowork, Code and Autopilot. Under
  * Activity = Cowork, only Cowork's own figures show.
  */
 export function AdoptionStage() {
@@ -191,19 +192,26 @@ export function AdoptionStage() {
 
     const topOutcome = readText(summaryRow, "[Overall Top Outcome]");
     const coworkUsers = readNumber(summaryRow, "[Cowork Users]");
-    const licensedUsers = readNumber(summaryRow, "[Licensed Users]");
-    const unlicensedUsers = readNumber(summaryRow, "[Unlicensed Users]");
+    const chatUsers = readNumber(summaryRow, "[Chat Users]");
     const agentUsers = readNumber(summaryRow, "[Agent Users]");
+    const codeUsers = readNumber(summaryRow, "[Code Users]");
+    const autopilotUsers = readNumber(summaryRow, "[Autopilot Users]");
     const trendHeadline = useMemo(
         () =>
             trendTable
                 ? adoptionTrendHeadline(
                       measure,
-                      { Licensed: licensedUsers, Unlicensed: unlicensedUsers, Agents: agentUsers },
+                      {
+                          "Copilot Chat": chatUsers,
+                          Agents: agentUsers,
+                          Cowork: coworkUsers,
+                          Code: codeUsers,
+                          Autopilot: autopilotUsers,
+                      },
                       coworkView,
                   )(trendTable)
                 : undefined,
-        [trendTable, measure, licensedUsers, unlicensedUsers, agentUsers, coworkView],
+        [trendTable, measure, chatUsers, agentUsers, coworkUsers, codeUsers, autopilotUsers, coworkView],
     );
     const completeTo = formatFreshnessDate(trendWeeks.completeTo);
     const trendSubtitle = coworkView
@@ -227,7 +235,7 @@ export function AdoptionStage() {
             {summary.error ? (
                 <QueryError message={summary.error} onRetry={summary.refetch} />
             ) : !summary.loaded ? (
-                <div className={cn("grid gap-300", coworkView ? "md:grid-cols-3" : "md:grid-cols-2 xl:grid-cols-5")}>
+                <div className={cn("grid gap-300", coworkView ? "md:grid-cols-3" : "md:grid-cols-3 xl:grid-cols-6")}>
                     {Array.from({ length: coworkView ? 3 : surfaces.length }, (_, index) => (
                         <QueryLoading key={index} />
                     ))}
@@ -249,7 +257,7 @@ export function AdoptionStage() {
                 </div>
             ) : (
                 <>
-                    <div className="grid gap-300 md:grid-cols-2 xl:grid-cols-5">
+                    <div className="grid gap-300 md:grid-cols-3 xl:grid-cols-6">
                         {surfaces.map((surface) => (
                             <SurfaceCard
                                 key={surface.id}
@@ -274,7 +282,7 @@ export function AdoptionStage() {
                             className="md:col-span-2"
                             note={
                                 coworkUsers === undefined
-                                    ? "Cowork is not reporting any activity in this tenant, so outcomes reflect chat and agents only."
+                                    ? "Cowork is not reporting any activity in this tenant, so outcomes reflect the other products only."
                                     : "The outcome category contributing the most expert-equivalent hours."
                             }
                         />

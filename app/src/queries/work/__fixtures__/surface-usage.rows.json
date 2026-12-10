@@ -3,80 +3,100 @@
     "[Lens]": "Surface",
     "[Category]": "Custom",
     "[All Tasks]": 521,
-    "[Licensed Tasks]": 521,
-    "[Unlicensed Tasks]": null,
-    "[Agent Tasks]": 521
+    "[Chat Tasks]": 521,
+    "[Agent Tasks]": 521,
+    "[Cowork Tasks]": null,
+    "[Code Tasks]": null,
+    "[Autopilot Tasks]": null
   },
   {
     "[Lens]": "Surface",
     "[Category]": "PowerPoint",
     "[All Tasks]": 917,
-    "[Licensed Tasks]": 890,
-    "[Unlicensed Tasks]": 27,
-    "[Agent Tasks]": 529
+    "[Chat Tasks]": 350,
+    "[Agent Tasks]": 529,
+    "[Cowork Tasks]": 38,
+    "[Code Tasks]": null,
+    "[Autopilot Tasks]": null
   },
   {
     "[Lens]": "Surface",
     "[Category]": "Outlook",
     "[All Tasks]": 909,
-    "[Licensed Tasks]": 878,
-    "[Unlicensed Tasks]": 31,
-    "[Agent Tasks]": 544
+    "[Chat Tasks]": 330,
+    "[Agent Tasks]": 544,
+    "[Cowork Tasks]": 35,
+    "[Code Tasks]": null,
+    "[Autopilot Tasks]": null
   },
   {
     "[Lens]": "Surface",
     "[Category]": "Excel",
     "[All Tasks]": 953,
-    "[Licensed Tasks]": 923,
-    "[Unlicensed Tasks]": 30,
-    "[Agent Tasks]": 557
+    "[Chat Tasks]": 300,
+    "[Agent Tasks]": 557,
+    "[Cowork Tasks]": 66,
+    "[Code Tasks]": 30,
+    "[Autopilot Tasks]": null
   },
   {
     "[Lens]": "Surface",
     "[Category]": "Word",
     "[All Tasks]": 838,
-    "[Licensed Tasks]": 816,
-    "[Unlicensed Tasks]": 22,
-    "[Agent Tasks]": 518
+    "[Chat Tasks]": 250,
+    "[Agent Tasks]": 518,
+    "[Cowork Tasks]": 70,
+    "[Code Tasks]": null,
+    "[Autopilot Tasks]": null
   },
   {
     "[Lens]": "Surface",
     "[Category]": "Teams",
     "[All Tasks]": 862,
-    "[Licensed Tasks]": 835,
-    "[Unlicensed Tasks]": 27,
-    "[Agent Tasks]": 531
+    "[Chat Tasks]": 290,
+    "[Agent Tasks]": 531,
+    "[Cowork Tasks]": 41,
+    "[Code Tasks]": null,
+    "[Autopilot Tasks]": null
   },
   {
     "[Lens]": "Surface",
     "[Category]": "autonomous",
     "[All Tasks]": 1300,
-    "[Licensed Tasks]": 1300,
-    "[Unlicensed Tasks]": null,
-    "[Agent Tasks]": 1300
+    "[Chat Tasks]": null,
+    "[Agent Tasks]": 1300,
+    "[Cowork Tasks]": null,
+    "[Code Tasks]": null,
+    "[Autopilot Tasks]": 200
   },
   {
     "[Lens]": "Model",
     "[Category]": "GPT-4",
     "[All Tasks]": 2039,
-    "[Licensed Tasks]": 1997,
-    "[Unlicensed Tasks]": 42,
-    "[Agent Tasks]": 1465
+    "[Chat Tasks]": 520,
+    "[Agent Tasks]": 1465,
+    "[Cowork Tasks]": 24,
+    "[Code Tasks]": 30,
+    "[Autopilot Tasks]": 5
   },
   {
     "[Lens]": "Model",
     "[Category]": "COPILOT-PRO",
     "[All Tasks]": 2157,
-    "[Licensed Tasks]": 2115,
-    "[Unlicensed Tasks]": 42,
-    "[Agent Tasks]": 1544
+    "[Chat Tasks]": 550,
+    "[Agent Tasks]": 1544,
+    "[Cowork Tasks]": 33,
+    "[Code Tasks]": 30,
+    "[Autopilot Tasks]": null
   },
   {
     "[Lens]": "Model",
     "[Category]": "GPT-4-TURBO",
     "[All Tasks]": 2104,
-    "[Licensed Tasks]": 2051,
-    "[Unlicensed Tasks]": 53,
-    "[Agent Tasks]": 1491
+    "[Chat Tasks]": 500,
+    "[Agent Tasks]": 1491,
+    "[Cowork Tasks]": 43,
+    "[Code Tasks]": 70,
+    "[Autopilot Tasks]": null
   }
 ]

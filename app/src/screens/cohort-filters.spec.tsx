@@ -65,7 +65,7 @@ function card(label: string) {
 
 describe.each([
     // Activation swaps to Cowork's own population query and cards under Cowork.
-    ["Activation", ActivationStage, '"Licensed Total"', '"Cowork Population"', "Used Cowork without being a policy member"],
+    ["Activation", ActivationStage, '"All Total"', '"Cowork Population"', "Used Cowork without being a policy member"],
     ["Adoption", AdoptionStage, '"Overall Users"', '"Overall Users"', "Cowork"],
     ["Tasks", TasksStage, '"All Tasks"', '"All Tasks"', "Cowork"],
 ] as const)("%s cohort KPIs", (_label, Stage, summaryMarker, coworkMarker, coworkCard) => {

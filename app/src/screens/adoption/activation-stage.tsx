@@ -18,7 +18,7 @@ import { useFilterContext, useOrgAttribute } from "@/hooks/filter.context";
 import { useCoworkCreditSources } from "@/hooks/use-cowork-credit-sources";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { useSummaryQuery } from "@/hooks/use-table-query";
-import { selectedCohort, unlicensedOnly } from "@/lib/filters";
+import { PRODUCTS, selectedCohort, unlicensedOnly } from "@/lib/filters";
 import { formatFreshnessDate } from "@/lib/freshness";
 import { rowChartHeight } from "@/lib/chart-height";
 import { isMissingFromModelError, isModelNotRefreshedError } from "@/lib/model-errors";
@@ -31,8 +31,8 @@ import { activationByOrg, activationSummary, type ActivationCohort } from "@/que
 import { coworkCountingNotes } from "./cowork-counting";
 import { trendCompleteTo, useTrendWeeks } from "./use-trend-weeks";
 
-/** The cards License and Activity can pick; every other selection highlights Everyone. */
-const PICKABLE = ["licensed", "unlicensed", "agents", "cowork"] as const;
+/** The cards Activity can pick; every other selection highlights Everyone. */
+const PICKABLE = PRODUCTS;
 
 /** The cohorts the Activation page reports on, in reading order. */
 const cohorts: {
@@ -56,24 +56,13 @@ const cohorts: {
         inactiveLabel: "Inactive",
     },
     {
-        id: "licensed",
-        label: "Licensed",
-        activeColumn: "[Licensed Active]",
-        inactiveColumn: "[Licensed Inactive]",
-        totalColumn: "[Licensed Total]",
-        percentColumn: "[Licensed Active Pct]",
-        activeLabel: "Active",
-        inactiveLabel: "Inactive",
-    },
-    {
-        id: "unlicensed",
-        label: "Unlicensed",
-        activeColumn: "[Unlicensed Active]",
-        inactiveColumn: "[Unlicensed Inactive]",
-        totalColumn: "[Unlicensed Total]",
-        percentColumn: "[Unlicensed Active Pct]",
-        activeLabel: "Observed",
-        inactiveLabel: "Not observed",
+        id: "copilot",
+        label: "Copilot Chat",
+        activeColumn: "[Chat Active]",
+        inactiveColumn: "[Chat NotUsing]",
+        percentColumn: "[Chat Active Pct]",
+        activeLabel: "Using Copilot Chat",
+        inactiveLabel: "Not using Copilot Chat",
     },
     {
         id: "agents",
@@ -93,6 +82,24 @@ const cohorts: {
         activeLabel: "Using Cowork",
         inactiveLabel: "Not using Cowork",
     },
+    {
+        id: "code",
+        label: "Code",
+        activeColumn: "[Code Active]",
+        inactiveColumn: "[Code NotUsing]",
+        percentColumn: "[Code Active Pct]",
+        activeLabel: "Using Code",
+        inactiveLabel: "Not using Code",
+    },
+    {
+        id: "autopilot",
+        label: "Autopilot",
+        activeColumn: "[Autopilot Active]",
+        inactiveColumn: "[Autopilot NotUsing]",
+        percentColumn: "[Autopilot Active Pct]",
+        activeLabel: "Using Autopilot",
+        inactiveLabel: "Not using Autopilot",
+    },
 ];
 
 const UNLICENSED_COWORK = {
@@ -104,8 +111,8 @@ const UNLICENSED_COWORK = {
  * Stage one of the funnel: who has ever picked Copilot up.
  *
  * Power BI spends thirty-one visuals on this page. Here it is two queries —
- * one for every headline figure across all five cohorts, one for the
- * per-organization split that all five cohorts share, which waits for a click.
+ * one for every headline figure, overall and per product, one for the
+ * per-organization split they all share, which waits for a click.
  * Activity = Cowork swaps both for Cowork's own population: the people Cowork
  * is turned on for, and which of them use it.
  */
@@ -169,7 +176,7 @@ function CohortActivation({ cohort }: { cohort: ActivationCohort }) {
             {summary.data?.status === "error" ? (
                 <QueryError message={summary.data.error.message} onRetry={summary.refetch} />
             ) : summary.isLoading || !summary.data ? (
-                <div className="grid gap-300 md:grid-cols-2 xl:grid-cols-5">
+                <div className="grid gap-300 md:grid-cols-3 xl:grid-cols-6">
                     {cohorts.map((entry) => (
                         <QueryLoading key={entry.id} />
                     ))}
@@ -180,7 +187,7 @@ function CohortActivation({ cohort }: { cohort: ActivationCohort }) {
                     description="The semantic model returned no rows. Check that the model has been refreshed since the last data load."
                 />
             ) : (
-                <div className="grid gap-300 md:grid-cols-2 xl:grid-cols-5">
+                <div className="grid gap-300 md:grid-cols-3 xl:grid-cols-6">
                     {cohorts.map((entry) => (
                         <KpiCard
                             key={entry.id}

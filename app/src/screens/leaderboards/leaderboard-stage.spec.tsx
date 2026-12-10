@@ -55,7 +55,7 @@ describe("LeaderboardStage on a live page", () => {
         const ranking = leaderboardPeople("all", describeOrgAttribute(DEFAULT_ORG_ATTRIBUTE)).query;
 
         expect(asked).toContain(leaderboardSummary("all").query);
-        expect(asked).not.toContain(leaderboardSummary("licensed").query);
+        expect(asked).not.toContain(leaderboardSummary("copilot").query);
         expect(asked).not.toContain(ranking);
         expect(screen.queryByText("Agent with most users")).toBeNull();
 

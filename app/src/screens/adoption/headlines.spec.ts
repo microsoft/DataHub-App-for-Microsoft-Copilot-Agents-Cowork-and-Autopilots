@@ -15,31 +15,31 @@ function table(columns: string[], rows: unknown[][]): DataTable {
 }
 
 const WEEK = "Chat + Agent Interactions (Audit Logs)WeekStart";
-const trendColumns = [WEEK, "Licensed", "Unlicensed", "Agents", "All Sessions", "Hours"];
+const trendColumns = [WEEK, "Copilot Chat", "Cowork", "Agents", "All Sessions", "Hours"];
 const trend = table(trendColumns, [
     ["2026-05-04T00:00:00", 3.0, 1.2, 2.0, 900, 40.5],
     ["2026-05-11T00:00:00", 3.4, 1.6, 2.2, 1240, 62.25],
     ["2026-05-18T00:00:00", 3.2, 1.4, 2.1, 1100, 51],
 ]);
-const plenty = { Licensed: 120, Unlicensed: 80, Agents: 40 };
+const plenty = { "Copilot Chat": 120, Cowork: 80, Agents: 40 };
 
 describe("perUserHeadline", () => {
     it("compares the highest and lowest weekly averages without claiming a cause", () => {
         const text = perUserHeadline(plenty)(trend);
         expect(text).toBe(
-            "Sessions per user are highest for licensed chat, at 3.2 a week against 1.4 for unlicensed chat. A comparison, not a cause.",
+            "Sessions per user are highest for Copilot Chat, at 3.2 a week against 1.4 for Cowork. A comparison, not a cause.",
         );
         expect(text).not.toMatch(CAUSAL_WORDS);
     });
 
     it("leaves out a surface used by too few people", () => {
-        expect(perUserHeadline({ ...plenty, Licensed: 3 })(trend)).toBe(
-            "Sessions per user are highest for agents, at 2.1 a week against 1.4 for unlicensed chat. A comparison, not a cause.",
+        expect(perUserHeadline({ ...plenty, "Copilot Chat": 3 })(trend)).toBe(
+            "Sessions per user are highest for agents, at 2.1 a week against 1.4 for Cowork. A comparison, not a cause.",
         );
     });
 
     it("says nothing with one surface left, no weeks, one week or a tie", () => {
-        expect(perUserHeadline({ Licensed: 120 })(trend)).toBeUndefined();
+        expect(perUserHeadline({ "Copilot Chat": 120 })(trend)).toBeUndefined();
         expect(perUserHeadline(plenty)(table(trendColumns, []))).toBeUndefined();
         expect(perUserHeadline(plenty)(table(trendColumns, [trend.rows[0]]))).toBeUndefined();
         const tied = table(trendColumns, [
@@ -56,7 +56,7 @@ describe("adoptionTrendHeadline", () => {
         expect(adoptionTrendHeadline("hours", plenty)(trend)).toBe(
             "Expert-equivalent hours peaked in the week of 11 May 2026, at 62.3.",
         );
-        expect(adoptionTrendHeadline("sessionsPerUser", plenty)(trend)).toMatch(/^Sessions per user are highest for licensed chat/);
+        expect(adoptionTrendHeadline("sessionsPerUser", plenty)(trend)).toMatch(/^Sessions per user are highest for Copilot Chat/);
     });
 
     it("says nothing for an empty or single-week trend", () => {

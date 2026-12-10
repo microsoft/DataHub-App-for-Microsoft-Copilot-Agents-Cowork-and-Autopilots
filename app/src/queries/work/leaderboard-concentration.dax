@@ -14,7 +14,7 @@ VAR __Rows =
                 NOT CONTAINSSTRING('Chat + Agent Interactions (Audit Logs)'[AppHost], "SecurityCopilot")
             )
         ),
-        "@Sessions", [__SESSIONS__]
+        "@Sessions", __SESSIONS__
     )
 VAR __Values =
     FILTER(

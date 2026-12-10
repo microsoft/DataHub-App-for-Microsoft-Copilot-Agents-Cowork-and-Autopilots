@@ -24,7 +24,7 @@ import { useThemeContext } from "@/hooks/theme.context";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { useRowToggles } from "@/hooks/use-row-toggles";
 import { gridHeight } from "@/lib/chart-height";
-import { selectedCohort, unlicensedOnly } from "@/lib/filters";
+import { PRODUCTS, selectedCohort, unlicensedOnly } from "@/lib/filters";
 import { formatKpi, type KpiFormat } from "@/lib/format-kpi";
 import { heatDomain, heatRenderer } from "@/lib/heat";
 import { leafCount, listTotal } from "@/lib/list-total";
@@ -62,26 +62,30 @@ interface CardExtra {
     format: KpiFormat;
 }
 
-/** The figures each of the report's bookmarks adds to the four every cohort shares, by the card they sit under. */
+const tasks = (column: string) => ({ sessions: { label: "AI tasks", column, format: "whole" as const } });
+
+/** The figures each product adds to the four every cohort shares, by the card they sit under. */
 const CARD_EXTRAS: Record<LeaderboardCohort, { users?: CardExtra; sessions?: CardExtra; perUser?: CardExtra }> = {
     all: {},
-    licensed: { users: { label: "License utilization", column: "[Licence Utilisation]", format: "percent" } },
-    unlicensed: { sessions: { label: "AI tasks", column: "[Unlicensed Tasks]", format: "whole" } },
-    agents: { sessions: { label: "AI tasks", column: "[Agent Tasks]", format: "whole" } },
-    cowork: { sessions: { label: "AI tasks", column: "[Cowork Tasks]", format: "whole" } },
+    copilot: tasks("[Chat Tasks]"),
+    agents: tasks("[Agent Tasks]"),
+    cowork: tasks("[Cowork Tasks]"),
+    code: tasks("[Code Tasks]"),
+    autopilot: tasks("[Autopilot Tasks]"),
 };
 
 /** What a cohort's sessions are called when there are none. */
 const SESSIONS_NOUN: Record<LeaderboardCohort, string> = {
     all: "sessions",
-    licensed: "licensed sessions",
-    unlicensed: "unlicensed sessions",
+    copilot: "Copilot Chat sessions",
     agents: "agent sessions",
     cowork: "Cowork sessions",
+    code: "Code sessions",
+    autopilot: "Autopilot sessions",
 };
 
-/** The groups the License and Activity filters can rank on their own. */
-const RANKED_COHORTS = ["licensed", "unlicensed", "agents", "cowork"] as const;
+/** The products the Activity filter can rank on their own. */
+const RANKED_COHORTS = PRODUCTS;
 
 function extraStat(extra: CardExtra | undefined, row: SummaryRow | undefined): ReactNode {
     return extra ? <KpiStat label={extra.label} value={readNumber(row, extra.column)} format={extra.format} /> : undefined;

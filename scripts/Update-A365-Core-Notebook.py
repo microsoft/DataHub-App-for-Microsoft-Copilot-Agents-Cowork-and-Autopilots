@@ -161,7 +161,7 @@ status.append({'TableName': PERSON_MAP, 'Source': 'exports', 'Status': 'loaded',
 
 # Interactions: one audit-shaped row per counted action, for the full DataHub App report.
 INTERACTION_TYPES = {'text': T.StringType(), 'long': T.LongType(), 'bool': T.BooleanType(), 'date': T.DateType(),
-                     'timestamp': T.TimestampType()}
+                     'timestamp': T.TimestampType(), 'number': T.DoubleType()}
 interaction_schema = T.StructType([T.StructField(c, INTERACTION_TYPES[k], True) for c, k in INTERACTION_COLUMNS])
 names = [c for c, _ in INTERACTION_COLUMNS]
 
@@ -180,7 +180,8 @@ others = [as_tuple(r) for r in build_interactions(
     [], rows_of('a365_agent_person_day'), rows_of('a365_agent_billed_day'), rows_of('a365_cowork_person_day'),
     rows_of('a365_agent_dim'), person_map, usecase_rows=rows_of('a365_usecase_activity_day'),
     taxonomy_rows=rows_of('a365_task_taxonomy_dim'), cowork_usecase_rows=rows_of('a365_cowork_usecase_day'),
-    agent_impact_rows=rows_of('a365_agent_impact_session'))]
+    agent_impact_rows=rows_of('a365_agent_impact_session'), github_rows=rows_of('a365_github_person_day'),
+    agent_usecase_rows=rows_of('a365_agent_usecase_person_day'), usecase_dim_rows=rows_of('a365_usecase_dim'))]
 interactions = spark.createDataFrame(others, interaction_schema)
 for part in parts:
     interactions = spark.createDataFrame(part, interaction_schema).unionByName(interactions)
@@ -189,8 +190,8 @@ interactions = spark.table(INTERACTIONS)
 span = interactions.agg(F.count('*'), F.min('InteractionDate'), F.max('InteractionDate')).first()
 status.append({'TableName': INTERACTIONS, 'Source': 'exports', 'Status': 'loaded', 'RowCount': span[0],
                'MinDate': span[1], 'MaxDate': span[2], 'LoadedAt': loaded_at,
-               'Detail': 'Modelled from export counts: one row per action, agent session or Cowork task; '
-                         'use-case categories come from the use-case export when loaded.'})
+               'Detail': 'Modelled from export counts: one row per action, agent session, Cowork task or active '
+                         'GitHub Copilot day; use-case categories and modelled hours come from the use-case exports when loaded.'})
 
 status_schema = T.StructType([
     T.StructField('TableName', T.StringType()), T.StructField('Source', T.StringType()),

@@ -18,6 +18,21 @@ import type { ModelMeasure } from "../consumption/rate-measures";
  * model's minutes whatever the query defines. The first is the one that
  * reads the minutes. Refresh these if the template's value measures change.
  */
+/**
+ * `[Expert Equivalent Hours]` in the A365 app model
+ * (`scripts/Build-A365-App-Model.py`, EXPERT_HOURS): Agent and Cowork rows
+ * with taxonomy use-case hours are valued on those, every other row as above.
+ */
+export const A365_EXPERT_EQUIVALENT_HOURS = String.raw`
+CALCULATE(
+    CALCULATE(
+        [Human Equivalent Hours (Behaviour Basis)],
+        KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] <> "Cowork")
+    ) + [Cowork Hours (Task Category Basis)],
+    KEEPFILTERS(ISBLANK('Chat + Agent Interactions (Audit Logs)'[Use Case Hours]))
+) + [Use Case Hours (Taxonomy Basis)]
+`;
+
 export const HOURS_MEASURES: readonly ModelMeasure[] = [
     {
         table: "Chat + Agent Interactions (Audit Logs)",

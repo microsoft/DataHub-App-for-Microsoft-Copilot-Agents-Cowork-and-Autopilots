@@ -6,8 +6,9 @@
 //-----------------------------------------------------------------------
 
 import type { QueryTable } from "@microsoft/fabric-app-data";
-import { describe, expect, it } from "vitest";
-import { HOURS_MEASURES } from "./hours-measures";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as modules from "@/lib/optional-modules";
+import { A365_EXPERT_EQUIVALENT_HOURS, HOURS_MEASURES } from "./hours-measures";
 import {
     HOURS_PER_MINUTE,
     MINUTES_MAX,
@@ -44,6 +45,8 @@ function defines(query: string, measure: string): boolean {
 }
 
 describe("withTaskTimes", () => {
+    afterEach(() => vi.restoreAllMocks());
+
     const value = "EVALUATE ROW(\"Value\", [AI Assisted Value])";
 
     it("leaves a query alone when no time is saved", () => {
@@ -63,6 +66,15 @@ describe("withTaskTimes", () => {
         expect(defines(query, "Net ROI")).toBe(false);
         expect(query).toContain('"Email Drafting", SWITCH(_scn, "Conservative", 6, "Optimistic", 24, 16)');
         expect(query).toContain("VAR _task = 'Behavior Value Map'[Behavior]");
+    });
+
+    it("keeps taxonomy use-case hours when the model reads the Viva Insights data", () => {
+        const audit = withTaskTimes(value, [EMAIL]);
+        expect(audit).not.toContain("[Use Case Hours]");
+        vi.spyOn(modules, "vivaUsageOn").mockReturnValue(true);
+        const viva = withTaskTimes(value, [EMAIL]);
+        expect(viva).toContain(A365_EXPERT_EQUIVALENT_HOURS.trim());
+        expect(defines(viva, ROOT)).toBe(true);
     });
 
     it("falls back to the model's minutes for every other task", () => {

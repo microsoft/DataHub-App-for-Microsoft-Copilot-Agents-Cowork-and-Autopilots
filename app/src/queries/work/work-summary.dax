@@ -1,19 +1,21 @@
 EVALUATE
 ROW(
     "All Tasks", [AI Tasks],
-    "Licensed Tasks", [Copilot AI Tasks],
-    "Unlicensed Tasks", [Unlicensed AI Tasks],
+    "Chat Tasks", CALCULATE([AI Tasks], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Copilot")),
     "Agent Tasks", [Agent AI Tasks],
     "Cowork Tasks", [Cowork AI Tasks],
+    "Code Tasks", CALCULATE([AI Tasks], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Code")),
+    "Autopilot Tasks", CALCULATE([AI Tasks], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Autopilot")),
     "All Users", [All Active Users],
-    "Licensed Users", [Active Licensed Users],
-    "Unlicensed Users", [Active Unlicensed Users],
+    "Chat Users", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Copilot")),
     "Agent Users", [Active Agent Users],
     "Cowork Users", [Cowork Users],
+    "Code Users", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Code")),
+    "Autopilot Users", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Autopilot")),
     "All Rate", DIVIDE([AI Tasks], [All Active Users]),
-    "Licensed Rate", DIVIDE([Copilot AI Tasks], [Active Licensed Users]),
-    "Unlicensed Rate", DIVIDE([Unlicensed AI Tasks], [Active Unlicensed Users]),
+    "Chat Rate", CALCULATE(DIVIDE([AI Tasks], [All Active Users]), KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Copilot")),
     "Agent Rate", DIVIDE([Agent AI Tasks], [Active Agent Users]),
     "Cowork Rate", DIVIDE([Cowork AI Tasks], [Cowork Users]),
-    "Licensed Utilisation", [% Active Licensed Users]
+    "Code Rate", CALCULATE(DIVIDE([AI Tasks], [All Active Users]), KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Code")),
+    "Autopilot Rate", CALCULATE(DIVIDE([AI Tasks], [All Active Users]), KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Autopilot"))
 )

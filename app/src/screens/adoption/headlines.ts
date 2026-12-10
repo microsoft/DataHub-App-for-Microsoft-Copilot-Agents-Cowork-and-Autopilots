@@ -24,16 +24,18 @@ function finite(value: unknown): number | undefined {
 
 /** The per-user trend lines, each with how it reads mid-sentence. */
 export const PER_USER_SERIES = [
-    { column: "Licensed", label: "licensed chat" },
-    { column: "Unlicensed", label: "unlicensed chat" },
+    { column: "Copilot Chat", label: "Copilot Chat" },
     { column: "Agents", label: "agents" },
+    { column: "Cowork", label: "Cowork" },
+    { column: "Code", label: "Code" },
+    { column: "Autopilot", label: "Autopilot" },
 ] as const;
 
 export type PerUserSeries = (typeof PER_USER_SERIES)[number]["column"];
 
 /**
- * "Sessions per user are highest for licensed chat, at 3.20 a week against
- * 1.40 for agents." The surfaces' weekly averages side by side. A surface
+ * "Sessions per user are highest for Copilot Chat, at 3.20 a week against
+ * 1.40 for agents." The products' weekly averages side by side. A product
  * used by fewer than `MIN_PEOPLE` people is left out, so a handful of
  * heavy users never reads as a pattern.
  */

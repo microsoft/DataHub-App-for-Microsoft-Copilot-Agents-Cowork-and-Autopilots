@@ -6,35 +6,25 @@
 //-----------------------------------------------------------------------
 
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
-import { connection, FORMAT_PERCENT, FORMAT_RATE, FORMAT_WHOLE } from "../shared";
+import { connection, FORMAT_RATE, FORMAT_WHOLE } from "../shared";
+import { cohortPrefix, workCohorts } from "./cohorts";
 import query from "./work-summary.dax?raw";
 
 /**
  * Column metadata keyed by the exact column name returned by the DAX query.
- * Verified against live output from `npx fabric-app-data query vl`.
+ * Each cohort carries Tasks, Users and Rate columns under its prefix.
  */
-const columnMetadata: ColumnMetadataMap = {
-    "[All Tasks]": { name: "All Tasks", displayName: "Tasks", format: FORMAT_WHOLE },
-    "[Licensed Tasks]": { name: "Licensed Tasks", displayName: "Licensed tasks", format: FORMAT_WHOLE },
-    "[Unlicensed Tasks]": { name: "Unlicensed Tasks", displayName: "Unlicensed tasks", format: FORMAT_WHOLE },
-    "[Agent Tasks]": { name: "Agent Tasks", displayName: "Agent tasks", format: FORMAT_WHOLE },
-    "[Cowork Tasks]": { name: "Cowork Tasks", displayName: "Cowork tasks", format: FORMAT_WHOLE },
-    "[All Users]": { name: "All Users", displayName: "Active users", format: FORMAT_WHOLE },
-    "[Licensed Users]": { name: "Licensed Users", displayName: "Active licensed users", format: FORMAT_WHOLE },
-    "[Unlicensed Users]": { name: "Unlicensed Users", displayName: "Active unlicensed users", format: FORMAT_WHOLE },
-    "[Agent Users]": { name: "Agent Users", displayName: "Active agent users", format: FORMAT_WHOLE },
-    "[Cowork Users]": { name: "Cowork Users", displayName: "Active Cowork users", format: FORMAT_WHOLE },
-    "[All Rate]": { name: "All Rate", displayName: "Tasks per active user", format: FORMAT_RATE },
-    "[Licensed Rate]": { name: "Licensed Rate", displayName: "Tasks per licensed user", format: FORMAT_RATE },
-    "[Unlicensed Rate]": { name: "Unlicensed Rate", displayName: "Tasks per unlicensed user", format: FORMAT_RATE },
-    "[Agent Rate]": { name: "Agent Rate", displayName: "Tasks per agent user", format: FORMAT_RATE },
-    "[Cowork Rate]": { name: "Cowork Rate", displayName: "Tasks per Cowork user", format: FORMAT_RATE },
-    "[Licensed Utilisation]": {
-        name: "Licensed Utilisation",
-        displayName: "% of licences active",
-        format: FORMAT_PERCENT,
-    },
-};
+const columnMetadata: ColumnMetadataMap = Object.fromEntries(
+    workCohorts.flatMap(({ id, label }) => {
+        const prefix = cohortPrefix(id);
+        const who = id === "all" ? "" : ` (${label})`;
+        return [
+            [`[${prefix} Tasks]`, { name: `${prefix} Tasks`, displayName: `Tasks${who}`, format: FORMAT_WHOLE }],
+            [`[${prefix} Users]`, { name: `${prefix} Users`, displayName: `Active users${who}`, format: FORMAT_WHOLE }],
+            [`[${prefix} Rate]`, { name: `${prefix} Rate`, displayName: `Tasks per active user${who}`, format: FORMAT_RATE }],
+        ];
+    }),
+);
 
 /**
  * Every cohort's headline figures on the Work destination, side by side, in a

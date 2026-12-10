@@ -6,7 +6,7 @@
 //-----------------------------------------------------------------------
 
 /**
- * The Adoption summary is asked as two queries, where rc.1 asked one. Each
+ * The Adoption summary is asked as two queries rather than one. Each
  * column of its ROW is a figure of its own, worked out in the filter context
  * around the ROW and nowhere else, so the two parts answer exactly as the one
  * query did provided they hold the same columns, with the same expressions,
@@ -46,18 +46,18 @@ const FILTER_SETS: readonly (readonly string[])[] = [
 ];
 
 /** The measure each column reads. */
-const measureOf = (column: string) => /\[([^\]]+)\]$/.exec(column)?.[1];
+const measureOf = (column: string) => /^"[^"]+", (?:CALCULATE\()?\[([^\]]+)\]/.exec(column)?.[1];
 
 describe("the Adoption summary's two parts", () => {
-    it("hold the whole query's fifteen columns between them, each once and each byte for byte", () => {
+    it("hold the whole query's seventeen columns between them, each once and each byte for byte", () => {
         const whole = columns(WHOLE);
-        expect(whole).toHaveLength(15);
-        expect(new Set(whole).size).toBe(15);
+        expect(whole).toHaveLength(17);
+        expect(new Set(whole).size).toBe(17);
 
         expect(columns(core)).toEqual(whole.filter((column) => !isSpuw(column)));
         expect(columns(spuw)).toEqual(whole.filter(isSpuw));
-        expect(columns(core)).toHaveLength(10);
-        expect(columns(spuw)).toHaveLength(5);
+        expect(columns(core)).toHaveLength(11);
+        expect(columns(spuw)).toHaveLength(6);
         expect([...columns(core), ...columns(spuw)].sort()).toEqual([...whole].sort());
     });
 
@@ -124,7 +124,7 @@ describe("the Adoption summary's two parts", () => {
     it("leave every figure the task times change in the part that waits for them", () => {
         const hours = new Set(HOURS_MEASURES.map((measure) => measure.name));
         const spuwMeasures = columns(spuw).map(measureOf);
-        expect(spuwMeasures).toHaveLength(5);
+        expect(spuwMeasures).toHaveLength(6);
         expect(spuwMeasures.filter((name) => name && hours.has(name))).toEqual([]);
         expect(columns(core).map(measureOf).filter((name) => name && hours.has(name))).toEqual([
             "Expert Equivalent Hours Per Week",

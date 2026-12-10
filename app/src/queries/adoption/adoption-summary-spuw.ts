@@ -11,19 +11,20 @@ import query from "./adoption-summary-spuw.dax?raw";
 
 const columnMetadata: ColumnMetadataMap = {
     "[Overall SPUW]": { name: "Overall SPUW", displayName: "Sessions per user per week", format: FORMAT_RATE },
-    "[Licensed SPUW]": { name: "Licensed SPUW", displayName: "Licensed sessions per user per week", format: FORMAT_RATE },
-    "[Unlicensed SPUW]": { name: "Unlicensed SPUW", displayName: "Unlicensed sessions per user per week", format: FORMAT_RATE },
+    "[Chat SPUW]": { name: "Chat SPUW", displayName: "Copilot Chat sessions per user per week", format: FORMAT_RATE },
     "[Agent SPUW]": { name: "Agent SPUW", displayName: "Agent sessions per user per week", format: FORMAT_RATE },
     "[Cowork SPUW]": { name: "Cowork SPUW", displayName: "Cowork sessions per user per week", format: FORMAT_RATE },
+    "[Code SPUW]": { name: "Code SPUW", displayName: "Code sessions per user per week", format: FORMAT_RATE },
+    "[Autopilot SPUW]": { name: "Autopilot SPUW", displayName: "Autopilot sessions per user per week", format: FORMAT_RATE },
 };
 
 /**
- * Sessions per user per week for all four surfaces and Cowork: the rest of
+ * Sessions per user per week overall and per product: the rest of
  * the Adoption summary, asked with `adoptionSummary` and under the same
  * filters. None of these figures reads hours, so the task times saved in the
  * app leave them alone and the query doesn't wait for them.
  *
- * The Cowork rate returns blank when the tenant has no Cowork telemetry.
+ * A product's rate returns blank when the data holds none of its activity.
  */
 export function adoptionSummarySpuw() {
     return { connection, query, columnMetadata };

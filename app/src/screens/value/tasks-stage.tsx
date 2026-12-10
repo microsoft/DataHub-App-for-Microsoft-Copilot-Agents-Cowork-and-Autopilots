@@ -16,34 +16,33 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { useFilterContext } from "@/hooks/filter.context";
 import { useThemeContext } from "@/hooks/theme.context";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
-import { selectedCohort } from "@/lib/filters";
+import { PRODUCTS, selectedCohort } from "@/lib/filters";
 import { rowChartHeight } from "@/lib/chart-height";
 import { readNumber, readText, toSummaryRow } from "@/lib/summary-row";
 import { toDataTable } from "@/lib/to-data-table";
 import { vivaUsageOn } from "@/lib/optional-modules";
 import { topNote, topWithOther } from "@/lib/top-n";
-import { taskBreakdown, taskDimensions, topOutcome, workSummary, type TaskDimension } from "@/queries/work";
+import {
+    cohortPrefix,
+    taskBreakdown,
+    taskDimensions,
+    topOutcome,
+    workCohorts,
+    workSummary,
+    type TaskDimension,
+} from "@/queries/work";
 import { COWORK_TASK_HEADLINE, TASK_BREAKDOWN_HEADLINES } from "./headlines";
 
 /** Which summary columns each cohort card reads. */
-const cards = [
-    { id: "all", label: "Everyone", tasks: "[All Tasks]", users: "[All Users]", rate: "[All Rate]" },
-    { id: "licensed", label: "Licensed", tasks: "[Licensed Tasks]", users: "[Licensed Users]", rate: "[Licensed Rate]" },
-    {
-        id: "unlicensed",
-        label: "Unlicensed",
-        tasks: "[Unlicensed Tasks]",
-        users: "[Unlicensed Users]",
-        rate: "[Unlicensed Rate]",
-    },
-    { id: "agents", label: "Agents", tasks: "[Agent Tasks]", users: "[Agent Users]", rate: "[Agent Rate]" },
-    { id: "cowork", label: "Cowork", tasks: "[Cowork Tasks]", users: "[Cowork Users]", rate: "[Cowork Rate]" },
-] as const;
+const cards = workCohorts.map(({ id, label }) => {
+    const prefix = cohortPrefix(id);
+    return { id, label, tasks: `[${prefix} Tasks]`, users: `[${prefix} Users]`, rate: `[${prefix} Rate]` };
+});
 
 // The Viva Insights exports carry no workflow action, so that lens would be one blank bar.
 const pickableDimensions = () => (vivaUsageOn() ? taskDimensions.filter((option) => option.id !== "action") : taskDimensions);
 
-const PICKABLE = ["licensed", "unlicensed", "agents", "cowork"] as const;
+const PICKABLE = PRODUCTS;
 
 const coworkCard = cards.find((card) => card.id === "cowork")!;
 
@@ -117,7 +116,7 @@ export function TasksStage() {
         [breakdownTable, coworkView, dimension, benefit],
     );
 
-    const grid = coworkView ? "grid gap-300 md:grid-cols-3" : "grid gap-300 md:grid-cols-2 xl:grid-cols-5";
+    const grid = coworkView ? "grid gap-300 md:grid-cols-3" : "grid gap-300 md:grid-cols-2 xl:grid-cols-6";
 
     return (
         <Section

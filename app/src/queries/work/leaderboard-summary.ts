@@ -7,7 +7,8 @@
 
 import type { ColumnDef } from "@microsoft/fabric-visuals-core";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
-import { connection, FORMAT_PERCENT, FORMAT_RATE, FORMAT_WHOLE } from "../shared";
+import { productMeasure } from "@/lib/filters";
+import { connection, FORMAT_RATE, FORMAT_WHOLE } from "../shared";
 import { leaderboardMeasures, leaderboardSummaryColumns, type LeaderboardCohort } from "./leaderboard-cohorts";
 import template from "./leaderboard-summary.dax?raw";
 
@@ -26,15 +27,16 @@ interface Card {
 /** The card each of the report's bookmarks adds to the four every cohort shares. */
 const EXTRA_CARD: Record<LeaderboardCohort, Card | undefined> = {
     all: undefined,
-    licensed: {
-        column: "[Licence Utilisation]",
-        measure: "% Active Licensed Users",
-        displayName: "License utilization",
-        format: FORMAT_PERCENT,
+    copilot: { column: "[Chat Tasks]", measure: productMeasure("[AI Tasks]", "copilot"), displayName: "AI tasks", format: FORMAT_WHOLE },
+    agents: { column: "[Agent Tasks]", measure: "[Agent AI Tasks]", displayName: "AI tasks", format: FORMAT_WHOLE },
+    cowork: { column: "[Cowork Tasks]", measure: "[Cowork AI Tasks]", displayName: "AI tasks", format: FORMAT_WHOLE },
+    code: { column: "[Code Tasks]", measure: productMeasure("[AI Tasks]", "code"), displayName: "AI tasks", format: FORMAT_WHOLE },
+    autopilot: {
+        column: "[Autopilot Tasks]",
+        measure: productMeasure("[AI Tasks]", "autopilot"),
+        displayName: "AI tasks",
+        format: FORMAT_WHOLE,
     },
-    unlicensed: { column: "[Unlicensed Tasks]", measure: "Unlicensed AI Tasks", displayName: "AI tasks", format: FORMAT_WHOLE },
-    agents: { column: "[Agent Tasks]", measure: "Agent AI Tasks", displayName: "AI tasks", format: FORMAT_WHOLE },
-    cowork: { column: "[Cowork Tasks]", measure: "Cowork AI Tasks", displayName: "AI tasks", format: FORMAT_WHOLE },
 };
 
 function cards(cohort: LeaderboardCohort): Card[] {
@@ -52,14 +54,14 @@ function cards(cohort: LeaderboardCohort): Card[] {
 
 /**
  * The cards above the Leaderboard for one cohort: active users, sessions,
- * sessions per user and per user per week, plus the bookmark's extra card —
- * license utilization or AI tasks. Only the cohort on screen is asked for:
- * all five at once took about twice as long at 20,000 people. Read it with
+ * sessions per user and per user per week, plus the cohort's AI tasks. Only
+ * the cohort on screen is asked for: every cohort at once took about twice as
+ * long at 20,000 people. Read it with
  * `toSummaryRow`; `leaderboardSummaryColumns` names its columns.
  */
 export function leaderboardSummary(cohort: LeaderboardCohort) {
     const shown = cards(cohort);
-    const row = shown.map(({ column, measure }) => `"${column.slice(1, -1)}", [${measure}]`).join(",\n        ");
+    const row = shown.map(({ column, measure }) => `"${column.slice(1, -1)}", ${measure}`).join(",\n        ");
     const columnMetadata: ColumnMetadataMap = Object.fromEntries(
         shown.map(({ column, displayName, format }) => entry(column, displayName, format)),
     );

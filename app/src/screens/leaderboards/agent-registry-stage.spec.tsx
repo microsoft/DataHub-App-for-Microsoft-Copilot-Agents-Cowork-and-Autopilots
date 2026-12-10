@@ -37,7 +37,8 @@ afterEach(cleanup);
 describe("AgentRegistryStage", () => {
     it.each([
         ["cowork", "Cowork"],
-        ["copilot", "Copilot chat"],
+        ["copilot", "Copilot Chat"],
+        ["code", "Code"],
     ] as const)("says Activity = %s has no agents, and asks nothing", (audience, label) => {
         renderUnder(audience);
         expect(screen.getByText(`No agents under Activity: ${label}`)).toBeInTheDocument();

@@ -5,31 +5,33 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
-/**
- * The four cohorts every Work query carries side by side.
- *
- * Licensed and Unlicensed partition the population. Agent is an orthogonal
- * subset overlapping both, so the four task counts deliberately do not sum to
- * the total — a user with a licence who runs an agent is counted in two.
- */
-export type WorkCohort = "all" | "licensed" | "unlicensed" | "agents";
+import { AUDIENCE_LABELS, PRODUCTS, type Product } from "@/lib/filters";
 
-const taskFields: Record<WorkCohort, string> = {
-    all: "All Tasks",
-    licensed: "Licensed Tasks",
-    unlicensed: "Unlicensed Tasks",
-    agents: "Agent Tasks",
+/** Everyone, or one product's activity. Products partition the activity, but a person can use several. */
+export type WorkCohort = "all" | Product;
+
+/** Prefixes each cohort's columns in every Work query: `[Chat Tasks]`, `[Chat Users]`… */
+const prefixes: Record<WorkCohort, string> = {
+    all: "All",
+    copilot: "Chat",
+    agents: "Agent",
+    cowork: "Cowork",
+    code: "Code",
+    autopilot: "Autopilot",
 };
 
-/** The four Work cohorts, in reading order. */
+/** The Work cohorts, in reading order. */
 export const workCohorts: { id: WorkCohort; label: string }[] = [
     { id: "all", label: "Everyone" },
-    { id: "licensed", label: "Licensed" },
-    { id: "unlicensed", label: "Unlicensed" },
-    { id: "agents", label: "Agents" },
+    ...PRODUCTS.map((id) => ({ id, label: AUDIENCE_LABELS[id] })),
 ];
+
+/** The column prefix a cohort's figures carry, shared by every Work query. */
+export function cohortPrefix(cohort: WorkCohort): string {
+    return prefixes[cohort];
+}
 
 /** The task-count column a cohort binds to, shared by every Work query. */
 export function cohortTaskField(cohort: WorkCohort): string {
-    return taskFields[cohort];
+    return `${prefixes[cohort]} Tasks`;
 }

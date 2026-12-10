@@ -36,7 +36,7 @@ export interface ParsedLocation {
  */
 
 const LICENCES: readonly Licence[] = ["all", "licensed", "unlicensed"];
-const AUDIENCES: readonly Audience[] = ["all", "copilot", "agents", "cowork"];
+const AUDIENCES: readonly Audience[] = ["all", "copilot", "agents", "cowork", "code", "autopilot"];
 const PRESETS: readonly DatePreset[] = ["4w", "8w", "12w", "custom"];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 

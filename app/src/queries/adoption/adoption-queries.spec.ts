@@ -128,7 +128,7 @@ describe("adoption query contract", () => {
 
 describe("adoption spec field references", () => {
     const specModules = [
-        { name: "activationByOrg", factory: () => activationByOrg({ cohort: "licensed" }) },
+        { name: "activationByOrg", factory: () => activationByOrg({ cohort: "copilot" }) },
         { name: "activationByOrg (agents)", factory: () => activationByOrg({ cohort: "agents" }) },
         {
             name: "activationByOrg (cowork population)",
@@ -245,7 +245,7 @@ describe("adoption spec field references", () => {
         expect(folded({ measure: "sessions", cowork: true })).toEqual(["All Sessions"]);
         expect(folded({ measure: "hours", cowork: true })).toEqual(["Hours"]);
         // Users is Cowork's alone; elsewhere it falls back to sessions per user.
-        expect(folded({ measure: "users" })).toEqual(["Licensed", "Unlicensed", "Agents"]);
+        expect(folded({ measure: "users" })).toEqual(["Copilot Chat", "Agents", "Cowork", "Code", "Autopilot"]);
         expect(adoptionTrend({ cowork: true }).query).not.toBe(adoptionTrend().query);
     });
 
@@ -308,7 +308,7 @@ describe("adoption spec field references", () => {
             encoding: { color?: unknown };
             layer: [unknown, { encoding: { tooltip: { title: string }[] } }];
         };
-        expect(followUp.transform.find((step) => step.fold)?.fold).toEqual(["Licensed", "Unlicensed", "Agents"]);
+        expect(followUp.transform.find((step) => step.fold)?.fold).toEqual(["Copilot Chat", "Agents", "Cowork", "Code", "Autopilot"]);
         expect(followUp.encoding.color).toBeDefined();
         expect(followUp.layer[1].encoding.tooltip[1].title).toBe("Surface");
     });

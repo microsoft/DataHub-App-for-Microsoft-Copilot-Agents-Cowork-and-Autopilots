@@ -4,32 +4,40 @@ VAR SurfaceRows =
         SUMMARIZECOLUMNS(
             'Chat + Agent Interactions (Audit Logs)'[AppHost],
             "AllTasks", [AI Tasks],
-            "LicensedTasks", [Copilot AI Tasks],
-            "UnlicensedTasks", [Unlicensed AI Tasks],
-            "AgentTasks", [Agent AI Tasks]
+            "ChatTasks", CALCULATE([AI Tasks], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Copilot")),
+            "AgentTasks", [Agent AI Tasks],
+            "CoworkTasks", [Cowork AI Tasks],
+            "CodeTasks", CALCULATE([AI Tasks], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Code")),
+            "AutopilotTasks", CALCULATE([AI Tasks], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Autopilot"))
         ),
         "Lens", "Surface",
         "Category", 'Chat + Agent Interactions (Audit Logs)'[AppHost],
         "All Tasks", [AllTasks],
-        "Licensed Tasks", [LicensedTasks],
-        "Unlicensed Tasks", [UnlicensedTasks],
-        "Agent Tasks", [AgentTasks]
+        "Chat Tasks", [ChatTasks],
+        "Agent Tasks", [AgentTasks],
+        "Cowork Tasks", [CoworkTasks],
+        "Code Tasks", [CodeTasks],
+        "Autopilot Tasks", [AutopilotTasks]
     )
 VAR ModelRows =
     SELECTCOLUMNS(
         SUMMARIZECOLUMNS(
             'Chat + Agent Interactions (Audit Logs)'[AI_Model],
             "AllTasks", [AI Tasks],
-            "LicensedTasks", [Copilot AI Tasks],
-            "UnlicensedTasks", [Unlicensed AI Tasks],
-            "AgentTasks", [Agent AI Tasks]
+            "ChatTasks", CALCULATE([AI Tasks], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Copilot")),
+            "AgentTasks", [Agent AI Tasks],
+            "CoworkTasks", [Cowork AI Tasks],
+            "CodeTasks", CALCULATE([AI Tasks], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Code")),
+            "AutopilotTasks", CALCULATE([AI Tasks], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Autopilot"))
         ),
         "Lens", "Model",
         "Category", 'Chat + Agent Interactions (Audit Logs)'[AI_Model],
         "All Tasks", [AllTasks],
-        "Licensed Tasks", [LicensedTasks],
-        "Unlicensed Tasks", [UnlicensedTasks],
-        "Agent Tasks", [AgentTasks]
+        "Chat Tasks", [ChatTasks],
+        "Agent Tasks", [AgentTasks],
+        "Cowork Tasks", [CoworkTasks],
+        "Code Tasks", [CodeTasks],
+        "Autopilot Tasks", [AutopilotTasks]
     )
 RETURN
 UNION(SurfaceRows, ModelRows)

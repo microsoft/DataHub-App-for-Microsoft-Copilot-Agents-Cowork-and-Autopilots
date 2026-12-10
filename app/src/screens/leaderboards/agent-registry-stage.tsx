@@ -483,7 +483,7 @@ function AgentLeaderboard({ registry }: { registry: boolean }) {
  * know are listed by their audit-log names. Where every registered agent sits
  * in its lifecycle, who owns it and who can reach it is Governance's story.
  *
- * Each session is Copilot chat, an agent or Cowork, never two, so Activity
+ * Each session belongs to one product, so Activity
  * set to Copilot chat or Cowork leaves no agents: the stage says so instead
  * of running its queries.
  */
@@ -525,7 +525,7 @@ export function AgentRegistryStage() {
             {otherActivity ? (
                 <QueryEmpty
                     title={`No agents under Activity: ${otherActivity}`}
-                    description="Each session counts as Copilot chat, an agent or Cowork, never two. Set Activity to All or Agents to see agents."
+                    description="Each session counts under one product only. Set Activity to All or Agents to see agents."
                 />
             ) : (
                 <>
