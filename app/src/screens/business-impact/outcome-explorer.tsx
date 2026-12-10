@@ -26,7 +26,7 @@ type Journey = {
     guardrail: string;
 };
 const journeys: readonly Journey[] = [
-    { role: "IT service desk", process: "Resolve incidents", sample: "service", mapping: "An assignment group would need an approved match to a DataHub support team. An anonymous group identifier is not employee membership.",
+    { role: "IT service desk", process: "Resolve incidents", sample: "service", mapping: "An assignment group would need an approved match to a DataHub App support team. An anonymous group identifier is not employee membership.",
         agent: "Incident resolution agent", step: "Triage an incident, propose remediation and verify the result", mode: "Human-approved remediation; straight-through only for explicitly authorised runbooks", outcome: "Elapsed resolution time and closed incidents", guardrail: "Reopens and reassignments; add SLA, failure and intervention events" },
     { role: "Sales operations", process: "Close opportunities", sample: "sales", mapping: "Match opportunity ownership or territory to an approved sales team, effective on the close date. Closed opportunities include both wins and losses.",
         agent: "Opportunity follow-up agent", step: "Identify stalled opportunities and prepare next actions", mode: "Human-assisted; seller approves outreach and commercial decisions", outcome: "Closed-deal cycle and win rate, not a claim that the agent won the deal", guardrail: "Add margin, outreach quality and customer opt-out evidence" },

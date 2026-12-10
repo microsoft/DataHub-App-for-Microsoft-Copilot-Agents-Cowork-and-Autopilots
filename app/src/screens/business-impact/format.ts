@@ -16,7 +16,7 @@ export const delta = (v: number, unit: string) => signed(v, unit === "%" ? "pts"
 export const money = (v: number) => v.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: v < 10 ? 2 : 0 });
 
 export const EVIDENCE_MEANING: Record<Evidence, string> = {
-    Estimated: "DataHub's behaviour-based estimate. A planning figure.",
+    Estimated: "DataHub App's behaviour-based estimate. A planning figure.",
     Observed: "A before/after change in a process KPI. Not proof Copilot caused it. All values in this preview are synthetic.",
     Attributable: "A comparison-adjusted estimate with an interval, subject to study assumptions. Simulated here, not causal proof.",
 };

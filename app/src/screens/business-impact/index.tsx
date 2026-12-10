@@ -227,7 +227,7 @@ function Agents() {
     const measure = measureFor(persona);
     const quality = qualityChecks.filter(m => m.process === agent.process);
     return (
-        <Section id={stageAnchor("impact-agents")} title="Agent impact & automation" description="Follow an agent from its DataHub activity to the process step it supports. Enterprise Insights shows what happened to the work; it does not identify the agent that did it.">
+        <Section id={stageAnchor("impact-agents")} title="Agent impact & automation" description="Follow an agent from its DataHub App activity to the process step it supports. Enterprise Insights shows what happened to the work; it does not identify the agent that did it.">
             <label className={cn(SMALL, "flex w-fit max-w-full flex-col gap-100")}>Inspect agent<select className="max-w-full rounded-md border border-border bg-card px-300 py-200 font-semibold text-foreground" value={selected} onChange={e => setSelected(Number(e.target.value))}>
                 {processAgents.map((a, i) => <option key={a.name} value={i}>{a.name}</option>)}
             </select></label>
@@ -263,7 +263,7 @@ function Agents() {
             <AgentMeasurement />
             <Details title="Table: usage, ownership and review for all scenario agents">
                 <Table
-                    caption="Synthetic last 30 days. Credits illustrate consumption data; linked cases illustrate runs carrying a document or case ID. Process templates here are illustrative agent concepts, not agents installed by DataHub."
+                    caption="Synthetic last 30 days. Credits illustrate consumption data; linked cases illustrate runs carrying a document or case ID. Process templates here are illustrative agent concepts, not agents installed by DataHub App."
                     headers={["Agent", "Origin", "Process", "Sessions", "Session resolution", "Credits", "Linked cases", "Owner", "Review"]}
                     rows={processAgents.map(a => [
                         <strong>{a.name}</strong>, a.origin, a.process, whole(a.sessions), pct(a.resolution), whole(a.credits),
@@ -332,13 +332,13 @@ function Method() {
     const availabilityLevels = Object.keys(availabilityMeaning) as Availability[];
     const countOf = (level: Availability) => processScorecard.filter(m => m.availability === level).length;
     return (
-        <Section id={stageAnchor("impact-method")} title="Data and method" description="An optional DataHub Business impact module concept with SAP and D365 input routes. Both are off by default; the rest of DataHub is unchanged.">
+        <Section id={stageAnchor("impact-method")} title="Data and method" description="An optional DataHub App Business impact module concept with SAP and D365 input routes. Both are off by default; the rest of DataHub App is unchanged.">
             <Chips items={[`Every number is synthetic (${scenarioRange})`, "No SAP or D365 connection", "D365 is a separate cohort", `${processScorecard.length} measures across ${personas.length} processes`]} />
             <StepFlow />
             <CoverageBars />
             <LineOfSight detailed scenario current={["process", "impact"]} />
             <Details title="Scope and caveats">
-                <p className="max-w-[90ch] text-muted-foreground">No SAP system, D365 environment or tenant data is connected. Source areas and fields are illustrative: confirm availability and population against your deployment. D365 sales examples are a separate cohort and are not included in the SAP scorecard totals. App-wide date and org filters do not apply to these fixed scenarios. Simulated refresh: {coverage.processRefreshed}. Source ingestion in the DataHub installer is planned, not implemented here; the Connect preview only changes local sample statuses.</p>
+                <p className="max-w-[90ch] text-muted-foreground">No SAP system, D365 environment or tenant data is connected. Source areas and fields are illustrative: confirm availability and population against your deployment. D365 sales examples are a separate cohort and are not included in the SAP scorecard totals. App-wide date and org filters do not apply to these fixed scenarios. Simulated refresh: {coverage.processRefreshed}. Source ingestion in the DataHub App installer is planned, not implemented here; the Connect preview only changes local sample statuses.</p>
             </Details>
             <Details title="Table: proposed source and mapping contract">
                 <Table

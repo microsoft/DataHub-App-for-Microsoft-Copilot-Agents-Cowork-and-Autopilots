@@ -6,7 +6,7 @@
 //-----------------------------------------------------------------------
 
 /**
- * A seeded, synthetic scenario for the Business Impact preview: DataHub
+ * A seeded, synthetic scenario for the Business Impact preview: DataHub App
  * adoption, agent and cost signals beside SAP business process outcomes.
  * Every figure is illustrative. Nothing here is read from a model or SAP. Measure
  * definitions follow generic SAP document data (dates,
@@ -362,15 +362,15 @@ export const dataContract = [
     { source: "Salesforce (proposed)", table: "Opportunities", grain: "Opportunity", use: "Win rate, forecast accuracy: only if a Salesforce source is connected" },
     { source: "D365 / Dataverse (proposed)", table: "Lead and opportunity", grain: "Record with status, owner and lifecycle timestamps", use: "Qualification rate, win rate and sales cycle; history needed for before/after cohorts" },
     { source: "D365 / Dataverse (proposed)", table: "Account, business unit and owner mappings", grain: "Account or owner, effective-dated", use: "Sales personas and org groups after identity mapping is validated" },
-    { source: "DataHub (proposed)", table: "impact_org_map", grain: "Source system + company + cost centre or purchasing group → org group, with validity dates", use: "Joins process outcomes to DataHub org data" },
-    { source: "DataHub (proposed)", table: "impact_persona_map", grain: "Job title or role + org scope → persona", use: "Approved functional persona membership rules" },
-    { source: "DataHub (proposed)", table: "impact_user_map (optional)", grain: "SAP user or personnel number → UPN", use: "Person-level views only, after privacy review; customer-supplied, never inferred" },
-    { source: "DataHub (proposed)", table: "impact_agent_process_map", grain: "Source/environment + agent ID/version × process/step × persona/team, with owner approval and validity dates", use: "Intended mode and rollout context; classification is not execution or causal evidence" },
-    { source: "DataHub (proposed)", table: "impact_agent_case_event", grain: "Source-scoped run/action ID × case key × event timestamp", use: "Observed completion, human intervention, failures and case linkage; deduplicate cases across agents and steps" },
-    { source: "DataHub (proposed)", table: "impact_kpi_weekly", grain: "Org group × persona × process × week", use: "Proposed adapter output; this preview reads local fixtures instead" },
+    { source: "DataHub App (proposed)", table: "impact_org_map", grain: "Source system + company + cost centre or purchasing group → org group, with validity dates", use: "Joins process outcomes to DataHub App org data" },
+    { source: "DataHub App (proposed)", table: "impact_persona_map", grain: "Job title or role + org scope → persona", use: "Approved functional persona membership rules" },
+    { source: "DataHub App (proposed)", table: "impact_user_map (optional)", grain: "SAP user or personnel number → UPN", use: "Person-level views only, after privacy review; customer-supplied, never inferred" },
+    { source: "DataHub App (proposed)", table: "impact_agent_process_map", grain: "Source/environment + agent ID/version × process/step × persona/team, with owner approval and validity dates", use: "Intended mode and rollout context; classification is not execution or causal evidence" },
+    { source: "DataHub App (proposed)", table: "impact_agent_case_event", grain: "Source-scoped run/action ID × case key × event timestamp", use: "Observed completion, human intervention, failures and case linkage; deduplicate cases across agents and steps" },
+    { source: "DataHub App (proposed)", table: "impact_kpi_weekly", grain: "Org group × persona × process × week", use: "Proposed adapter output; this preview reads local fixtures instead" },
 ] as const;
 
-/** How process outcomes could be joined to DataHub's people data, from safest to most revealing. */
+/** How process outcomes could be joined to DataHub App's people data, from safest to most revealing. */
 export const personaJoins = [
     { level: "Team (default)", join: "Purchasing group, cost centre or company code → org group", shows: "Group outcomes beside the group's AI use, for groups of at least 5 people", needs: "impact_org_map" },
     { level: "Role", join: "Job title or authorisation group → persona", shows: "Functional personas across teams", needs: "impact_persona_map" },

@@ -82,7 +82,7 @@ export interface FocusProfile {
     join: string;
 }
 
-/** The DataHub team or agent an owner could link to the process scope. */
+/** The DataHub App team or agent an owner could link to the process scope. */
 export interface FocusSubject {
     kind: "team" | "agent";
     key: string;
@@ -100,7 +100,7 @@ export function FocusPanel({ profile: p, subject }: { profile: FocusProfile; sub
     const target = subject.kind;
     useVisualGuide({
         kind: "Scope comparison", title: "How AI activity connects to this scope",
-        what: `The ${target} in DataHub and the business records in ${p.scope} use different identifiers.`,
+        what: `The ${target} in DataHub App and the business records in ${p.scope} use different identifiers.`,
         how: "Preview the owner's scope choice. The process totals stay the same: a scope link changes what you can compare, not which records AI completed.",
     });
     return <div className="flex flex-col gap-300">
@@ -133,7 +133,7 @@ export function FocusPanel({ profile: p, subject }: { profile: FocusProfile; sub
                         return next;
                     })}>{linked ? "Remove preview link" : `Preview ${target} link to this scope`}</button>}
                 <details className={SMALL}><summary className="w-fit cursor-pointer font-semibold">Source, scope and exact counts</summary>
-                    <p className="mt-200">{p.source}. {p.basis}</p><p className="mt-200">{target === "agent" ? `The process owner links the DataHub agent ID (Agent 365 identity when resolved) to the step “${subject.step}” in this scope. Enterprise Insights has no agent ID. A record trace also needs an action and document key.` : p.join} Preview choices are not saved. A rollout date is only needed to compare changes over time.</p>
+                    <p className="mt-200">{p.source}. {p.basis}</p><p className="mt-200">{target === "agent" ? `The process owner links the DataHub App agent ID (Agent 365 identity when resolved) to the step “${subject.step}” in this scope. Enterprise Insights has no agent ID. A record trace also needs an action and document key.` : p.join} Preview choices are not saved. A rollout date is only needed to compare changes over time.</p>
                     <dl className="mt-200">{p.rows.map(r => <div className="flex justify-between gap-300" key={r.Band}><dt>{r.Band}</dt><dd className="tabular-nums">{whole(r.Items)}</dd></div>)}</dl>
                 </details>
             </section>

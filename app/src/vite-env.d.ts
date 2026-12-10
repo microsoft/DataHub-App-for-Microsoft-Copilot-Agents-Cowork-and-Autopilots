@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** Deployment-specific name; defaults to the standard DataHub branding. */
+  /** Deployment-specific name; defaults to the standard DataHub App branding. */
   readonly VITE_APP_NAME?: string;
   readonly VITE_CROSS_VENDOR_DEMO?: string;
   /** Shows the synthetic Business impact (SAP process data) preview. */

@@ -606,7 +606,7 @@ function Method() {
     return (
         <Stage id="ghcp-method" view={view} title="Data and method" description="Where the GitHub Copilot figures come from and how each is defined.">
             <p className={cn(BODY, "max-w-[80ch]")}>
-                Built for the Viva Insights GitHub Copilot export: one row per person, week, feature, model and language, joined to the same HR attributes as the rest of DataHub so the Group By slicer works across both. Every row in this mock-up is synthetic, generated for some of the demo&apos;s people.
+                Built for the Viva Insights GitHub Copilot export: one row per person, week, feature, model and language, joined to the same HR attributes as the rest of DataHub App so the Group By slicer works across both. Every row in this mock-up is synthetic, generated for some of the demo&apos;s people.
             </p>
             <Table
                 caption="The four rungs, and the features that fall on each."

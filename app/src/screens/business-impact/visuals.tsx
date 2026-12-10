@@ -597,7 +597,7 @@ export function ValueStrip() {
 
 export function CoverageBars() {
     const rows = [
-        { Coverage: "Cost centres mapped", Share: coverage.costCentresMapped, Detail: "Sample SAP cost centres with a DataHub org group" },
+        { Coverage: "Cost centres mapped", Share: coverage.costCentresMapped, Detail: "Sample SAP cost centres with a DataHub App org group" },
         { Coverage: "People with a persona", Share: coverage.peopleWithPersona, Detail: "Finance, procurement and sales staff" },
         { Coverage: "Agents mapped to a process", Share: coverage.agentsMapped / coverage.agentsTotal, Detail: `${coverage.agentsMapped} of ${coverage.agentsTotal} agents` },
     ].map(r => ({ ...r, Zero: 0, Label: pct(r.Share) }));

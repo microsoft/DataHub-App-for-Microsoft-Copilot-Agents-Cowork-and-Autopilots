@@ -129,7 +129,7 @@ function Connected({ readings }: { readings: readonly ImpactReading[] }) {
 function EvidenceBoundary() {
     return <div className={cn(panel, "grid gap-400 md:grid-cols-3")}>
         {[
-            ["Estimated effort", "Read DataHub's Value page", "Behaviour-based time and value estimates stay separate from these process records."],
+            ["Estimated effort", "Read DataHub App's Value page", "Behaviour-based time and value estimates stay separate from these process records."],
             ["Observed process performance", "Source-backed measures", "Historical SAP line items, dates and status flags. The period and eligible population are explicit."],
             ["AI-attributable impact", "Not established", "Needs aligned cohorts, an approved rollout date, a comparison design and uncertainty analysis."],
         ].map(([label, value, detail]) => <div key={label} className="flex flex-col gap-200">
@@ -179,7 +179,7 @@ function BottomLine({ readings, history }: { readings: ImpactReading[]; history:
             <a className={link} href="#/business-impact/impact-personas">Explore team impact by function</a>
             <a className={link} href="#/business-impact/impact-agents">Trace agents to business outcomes</a>
             <a className={link} href="#/business-impact/impact-connect">Connect personas to processes</a>
-            <a className={link} href="#/value/estimated-value">View DataHub estimated value separately</a>
+            <a className={link} href="#/value/estimated-value">View DataHub App estimated value separately</a>
         </div>
         <Details title="More detail: definitions and evidence limits">
             <ImpactTable caption="How each headline measure is defined" headers={["Measure", "Process", "Type", "Definition"]} rows={readings.filter(row => row.metric.headline).map(row => [
@@ -221,7 +221,7 @@ function PersonaCards({ readings }: { readings: readonly ImpactReading[] }) {
 }
 
 function Personas({ readings, year }: { readings: ImpactReading[]; year?: number }) {
-    return <Section id={stageAnchor("impact-personas")} title="Team impact by business function" description="These are process baselines, not team results. To compare Copilot, Cowork or agent use, an owner must link a DataHub team to the same business scope and period.">
+    return <Section id={stageAnchor("impact-personas")} title="Team impact by business function" description="These are process baselines, not team results. To compare Copilot, Cowork or agent use, an owner must link a DataHub App team to the same business scope and period.">
         <Chips items={["Function is not team membership", "Headcount withheld", "AI use not mapped yet"]} />
         <Distributions year={year}>{distributions => <LiveTeamFocus distributions={distributions} year={year} />}</Distributions>
         <PersonaCards readings={readings} />
@@ -232,7 +232,7 @@ function Personas({ readings, year }: { readings: ImpactReading[]; year?: number
             rows={impactPersonas.map(persona => ({
                 label: persona.name, sub: persona.process, cells: [
                     processCell(headlineFor(readings, persona.headline)),
-                    { state: "Template", tone: "partial", detail: "Authored by DataHub; not taken from the source" },
+                    { state: "Template", tone: "partial", detail: "Authored by DataHub App; not taken from the source" },
                     notYet("Needs approved role membership and identity mapping"),
                     notYet("Needs the people mapping first"),
                     notYet("Needs an approved agent-to-process mapping"),
@@ -309,7 +309,7 @@ function Agents({ readings, year }: { readings: ImpactReading[]; year?: number }
             }))}
         />
         <AgentMeasurement />
-        <p className={SMALL}>No agent sessions, headcounts or success rates are allocated to these processes. <a className={link} href="#/leaderboards/agents">Inspect the separate DataHub agent registry and usage</a></p>
+        <p className={SMALL}>No agent sessions, headcounts or success rates are allocated to these processes. <a className={link} href="#/leaderboards/agents">Inspect the separate DataHub App agent registry and usage</a></p>
         <Details title="More detail: candidate workflows and other AI surfaces">
             <ImpactTable caption="Candidate workflows, not observed agent deployments. Each role points to a process outcome, not an agent-attributed effect." headers={["Process / persona", "Work an agent could support", "Outcome to track", "Agent mapping"]} rows={impactPersonas.map(persona => [
                 <div key="persona"><p className="font-semibold">{persona.process}</p><p className="mt-100 text-muted-foreground">{persona.name}</p></div>,
@@ -408,7 +408,7 @@ function Opportunities({ readings }: { readings: ImpactReading[] }) {
 
 const joins: readonly [string, string, string][] = [
     ["Process source dates to calendar", "Connected", "Each fact follows its posting, creation or order date. Status flags remain snapshot observations, not historic as-of balances."],
-    ["SAP teams to DataHub organisations", "Not configured", "Approved company / purchasing / sales-group to organisation bridge, with effective dates."],
+    ["SAP teams to DataHub App organisations", "Not configured", "Approved company / purchasing / sales-group to organisation bridge, with effective dates."],
     ["Functional persona to people", "Template only", "Role membership and privacy-approved identity mapping; no inference from supplier or customer IDs."],
     ["Agent to process or case", "Not configured", "Approved process classification and, for direct attribution, stable case keys or event evidence."],
     ["AI cost to process", "Not configured", "Same-period cost basis, currency, allocation rule and a verified completed-case denominator."],
@@ -438,13 +438,13 @@ function JoinTiles() {
 }
 
 function Method({ readings, history }: { readings: ImpactReading[]; history: HistoryState }) {
-    return <Section id={stageAnchor("impact-method")} title="Data, joins and evidence boundaries" description="The optional model reads copied SAP process history on its own. Nothing in the source systems or existing DataHub models changes.">
+    return <Section id={stageAnchor("impact-method")} title="Data, joins and evidence boundaries" description="The optional model reads copied SAP process history on its own. Nothing in the source systems or existing DataHub App models changes.">
         <Chips items={["Read-only queries", "Source systems unchanged", "Existing models unchanged"]} />
         <History state={history} />
         <JoinTiles />
         <LineOfSight detailed current={["process", "impact"]} />
         <Details title="More detail: join requirements, source coverage and limits">
-            <ImpactTable caption="How the optional sources connect to DataHub" headers={["Join", "Current state", "Requirement"]} rows={joins.map(row => [...row])} />
+            <ImpactTable caption="How the optional sources connect to DataHub App" headers={["Join", "Current state", "Requirement"]} rows={joins.map(row => [...row])} />
             <ImpactTable caption="Source coverage, not ingestion freshness. Date ranges describe the underlying source table; counts describe the selected measure's population." headers={["Process", "Source items", "Measurable for main measure", "Source dates"]} rows={impactPersonas.map(persona => {
                 const row = headlineFor(readings, persona.headline);
                 return [persona.process, whole(row.population), whole(row.eligible), row.firstDate && row.lastDate ? `${row.firstDate} to ${row.lastDate}` : "No dated source rows"];

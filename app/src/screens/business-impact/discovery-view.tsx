@@ -422,7 +422,7 @@ export function ConnectStage() {
 
 const INPUT_NEEDS = {
     persona: "Proposed impact_persona_map: approved title or role rules with organisation scope. No importer is wired yet.",
-    scope: "Proposed impact_org_map: source system, company and cost centre or purchasing group to DataHub org, with effective dates. No importer is wired yet.",
+    scope: "Proposed impact_org_map: source system, company and cost centre or purchasing group to DataHub App org, with effective dates. No importer is wired yet.",
     person: "Needs the customer's SAP-user list and a privacy review. Not used here.",
 };
 
@@ -430,7 +430,7 @@ const INPUT_NEEDS = {
 export function LiveDiscoveredPersonas() {
     const org = useOrgAttribute();
     const { orgAttributes } = useFilterContext();
-    const orgNeed = `Used elsewhere in DataHub, not yet for persona membership. ${orgAttributes.length > 1 ? `${orgAttributes.length} attributes are available in Group by.` : "Choose another attribute in Group by."}`;
+    const orgNeed = `Used elsewhere in DataHub App, not yet for persona membership. ${orgAttributes.length > 1 ? `${orgAttributes.length} attributes are available in Group by.` : "Choose another attribute in Group by."}`;
     const inputs: readonly { label: string; state: string; tone: Tone }[] = [
         { label: "Org data attribute", state: `Selected: ${org.label}`, tone: "partial" },
         { label: "Job title → persona list", state: "Not configured", tone: "missing" },
@@ -477,7 +477,7 @@ export function LiveDiscoveredPersonas() {
 export function LiveConnectStage() {
     const org = useOrgAttribute();
     const checks: SetupCheck[] = [
-        { label: "Group people by an org attribute", done: false, detail: `${org.label} is selected in DataHub. Persona grouping and its minimum group size are not built yet.` },
+        { label: "Group people by an org attribute", done: false, detail: `${org.label} is selected in DataHub App. Persona grouping and its minimum group size are not built yet.` },
         { label: "Approve the persona list", done: false, detail: "Not configured. Planned table: impact_persona_map, title or role plus org scope to persona." },
         { label: "Approve the agent-to-process list", done: false, detail: "Not configured. Planned table: impact_agent_process_map, agent ID to process with an owner. A name match is not evidence." },
         { label: "Keep person-level mapping off", done: true, detail: "Team and role only. Person-level needs the customer's list and a privacy review." },

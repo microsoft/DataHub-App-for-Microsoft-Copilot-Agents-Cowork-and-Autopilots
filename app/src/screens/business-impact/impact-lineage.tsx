@@ -39,14 +39,14 @@ function Chain({ label, steps }: { label: string; steps: Step[] }) {
 }
 
 const personaSteps: Step[] = [
-    { title: "Role template", status: "Template", detail: "Written by DataHub, with an explicit process and headline measure. Not discovered from Entra, HR or SAP user records." },
+    { title: "Role template", status: "Template", detail: "Written by DataHub App, with an explicit process and headline measure. Not discovered from Entra, HR or SAP user records." },
     { title: "SAP source views", status: "Connected", detail: "Existing SAP CDS-view extracts copied to a Fabric Lakehouse. The app reads the process model; it does not extract SAP data." },
     { title: "Business impact model", status: "Connected", detail: "A Direct Lake model. Each line is dated by its posting, creation or order date." },
     { title: "People, agents and cost", status: "Not mapped", detail: "No join to employees, Copilot users, agents or AI spend until an approved bridge exists." },
 ];
 
 const agentSteps: Step[] = [
-    { title: "DataHub agent usage", status: "Connected", detail: "DataHub activity identifies the agent when its ID resolves; Agent 365 can enrich that identity. An agent name or connector is not a match to a business record." },
+    { title: "DataHub App agent usage", status: "Connected", detail: "DataHub App activity identifies the agent when its ID resolves; Agent 365 can enrich that identity. An agent name or connector is not a match to a business record." },
     { title: "Process step and scope", status: "Not configured", detail: "The process owner links a scoped agent ID to one step and business scope. Enterprise Insights does not carry the registry ID. A team link is separate." },
     { title: "Business case evidence", status: "Not mapped", detail: "Run-to-case links, completed actions and human handoffs. An agent session is not a completed business case." },
     { title: "Business outcome change", status: "Not configured", detail: "Process observations exist. A baseline, comparison group and quality checks are still needed to estimate the rollout's effect." },

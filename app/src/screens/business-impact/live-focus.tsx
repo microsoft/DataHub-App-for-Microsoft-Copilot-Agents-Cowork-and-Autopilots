@@ -135,7 +135,7 @@ export function LiveTeamFocus({ distributions, year }: { distributions: Distribu
             </select></label>}
         </div>
         {!selected ? <SourceNeeded fn={fn} /> : profile ? <FocusPanel profile={profile} subject={{
-            kind: "team", key: selected, name: "DataHub team chosen by the process owner", step: liveProcesses[selected].process, owned: true,
+            kind: "team", key: selected, name: "DataHub App team chosen by the process owner", step: liveProcesses[selected].process, owned: true,
             detail: "Team size and Copilot, Cowork and agent use appear once an owner links a team to this scope.",
         }} /> : <NoItems process={liveProcesses[selected].process} year={year} />}
     </>;
@@ -150,11 +150,11 @@ export function LiveAgentFocus({ distributions, year }: { distributions: Distrib
             <label className={cn(SMALL, "flex w-fit max-w-full flex-col gap-100")}>Candidate agent<select className={focusControl} value={index} onChange={e => setIndex(Number(e.target.value))}>
                 {candidates.map((c, i) => <option key={c.agent.name} value={i}>{c.agent.name}</option>)}
             </select></label>
-            <p className={cn(SMALL, "text-muted-foreground")}>Illustrative agent names for each connected process. No agent usage is shown until an owner links a real DataHub agent.</p>
+            <p className={cn(SMALL, "text-muted-foreground")}>Illustrative agent names for each connected process. No agent usage is shown until an owner links a real DataHub App agent.</p>
         </div>
         {profile ? <FocusPanel profile={profile} subject={{
             kind: "agent", key: agent.name, name: agent.name, step: agent.step, owned: Boolean(agent.owner),
-            detail: `Candidate for ${liveProcesses[process].process} · sessions and linked cases appear once its DataHub agent ID is linked`,
+            detail: `Candidate for ${liveProcesses[process].process} · sessions and linked cases appear once its DataHub App agent ID is linked`,
         }} /> : <NoItems process={liveProcesses[process].process} year={year} />}
     </>;
 }
