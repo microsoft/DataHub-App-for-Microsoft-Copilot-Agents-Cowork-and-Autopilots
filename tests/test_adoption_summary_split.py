@@ -1,9 +1,9 @@
 """The Adoption summary's two queries, checked against the templates.
 
 The app asks for the Adoption summary in two queries: adoption-summary.dax has
-ten figures, and adoption-summary-spuw.dax has the five sessions-per-user-per-week
-figures. The app's adoption-summary-split.spec.ts proves they are the whole
-query's fifteen columns shared out, under the same filters. It also proves the
+eight measures, and adoption-summary-spuw.dax has the three sessions-per-user-per-week
+measures. The app's adoption-summary-split.spec.ts proves they are the whole
+query's eleven columns shared out, under the same filters. It also proves the
 app defines the task-time measures in the first part exactly as it did in the
 whole query, and defines none in the second.
 
@@ -36,6 +36,7 @@ TOKEN = re.compile(r"\"(?:[^\"]|\"\")*\"|'(?:[^']|'')*'|\[[^\]]*\]|/\*.*?\*/|(?:
 def references(expression):
     """The [names] an expression uses, outside strings and comments."""
     expression = "\n".join(expression) if isinstance(expression, list) else (expression or "")
+    expression = re.sub(r"'(?:[^']|'')*'\s*\[[^\]]+\]", "", expression)
     return {m.group(0)[1:-1] for m in TOKEN.finditer(expression) if m.group(0)[0] == "["}
 
 
@@ -65,9 +66,9 @@ class AdoptionSummarySplit(unittest.TestCase):
         # HOURS_MEASURES: the only measures withTaskTimes defines. The first reads the minutes.
         cls.hours = re.findall(r'^\s*name: "([^"]+)",', HOURS.read_text(encoding="utf-8"), re.M)
 
-    def test_the_parts_ask_for_fifteen_measures_between_them(self):
-        self.assertEqual(len(self.core), 10)
-        self.assertEqual(len(self.spuw), 5)
+    def test_the_parts_ask_for_eleven_measures_between_them(self):
+        self.assertEqual(len(self.core), 8)
+        self.assertEqual(len(self.spuw), 3)
         self.assertEqual(self.core & self.spuw, set())
 
     def test_every_measure_they_ask_for_is_in_both_templates(self):
