@@ -5,7 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as modules from "./optional-modules";
 import {
     describeFreshness,
     describeLoadIssues,
@@ -13,6 +14,7 @@ import {
     FRESHNESS_LABELS,
     PAGE_SOURCES,
     SOURCE_LOADS,
+    sourcesForStage,
     type FreshnessSource,
 } from "./freshness";
 
@@ -42,6 +44,8 @@ describe("formatFreshnessDate", () => {
 });
 
 describe("describeFreshness", () => {
+    afterEach(() => vi.restoreAllMocks());
+
     it("lists each source with its date, in page order", () => {
         expect(
             describeFreshness(["auditLog", "copilotStudio"], { auditLog: "2026-10-07T00:00:00", copilotStudio: "2026-10-06" }, today),
@@ -58,6 +62,11 @@ describe("describeFreshness", () => {
         );
     });
 
+    it("names the Viva Insights exports when they replace the audit log", () => {
+        vi.spyOn(modules, "vivaUsageOn").mockReturnValue(true);
+        expect(describeFreshness(["auditLog"], { auditLog: "2026-10-07" }, today)).toBe("Viva Insights to 7 Oct");
+    });
+
     it("is undefined when no source has a date", () => {
         expect(describeFreshness(["auditLog"], {}, today)).toBeUndefined();
         expect(describeFreshness([], { auditLog: "2026-10-07" }, today)).toBeUndefined();
@@ -65,6 +74,11 @@ describe("describeFreshness", () => {
 });
 
 describe("PAGE_SOURCES", () => {
+    it("does not label the Cowork forecast or allocation with unrelated product freshness", () => {
+        expect(sourcesForStage("consumption", "forecast")).toEqual(["cowork"]);
+        expect(sourcesForStage("consumption", "chargeback")).toEqual(["cowork"]);
+        expect(sourcesForStage("consumption", "consumption-overview")).toEqual(["cowork", "copilotStudio", "azure"]);
+    });
     it("points each page at the data it draws on", () => {
         expect(PAGE_SOURCES.executive).toEqual(["auditLog"]);
         expect(PAGE_SOURCES["work-patterns"]).toEqual(["m365Activity"]);

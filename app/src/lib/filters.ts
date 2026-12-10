@@ -18,7 +18,7 @@ export type FilterKey = "dateRange" | "organizations" | "licence" | "audience" |
 const AUDIT = "'Chat + Agent Interactions (Audit Logs)'";
 
 export type DatePreset = "all" | "4w" | "8w" | "12w" | "custom";
-export type Audience = "all" | "copilot" | "agents" | "cowork";
+export type Audience = "all" | "copilot" | "agents" | "cowork" | "code" | "autopilot";
 export type Licence = "all" | "licensed" | "unlicensed";
 
 export interface DateRange {
@@ -212,24 +212,40 @@ export const AUDIENCE_VALUES: Record<Exclude<Audience, "all">, string> = {
     copilot: "Copilot",
     agents: "Agents",
     cowork: "Cowork",
+    code: "Code",
+    autopilot: "Autopilot",
 };
 
 /** How the filter bar names each Activity option. */
 export const AUDIENCE_LABELS: Record<Audience, string> = {
     all: "All",
-    copilot: "Copilot chat",
+    copilot: "Copilot Chat",
     agents: "Agents",
     cowork: "Cowork",
+    code: "Code",
+    autopilot: "Autopilot",
 };
 
+/** The products the usage stages split by, one card and trend line each, in display order. */
+export const PRODUCTS = ["copilot", "agents", "cowork", "code", "autopilot"] as const;
+export type Product = (typeof PRODUCTS)[number];
+
+/**
+ * A DAX expression for `measure` over one product's activity alone. A product
+ * the model has no rows for returns blank, so it reads as "No activity yet".
+ */
+export function productMeasure(measure: string, product: Product): string {
+    return `CALCULATE(${measure}, KEEPFILTERS(${FILTER_COLUMNS.audience} = "${AUDIENCE_VALUES[product]}"))`;
+}
+
 /** A group of people some stages show side by side, one card each. */
-export type Cohort = "licensed" | "unlicensed" | "agents" | "cowork";
+export type Cohort = "licensed" | "unlicensed" | Product;
 
 /**
  * The group the filter bar's Activity and License filters pick out among the
  * `cohorts` a stage shows, or `"all"` when they pick none of them. Activity
  * wins because it names the narrower group, and a filter the destination
- * doesn't offer is ignored. Activity = Copilot chat is never a cohort.
+ * doesn't offer is ignored.
  */
 export function selectedCohort<C extends Cohort>(
     state: FilterState,

@@ -79,6 +79,20 @@ export async function a365Connections(ctx) {
 }
 
 /**
+ * The connections the Dataflow was saved with, so an update keeps its sign-ins. None if it can't be read.
+ * @param {Ctx} ctx @param {string} ws @param {string} id
+ * @returns {Promise<any[]>}
+ */
+async function savedConnections(ctx, ws, id) {
+  try {
+    const meta = JSON.parse((await ctx.api.fabric.getDataflowDefinition(ws, id))['queryMetadata.json'] ?? 'null');
+    return Array.isArray(meta?.connections) ? meta.connections : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Asks for the Viva Insights partition and the export query IDs, plus the A365 options.
  * Without the two required queries, A365 Core is set to Skip.
  * @param {Ctx} ctx
@@ -174,7 +188,7 @@ export async function ensureA365Dataflow(ctx) {
       ui.ok(`Dataflow ${name} reads the A365 exports`);
       return;
     }
-    await api.fabric.updateDataflow(ws, a.dataflowId, a365DataflowDefinition(name, options));
+    await api.fabric.updateDataflow(ws, a.dataflowId, a365DataflowDefinition(name, options, await savedConnections(ctx, ws, a.dataflowId)));
     a.dataflowSignature = signature;
     ctx.save();
     ui.ok(`Dataflow ${name} reads ${a365Exports(options).map((id) => A365_EXPORTS[id].label).join(', ')}`);

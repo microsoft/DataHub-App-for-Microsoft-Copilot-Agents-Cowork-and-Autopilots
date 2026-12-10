@@ -65,9 +65,10 @@ beforeEach(() => {
     state.tables = [];
     state.row = {
         "[Overall Users]": 30, "[Overall SPUW]": 4, "[Overall Hours Wk]": 318,
-        "[Licensed Users]": 20, "[Licensed SPUW]": 5,
-        "[Unlicensed Users]": 10, "[Unlicensed SPUW]": 2,
+        "[Chat Users]": 20, "[Chat SPUW]": 5,
         "[Agent Users]": 8, "[Agent SPUW]": 3,
+        "[Code Users]": 10, "[Code SPUW]": 2,
+        "[Autopilot Users]": null, "[Autopilot SPUW]": null,
         "[Cowork Users]": 6, "[Cowork SPUW]": 1.25, "[Cowork Hours Wk]": 12,
         "[Overall Top Outcome]": "Faster drafting", "[Cowork Top Outcome]": "Email workflows",
     };
@@ -109,7 +110,7 @@ describe("Cowork adoption card", () => {
 
     it("shows only Cowork's own figures under Activity = Cowork, its hours over the whole weeks Cost vs value counts", () => {
         render(<AdoptionStage />);
-        for (const label of ["Overall", "Licensed chat", "Unlicensed chat", "Agents", "Top value outcome"]) {
+        for (const label of ["Overall", "Copilot Chat", "Agents", "Code", "Autopilot", "Top value outcome"]) {
             expect(screen.queryByText(label)).not.toBeInTheDocument();
         }
         expect(screen.queryByText("318")).not.toBeInTheDocument();
@@ -154,13 +155,14 @@ describe("Cowork adoption card", () => {
         expect(within(coworkCard()).getByText("6")).toBeInTheDocument();
     });
 
-    it("keeps every surface, and the Cowork card's own hours, when Cowork is not selected", () => {
-        state.filters = { ...defaultFilters, licence: "licensed" };
+    it("keeps every product, and the Cowork card's own hours, when Cowork is not selected", () => {
+        state.filters = { ...defaultFilters, audience: "code" };
         render(<AdoptionStage />);
         expect(coworkCard()).not.toHaveClass("border-primary/40");
-        expect(card("Licensed chat")).toHaveClass("border-primary/40");
+        expect(card("Code")).toHaveClass("border-primary/40");
         expect(within(coworkCard()).getByText("12")).toBeInTheDocument();
-        expect(screen.getByText("Unlicensed chat")).toBeInTheDocument();
+        for (const label of ["Overall", "Copilot Chat", "Agents"]) expect(screen.getByText(label)).toBeInTheDocument();
+        expect(within(card("Autopilot")).getByText("No Autopilot activity in the selected period.")).toBeInTheDocument();
         expect(within(card("Top value outcome")).getByText("Faster drafting")).toBeInTheDocument();
         expect(screen.queryByText("Top Cowork task")).not.toBeInTheDocument();
     });
@@ -233,14 +235,14 @@ describe("Cowork weekly trend", () => {
         state.filters = { ...defaultFilters };
         state.tables = [
             [
-                "Licensed",
+                "Copilot Chat",
                 {
-                    columns: [week, "[Licensed]", "[Unlicensed]", "[Agents]", "[All Sessions]", "[Hours]"].map((name) => ({ name })),
+                    columns: [week, "[Copilot Chat]", "[Agents]", "[Cowork]", "[Code]", "[Autopilot]", "[All Sessions]", "[Hours]"].map((name) => ({ name })),
                     rows: [
-                        ["2026-06-01T00:00:00", 3, 1, 2, 10, 1],
-                        ["2026-06-08T00:00:00", 4, 2, 2, 22, 3],
-                        ["2026-06-15T00:00:00", 5, 2, 3, 25, 4],
-                        ["2026-06-22T00:00:00", 1, 1, 1, 3, 0.5],
+                        ["2026-06-01T00:00:00", 3, 2, 1, null, null, 10, 1],
+                        ["2026-06-08T00:00:00", 4, 2, 2, null, null, 22, 3],
+                        ["2026-06-15T00:00:00", 5, 3, 2, null, null, 25, 4],
+                        ["2026-06-22T00:00:00", 1, 1, 1, null, null, 3, 0.5],
                     ],
                 },
             ],

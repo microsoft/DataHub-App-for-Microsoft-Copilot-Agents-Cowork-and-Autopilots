@@ -253,7 +253,7 @@ describe("leaderboard queries", () => {
 
     // The top slices sum the sessions the people list sorts by, for the same people.
     it.each(concentrationQueries)("$name sums its own cohort's sessions per person", ({ cohort, query }) => {
-        expect(query).toContain(`"@Sessions", [${leaderboardMeasures(cohort).sessions}]`);
+        expect(query).toContain(`"@Sessions", ${leaderboardMeasures(cohort).sessions}`);
         expect(query).toContain(`'Chat + Agent Interactions (Audit Logs)'[Audit_UserId]`);
         expect(leaderboardConcentration(cohort, describeOrgAttribute("Department")).query).toContain(
             "'Org Attribute Source'[Value]",
@@ -272,9 +272,9 @@ describe("leaderboard queries", () => {
     // template filled with the wrong ones would rank the wrong sessions.
     it.each(cohortQueries)("$name binds its own cohort's measures", ({ cohort, query }) => {
         const measures = leaderboardMeasures(cohort);
-        expect(query).toContain(`[${measures.users}]`);
-        expect(query).toContain(`[${measures.sessions}]`);
-        expect(query).toContain(`[${measures.perWeek}]`);
+        expect(query).toContain(measures.users);
+        expect(query).toContain(measures.sessions);
+        expect(query).toContain(measures.perWeek);
     });
 
     it.each(everyQuery)("$name leaves Security Copilot out, as the report's page filter does", ({ query }) => {
@@ -317,13 +317,13 @@ describe("leaderboard queries", () => {
             const query = leaderboardSummary(id).query;
             for (const { id: other } of leaderboardCohorts) {
                 if (other === id) continue;
-                expect(query, `cohort "${id}" asks for "${other}"`).not.toContain(`[${leaderboardMeasures(other).sessions}]`);
+                expect(query, `cohort "${id}" asks for "${other}"`).not.toContain(`"${leaderboardSummaryColumns(other).sessions.slice(1, -1)}"`);
             }
         }
     });
 
     it("groups people by whichever org column is chosen", () => {
-        const { query, columnMetadata } = leaderboardPeople("licensed", describeOrgAttribute("Department"));
+        const { query, columnMetadata } = leaderboardPeople("copilot", describeOrgAttribute("Department"));
         expect(query).toContain("'Org Attribute Source'[Value]");
         expect(query).toContain(`'Org Attribute Source'[Attribute] = "Department"`);
         expect(query).not.toContain("[Organization]");

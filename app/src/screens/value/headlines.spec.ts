@@ -122,15 +122,24 @@ describe("agentCoverageHeadline", () => {
     });
 });
 
-const SURFACE_COLUMNS = ["Lens", "Category", "All Tasks", "Licensed Tasks", "Unlicensed Tasks", "Agent Tasks"];
+const SURFACE_COLUMNS = [
+    "Lens",
+    "Category",
+    "All Tasks",
+    "Chat Tasks",
+    "Agent Tasks",
+    "Cowork Tasks",
+    "Code Tasks",
+    "Autopilot Tasks",
+];
 
 describe("surface and model headlines", () => {
     const usage = table(SURFACE_COLUMNS, [
-        ["Surface", "Teams", 600, 500, 100, 20],
-        ["Surface", "Outlook", 300, 280, 20, 0],
-        ["Surface", "Word", 100, 100, 0, 0],
-        ["Model", "GPT-4o", 700, 600, 100, 20],
-        ["Model", "o3", 300, 280, 20, 0],
+        ["Surface", "Teams", 600, 500, 20, 60, 20, 0],
+        ["Surface", "Outlook", 300, 280, 0, 20, 0, 0],
+        ["Surface", "Word", 100, 100, 0, 0, 0, 0],
+        ["Model", "GPT-4o", 700, 600, 20, 70, 10, 0],
+        ["Model", "o3", 300, 280, 0, 20, 0, 0],
     ]);
 
     it("reads each chart's own lens", () => {

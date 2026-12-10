@@ -8,9 +8,10 @@
       "as": "Week"
     },
     {
-      "fold": ["Licensed", "Unlicensed", "Agents"],
+      "fold": ["Copilot Chat", "Agents", "Cowork", "Code", "Autopilot"],
       "as": ["Surface", "Sessions per user"]
-    }
+    },
+    { "filter": "isValid(datum['Sessions per user'])" }
   ],
   "encoding": {
     "x": {
@@ -32,7 +33,7 @@
       "field": "Surface",
       "type": "nominal",
       "title": null,
-      "sort": ["Licensed", "Unlicensed", "Agents"],
+      "sort": ["Copilot Chat", "Agents", "Cowork", "Code", "Autopilot"],
       "legend": { "orient": "top", "direction": "horizontal" }
     }
   },

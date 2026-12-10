@@ -19,6 +19,7 @@ import { formatKpi } from "@/lib/format-kpi";
 import { columnHeat, columnValues, heatRenderer, type HeatDomain } from "@/lib/heat";
 import { toDataTable } from "@/lib/to-data-table";
 import { signalImpact, withTaskDescriptions } from "@/queries/appendix";
+import { usageSource } from "@/lib/optional-modules";
 
 const MINUTES = "Human Equivalent (Minutes)";
 
@@ -93,7 +94,7 @@ function signalColumns(minutesHeat: HeatDomain | undefined): GridColumnDef[] {
         },
         {
             id: "Signal",
-            header: "Signal in the audit log",
+            header: `Signal in ${usageSource()}`,
             width: 176,
             cellRenderer: (value) => <Muted>{breakAfterSlashes(text(value))}</Muted>,
         },

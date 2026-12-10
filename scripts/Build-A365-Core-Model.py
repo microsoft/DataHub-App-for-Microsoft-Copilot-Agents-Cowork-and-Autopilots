@@ -65,7 +65,12 @@ OPTIONAL = {
 }
 OPTIONAL_UNIQUE = {'agent_catalogue': 'agent_schema'}
 FACTS = [name for name, spec in OUTPUTS.items() if spec['kind'] == 'fact']
-DIM_LINKS = {'AgentId': 'a365_agent_dim', 'UseCaseId': 'a365_usecase_dim', 'SpendingPolicyId': 'a365_spending_policy_dim'}
+DIM_LINKS = {'AgentId': 'a365_agent_dim', 'UseCaseId': 'a365_usecase_dim', 'SpendingPolicyId': 'a365_spending_policy_dim',
+             'SubSubCategoryID': 'a365_task_taxonomy_dim'}
+TAXONOMY = 'a365_task_taxonomy_dim'
+# 'Other' and unclassifiable use cases carry no modelled value.
+IS_CLASSIFIED = (f"VAR id = '{TAXONOMY}'[SubSubCategoryID]\nVAR d = LOWER('{TAXONOMY}'[Domain])\n"
+                 "RETURN NOT ISBLANK(id) && id <> \"00.00.00.00\" && NOT d IN {\"other\", \"unclassifiable\", \"unclassified\"}")
 
 
 def tag(*parts):
@@ -122,6 +127,10 @@ def output_tables():
         tables.append(lakehouse_table(name, name, columns, hidden if spec['kind'] == 'fact' else (),
                                       unique=spec['keys'][0] if spec['kind'] == 'dim' else None))
     dates = {'FirstSeen', 'LastSeen'}
+    taxonomy = next(t for t in tables if t['name'] == TAXONOMY)
+    taxonomy['columns'].append({'type': 'calculated', 'name': 'Is Classified', 'dataType': 'boolean',
+                                'expression': IS_CLASSIFIED, 'lineageTag': tag(TAXONOMY, 'Is Classified'),
+                                'summarizeBy': 'none'})
     tables.append(lakehouse_table(PERSON_MAP, PERSON_MAP, [(c, 'date' if c in dates else 'text') for c in PERSON_MAP_COLUMNS],
                                   hidden={'PersonId', 'PeopleHistoricalId', 'UPN_Normalized'}, unique='PersonId'))
     kinds = {'RowCount': 'int', 'MinDate': 'date', 'MaxDate': 'date'}
@@ -184,9 +193,44 @@ def settings_table():
 
 
 def guarded(fact, value):
-    """Blank a result that covers fewer people than the minimum group size."""
-    return (f"VAR n = [Min Group Size Value]\nVAR v = {value}\n"
-            f"RETURN IF(n > 0 && DISTINCTCOUNT('{fact}'[PersonId]) < n, BLANK(), v)")
+    """Blank a result that covers fewer people than the minimum group size.
+
+    Rows without a PersonId come pre-aggregated (and suppressed) by the source, so they aren't re-checked.
+    """
+    return (f"VAR n = [Min Group Size Value]\nVAR v = {value}\nVAR people = DISTINCTCOUNTNOBLANK('{fact}'[PersonId])\n"
+            f"RETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)")
+
+
+def guarded_chain(parts):
+    """Like guarded(), over the first (fact, value) part that isn't blank, checking that part's people."""
+    lines = ['VAR n = [Min Group Size Value]']
+    for i, (fact, value) in enumerate(parts, 1):
+        lines.append(f"VAR v{i} = {value}")
+        lines.append(f"VAR p{i} = DISTINCTCOUNTNOBLANK('{fact}'[PersonId])")
+    pick = lambda prefix: 'SWITCH(TRUE(), ' + ', '.join(
+        f'NOT ISBLANK(v{i}), {prefix}{i}' for i in range(1, len(parts))) + f', {prefix}{len(parts)})'
+    lines += [f'VAR v = {pick("v")}', f'VAR people = {pick("p")}',
+              'RETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)']
+    return '\n'.join(lines)
+
+
+def taxonomy_value(row_table, key, column):
+    return f"LOOKUPVALUE('{TAXONOMY}'[{column}], '{TAXONOMY}'[SubSubCategoryID], '{row_table}'[{key}])"
+
+
+def export_usecase_hours(u, wage=False):
+    """Agent 365 export use cases carry sessions only: sessions x HumanMinutes / 60 x AIMax_AllAgents (x wage).
+
+    Minutes and AI share come from the use-case metadata or, failing that, the task taxonomy.
+    Counting every session as completed makes this an upper bound.
+    """
+    minutes = f"COALESCE(RELATED('a365_usecase_dim'[HumanMinutesPerUseCase]), {taxonomy_value(u, 'UseCaseId', 'HumanMinutesPerUseCase')})"
+    ai_max = f"COALESCE({taxonomy_value(u, 'UseCaseId', 'AIMaxPerUseCase_AllAgents')}, 1)"
+    row = f"'{u}'[UseCaseAttributedSessions] * {minutes} / 60 * {ai_max}"
+    if wage:
+        row += (f"\n    * COALESCE(RELATED('a365_usecase_dim'[HourlyWagePerUseCase]),"
+                f" {taxonomy_value(u, 'UseCaseId', 'HourlyWagePerUseCase')}, [Hourly Rate Value])")
+    return f"SUMX('{u}', {row})"
 
 
 def measure_specs():
@@ -205,11 +249,8 @@ def measure_specs():
         ('Agents', 'Agent Cost', b, f"SUM('{b}'[Cost])", '#,0.00'),
         ('Agents', 'Agent Credits Used', b, f"SUM('{b}'[CreditsUsed])", '#,0'),
         ('Agents', 'Use Case Sessions', u, f"SUM('{u}'[UseCaseAttributedSessions])", '#,0'),
-        ('Agents', 'Use Case Hours Saved', u,
-         f"SUMX('{u}', '{u}'[UseCaseAttributedSessions] * RELATED('a365_usecase_dim'[HumanMinutesPerUseCase])) / 60", '#,0.0'),
-        ('Agents', 'Use Case Value', u,
-         f"SUMX('{u}', '{u}'[UseCaseAttributedSessions] * RELATED('a365_usecase_dim'[HumanMinutesPerUseCase]) / 60\n"
-         f"    * COALESCE(RELATED('a365_usecase_dim'[HourlyWagePerUseCase]), [Hourly Rate Value]))", '#,0'),
+        ('Agents', 'Use Case Hours Saved', u, export_usecase_hours(u), '#,0.0'),
+        ('Agents', 'Use Case Value', u, export_usecase_hours(u, wage=True), '#,0'),
         ('Cowork', 'Cowork Active Users', c, f"CALCULATE(DISTINCTCOUNT('{c}'[PersonId]), '{c}'[Is_active_in_Microsoft_365_Copilot_Cowork] > 0)", '#,0'),
         ('Cowork', 'Cowork Tasks Completed', c, f"SUM('{c}'[Cowork_tasks_completed])", '#,0'),
         ('Cowork', 'Cowork Credits Used', c, f"SUM('{c}'[Cowork_AI_credits_consumed])", '#,0'),
@@ -230,8 +271,64 @@ def measure_specs():
         ('Copilot', 'Copilot Active Days per User per Week', m,
          f"DIVIDE(SUM('{m}'[Total_Copilot_active_days]), COUNTROWS(FILTER(SUMMARIZE('{m}', '{m}'[PersonId], '{m}'[MetricDate]),\n"
          f"    CALCULATE(SUM('{m}'[Total_Copilot_active_days])) > 0)))", '0.0'),
+        *usecase_measure_specs(),
     ]
     return rows
+
+
+def usecase_measure_specs():
+    """Agent 365 use-case measures. Sessions are session x use-case occurrences, not distinct sessions.
+
+    Modelled hours come from the taxonomy. Agents: TaskCompletions x HumanMinutesPerUseCase / 60 x
+    AIMaxPerUseCase_AllAgents; Cowork: SuccessRate x HumanMinutesPerUseCase / 60 x AIMaxPerUseCase_Cowork.
+    Value is hours x HourlyWagePerUseCase. Agent measures use the first source with data: the session-level
+    impact table, then the daily activity view, then the Agent 365 export (a365_agent_usecase_person_day).
+    """
+    av, ai, cu, tx = 'a365_usecase_activity_day', 'a365_agent_impact_session', 'a365_cowork_usecase_day', TAXONOMY
+    u = 'a365_agent_usecase_person_day'
+    hours = (f"'{cu}'[SuccessRate] * RELATED('{tx}'[HumanMinutesPerUseCase]) / 60"
+             f" * RELATED('{tx}'[AIMaxPerUseCase_Cowork])")
+    agent_av = f"'{av}'[SourceDataset] = \"A365CategoryImpact\""
+
+    def agent_hours(table, completions):
+        return (f"'{table}'[{completions}] * RELATED('{tx}'[HumanMinutesPerUseCase]) / 60"
+                f" * RELATED('{tx}'[AIMaxPerUseCase_AllAgents])")
+    wage = f" * RELATED('{tx}'[HourlyWagePerUseCase])"
+    return [
+        ('Use cases', 'Agent Use Case Sessions', [
+            (ai, f"COALESCE(SUM('{ai}'[AgentSessions]), COUNTROWS('{ai}'))"),
+            (u, f"SUM('{u}'[UseCaseAttributedSessions])")], '#,0'),
+        ('Use cases', 'Agent Use Case Users', [
+            (ai, f"DISTINCTCOUNTNOBLANK('{ai}'[PersonId])"),
+            (av, f"CALCULATE(DISTINCTCOUNTNOBLANK('{av}'[PersonId]), {agent_av})"),
+            (u, f"DISTINCTCOUNTNOBLANK('{u}'[PersonId])")], '#,0'),
+        ('Use cases', 'Agent Task Completion Rate', ai,
+         f"COALESCE(DIVIDE(SUM('{ai}'[AgentTaskCompletions]), SUM('{ai}'[AgentTaskEvaluations])),\n"
+         f"    CALCULATE(DIVIDE(SUM('{av}'[TaskCompletions]), SUM('{av}'[TaskEvaluations])), '{av}'[SourceDataset] = \"A365CategoryImpact\"))",
+         '0.0%'),
+        ('Use cases', 'Agent Assisted Hours (Use Cases)', [
+            (ai, f"SUM('{ai}'[AgentAssistedHours])"),
+            (ai, f"SUMX('{ai}', {agent_hours(ai, 'AgentTaskCompletions')})"),
+            (av, f"CALCULATE(SUMX('{av}', {agent_hours(av, 'TaskCompletions')}), {agent_av})"),
+            (u, export_usecase_hours(u))], '#,0.0'),
+        ('Use cases', 'Agent Assisted Value (Use Cases)', [
+            (ai, f"SUM('{ai}'[AgentAssistedValue])"),
+            (ai, f"SUMX('{ai}', {agent_hours(ai, 'AgentTaskCompletions')}{wage})"),
+            (av, f"CALCULATE(SUMX('{av}', {agent_hours(av, 'TaskCompletions')}{wage}), {agent_av})"),
+            (u, export_usecase_hours(u, wage=True))], '#,0'),
+        ('Use cases', 'Cowork Use Case Sessions', cu,
+         f"COALESCE(SUM('{cu}'[UseCaseSessions]), DISTINCTCOUNTNOBLANK('{cu}'[SessionId]))", '#,0'),
+        ('Use cases', 'Cowork Use Case Users', cu, f"DISTINCTCOUNTNOBLANK('{cu}'[PersonId])", '#,0'),
+        ('Use cases', 'Cowork Task Success Rate', cu,
+         f"DIVIDE(SUM('{cu}'[SuccessRate]), COALESCE(SUM('{cu}'[UseCaseSessions]), COUNTROWS('{cu}')))", '0.0%'),
+        ('Use cases', 'Cowork Use Case Credits', cu, f"SUM('{cu}'[UseCaseBillableConsumedQuantity])", '#,0'),
+        ('Use cases', 'Cowork Use Case Cost', cu, f"SUM('{cu}'[UseCaseCostInUSD])", '#,0.00'),
+        ('Use cases', 'Cowork Assisted Hours (Use Cases)', cu, f"SUMX('{cu}', {hours})", '#,0.0'),
+        ('Use cases', 'Cowork Assisted Value (Use Cases)', cu,
+         f"SUMX('{cu}', {hours} * RELATED('{tx}'[HourlyWagePerUseCase]))", '#,0'),
+        ('Use cases', 'Use Case Completion Rate', av,
+         f"DIVIDE(SUM('{av}'[TaskCompletions]), SUM('{av}'[TaskEvaluations]))", '0.0%'),
+    ]
 
 
 def ratio_specs():
@@ -244,6 +341,10 @@ def ratio_specs():
         ('Agents', 'Hours Saved per Use Case Session', 'DIVIDE([Use Case Hours Saved], [Use Case Sessions])', '#,0.00'),
         ('Cowork', 'Cowork Tasks per User', 'DIVIDE([Cowork Tasks Completed], [Cowork Active Users])', '#,0.0'),
         ('Cowork', 'Cowork Cost per Task', 'DIVIDE([Cowork Cost], [Cowork Tasks Completed])', '#,0.00'),
+        ('Use cases', 'Cowork Cost per Use Case Session',
+         'DIVIDE([Cowork Use Case Cost], [Cowork Use Case Sessions])', '#,0.000'),
+        ('Use cases', 'Cowork Hours Saved per Use Case Session',
+         'DIVIDE([Cowork Assisted Hours (Use Cases)], [Cowork Use Case Sessions])', '#,0.00'),
         ('Consumption', 'Credits per User', 'DIVIDE([Credits Used], [Credit Users])', '#,0'),
         ('Consumption', 'Cost per Credit User', 'DIVIDE([Credits Cost (USD)], [Credit Users])', '#,0.00'),
         ('GitHub', 'GitHub Cost per User', 'DIVIDE([GitHub Copilot Cost], [GitHub Copilot Users])', '#,0.00'),
@@ -310,8 +411,10 @@ def measures_table():
         {'name': 'Hourly Rate Value', 'expression': f"COALESCE(MAX('{SETTINGS}'[HourlyRate]), 0)", 'formatString': '#,0.00',
          'isHidden': True},
     ]
-    for folder, name, fact, value, fmt in measure_specs():
-        measures.append({'name': name, 'expression': guarded(fact, value), 'formatString': fmt, 'displayFolder': folder})
+    for spec in measure_specs():
+        folder, name, fact, fmt = spec[0], spec[1], spec[2], spec[-1]
+        expression = guarded_chain(fact) if isinstance(fact, list) else guarded(fact, spec[3])
+        measures.append({'name': name, 'expression': expression, 'formatString': fmt, 'displayFolder': folder})
     measures += [{'name': name, 'expression': value, 'formatString': fmt, 'displayFolder': folder}
                  for folder, name, value, fmt in ratio_specs()]
     measures += stage_measures()

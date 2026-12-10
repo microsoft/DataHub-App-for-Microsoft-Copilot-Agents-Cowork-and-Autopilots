@@ -166,10 +166,10 @@ describe("surface usage renders", () => {
         );
     });
 
-    // Null task counts are real — a surface with no unlicensed use plots no bar,
+    // Null task counts are real — a surface with no Autopilot use plots no bar,
     // so the expected count is only the rows that actually carry a number.
     it("has at least one null cohort value, so the null path is exercised", () => {
-        const hasNull = usageRows.some((row) => row["[Unlicensed Tasks]"] === null);
+        const hasNull = usageRows.some((row) => row["[Autopilot Tasks]"] === null);
         expect(hasNull).toBe(true);
     });
 });

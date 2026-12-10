@@ -1,9 +1,11 @@
 EVALUATE
 SUMMARIZECOLUMNS(
     'Chat + Agent Interactions (Audit Logs)'[WeekStart],
-    "Licensed", [Observed Licensed Sessions per User],
-    "Unlicensed", [Observed Unlicensed Sessions per User],
+    "Copilot Chat", CALCULATE([Observed Sessions per User], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Copilot")),
     "Agents", [Observed Agent Sessions per User],
+    "Cowork", [Observed Cowork Sessions per User],
+    "Code", CALCULATE([Observed Sessions per User], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Code")),
+    "Autopilot", CALCULATE([Observed Sessions per User], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Autopilot")),
     "All Sessions", [Observed Sessions],
     "Hours", [Expert Equivalent Hours]
 )

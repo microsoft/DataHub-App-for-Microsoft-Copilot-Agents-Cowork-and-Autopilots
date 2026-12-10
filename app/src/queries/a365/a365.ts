@@ -19,6 +19,9 @@ import stagesSpec from "./stages.json";
 import summaryQuery from "./summary.dax?raw";
 import topAgentsQuery from "./top-agents.dax?raw";
 import topAgentsSpec from "./top-agents.json";
+import useCaseDetailQuery from "./use-case-detail.dax?raw";
+import useCaseDomainsQuery from "./use-case-domains.dax?raw";
+import useCaseDomainsSpec from "./use-case-domains.json";
 import useCasesQuery from "./use-cases.dax?raw";
 import useCasesSpec from "./use-cases.json";
 import weeklyQuery from "./weekly.dax?raw";
@@ -108,6 +111,41 @@ const useCasesColumns: ColumnMetadataMap = {
 /** The fifteen agent use cases with the most sessions. */
 export function a365UseCases() {
     return { connection, filters, query: useCasesQuery, columnMetadata: useCasesColumns, vegaLiteSpec: useCasesSpec as VisualizationSpec };
+}
+
+const useCaseDomainsColumns: ColumnMetadataMap = {
+    "[Domain]": column("Domain", "Domain"),
+    "[Source]": column("Source", "Source"),
+    "[Sessions]": column("Sessions", "Use-case sessions", FORMAT_WHOLE),
+};
+
+/** Agent and Cowork use-case sessions by taxonomy domain. */
+export function a365UseCaseDomains() {
+    return {
+        connection,
+        filters,
+        query: useCaseDomainsQuery,
+        columnMetadata: useCaseDomainsColumns,
+        vegaLiteSpec: useCaseDomainsSpec as VisualizationSpec,
+    };
+}
+
+const useCaseDetailColumns: ColumnMetadataMap = {
+    "[Use Case]": column("Use Case", "Use case"),
+    "[Domain]": column("Domain", "Domain"),
+    "[Category]": column("Category", "Category"),
+    "[Agent Sessions]": column("Agent Sessions", "Agent sessions", FORMAT_WHOLE),
+    "[Agent Completion]": column("Agent Completion", "Agent completion", FORMAT_PERCENT),
+    "[Cowork Sessions]": column("Cowork Sessions", "Cowork sessions", FORMAT_WHOLE),
+    "[Cowork Success]": column("Cowork Success", "Cowork success", FORMAT_PERCENT),
+    "[Cowork Cost]": column("Cowork Cost", "Cowork cost (USD)", FORMAT_MONEY),
+    "[Hours]": column("Hours", "Modelled hours", FORMAT_HOURS),
+    "[Value]": column("Value", "Modelled value", FORMAT_MONEY),
+};
+
+/** The twenty-five busiest use cases across agents and Cowork, with completion, cost and modelled value. */
+export function a365UseCaseDetail() {
+    return { connection, filters, query: useCaseDetailQuery, columnMetadata: useCaseDetailColumns };
 }
 
 const creditsByServiceColumns: ColumnMetadataMap = {

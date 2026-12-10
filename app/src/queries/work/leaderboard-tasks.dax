@@ -15,9 +15,9 @@ SUMMARIZECOLUMNS(
             NOT CONTAINSSTRING('Chat + Agent Interactions (Audit Logs)'[AppHost], "SecurityCopilot")
         )
     ),
-    "Active Users", [__USERS__],
-    "Sessions", [__SESSIONS__],
-    "Sessions Per User Per Week", [__PER_WEEK__]
+    "Active Users", __USERS__,
+    "Sessions", __SESSIONS__,
+    "Sessions Per User Per Week", __PER_WEEK__
 )
 ORDER BY
     [Is Grand Total] DESC,

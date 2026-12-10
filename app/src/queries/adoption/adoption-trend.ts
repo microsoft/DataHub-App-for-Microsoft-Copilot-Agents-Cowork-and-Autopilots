@@ -23,6 +23,9 @@ export const POLICY_MEMBERS = "Policy members";
 /** A Monday: the audit log's weeks run Monday to Sunday. */
 export const AUDIT_WEEK_ANCHOR = "2023-01-02";
 
+/** The products the trend compares, one line each, in legend order. */
+export const PRODUCT_SERIES = ["Copilot Chat", "Agents", "Cowork", "Code", "Autopilot"];
+
 const weekColumn: ColumnMetadataMap = {
     "Chat + Agent Interactions (Audit Logs)[WeekStart]": {
         name: TREND_WEEK,
@@ -33,9 +36,9 @@ const weekColumn: ColumnMetadataMap = {
 
 const columnMetadata: ColumnMetadataMap = {
     ...weekColumn,
-    "[Licensed]": { name: "Licensed", displayName: "Licensed", format: FORMAT_RATE },
-    "[Unlicensed]": { name: "Unlicensed", displayName: "Unlicensed", format: FORMAT_RATE },
-    "[Agents]": { name: "Agents", displayName: "Agents", format: FORMAT_RATE },
+    ...Object.fromEntries(
+        PRODUCT_SERIES.map((name) => [`[${name}]`, { name, displayName: name, format: FORMAT_RATE }]),
+    ),
     "[All Sessions]": { name: "All Sessions", displayName: "Sessions", format: FORMAT_WHOLE },
     "[Hours]": { name: "Hours", displayName: "Expert-equivalent hours", format: FORMAT_HOURS },
 };
@@ -69,7 +72,7 @@ interface Series {
 
 const seriesByMeasure: Record<Exclude<AdoptionTrendMeasure, "users">, Series> = {
     sessionsPerUser: {
-        fields: ["Licensed", "Unlicensed", "Agents"],
+        fields: PRODUCT_SERIES,
         axisTitle: "Sessions per user",
         format: ".2f",
     },
@@ -91,7 +94,7 @@ function coworkSeries(measure: AdoptionTrendMeasure, population: boolean): Serie
 
 interface AdoptionTrendParams {
     /**
-     * Which series to plot. `sessionsPerUser` compares the three surfaces, or
+     * Which series to plot. `sessionsPerUser` compares the products, or
      * under Cowork is Cowork's own; `users` is the people using Cowork; the
      * others show a single total line. Defaults to `sessionsPerUser`.
      */

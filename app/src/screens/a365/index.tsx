@@ -27,6 +27,8 @@ import {
     a365Stages,
     a365Summary,
     a365TopAgents,
+    a365UseCaseDetail,
+    a365UseCaseDomains,
     a365UseCases,
     a365Weekly,
 } from "@/queries/a365";
@@ -38,6 +40,8 @@ const TOP_AGENTS = a365TopAgents();
 const BY_ORG = a365ByOrg();
 const STAGES = a365Stages();
 const USE_CASES = a365UseCases();
+const USE_CASE_DOMAINS = a365UseCaseDomains();
+const USE_CASE_DETAIL = a365UseCaseDetail();
 const CREDITS = a365CreditsByService();
 const POLICIES = a365Policies();
 const SOURCES = a365Sources();
@@ -187,23 +191,73 @@ function AgentsStage() {
     );
 }
 
+const USE_CASE_COLUMNS: GridColumnDef[] = [
+    { id: "Use Case", header: "Use case", width: 240 },
+    { id: "Domain", header: "Domain", width: 160 },
+    { id: "Category", header: "Category", width: 180 },
+    { id: "Agent Sessions", header: "Agent sessions", width: 116, numericStyling: true, cellRenderer: formatCell("whole") },
+    { id: "Agent Completion", header: "Agent completion", width: 120, numericStyling: true, cellRenderer: formatCell("percent") },
+    { id: "Cowork Sessions", header: "Cowork sessions", width: 120, numericStyling: true, cellRenderer: formatCell("whole") },
+    { id: "Cowork Success", header: "Cowork success", width: 116, numericStyling: true, cellRenderer: formatCell("percent") },
+    { id: "Cowork Cost", header: "Cowork cost", width: 108, numericStyling: true, cellRenderer: formatCell("money") },
+    { id: "Hours", header: "Modelled hours", width: 120, numericStyling: true, cellRenderer: formatCell("hours") },
+    { id: "Value", header: "Modelled value", width: 120, numericStyling: true, cellRenderer: formatCell("money") },
+];
+
+/**
+ * Use cases from the Agent 365 use-case exports, classified by the task taxonomy.
+ * Falls back to the older agent use-case table when those exports aren't loaded.
+ */
 function ValueStage() {
-    const useCases = useTableQuery(USE_CASES);
+    const domains = useTableQuery(USE_CASE_DOMAINS);
+    const detail = useTableQuery(USE_CASE_DETAIL);
+    const legacy = useTableQuery(USE_CASES);
+    const { theme } = useThemeContext();
+    const noTaxonomy = !domains.isLoading && (domains.error !== undefined || (domains.table?.rows.length ?? 0) === 0);
+    if (noTaxonomy) {
+        return (
+            <Section
+                id={stageAnchor("a365-value")}
+                title="Value by use case"
+                description="Agent sessions by use case, from the Agent 365 export. Hours saved and value show when the export includes minutes per use case."
+            >
+                <ChartPanel
+                    result={legacy}
+                    spec={USE_CASES.vegaLiteSpec}
+                    height={480}
+                    title="Sessions by use case"
+                    subtitle="The fifteen busiest; hover for hours saved"
+                    emptyTitle="No use cases in the export"
+                    emptyDescription={EMPTY}
+                />
+            </Section>
+        );
+    }
     return (
         <Section
             id={stageAnchor("a365-value")}
-            title="Value by use case"
-            description="Agent sessions by use case, from the Agent 365 export. Hours saved and value show when the export includes minutes per use case."
+            title="Use cases"
+            description="What agents and Cowork are used for, by task taxonomy. Sessions count each use case in a session. Hours and value are modelled estimates, not realised savings."
         >
             <ChartPanel
-                result={useCases}
-                spec={USE_CASES.vegaLiteSpec}
-                height={480}
-                title="Sessions by use case"
-                subtitle="The fifteen busiest; hover for hours saved"
+                result={domains}
+                spec={USE_CASE_DOMAINS.vegaLiteSpec}
+                height={420}
+                title="Use-case sessions by domain"
+                subtitle="Agents and Cowork"
                 emptyTitle="No use cases in the export"
                 emptyDescription={EMPTY}
             />
+            <Panel result={detail} height={gridHeight(detail.table?.rows.length ?? 10)} emptyTitle="No use cases in the export" emptyDescription={EMPTY}>
+                {(table) => (
+                    <DataGrid
+                        columns={USE_CASE_COLUMNS}
+                        data={table}
+                        theme={theme}
+                        header={{ title: "Top use cases", subtitle: "Completion, Cowork cost and modelled value; Other carries no value" }}
+                    />
+                )}
+            </Panel>
         </Section>
     );
 }

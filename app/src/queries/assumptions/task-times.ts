@@ -9,9 +9,10 @@ import type { QueryTable } from "@microsoft/fabric-app-data";
 import { addQueryDefinitions, daxString } from "@/lib/dax-filters";
 import { ORG_ATTRIBUTE_TABLE, rebindOrgAttributeReferences } from "@/lib/org-attribute";
 import { readNumber, readText, toRecords } from "@/lib/summary-row";
+import { vivaUsageOn } from "@/lib/optional-modules";
 import { daxNumber } from "../consumption/commercial-terms";
 import { connection } from "../shared";
-import { HOURS_MEASURES } from "./hours-measures";
+import { A365_EXPERT_EQUIVALENT_HOURS, HOURS_MEASURES } from "./hours-measures";
 import taskTimesQuery from "./task-times.dax?raw";
 
 /** How long one unit of a task would take someone without Copilot, in minutes, for each effort scenario. */
@@ -126,9 +127,15 @@ export function withTaskTimes(query: string, overrides: readonly TaskTimeOverrid
     references(query).forEach(visit);
     if (wanted.size === 0) return query;
 
+    const viva = vivaUsageOn();
     const bridgeBound = query.includes(`'${ORG_ATTRIBUTE_TABLE}'[Attribute]`);
     const definitions = HOURS_MEASURES.filter((measure) => wanted.has(measure.name)).map((measure) => {
-        const expression = measure === ROOT ? rootWithMinutes(overrideMinutes(saved)) : measure.expression;
+        const expression =
+            measure === ROOT
+                ? rootWithMinutes(overrideMinutes(saved))
+                : viva && measure.name === "Expert Equivalent Hours"
+                  ? A365_EXPERT_EQUIVALENT_HOURS
+                  : measure.expression;
         const bound = bridgeBound ? rebindOrgAttributeReferences(expression) : expression;
         return `MEASURE ${quoteTable(measure.table)}[${measure.name}] =\n${bound.replace(/^\n|\s+$/g, "")}`;
     });

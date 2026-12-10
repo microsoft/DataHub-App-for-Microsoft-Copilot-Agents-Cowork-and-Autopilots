@@ -2,16 +2,18 @@ EVALUATE
 FILTER(
     SUMMARIZECOLUMNS(
         'Chat + Agent Org Data'[Organization],
-        "Licensed Active", [Active Licensed Users (Verified Inventory)],
-        "Licensed Inactive", [Inactive Licensed Users (Filter-Aware)],
-        "Unlicensed Active", [Active Unlicensed Users (Verified Inventory)],
-        "Unlicensed Inactive", [Inactive Unlicensed Users (Filter-Aware)],
         "All Active", [All Active Users],
         "All Inactive", [Inactive Users (Filter-Aware)],
+        "Chat Active", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Copilot")),
+        "Chat NotUsing", MAX(0, [All Active Users] - CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Copilot"))),
         "Agent Active", [Active Agent Users],
         "Agent NotUsing", [Using Copilot / Not Using Agents],
         "Cowork Active", [Cowork Users],
-        "Cowork NotUsing", MAX(0, [All Active Users] - [Cowork Users])
+        "Cowork NotUsing", MAX(0, [All Active Users] - [Cowork Users]),
+        "Code Active", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Code")),
+        "Code NotUsing", MAX(0, [All Active Users] - CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Code"))),
+        "Autopilot Active", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Autopilot")),
+        "Autopilot NotUsing", MAX(0, [All Active Users] - CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Autopilot")))
     ),
     NOT ISBLANK('Chat + Agent Org Data'[Organization])
 )

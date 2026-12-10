@@ -1,0 +1,16 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+  "width": "container",
+  "height": "container",
+  "mark": { "type": "bar" },
+  "encoding": {
+    "y": { "field": "Domain", "type": "nominal", "title": null, "sort": "-x", "axis": { "labelLimit": 240 } },
+    "x": { "field": "Sessions", "type": "quantitative", "title": "Use-case sessions", "stack": "zero" },
+    "color": { "field": "Source", "type": "nominal", "title": "Source" },
+    "tooltip": [
+      { "field": "Domain", "type": "nominal", "title": "Domain" },
+      { "field": "Source", "type": "nominal", "title": "Source" },
+      { "field": "Sessions", "type": "quantitative", "title": "Use-case sessions", "format": ",.0f" }
+    ]
+  }
+}

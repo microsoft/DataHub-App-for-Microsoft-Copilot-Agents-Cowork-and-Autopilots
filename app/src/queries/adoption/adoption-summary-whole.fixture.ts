@@ -6,8 +6,8 @@
 //-----------------------------------------------------------------------
 
 /**
- * The Adoption summary as one query, exactly as rc.1 (465de3b) asked it
- * before the split: the tests prove the two parts the app now asks against it.
+ * The Adoption summary as one query, with every product's columns: the
+ * tests prove the two parts the app asks against it.
  */
 export const WHOLE_ADOPTION_SUMMARY = [
     "EVALUATE",
@@ -17,16 +17,18 @@ export const WHOLE_ADOPTION_SUMMARY = [
     '    "Overall SPUW", [Observed Sessions per User per Week],',
     '    "Overall Hours Wk", [Expert Equivalent Hours Per Week],',
     '    "Overall Top Outcome", [Top Value Outcome],',
-    '    "Licensed Users", [Active Licensed Users],',
-    '    "Licensed SPUW", [Observed Licensed Sessions per User per Week],',
-    '    "Unlicensed Users", [Active Unlicensed Users],',
-    '    "Unlicensed SPUW", [Observed Unlicensed Sessions per User per Week],',
+    "    \"Chat Users\", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = \"Copilot\")),",
+    "    \"Chat SPUW\", CALCULATE([Observed Sessions per User per Week], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = \"Copilot\")),",
     '    "Agent Users", [Active Agent Users],',
     '    "Agent SPUW", [Observed Agent Sessions per User per Week],',
     '    "Cowork Users", [Cowork Users],',
     '    "Cowork SPUW", [Observed Cowork Sessions per User per Week],',
     '    "Cowork Hours Wk", [Cowork Expert Equivalent Hours Per Week],',
-    '    "Cowork Top Outcome", [Cowork Top Value Outcome]',
+    '    "Cowork Top Outcome", [Cowork Top Value Outcome],',
+    "    \"Code Users\", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = \"Code\")),",
+    "    \"Code SPUW\", CALCULATE([Observed Sessions per User per Week], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = \"Code\")),",
+    "    \"Autopilot SPUW\", CALCULATE([Observed Sessions per User per Week], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = \"Autopilot\")),",
+    "    \"Autopilot Users\", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = \"Autopilot\"))",
     ")",
     "",
 ].join("\n");
@@ -36,10 +38,10 @@ export function lf(text: string): string {
     return text.replace(/\r\n/g, "\n");
 }
 
-/** One column of the ROW, as `"Name", [Measure]`, wherever the query puts the ROW. */
-const COLUMN = /^ {4}("[^"]+", \[[^\]]+\]),?$/;
+/** One column of the ROW, as `"Name", expression`, wherever the query puts the ROW. */
+const COLUMN = /^ {4}("[^"]+", .+?),?$/;
 
-export const isSpuw = (column: string) => / SPUW", \[/.test(column);
+export const isSpuw = (column: string) => / SPUW", /.test(column);
 
 /** The query's columns, in order, each as its line has it. */
 export function columns(query: string): string[] {
@@ -55,7 +57,7 @@ export function frame(query: string): string[] {
         .filter((line) => !COLUMN.test(line));
 }
 
-/** The query with the five SPUW columns' lines taken out; none of them is the ROW's last. */
+/** The query with the six SPUW columns' lines taken out; none of them is the ROW's last. */
 export function withoutSpuw(query: string): string {
-    return lf(query).replace(/^ {4}"[^"]+ SPUW", \[[^\]]+\],\n/gm, "");
+    return lf(query).replace(/^ {4}"[^"]+ SPUW", .+,\n/gm, "");
 }

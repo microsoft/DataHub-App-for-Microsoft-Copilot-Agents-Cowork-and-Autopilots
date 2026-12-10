@@ -6,6 +6,7 @@
 //-----------------------------------------------------------------------
 
 import type { VisualizationSpec } from "@microsoft/fabric-visuals";
+import type { Product } from "@/lib/filters";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { connection, FORMAT_WHOLE } from "../shared";
 import coworkQuery from "./activation-by-org-cowork.dax?raw";
@@ -19,41 +20,46 @@ const columnMetadata: ColumnMetadataMap = {
         name: ORGANIZATION_COLUMN,
         displayName: "Organization",
     },
-    "[Licensed Active]": { name: "Licensed Active", displayName: "Active licensed users", format: FORMAT_WHOLE },
-    "[Licensed Inactive]": { name: "Licensed Inactive", displayName: "Inactive licensed users", format: FORMAT_WHOLE },
-    "[Unlicensed Active]": { name: "Unlicensed Active", displayName: "Active unlicensed users", format: FORMAT_WHOLE },
-    "[Unlicensed Inactive]": { name: "Unlicensed Inactive", displayName: "Inactive unlicensed users", format: FORMAT_WHOLE },
     "[All Active]": { name: "All Active", displayName: "Active users", format: FORMAT_WHOLE },
     "[All Inactive]": { name: "All Inactive", displayName: "Inactive users", format: FORMAT_WHOLE },
     "[Agent Active]": { name: "Agent Active", displayName: "Users with agent activity", format: FORMAT_WHOLE },
     "[Agent NotUsing]": { name: "Agent NotUsing", displayName: "Not using agents", format: FORMAT_WHOLE },
     "[Cowork Active]": { name: "Cowork Active", displayName: "Users with Cowork activity", format: FORMAT_WHOLE },
     "[Cowork NotUsing]": { name: "Cowork NotUsing", displayName: "Not using Cowork", format: FORMAT_WHOLE },
+    "[Chat Active]": { name: "Chat Active", displayName: "Users with Copilot Chat activity", format: FORMAT_WHOLE },
+    "[Chat NotUsing]": { name: "Chat NotUsing", displayName: "Active users not using Copilot Chat", format: FORMAT_WHOLE },
+    "[Code Active]": { name: "Code Active", displayName: "Users with Code activity", format: FORMAT_WHOLE },
+    "[Code NotUsing]": { name: "Code NotUsing", displayName: "Active users not using Code", format: FORMAT_WHOLE },
+    "[Autopilot Active]": { name: "Autopilot Active", displayName: "Users with Autopilot activity", format: FORMAT_WHOLE },
+    "[Autopilot NotUsing]": { name: "Autopilot NotUsing", displayName: "Active users not using Autopilot", format: FORMAT_WHOLE },
 };
 
-/** The five activation cohorts the app breaks organizations down by. */
-export type ActivationCohort = "licensed" | "unlicensed" | "all" | "agents" | "cowork";
+/** The activation cohorts the app breaks organizations down by: everyone, or one product. */
+export type ActivationCohort = "all" | Product;
 
 /** Every count column; each adds up across organizations. */
 export const ACTIVATION_COUNT_COLUMNS = [
-    "Licensed Active",
-    "Licensed Inactive",
-    "Unlicensed Active",
-    "Unlicensed Inactive",
     "All Active",
     "All Inactive",
+    "Chat Active",
+    "Chat NotUsing",
     "Agent Active",
     "Agent NotUsing",
     "Cowork Active",
     "Cowork NotUsing",
+    "Code Active",
+    "Code NotUsing",
+    "Autopilot Active",
+    "Autopilot NotUsing",
 ] as const;
 
 const fieldsByCohort: Record<ActivationCohort, { active: string; inactive: string }> = {
-    licensed: { active: "Licensed Active", inactive: "Licensed Inactive" },
-    unlicensed: { active: "Unlicensed Active", inactive: "Unlicensed Inactive" },
     all: { active: "All Active", inactive: "All Inactive" },
+    copilot: { active: "Chat Active", inactive: "Chat NotUsing" },
     agents: { active: "Agent Active", inactive: "Agent NotUsing" },
     cowork: { active: "Cowork Active", inactive: "Cowork NotUsing" },
+    code: { active: "Code Active", inactive: "Code NotUsing" },
+    autopilot: { active: "Autopilot Active", inactive: "Autopilot NotUsing" },
 };
 
 const coworkColumnMetadata: ColumnMetadataMap = {
@@ -81,7 +87,7 @@ interface ActivationByOrgParams {
 
 /**
  * Active versus inactive users per organization, drawn as a diverging bar so
- * the two halves share a baseline. One query serves all five cohorts; the
+ * the two halves share a baseline. One query serves every cohort; the
  * cohort parameter only selects which columns the spec binds to. Every
  * organization comes back, so the screen can rank the cohort's own active
  * users and fold the rest into Other; the spec draws rows in the order given.

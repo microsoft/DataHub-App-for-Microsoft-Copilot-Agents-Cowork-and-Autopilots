@@ -159,7 +159,7 @@ describe("unshownActivity", () => {
     const activity = (audience: FilterState["audience"]) => ({ ...defaultFilters, audience });
 
     it("names an Activity the stage has no card for", () => {
-        expect(unshownActivity(activity("copilot"), BOTH, SHOWN)).toBe("Copilot chat");
+        expect(unshownActivity(activity("copilot"), BOTH, SHOWN)).toBe("Copilot Chat");
         expect(unshownActivity(activity("cowork"), BOTH, SHOWN)).toBe("Cowork");
     });
 

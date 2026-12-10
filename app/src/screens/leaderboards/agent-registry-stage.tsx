@@ -39,6 +39,7 @@ import {
 } from "@/queries/agents";
 import { AGENT_USAGE_HEADLINE } from "./headlines";
 import { AgentSpotlightCards } from "./agent-spotlight-cards";
+import { usageSource, usageSourceSentence } from "@/lib/optional-modules";
 
 const SMALL = "text-[length:var(--text-200)] leading-200";
 const BODY = "text-[length:var(--text-300)] leading-300";
@@ -130,7 +131,7 @@ function describe(entry: AgentEntry): { text: string; supplied: boolean } {
     return entry.inRegistry
         ? { text: "The registry has no description for this agent.", supplied: false }
         : {
-              text: "No registry entry matches this agent, so there's no description to show. Its name and usage come from the audit log.",
+              text: `No registry entry matches this agent, so there's no description to show. Its name and usage come from ${usageSource()}.`,
               supplied: false,
           };
 }
@@ -428,8 +429,8 @@ function AgentLeaderboard({ registry }: { registry: boolean }) {
                 title="No agents to rank"
                 description={
                     registry
-                        ? "Neither the registry nor the audit log has an agent in this selection. Clear a filter, or check that the registry ingestion has run."
-                        : "The audit log has no agent use in this selection. Clear a filter to widen it."
+                        ? `Neither the registry nor ${usageSource()} has an agent in this selection. Clear a filter, or check that the registry ingestion has run.`
+                        : `${usageSourceSentence()} has no agent use in this selection. Clear a filter to widen it.`
                 }
             />
         );
@@ -482,7 +483,7 @@ function AgentLeaderboard({ registry }: { registry: boolean }) {
  * know are listed by their audit-log names. Where every registered agent sits
  * in its lifecycle, who owns it and who can reach it is Governance's story.
  *
- * Each session is Copilot chat, an agent or Cowork, never two, so Activity
+ * Each session belongs to one product, so Activity
  * set to Copilot chat or Cowork leaves no agents: the stage says so instead
  * of running its queries.
  */
@@ -524,7 +525,7 @@ export function AgentRegistryStage() {
             {otherActivity ? (
                 <QueryEmpty
                     title={`No agents under Activity: ${otherActivity}`}
-                    description="Each session counts as Copilot chat, an agent or Cowork, never two. Set Activity to All or Agents to see agents."
+                    description="Each session counts under one product only. Set Activity to All or Agents to see agents."
                 />
             ) : (
                 <>
@@ -582,7 +583,7 @@ export function AgentRegistryStage() {
                             <QueryEmpty
                                 className="h-full"
                                 title="No agent sessions"
-                                description="The audit log records no agent use in this period."
+                                description={`${usageSourceSentence()} records no agent use in this period.`}
                             />
                         ) : (
                             <Headlined text={usageHeadline}>
@@ -593,7 +594,7 @@ export function AgentRegistryStage() {
                                     theme={theme}
                                     header={{
                                         title: "Most-used agents",
-                                        subtitle: "Sessions per agent, as the audit log names them",
+                                        subtitle: `Sessions per agent, as ${usageSource()} names them`,
                                     }}
                                 />
                             </Headlined>

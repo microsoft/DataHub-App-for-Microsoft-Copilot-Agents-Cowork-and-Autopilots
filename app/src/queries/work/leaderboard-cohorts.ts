@@ -5,13 +5,15 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
-/**
- * The report's Leaderboard bookmarks. Unlike the Work cohorts they count
- * sessions rather than tasks, and add Cowork: sessions in the Cowork surface.
- */
-export type LeaderboardCohort = "all" | "licensed" | "unlicensed" | "agents" | "cowork";
+import { productMeasure, type Product } from "@/lib/filters";
 
-/** The measures one cohort's tables and cards bind to, as the report binds them. */
+/**
+ * The Leaderboard's cohorts: everyone, or one product. They count sessions
+ * rather than tasks.
+ */
+export type LeaderboardCohort = "all" | Product;
+
+/** The DAX expressions one cohort's tables and cards bind to. */
 export interface LeaderboardMeasures {
     users: string;
     sessions: string;
@@ -23,53 +25,39 @@ interface CohortDefinition {
     id: LeaderboardCohort;
     label: string;
     measures: LeaderboardMeasures;
-    /** Prefixes this cohort's columns in the summary query: `[Licensed Users]`, `[Licensed Sessions]`… */
+    /** Prefixes this cohort's columns in the summary query: `[Chat Users]`, `[Chat Sessions]`… */
     summaryPrefix: string;
 }
 
+const EVERYONE: LeaderboardMeasures = {
+    users: "[All Active Users]",
+    sessions: "[Observed Sessions]",
+    perUser: "[Observed Sessions per User]",
+    perWeek: "[Observed Sessions per User per Week]",
+};
+
+/** Everyone's measures narrowed to one product's activity. */
+function forProduct(product: Product): LeaderboardMeasures {
+    return {
+        users: productMeasure(EVERYONE.users, product),
+        sessions: productMeasure(EVERYONE.sessions, product),
+        perUser: productMeasure(EVERYONE.perUser, product),
+        perWeek: productMeasure(EVERYONE.perWeek, product),
+    };
+}
+
 const definitions: readonly CohortDefinition[] = [
-    {
-        id: "all",
-        label: "Everyone",
-        summaryPrefix: "All",
-        measures: {
-            users: "All Active Users",
-            sessions: "Observed Sessions",
-            perUser: "Observed Sessions per User",
-            perWeek: "Observed Sessions per User per Week",
-        },
-    },
-    {
-        id: "licensed",
-        label: "Licensed",
-        summaryPrefix: "Licensed",
-        measures: {
-            users: "Active Licensed Users",
-            sessions: "Observed Licensed Sessions",
-            perUser: "Observed Licensed Sessions per User",
-            perWeek: "Observed Licensed Sessions per User per Week",
-        },
-    },
-    {
-        id: "unlicensed",
-        label: "Unlicensed",
-        summaryPrefix: "Unlicensed",
-        measures: {
-            users: "Active Unlicensed Users",
-            sessions: "Observed Unlicensed Sessions",
-            perUser: "Observed Unlicensed Sessions per User",
-            perWeek: "Observed Unlicensed Sessions per User per Week",
-        },
-    },
+    { id: "all", label: "Everyone", summaryPrefix: "All", measures: EVERYONE },
+    { id: "copilot", label: "Copilot Chat", summaryPrefix: "Chat", measures: forProduct("copilot") },
     {
         id: "agents",
         label: "Agents",
         summaryPrefix: "Agent",
         measures: {
-            users: "Active Agent Users",
-            sessions: "Observed Agent Sessions",
-            perUser: "Observed Agent Sessions per User",
-            perWeek: "Observed Agent Sessions per User per Week",
+            users: "[Active Agent Users]",
+            sessions: "[Observed Agent Sessions]",
+            perUser: "[Observed Agent Sessions per User]",
+            perWeek: "[Observed Agent Sessions per User per Week]",
         },
     },
     {
@@ -77,12 +65,14 @@ const definitions: readonly CohortDefinition[] = [
         label: "Cowork",
         summaryPrefix: "Cowork",
         measures: {
-            users: "Cowork Users",
-            sessions: "Observed Cowork Sessions",
-            perUser: "Observed Cowork Sessions per User",
-            perWeek: "Observed Cowork Sessions per User per Week",
+            users: "[Cowork Users]",
+            sessions: "[Observed Cowork Sessions]",
+            perUser: "[Observed Cowork Sessions per User]",
+            perWeek: "[Observed Cowork Sessions per User per Week]",
         },
     },
+    { id: "code", label: "Code", summaryPrefix: "Code", measures: forProduct("code") },
+    { id: "autopilot", label: "Autopilot", summaryPrefix: "Autopilot", measures: forProduct("autopilot") },
 ];
 
 const byId = new Map(definitions.map((definition) => [definition.id, definition]));
@@ -93,7 +83,7 @@ function definition(cohort: LeaderboardCohort): CohortDefinition {
     return found;
 }
 
-/** The five leaderboard cohorts, in reading order. */
+/** The leaderboard cohorts, in reading order. */
 export const leaderboardCohorts: { id: LeaderboardCohort; label: string }[] = definitions.map(({ id, label }) => ({
     id,
     label,
@@ -116,7 +106,7 @@ export function leaderboardSummaryColumns(cohort: LeaderboardCohort): Leaderboar
 
 /**
  * Fills a leaderboard query template's measure placeholders with one
- * cohort's measures.
+ * cohort's measure expressions.
  */
 export function withCohortMeasures(template: string, cohort: LeaderboardCohort): string {
     const measures = leaderboardMeasures(cohort);

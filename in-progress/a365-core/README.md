@@ -10,6 +10,7 @@ the main model, pipeline loads or the Azure route.
 |---|---|
 | [`DataHub A365 Core Template.pbit`](DataHub%20A365%20Core%20Template.pbit) | Eleven-page report on the A365 Core model. |
 | [`DataHub A365 Full Template.pbit`](DataHub%20A365%20Full%20Template.pbit) | The main DataHub template, with A365 data in place of the audit data. |
+| [`DataHub A365 App Model.pbit`](DataHub%20A365%20App%20Model.pbit) | The DataHub App's model, with A365 data in place of the audit data. Built by `scripts/Build-A365-App-Model.py`. Deploy it by hand for now; the installer doesn't build it yet. |
 
 The installer deploys both, with the rest of A365 Core, behind the **A365 Core (preview)** option. Your
 only manual step is one Dataflow sign-in.
@@ -69,9 +70,16 @@ If you skip this step, the first load leaves A365 Core out and its reports stay 
 | `a365_raw_*` | The exports as the Dataflow loads them. Each refresh replaces them. |
 | `a365_m365_person_week`, `a365_agent_person_day`, `a365_agent_billed_day`, `a365_agent_usecase_person_day`, `a365_cowork_person_day`, `a365_consumption_person_day`, `a365_github_person_day` | Typed history, merged on each load, so older weeks are kept after Viva drops them. |
 | `a365_agent_dim`, `a365_usecase_dim`, `a365_spending_policy_dim` | Agent, use case and spending policy details. |
+| `a365_usecase_activity_day`, `a365_agent_impact_session`, `a365_cowork_usecase_day` | Agent and Cowork use cases: sessions, task completions, Cowork success rate, credits and cost. Optional; see [Use cases](#use-cases). |
+| `a365_task_taxonomy_dim` | The use-case taxonomy: Segment > Domain > Category > Subcategory > use case, with wage, human minutes and AI max per use case. |
 | `a365_person_map` | One row per export `PersonId`, with `PeopleHistoricalId`, `UPN_Normalized` and `MatchMethod` (`identified` or `export_attributes`). The model joins it to `copilot_org_data` by UPN. |
 | `a365_copilot_interactions` | Audit-shaped rows modelled from the M365, agent and Cowork exports, for the full template. Counts match the exports; sessions, hosts and timings within a day are modelled, not observed. |
 | `a365_load_status` | Rows, date range and outcome for each table on each load. |
+
+Only the M365 Copilot and Agent 365 activity tables can fail a refresh. Any other table an export
+lacks or can't serve (it varies by tenant, and the GitHub Copilot export currently fails in Fabric) lands
+empty, and the notebook keeps that table's previous data. Single-table Cowork exports (UPN, EntraId) load
+without a table name and key people by EntraId.
 
 De-identified exports have no UPN. Their people keep the export's own organisation attributes, but
 they don't join to org data.
@@ -80,6 +88,23 @@ The model also reads optional-module tables (Azure AI, Copilot Studio, Defender,
 agent evaluator and feedback) from the A365 Lakehouse. They stay empty unless those modules write
 there, or you add OneLake shortcuts to them in the A365 Lakehouse. Their measures sit in the
 `Optional` folders.
+
+## Use cases
+
+Agent 365 Business Analytics use-case data adds what agents and Cowork are used for. Load it either way:
+
+- **Dataflow:** add the use-case exports to the A365 export query; they land in `a365_raw_*`.
+- **CSV:** upload the `CoworkAndAgentUseCaseActivityView`, `A365CategoryImpact_sessions`,
+  `CoworkUseCaseActivityView` and `A365TaskCategoryMetadata` CSVs to the A365 Lakehouse's
+  `Files/a365_usecase/` folder, then run the notebook. Daily-total and per-day metric files are skipped.
+
+Notes:
+
+- Sessions count each use case in a session, not distinct sessions.
+- Cowork modelled hours = success rate x human minutes / 60 x Cowork AI max; value = hours x hourly wage.
+  Agent hours and value come from the export when present. Both are estimates, not realised savings.
+- Use cases named Other carry no modelled value.
+- Files without `PersonId` load as totals: they don't join to org data, and people counts stay blank.
 
 ## Reports
 
@@ -91,7 +116,7 @@ The installer publishes both reports. Use the templates below only to open them 
 2. Enter the A365 Lakehouse's **Fabric SQL Endpoint** and **Lakehouse Name**.
 3. Sign in and choose **Load**. Optional-module cards stay blank until those modules load.
 
-Pages: Overview, Adoption (stages by active days), Tasks & Value, Agents, Cowork, Credits & Cost,
+Pages: Overview, Adoption (stages by active days), Tasks & Value, Use cases, Agents, Cowork, Credits & Cost,
 Spending policies, GitHub Copilot, Optional modules, Data quality and Guide. Stages use the last full
 month loaded, or the latest month if none is full. Use cases rank by sessions; hours saved and value stay
 blank unless the export includes minutes per use case.
@@ -124,8 +149,9 @@ Leave **A365 Lakehouse Name** blank to load the main Lakehouse as before. Known 
 
 ## App
 
-The app's **A365 Core** page reads only this model. Its **Data sources** stage lists each table's latest
-load from the Viva exports. The other app pages still read the audit-log models.
+The app's **A365 Core** page reads only this model. Its **Use cases** stage shows sessions by taxonomy
+domain and the top use cases; it falls back to the older agent use-case chart without the taxonomy. Its
+**Data sources** stage lists each table's latest load from the Viva exports. The other app pages still read the audit-log models.
 
 Audit-only insights (model choice, readiness, usage patterns, feedback) have no Viva export equivalent.
 

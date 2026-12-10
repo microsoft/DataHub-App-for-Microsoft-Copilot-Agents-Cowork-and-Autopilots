@@ -11,6 +11,7 @@ import { ActivationStage } from "./adoption/activation-stage";
 import { AdoptionStage } from "./adoption/adoption-stage";
 import { TasksStage } from "./value/tasks-stage";
 import { LicenseReadinessStage } from "./readiness/license-readiness-stage";
+import { IdleLicensesStage } from "./efficiency/idle-licenses-stage";
 
 const transport = vi.hoisted(() => ({
     queries: [] as string[],
@@ -33,7 +34,7 @@ beforeEach(() => {
     transport.cache.clear();
 });
 
-it("applies the same org membership projection to readiness inventory cards and dormancy", () => {
+it("applies the same org membership projection to Expand inventory and Optimise dormancy", () => {
     render(
         <FilterContext.Provider value={{
             filters: { ...defaultFilters, orgAttribute: "country", organizations: ["US"] },
@@ -43,6 +44,7 @@ it("applies the same org membership projection to readiness inventory cards and 
             consumptionOrgAttributes: undefined,
         }}>
             <LicenseReadinessStage />
+            <IdleLicensesStage />
         </FilterContext.Provider>,
     );
     for (const marker of ['"License Inventory Usable"', '"Dormancy Bucket Order"']) {
@@ -63,7 +65,7 @@ function card(label: string) {
 
 describe.each([
     // Activation swaps to Cowork's own population query and cards under Cowork.
-    ["Activation", ActivationStage, '"Licensed Total"', '"Cowork Population"', "Used Cowork without being a policy member"],
+    ["Activation", ActivationStage, '"All Total"', '"Cowork Population"', "Used Cowork without being a policy member"],
     ["Adoption", AdoptionStage, '"Overall Users"', '"Overall Users"', "Cowork"],
     ["Tasks", TasksStage, '"All Tasks"', '"All Tasks"', "Cowork"],
 ] as const)("%s cohort KPIs", (_label, Stage, summaryMarker, coworkMarker, coworkCard) => {
@@ -93,7 +95,7 @@ describe.each([
         const coworkQuery = transport.queries.filter(query => query.includes(coworkMarker)).at(-1);
         expect(coworkQuery).toContain('TREATAS({"Cowork"},');
         // Cowork's own cards only: no everyone-else totals, and no unlicensed chat.
-        expect(screen.getByText(coworkCard)).toBeInTheDocument();
+        expect(screen.getAllByText(coworkCard).length).toBeGreaterThan(0);
         expect(screen.queryByText(overall)).toBeNull();
         expect(screen.queryByText(unlicensed)).toBeNull();
 

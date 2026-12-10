@@ -15,14 +15,6 @@ import query from "./activation-summary.dax?raw";
  * Verified against live output from `npx fabric-app-data query vl`.
  */
 const columnMetadata: ColumnMetadataMap = {
-    "[Licensed Active]": { name: "Licensed Active", displayName: "Active licensed users", format: FORMAT_WHOLE },
-    "[Licensed Inactive]": { name: "Licensed Inactive", displayName: "Inactive licensed users", format: FORMAT_WHOLE },
-    "[Licensed Total]": { name: "Licensed Total", displayName: "Licensed users", format: FORMAT_WHOLE },
-    "[Licensed Active Pct]": { name: "Licensed Active Pct", displayName: "% active licensed", format: FORMAT_PERCENT },
-    "[Unlicensed Active]": { name: "Unlicensed Active", displayName: "Active unlicensed users", format: FORMAT_WHOLE },
-    "[Unlicensed Inactive]": { name: "Unlicensed Inactive", displayName: "Inactive unlicensed users", format: FORMAT_WHOLE },
-    "[Unlicensed Total]": { name: "Unlicensed Total", displayName: "Unlicensed users", format: FORMAT_WHOLE },
-    "[Unlicensed Active Pct]": { name: "Unlicensed Active Pct", displayName: "% active unlicensed", format: FORMAT_PERCENT },
     "[All Active]": { name: "All Active", displayName: "Active users", format: FORMAT_WHOLE },
     "[All Inactive]": { name: "All Inactive", displayName: "Inactive users", format: FORMAT_WHOLE },
     "[All Total]": { name: "All Total", displayName: "Total users", format: FORMAT_WHOLE },
@@ -33,6 +25,15 @@ const columnMetadata: ColumnMetadataMap = {
     "[Cowork Active]": { name: "Cowork Active", displayName: "Users with Cowork activity", format: FORMAT_WHOLE },
     "[Cowork NotUsing]": { name: "Cowork NotUsing", displayName: "Active users not using Cowork", format: FORMAT_WHOLE },
     "[Cowork Active Pct]": { name: "Cowork Active Pct", displayName: "% using Cowork", format: FORMAT_PERCENT },
+    "[Chat Active]": { name: "Chat Active", displayName: "Users with Copilot Chat activity", format: FORMAT_WHOLE },
+    "[Chat NotUsing]": { name: "Chat NotUsing", displayName: "Active users not using Copilot Chat", format: FORMAT_WHOLE },
+    "[Chat Active Pct]": { name: "Chat Active Pct", displayName: "% using Copilot Chat", format: FORMAT_PERCENT },
+    "[Code Active]": { name: "Code Active", displayName: "Users with Code activity", format: FORMAT_WHOLE },
+    "[Code NotUsing]": { name: "Code NotUsing", displayName: "Active users not using Code", format: FORMAT_WHOLE },
+    "[Code Active Pct]": { name: "Code Active Pct", displayName: "% using Code", format: FORMAT_PERCENT },
+    "[Autopilot Active]": { name: "Autopilot Active", displayName: "Users with Autopilot activity", format: FORMAT_WHOLE },
+    "[Autopilot NotUsing]": { name: "Autopilot NotUsing", displayName: "Active users not using Autopilot", format: FORMAT_WHOLE },
+    "[Autopilot Active Pct]": { name: "Autopilot Active Pct", displayName: "% using Autopilot", format: FORMAT_PERCENT },
 };
 
 const coworkColumnMetadata: ColumnMetadataMap = {
@@ -57,7 +58,7 @@ interface ActivationSummaryParams {
 }
 
 /**
- * Every activation figure for all five cohorts in a single query.
+ * Every activation figure, overall and per product, in a single query.
  *
  * The equivalent Power BI page fires roughly thirty queries to populate the
  * same cards; consolidating into one `ROW()` keeps the screen to one round

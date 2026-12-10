@@ -30,6 +30,7 @@ import { coworkFitSummary } from "@/queries/agents";
 import { COWORK_GRADE_DOMAIN, coworkFitByTask, withGradeNames } from "@/queries/efficiency";
 import { PeopleTable, WorkShapeTable } from "./cowork-fit-tables";
 import { COWORK_TASK_HEADLINE } from "./headlines";
+import { usageSource } from "@/lib/optional-modules";
 
 /** Room for the VegaVisual header, a top legend and the share axis. */
 const LEGEND_CHART = { perRow: 44, chrome: 190 };
@@ -204,7 +205,7 @@ export function CoworkFitStage() {
             ) : sessions === undefined ? (
                 <QueryEmpty
                     title="No Cowork activity to grade yet"
-                    description={`${notice ? `${notice} ` : ""}Cowork sessions are graded here as soon as the audit log records them.`}
+                    description={`${notice ? `${notice} ` : ""}Cowork sessions are graded here as soon as ${usageSource()} records them.`}
                 />
             ) : (
                 <>

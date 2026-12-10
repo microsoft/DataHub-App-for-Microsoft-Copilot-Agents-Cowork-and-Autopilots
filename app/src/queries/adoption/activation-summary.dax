@@ -1,21 +1,22 @@
 EVALUATE
 ROW(
-    "Licensed Active", [Active Licensed Users (Verified Inventory)],
-    "Licensed Inactive", [Inactive Licensed Users (Filter-Aware)],
-    "Licensed Total", [Licensed Users (Filter-Aware)],
-    "Licensed Active Pct", [% Active Licensed Users],
-    "Unlicensed Active", [Active Unlicensed Users (Verified Inventory)],
-    "Unlicensed Inactive", [Inactive Unlicensed Users (Filter-Aware)],
-    "Unlicensed Total", [Unlicensed Users (Filter-Aware)],
-    "Unlicensed Active Pct", [% Active Unlicensed Users],
     "All Active", [All Active Users],
     "All Inactive", [Inactive Users (Filter-Aware)],
     "All Total", [Total Users (Filter-Aware)],
     "All Active Pct", [% Active Users (of Total)],
+    "Chat Active", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Copilot")),
+    "Chat NotUsing", MAX(0, [All Active Users] - CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Copilot"))),
+    "Chat Active Pct", DIVIDE(CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Copilot")), [All Active Users]),
     "Agent Active", [Active Agent Users],
     "Agent NotUsing", [Using Copilot / Not Using Agents],
     "Agent Active Pct", [% Active Users Using Agents],
     "Cowork Active", [Cowork Users],
     "Cowork NotUsing", MAX(0, [All Active Users] - [Cowork Users]),
-    "Cowork Active Pct", DIVIDE([Cowork Users], [All Active Users], 0)
+    "Cowork Active Pct", DIVIDE([Cowork Users], [All Active Users], 0),
+    "Code Active", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Code")),
+    "Code NotUsing", MAX(0, [All Active Users] - CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Code"))),
+    "Code Active Pct", DIVIDE(CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Code")), [All Active Users]),
+    "Autopilot Active", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Autopilot")),
+    "Autopilot NotUsing", MAX(0, [All Active Users] - CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Autopilot"))),
+    "Autopilot Active Pct", DIVIDE(CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Autopilot")), [All Active Users])
 )

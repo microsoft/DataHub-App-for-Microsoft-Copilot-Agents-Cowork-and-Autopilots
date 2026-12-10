@@ -5,7 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
-import type { DestinationId } from "@/components/destinations";
+import type { DestinationId, StageId } from "@/components/destinations";
+import { vivaUsageOn } from "@/lib/optional-modules";
 
 /** A source whose last loaded date a page can report. */
 export type FreshnessSource =
@@ -28,6 +29,11 @@ export const FRESHNESS_LABELS: Readonly<Record<FreshnessSource, string>> = {
     azure: "Azure",
     agentEvaluation: "Agent evaluation",
 };
+
+/** A source's freshness label; the usage source is "Viva Insights" when ValueLens reads those exports. */
+export function freshnessLabel(source: FreshnessSource): string {
+    return source === "auditLog" && vivaUsageOn() ? "Viva Insights" : FRESHNESS_LABELS[source];
+}
 
 /**
  * The pipeline loads behind each source, as dbo.load_log names them, so a page
@@ -84,6 +90,9 @@ const WEEKLY: ReadonlySet<FreshnessSource> = new Set(["cowork"]);
 /** The sources each page draws on, in the order its label lists them. */
 export const PAGE_SOURCES: Readonly<Record<DestinationId, readonly FreshnessSource[]>> = {
     "cross-vendor": [],
+    "business-impact": [],
+    "github-copilot": [],
+    finops: [],
     executive: ["auditLog"],
     adoption: ["auditLog"],
     leaderboards: ["auditLog"],
@@ -95,11 +104,21 @@ export const PAGE_SOURCES: Readonly<Record<DestinationId, readonly FreshnessSour
     consumption: ["cowork", "copilotStudio", "azure"],
     value: ["auditLog"],
     efficiency: ["auditLog"],
+    optimization: ["cowork"],
     feedback: ["productFeedback"],
     ask: [],
     assumptions: [],
     appendix: [],
 };
+
+export function sourcesForStage(destination: DestinationId, stage?: StageId): readonly FreshnessSource[] {
+    if (destination === "consumption") {
+        if (stage === "cowork-credits" || stage === "chargeback" || stage === "forecast") return ["cowork"];
+        if (stage === "studio-credits") return ["copilotStudio"];
+        if (stage === "azure-spend") return ["azure"];
+    }
+    return PAGE_SOURCES[destination];
+}
 
 const sameYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const otherYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -127,7 +146,7 @@ export function describeFreshness(
     const parts = sources.flatMap((source) => {
         const date = formatFreshnessDate(dates[source], today);
         if (!date) return [];
-        return [`${FRESHNESS_LABELS[source]} to ${WEEKLY.has(source) ? "week of " : ""}${date}`];
+        return [`${freshnessLabel(source)} to ${WEEKLY.has(source) ? "week of " : ""}${date}`];
     });
     return parts.length > 0 ? parts.join(" · ") : undefined;
 }

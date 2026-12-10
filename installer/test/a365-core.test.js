@@ -131,7 +131,7 @@ test('planning asks for the IDs and options, and a blank partition skips A365 Co
   const config = emptyConfig();
   config.dataSources.a365Core = 'api';
   config.modules.a365Core = true;
-  const ui = fakeUi({ answers: [G(3), G(4), G(5), '', '', '', true, '10', '50'] });
+  const ui = fakeUi({ answers: [G(3), G(4), G(5), '', '', '', '', true, '10', '50'] });
   const { ctx } = fakeCtx({ config, ui: ui.ui });
   await planA365Core(ctx);
   assert.equal(config.a365.partitionId, G(3));

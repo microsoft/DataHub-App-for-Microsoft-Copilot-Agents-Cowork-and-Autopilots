@@ -4,10 +4,11 @@ ROW(
     "Overall Sessions", [Observed Sessions],
     "Overall Hours Wk", [Expert Equivalent Hours Per Week],
     "Overall Top Outcome", [Top Value Outcome],
-    "Licensed Users", [Active Licensed Users],
-    "Unlicensed Users", [Active Unlicensed Users],
+    "Chat Users", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Copilot")),
     "Agent Users", [Active Agent Users],
     "Cowork Users", [Cowork Users],
     "Cowork Hours Wk", [Cowork Expert Equivalent Hours Per Week],
-    "Cowork Top Outcome", [Cowork Top Value Outcome]
+    "Cowork Top Outcome", [Cowork Top Value Outcome],
+    "Code Users", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Code")),
+    "Autopilot Users", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Autopilot"))
 )

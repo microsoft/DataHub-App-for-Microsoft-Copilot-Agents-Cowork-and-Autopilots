@@ -16,6 +16,7 @@ EXPORTS = {
     'agent365': {'label': 'Agent 365', 'required': True, 'tables': [
         ('a365_raw_agent_activity', 'PersonAgentActivityMetrics'),
         ('a365_raw_agent_billed', 'AgentUserBilledMetrics'),
+        ('a365_raw_agent_resource_billed', 'AgentResourceBilledMetrics'),
         ('a365_raw_agent_usecase', 'AgentUseCaseMetrics'),
         ('a365_raw_agent_people', 'PeopleMetadata'),
         ('a365_raw_agent_meta', 'AgentMetadata'),
@@ -34,7 +35,35 @@ EXPORTS = {
         ('a365_raw_github_activity', 'GitHubCopilotDailyExportData_GitHubCopilotActivity'),
         ('a365_raw_github_people', 'GitHubCopilotDailyExportData_HR'),
     ]},
+    'usecases': {'label': 'Agent 365 use cases', 'required': False, 'tables': [
+        ('a365_raw_usecase_activity', 'CoworkAndAgentUseCaseActivityView'),
+        ('a365_raw_agent_impact', 'A365CategoryImpact'),
+        ('a365_raw_cowork_usecase', 'CoworkUseCaseActivityView'),
+        ('a365_raw_task_taxonomy', 'A365TaskCategoryMetadata'),
+    ]},
 }
+
+# Use-case data can also arrive as CSV files (from the Business Analytics MCP or a manual export) in
+# this Lakehouse folder, named after their dataset, optionally with a date suffix
+# (CoworkUseCaseActivityView_2026-10-23_2026-12-08.csv). Files there replace the raw table on each run.
+USECASE_CSV_FOLDER = 'Files/a365_usecase'
+USECASE_CSV = {
+    'a365_raw_usecase_activity': r'CoworkAndAgentUseCaseActivityView',
+    'a365_raw_agent_impact': r'A365CategoryImpact(_sessions)?',
+    'a365_raw_cowork_usecase': r'CoworkUseCaseActivityView',
+    'a365_raw_task_taxonomy': r'A365TaskCategoryMetadata',
+}
+
+
+def usecase_csv_files(names):
+    """Raw table -> matching CSV file names. Aggregated variants (daily totals, per-day metrics) are skipped."""
+    out = {}
+    for raw, stem in USECASE_CSV.items():
+        pattern = re.compile(rf'^{stem}(_\d[\d_-]*)?\.csv$', re.IGNORECASE)
+        files = sorted(n for n in names if pattern.match(n))
+        if files:
+            out[raw] = files
+    return out
 
 PEOPLE_TABLES = ['a365_raw_agent_people', 'a365_raw_cowork_people', 'a365_raw_credits_people', 'a365_raw_github_people']
 PERSON_MAP = 'a365_person_map'
@@ -52,7 +81,8 @@ def _col(name, kind, *aliases):
     return {'name': name, 'kind': kind, 'aliases': list(aliases)}
 
 
-_PERSON = [_col('PersonId', 'text'), _col('PeopleHistoricalId', 'text')]
+# Some single-table exports (identified Cowork) carry EntraId instead of PersonId.
+_PERSON = [_col('PersonId', 'text', 'EntraId', 'EntraObjectId'), _col('PeopleHistoricalId', 'text')]
 
 # Declared columns always exist in the output (null when the export lacks them), so the model can
 # rely on them. Other columns pass through: numeric when every value is, otherwise text.
@@ -107,6 +137,46 @@ OUTPUTS = {
                     _col('Domain', 'text', 'DomainName'), _col('Category', 'text', 'CategoryName'),
                     _col('Subcategory', 'text', 'SubCategoryName', 'SubcategoryName'),
                     _col('HourlyWagePerUseCase', 'number'), _col('HumanMinutesPerUseCase', 'number')]},
+    # Agent 365 use cases. Sessions are session x use-case occurrences, not distinct sessions; completion
+    # rate is SUM(TaskCompletions) / SUM(TaskEvaluations) per SourceDataset ('A365CategoryImpact' or 'CoworkValue').
+    # PersonId is blank where the source can't be grouped by person.
+    'a365_usecase_activity_day': {
+        'source': 'a365_raw_usecase_activity', 'kind': 'fact',
+        'keys': ['SourceDataset', 'MetricDate', 'AgentId', 'SubSubCategoryID', 'PersonId'],
+        'columns': [*_PERSON, _col('AgentId', 'text'), _col('SourceDataset', 'text'),
+                    _col('MetricDate', 'date'), _col('SubSubCategoryID', 'text'),
+                    _col('Sessions', 'number'), _col('TaskCompletions', 'number'), _col('TaskEvaluations', 'number')]},
+    # One row per agent session and use case. Assisted hours and value are modelled estimates, not realised savings.
+    'a365_agent_impact_session': {
+        'source': 'a365_raw_agent_impact', 'kind': 'fact',
+        'keys': ['SessionId', 'AgentId', 'StartTime', 'SubSubCategoryID', 'MetricDate', 'PersonId'],
+        'columns': [*_PERSON, _col('AgentId', 'text'), _col('SessionId', 'text'), _col('StartTime', 'text'),
+                    _col('MetricDate', 'date', 'StartTime'), _col('SubSubCategoryID', 'text'),
+                    _col('AgentSessions', 'number'), _col('AgentTaskCompletions', 'number'),
+                    _col('AgentTaskEvaluations', 'number'), _col('TaskCompletionRate', 'number'),
+                    _col('AgentAssistedHours', 'number'), _col('AgentAssistedValue', 'number')]},
+    # Per person, day, model and use case (and session, when the export has it). Per-use-case values don't
+    # add up to session totals. Modelled hours and value come from the taxonomy in the semantic model.
+    'a365_cowork_usecase_day': {
+        'source': 'a365_raw_cowork_usecase', 'kind': 'fact',
+        'keys': ['PersonId', 'MetricDate', 'SubSubCategoryID', 'TaxonomyVersion', 'PrimaryModelName', 'SessionId'],
+        'columns': [*_PERSON, _col('SessionId', 'text'), _col('MetricDate', 'date', 'ConsumptionDate'),
+                    _col('SubSubCategoryID', 'text'), _col('TaxonomyVersion', 'text'),
+                    _col('PrimaryModelName', 'text'), _col('SuccessRate', 'number'),
+                    _col('UseCaseSessions', 'number'),
+                    _col('UseCaseBillableConsumedQuantity', 'number'), _col('UseCaseOverallConsumedQuantity', 'number'),
+                    _col('UseCaseCostInUSD', 'number'), _col('UseCaseCostInTenantCurrency', 'number')]},
+    'a365_task_taxonomy_dim': {
+        'source': 'a365_raw_task_taxonomy', 'kind': 'dim', 'keys': ['SubSubCategoryID'],
+        'columns': [_col('SubSubCategoryID', 'text'), _col('TaxonomyVersion', 'text'),
+                    _col('Segment', 'text', 'SegmentName'), _col('DomainID', 'text'), _col('Domain', 'text', 'DomainName'),
+                    _col('CategoryID', 'text'), _col('Category', 'text', 'CategoryName'),
+                    _col('SubcategoryID', 'text'), _col('Subcategory', 'text', 'SubCategoryName', 'SubcategoryName'),
+                    _col('SubSubCategoryName', 'text', 'SubSubcategoryName'),
+                    _col('UseCaseName', 'text', 'UseCase'), _col('Description', 'text'),
+                    _col('Keywords', 'text'), _col('ExampleConversations', 'text'),
+                    _col('HourlyWagePerUseCase', 'number'), _col('HumanMinutesPerUseCase', 'number'),
+                    _col('AIMaxPerUseCase_AllAgents', 'number'), _col('AIMaxPerUseCase_Cowork', 'number')]},
     'a365_spending_policy_dim': {
         'source': 'a365_raw_spending_policy', 'kind': 'dim', 'keys': ['SpendingPolicyId'],
         'columns': [_col('SpendingPolicyId', 'text'), _col('SpendingPolicyName', 'text', 'Name', 'PolicyName'),
@@ -115,7 +185,7 @@ OUTPUTS = {
 
 _PEOPLE_ALIASES = {
     'PeopleHistoricalId': ['PeopleHistoricalId'],
-    'PersonId': ['PersonId'],
+    'PersonId': ['PersonId', 'EntraId', 'EntraObjectId'],
     'Organization': ['Organization', 'Organisation'],
     'FunctionType': ['FunctionType'],
     'IsCopilotLicensed': ['IsCopilotLicensed', 'CopilotLicensed', 'IsLicensed'],
@@ -343,6 +413,7 @@ INTERACTION_COLUMNS = [
     ('Is_Prompt_Row', 'bool'), ('Is_Observed_Prompt', 'bool'), ('Is_Usage_Row', 'bool'),
     ('Task_Engagement_Mode', 'text'), ('Session_Model_Tier', 'text'), ('Session_Model_Tier_Sort', 'long'),
     ('Expertise_Role_All_Cohorts', 'text'), ('Organization', 'text'), ('FunctionType', 'text'),
+    ('UseCase_Id', 'text'), ('UseCase_Name', 'text'), ('UseCase_Hours', 'number'),
 ]
 
 # Behaviour -> (Value Outcome, Usage_Mode, Expertise_Role, Task Breakdown Group), as the report's
@@ -376,6 +447,7 @@ BEHAVIOURS = {
     'Ideation & Creative': ('Content Output', '4 - Producing', 'Visual Designer', 'Creative & Design'),
     'Domain-Specific Agent': ('Specialist Expertise', '4 - Producing', 'Domain Expert', 'Specialist Support'),
     'General Assistance': ('General AI Productivity', '5 - Delegating', None, 'General Chat & Q&A'),
+    'Code Writing': ('Coding Capability', '4 - Producing', 'Software Engineer', 'Coding & Technical'),
 }
 
 # Agent name keywords, in the Behavior Value Map's order.
@@ -539,6 +611,7 @@ def _row(source, person, day, thread, index, app, behaviour, resource, licensed=
     tier, tier_sort = model_tier(extra.get('AI_Model'))
     is_cowork = source == 'cowork'
     is_agent = source in ('agent', 'cowork')
+    product = 'Cowork' if is_cowork else 'Agents' if is_agent else 'Code' if source == 'github' else 'Copilot'
     record = {
         'Source': source, 'Audit_UserId': person['PersonId'], 'PeopleHistoricalId': person.get('PeopleHistoricalId'),
         'CreationDate': datetime(day.year, day.month, day.day), 'InteractionDate': day, 'ActivityDate': day,
@@ -549,12 +622,13 @@ def _row(source, person, day, thread, index, app, behaviour, resource, licensed=
         'Behavior_Enriched_Full': behaviour, 'Value_Outcome': outcome, 'Usage_Mode': mode, 'Expertise_Role': expertise,
         'License_Status': 'M365 Copilot Licensed' if licensed else 'Unlicensed',
         'Environment': 'Licensed' if licensed else 'Unlicensed', 'AI_Model': None, 'Is_Cowork': is_cowork,
-        'Agent_Filter_Normalized': 'Cowork' if is_cowork else 'Agents' if is_agent else 'Copilot',
+        'Agent_Filter_Normalized': product,
         'Work_Weight_Grade': grade, 'Work_Weight_Grade_Sort': _GRADES[grade], 'Cowork_Task_Category': None,
         'Task_Breakdown_Category': behaviour, 'Task_Breakdown_Group': group, 'Is_Prompt_Row': True,
         'Is_Observed_Prompt': True, 'Is_Usage_Row': True, 'Task_Engagement_Mode': mode,
         'Session_Model_Tier': tier, 'Session_Model_Tier_Sort': tier_sort, 'Expertise_Role_All_Cohorts': expertise,
         'Organization': person.get('Organization'), 'FunctionType': person.get('FunctionType'),
+        'UseCase_Id': None, 'UseCase_Name': None, 'UseCase_Hours': None,
     }
     record.update(extra)
     if record['AI_Model'] is not None:
@@ -588,10 +662,104 @@ def m365_interactions(row):
     return out
 
 
-def agent_interactions(person, agent_id, day, billed, conversational, agent=None):
+# Use-case taxonomy -> behaviour, tried on the most specific name first (use case, subcategory,
+# category, domain). Unclassified use cases get no behaviour of their own.
+TAXONOMY_KEYWORDS = [
+    ('Meeting Prep', r'meeting|calendar|agenda|schedul'),
+    ('Email Drafting', r'(draft|writ|compos|repl)\w*\W+(\w+\W+)?e?-?mail|e?-?mail\w*\W+(\w+\W+)?(draft|writ|compos|repl)'),
+    ('Email Summarising', r'e-?mail|inbox'),
+    ('Presentation Creation', r'presentation|slide|\bdeck|powerpoint'),
+    ('Excel Assistance', r'spreadsheet|excel|formula'),
+    ('Data & Reporting', r'\bdata\b|report|dashboard|metric|analytics|\bkpi'),
+    ('Research & Analysis', r'research|analy|insight|investigat|compar'),
+    ('Coaching', r'coach|mentor|learning|training|career|skill'),
+    ('Sales & Customer', r'sales|customer|\bcrm\b|revenue|marketing'),
+    ('HR & People', r'\bhr\b|human resource|recruit|talent|onboard|hiring|employee'),
+    ('Compliance & Policy', r'policy|compliance|legal|contract|audit|risk|regulat'),
+    ('IT & Service Desk', r'service desk|helpdesk|help desk|ticket|incident|troubleshoot|\bit support'),
+    ('Document Summarising', r'summar|digest|recap'),
+    ('Document Drafting', r'draft|writ|document|content|edit|translat|proofread'),
+    ('Ideation & Creative', r'idea|brainstorm|creative|design|image'),
+    ('Enterprise Searching', r'search|lookup|look up|retriev|knowledge|find'),
+    ('Teams Messaging', r'teams|messag|communicat|collaborat'),
+]
+UNCLASSIFIED_NAMES = {'other', 'unclassifiable', 'unclassified'}
+_TAXONOMY_LEVELS = ('UseCaseName', 'Subcategory', 'Category', 'Domain')
+
+
+def is_classified(taxonomy):
+    """False for a missing use case or one the taxonomy files under Other / Unclassifiable."""
+    if not taxonomy:
+        return False
+    return not any((_text(taxonomy.get(f)) or '').lower() in UNCLASSIFIED_NAMES for f in _TAXONOMY_LEVELS)
+
+
+def taxonomy_behaviour(taxonomy, default='General Assistance'):
+    if not is_classified(taxonomy):
+        return default
+    for field in _TAXONOMY_LEVELS:
+        text = (_text(taxonomy.get(field)) or '').lower()
+        for behaviour, pattern in TAXONOMY_KEYWORDS:
+            if text and re.search(pattern, text):
+                return behaviour
+    return default
+
+
+def split_counts(total, weights):
+    """Split an integer `total` across (item, weight) pairs by largest remainder; zero shares are dropped."""
+    weights = [(item, w) for item, w in weights if w and w > 0]
+    whole = sum(w for _, w in weights)
+    if total <= 0 or not whole:
+        return []
+    quotas = [(i, item, total * w / whole) for i, (item, w) in enumerate(weights)]
+    counts = {i: int(q) for i, _, q in quotas}
+    for i, _, _ in sorted(quotas, key=lambda x: (-(x[2] - int(x[2])), x[0]))[:total - sum(counts.values())]:
+        counts[i] += 1
+    return [(item, counts[i]) for i, item, _ in quotas if counts[i]]
+
+
+def _f(value):
+    """Float, or None for blanks, NaN and text that isn't a number."""
+    try:
+        number = to_number(value)
+    except (TypeError, ValueError):
+        return None
+    return None if number is None or number != number else number
+
+
+def usecase_hours(taxonomy, cowork=False):
+    """Modelled hours for one use-case occurrence, from the taxonomy (estimates, not realised savings).
+
+    Human minutes / 60 x the AI share (Cowork or all-agents) x the completion or success rate. Other /
+    Unclassifiable use cases get 0; None when the taxonomy has no minutes, so the row keeps the behaviour basis.
+    """
+    if not taxonomy:
+        return None
+    if not is_classified(taxonomy):
+        return 0.0
+    minutes = _f(taxonomy.get('HumanMinutesPerUseCase'))
+    if minutes is None:
+        return None
+    share = _f(taxonomy.get('AIMaxPerUseCase_Cowork' if cowork else 'AIMaxPerUseCase_AllAgents'))
+    rate = _f(taxonomy.get('CompletionRate'))
+    return minutes / 60 * (1.0 if share is None else share) * (1.0 if rate is None else min(1.0, max(0.0, rate)))
+
+
+def _usecase_fields(taxonomy, behaviour, cowork=False):
+    """Task breakdown and use-case columns: its taxonomy category within the behaviour's group, and its hours."""
+    taxonomy = taxonomy or {}
+    category = _text(taxonomy.get('Category')) if is_classified(taxonomy) else None
+    return {'Task_Breakdown_Category': category or behaviour, 'Task_Breakdown_Group': BEHAVIOURS[behaviour][3],
+            'UseCase_Id': _text(taxonomy.get('SubSubCategoryID')),
+            'UseCase_Name': _text(taxonomy.get('UseCaseName')) or _text(taxonomy.get('SubSubCategoryName')),
+            'UseCase_Hours': usecase_hours(taxonomy, cowork)}
+
+
+def agent_interactions(person, agent_id, day, billed, conversational, agent=None, mix=None):
     """One row per agent session for a person, agent and day.
 
     `billed` holds (service, model, sessions); conversational sessions beyond those are added without a model.
+    `mix` holds (taxonomy row, weight) from the use-case export; sessions are spread across it.
     """
     agent = agent or {}
     name, source = _text(agent.get('AgentName')), _text(agent.get('PublishingSource'))
@@ -601,18 +769,47 @@ def agent_interactions(person, agent_id, day, billed, conversational, agent=None
     sessions = [((service or 'Agent'), model) for service, model, n in billed for _ in range(max(0, int(n or 0)))]
     host = 'Copilot Studio' if (source or '').lower() == 'copilot studio' else 'Microsoft365Chat'
     sessions += [(host, None)] * max(0, int(conversational or 0) - len(sessions))
+    labels = [tax for tax, n in split_counts(len(sessions), mix or []) for _ in range(n)]
     out = []
     for i, (service, model) in enumerate(sessions):
         app = 'Microsoft Scout' if service == 'Scout' else service
         thread = f'agent|{person["PersonId"]}|{agent_id}|{day}|{i}'
-        out.append(_row('agent', person, day, thread, 0, app, behaviour, None, person.get('Licensed', True),
-                        AI_Model=model, **common))
+        extra = dict(common)
+        b = behaviour
+        if i < len(labels):
+            b = taxonomy_behaviour(labels[i], behaviour)
+            extra.update(_usecase_fields(labels[i], b))
+        out.append(_row('agent', person, day, thread, 0, app, b, None, person.get('Licensed', True),
+                        AI_Model=model, **extra))
     return out
 
 
-def cowork_interactions(person, day, tasks, with_output=0, with_plugin=0):
-    """One row per completed Cowork task: tasks with output, then plugin tasks, then the rest."""
+def cowork_interactions(person, day, tasks, with_output=0, with_plugin=0, mix=None):
+    """One row per completed Cowork task: tasks with output, then plugin tasks, then the rest.
+
+    With a use-case `mix` ((taxonomy row, weight) pairs), tasks follow the real use cases instead:
+    classified ones are a strong Cowork fit, Other / Unclassifiable ones are worth a look.
+    """
     out = []
+    split = split_counts(tasks, mix or [])
+    if split:
+        for k, (tax, n) in enumerate(split):
+            classified = is_classified(tax)
+            behaviour = taxonomy_behaviour(tax)
+            fields = _usecase_fields(tax, behaviour, cowork=True)
+            category = fields['Task_Breakdown_Category'] if classified else _COWORK['other'][1]
+            mode, expertise = BEHAVIOURS[behaviour][1], BEHAVIOURS[behaviour][2]
+            for i in range(n):
+                thread = f'cowork|{person["PersonId"]}|{day}|uc{k}|{i}'
+                out.append(_row('cowork', person, day, thread, 0, 'Cowork', behaviour,
+                                'text/markdown' if classified else None, person.get('Licensed', True),
+                                grade='Strong fit' if classified else 'Worth a look', Usage_Mode='5 - Delegating',
+                                Cowork_Task_Category=category, Task_Breakdown_Category=category,
+                                Task_Breakdown_Group=fields['Task_Breakdown_Group'],
+                                UseCase_Id=fields['UseCase_Id'], UseCase_Name=fields['UseCase_Name'],
+                                UseCase_Hours=fields['UseCase_Hours'],
+                                Task_Engagement_Mode=mode, Expertise_Role_All_Cohorts=expertise))
+        return out
     for kind, n in (('output', min(tasks, with_output)), ('plugin', min(max(0, tasks - with_output), with_plugin)),
                     ('other', max(0, tasks - with_output - with_plugin))):
         resource, category, group, mode, behaviour, expertise, grade = _COWORK[kind]
@@ -625,15 +822,95 @@ def cowork_interactions(person, day, tasks, with_output=0, with_plugin=0):
                             Task_Engagement_Mode=mode, Expertise_Role_All_Cohorts=expertise))
     return out
 
+
+def github_interactions(person, day, row):
+    """One modelled Code session for an active GitHub Copilot person-day; none when the day shows no use.
+
+    A day can hold thousands of chat requests and completions, so it counts once rather than per request.
+    """
+    if not (_n(row, 'User_initiated_chat_requests') or _n(row, 'Code_completions_accepted')
+            or _n(row, 'Agent_adoption')):
+        return []
+    thread = f'github|{person["PersonId"]}|{day}'
+    return [_row('github', person, day, thread, 0, 'GitHub Copilot', 'Code Writing', None,
+                 person.get('Licensed', True), grade='Strong fit')]
+
+COWORK_SOURCE = 'CoworkValue'
+AGENT_SOURCE = 'A365CategoryImpact'
+
+
+_TAXONOMY_KEEP = ('SubSubCategoryID', 'SubSubCategoryName', 'UseCaseName', 'Subcategory', 'Category', 'Domain',
+                  'HumanMinutesPerUseCase', 'AIMaxPerUseCase_AllAgents', 'AIMaxPerUseCase_Cowork')
+
+
+def usecase_mix(taxonomy_rows, activity_rows=(), cowork_rows=(), agent_rows=(), export_rows=(), usecase_dim_rows=()):
+    """(kind, PersonId, AgentId or None, day) -> [(taxonomy row with its CompletionRate, sessions)].
+
+    Reads the combined activity view, then the Agent 365 export's agent use cases, then the exact sources
+    (Cowork use cases, agent sessions); each replaces the ones before for any person-day it covers. Cowork is
+    keyed without an AgentId, so it lines up with the Cowork export's person-days. Rows without a PersonId
+    are skipped. CompletionRate is completions / evaluations (agents) or the mean success rate (Cowork);
+    None when the source has neither, which values every occurrence as completed (an upper bound).
+    """
+    taxonomy = {}
+    for r in usecase_dim_rows or []:
+        uc = _text(r.get('UseCaseId'))
+        if uc:
+            taxonomy[uc] = {**{k: r.get(k) for k in _TAXONOMY_KEEP}, 'SubSubCategoryID': uc}
+    for r in taxonomy_rows or []:
+        uc = _text(r.get('SubSubCategoryID'))
+        if uc:
+            taxonomy[uc] = {k: r.get(k) for k in _TAXONOMY_KEEP}
+
+    def collect(rows, kind_of, weight_of, outcome_of=lambda r: (0.0, 0.0), id_field='SubSubCategoryID'):
+        weights = {}
+        for row in rows or []:
+            kind, pid, day = kind_of(row), _text(row.get('PersonId')), to_date(row.get('MetricDate'))
+            if kind is None or pid is None or day is None:
+                continue
+            key = (kind, pid, None if kind == 'cowork' else _text(row.get('AgentId')), day)
+            slot = weights.setdefault(key, {}).setdefault(_text(row.get(id_field)), [0, 0.0, 0.0])
+            slot[0] += weight_of(row) or 1
+            done, evaluated = outcome_of(row)
+            if evaluated:
+                slot[1] += done
+                slot[2] += evaluated
+        return weights
+
+    def ratio(done, evaluated):
+        return lambda r: (_f(r.get(done)) or 0.0, _f(r.get(evaluated)) or 0.0)
+
+    def success(r):
+        rate = _f(r.get('SuccessRate'))
+        return (0.0, 0.0) if rate is None else (rate, 1.0)
+
+    source = {COWORK_SOURCE: 'cowork', AGENT_SOURCE: 'agent'}
+    weights = collect(activity_rows, lambda r: source.get(_text(r.get('SourceDataset'))),
+                      lambda r: _n(r, 'Sessions') or _n(r, 'TaskEvaluations'), ratio('TaskCompletions', 'TaskEvaluations'))
+    weights.update(collect(export_rows, lambda r: 'agent', lambda r: _n(r, 'UseCaseAttributedSessions'),
+                           id_field='UseCaseId'))
+    weights.update(collect(cowork_rows, lambda r: 'cowork', lambda r: _n(r, 'UseCaseSessions'), success))
+    weights.update(collect(agent_rows, lambda r: 'agent', lambda r: _n(r, 'AgentSessions'),
+                           ratio('AgentTaskCompletions', 'AgentTaskEvaluations')))
+    return {key: [({**(taxonomy.get(uc) or {'SubSubCategoryID': uc}),
+                    'CompletionRate': done / evaluated if evaluated else None}, w)
+                  for uc, (w, done, evaluated) in sorted(bucket.items(), key=lambda x: (-x[1][0], x[0] or ''))]
+            for key, bucket in weights.items()}
+
+
 def build_interactions(m365_rows, agent_rows, billed_rows, cowork_rows, agent_dim_rows, person_rows,
-                       max_agent_sessions=50):
+                       max_agent_sessions=50, usecase_rows=(), taxonomy_rows=(), cowork_usecase_rows=(),
+                       agent_impact_rows=(), github_rows=(), agent_usecase_rows=(), usecase_dim_rows=()):
     """All audit-shaped rows from the processed tables (dicts with None for blanks).
 
     Agent sessions per person, agent and day are capped at `max_agent_sessions` so automated agents
-    with hundreds of billed runs don't swamp the people-centred pages.
+    with hundreds of billed runs don't swamp the people-centred pages. With the use-case export, agent
+    sessions and Cowork tasks take their real use-case categories; without it they are modelled.
     """
     people = {r['PersonId']: r for r in person_rows if r.get('PersonId')}
     agents = {r['AgentId']: r for r in agent_dim_rows if r.get('AgentId')}
+    mix = usecase_mix(taxonomy_rows, usecase_rows, cowork_usecase_rows, agent_impact_rows, agent_usecase_rows,
+                      usecase_dim_rows)
 
     def person(row):
         base = people.get(row.get('PersonId'), {})
@@ -663,10 +940,17 @@ def build_interactions(m365_rows, agent_rows, billed_rows, cowork_rows, agent_di
             parts.append((service, model, min(n, left)))
             left -= parts[-1][2]
         yield from agent_interactions(person(row), agent_id, day, parts,
-                                      min(conversational.get(key, 0), max_agent_sessions), agents.get(agent_id))
+                                      min(conversational.get(key, 0), max_agent_sessions), agents.get(agent_id),
+                                      mix.get(('agent', pid, agent_id, day)))
     for row in cowork_rows:
         day = to_date(row.get('MetricDate'))
         if day is None or not row.get('PersonId'):
             continue
         yield from cowork_interactions(person(row), day, _n(row, 'Cowork_tasks_completed'),
-                                       _n(row, 'Cowork_tasks_with_output'), _n(row, 'Cowork_tasks_with_plugin_usage'))
+                                       _n(row, 'Cowork_tasks_with_output'), _n(row, 'Cowork_tasks_with_plugin_usage'),
+                                       mix.get(('cowork', row.get('PersonId'), None, day)))
+    for row in github_rows:
+        day = to_date(row.get('MetricDate'))
+        if day is None or not row.get('PersonId'):
+            continue
+        yield from github_interactions(person(row), day, row)

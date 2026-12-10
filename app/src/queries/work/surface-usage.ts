@@ -10,15 +10,17 @@ import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { connection, FORMAT_WHOLE } from "../shared";
 import query from "./surface-usage.dax?raw";
 import spec from "./surface-usage.json";
-import { cohortTaskField, type WorkCohort } from "./cohorts";
+import { cohortTaskField, workCohorts, type WorkCohort } from "./cohorts";
 
 const columnMetadata: ColumnMetadataMap = {
     "[Lens]": { name: "Lens", displayName: "Lens" },
     "[Category]": { name: "Category", displayName: "Category" },
-    "[All Tasks]": { name: "All Tasks", displayName: "Tasks", format: FORMAT_WHOLE },
-    "[Licensed Tasks]": { name: "Licensed Tasks", displayName: "Licensed tasks", format: FORMAT_WHOLE },
-    "[Unlicensed Tasks]": { name: "Unlicensed Tasks", displayName: "Unlicensed tasks", format: FORMAT_WHOLE },
-    "[Agent Tasks]": { name: "Agent Tasks", displayName: "Agent tasks", format: FORMAT_WHOLE },
+    ...Object.fromEntries(
+        workCohorts.map(({ id, label }) => [
+            `[${cohortTaskField(id)}]`,
+            { name: cohortTaskField(id), displayName: id === "all" ? "Tasks" : `${label} tasks`, format: FORMAT_WHOLE },
+        ]),
+    ),
 };
 
 /** The two lenses the query stacks into one result, keyed by `Lens`. */
@@ -39,9 +41,7 @@ interface SurfaceUsageParams {
 /**
  * Task volume by app surface or by answering model.
  *
- * The report draws these as eight separate bar charts across two bookmarked
- * pages — one per cohort per lens. Both lenses and all four cohorts arrive in
- * one ten-row result here, so binding a different lens or cohort never
+ * Both lenses and every cohort arrive in one result, so binding a different lens or cohort never
  * refetches; it only rebinds the spec.
  */
 export function surfaceUsage(params: SurfaceUsageParams) {

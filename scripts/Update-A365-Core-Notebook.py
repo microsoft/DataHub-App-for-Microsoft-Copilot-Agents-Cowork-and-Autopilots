@@ -83,8 +83,31 @@ def write(output, df, fresh):
                 .option('mergeSchema', 'true').saveAsTable(output))
 
 
+# Use-case CSVs (optional): files in USECASE_CSV_FOLDER replace their raw table on each run.
+try:
+    csv_names = [f.name for f in notebookutils.fs.ls(USECASE_CSV_FOLDER)]
+except Exception:
+    csv_names = []
+for raw, files in usecase_csv_files(csv_names).items():
+    frame = (spark.read.option('header', True).option('multiLine', True).option('escape', '"')
+             .csv([f'{USECASE_CSV_FOLDER}/{name}' for name in files]))
+    frame = frame.toDF(*[sanitise(c) for c in frame.columns])
+    frame.write.format('delta').mode('overwrite').option('overwriteSchema', 'true').saveAsTable(raw)
+    print(f'{raw}: loaded from {len(files)} CSV file(s)')
+
 status = []
-present = {t for t, _, _ in raw_tables() if spark.catalog.tableExists(t)}
+
+
+def has_rows(table):
+    # The dataflow lands a table the export couldn't serve as an empty placeholder: treat it as missing,
+    # so the previous data is kept.
+    if not spark.catalog.tableExists(table):
+        return False
+    t = spark.table(table)
+    return 'DataHub_export_unavailable' not in t.columns and t.limit(1).count() > 0
+
+
+present = {t for t, _, _ in raw_tables() if has_rows(t)}
 if not present:
     raise RuntimeError('No A365 export tables yet. Refresh the DataHub App A365 dataflow first.')
 
@@ -106,7 +129,7 @@ parts = []
 for output, spec in OUTPUTS.items():
     if spec['kind'] != 'fact' or not spark.catalog.tableExists(output):
         continue
-    t = spark.table(output)
+    t = spark.table(output).where(F.col('PersonId').isNotNull())
     upn = next((c for c in t.columns if norm(c) in UPN_COLUMNS), None)
     parts.append(t.select(
         'PersonId', 'PeopleHistoricalId', 'MetricDate',
@@ -138,7 +161,7 @@ status.append({'TableName': PERSON_MAP, 'Source': 'exports', 'Status': 'loaded',
 
 # Interactions: one audit-shaped row per counted action, for the full DataHub App report.
 INTERACTION_TYPES = {'text': T.StringType(), 'long': T.LongType(), 'bool': T.BooleanType(), 'date': T.DateType(),
-                     'timestamp': T.TimestampType()}
+                     'timestamp': T.TimestampType(), 'number': T.DoubleType()}
 interaction_schema = T.StructType([T.StructField(c, INTERACTION_TYPES[k], True) for c, k in INTERACTION_COLUMNS])
 names = [c for c, _ in INTERACTION_COLUMNS]
 
@@ -155,7 +178,10 @@ m365 = spark.table('a365_m365_person_week') if spark.catalog.tableExists('a365_m
 parts = [] if m365 is None else [m365.rdd.map(lambda r: r.asDict()).flatMap(m365_interactions).map(as_tuple)]
 others = [as_tuple(r) for r in build_interactions(
     [], rows_of('a365_agent_person_day'), rows_of('a365_agent_billed_day'), rows_of('a365_cowork_person_day'),
-    rows_of('a365_agent_dim'), person_map)]
+    rows_of('a365_agent_dim'), person_map, usecase_rows=rows_of('a365_usecase_activity_day'),
+    taxonomy_rows=rows_of('a365_task_taxonomy_dim'), cowork_usecase_rows=rows_of('a365_cowork_usecase_day'),
+    agent_impact_rows=rows_of('a365_agent_impact_session'), github_rows=rows_of('a365_github_person_day'),
+    agent_usecase_rows=rows_of('a365_agent_usecase_person_day'), usecase_dim_rows=rows_of('a365_usecase_dim'))]
 interactions = spark.createDataFrame(others, interaction_schema)
 for part in parts:
     interactions = spark.createDataFrame(part, interaction_schema).unionByName(interactions)
@@ -164,7 +190,8 @@ interactions = spark.table(INTERACTIONS)
 span = interactions.agg(F.count('*'), F.min('InteractionDate'), F.max('InteractionDate')).first()
 status.append({'TableName': INTERACTIONS, 'Source': 'exports', 'Status': 'loaded', 'RowCount': span[0],
                'MinDate': span[1], 'MaxDate': span[2], 'LoadedAt': loaded_at,
-               'Detail': 'Modelled from export counts: one row per action, agent session or Cowork task.'})
+               'Detail': 'Modelled from export counts: one row per action, agent session, Cowork task or active '
+                         'GitHub Copilot day; use-case categories and modelled hours come from the use-case exports when loaded.'})
 
 status_schema = T.StructType([
     T.StructField('TableName', T.StringType()), T.StructField('Source', T.StringType()),

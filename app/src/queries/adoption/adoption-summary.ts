@@ -14,22 +14,22 @@ const columnMetadata: ColumnMetadataMap = {
     "[Overall Sessions]": { name: "Overall Sessions", displayName: "Sessions", format: FORMAT_WHOLE },
     "[Overall Hours Wk]": { name: "Overall Hours Wk", displayName: "Expert-equivalent hours per week", format: FORMAT_HOURS },
     "[Overall Top Outcome]": { name: "Overall Top Outcome", displayName: "Top value outcome" },
-    "[Licensed Users]": { name: "Licensed Users", displayName: "Active licensed users", format: FORMAT_WHOLE },
-    "[Unlicensed Users]": { name: "Unlicensed Users", displayName: "Active unlicensed users", format: FORMAT_WHOLE },
+    "[Chat Users]": { name: "Chat Users", displayName: "Copilot Chat users", format: FORMAT_WHOLE },
     "[Agent Users]": { name: "Agent Users", displayName: "Agent users", format: FORMAT_WHOLE },
     "[Cowork Users]": { name: "Cowork Users", displayName: "Cowork users", format: FORMAT_WHOLE },
     "[Cowork Hours Wk]": { name: "Cowork Hours Wk", displayName: "Cowork hours per week", format: FORMAT_HOURS },
     "[Cowork Top Outcome]": { name: "Cowork Top Outcome", displayName: "Top cowork outcome" },
+    "[Code Users]": { name: "Code Users", displayName: "Code users", format: FORMAT_WHOLE },
+    "[Autopilot Users]": { name: "Autopilot Users", displayName: "Autopilot users", format: FORMAT_WHOLE },
 };
 
 /**
- * Depth-of-use figures for all four surfaces — overall, licensed chat,
- * unlicensed chat, agents and Cowork: active users, sessions, hours and top
- * outcomes. Their sessions per user per week are `adoptionSummarySpuw`, a
+ * Depth-of-use figures overall and per product — Copilot Chat, Agents, Cowork,
+ * Code and Autopilot: active users, sessions, hours and top outcomes. Their sessions per user per week are `adoptionSummarySpuw`, a
  * query of its own that the Adoption screen asks at the same time.
  *
- * Cowork columns return blank when the tenant has no Cowork telemetry, which
- * callers should surface as an empty state rather than a zero.
+ * A product's columns return blank when the data holds none of its activity,
+ * which callers should surface as an empty state rather than a zero.
  */
 export function adoptionSummary() {
     return { connection, query, columnMetadata };
