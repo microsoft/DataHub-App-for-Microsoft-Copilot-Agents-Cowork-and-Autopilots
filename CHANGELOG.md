@@ -20,6 +20,10 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+- **Installer:** a new Fabric install that reads the Office 365 Management Activity API now
+  starts with 7 days of audit history, all that API keeps, instead of 30. The history question
+  offers 7 days first, then 30, 90 and 180. Graph and Azure installs still start with 30 days.
+
 ## 2026-12-09 — DataHub App installer 0.7.1
 
 **What changed since 0.7.0:** Fixes for the flow connection sign-in links, and for the Copilot

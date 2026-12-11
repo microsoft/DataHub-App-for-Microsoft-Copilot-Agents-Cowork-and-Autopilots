@@ -363,7 +363,7 @@ install answers it. See [A large tenant](#a-large-tenant).
 |---|---|
 | [Power BI](#power-bi-reports) | The semantic model, the Power BI reports and the app. Or the model and reports, the model and app, the model only, or neither. |
 | Who can view | A new **Analytics Hub Viewers** group. You're who people ask for access. **Manage access** changes it later. |
-| [Audit history](#load-more-audit-history) for the first load | 30 days. Or 90 or 180. |
+| [Audit history](#load-more-audit-history) for the first load | 7 days with the Management Activity API, which keeps only 7; 30 days with Graph. Or 30, 90 or 180. |
 | Audit source | **Office 365 Management Activity API** (recommended, and new installs): the last 7 days, read from files the audit service has already written, so it isn't slowed or capped like a search. Or **Microsoft Sentinel**: its `CopilotActivity` table, otherwise the Management Activity API, so the first load covers what Sentinel holds, else 7 days. Or **Graph audit search**: any history, but slow and quota-limited on a large tenant. Installs from before this option keep Graph. Not on Azure, which always uses Graph. See [Where the audit log comes from](../fabric/notebooks/README.md#where-the-audit-log-comes-from). |
 | Lakehouse name | `Analytics_Hub`, or the next free name (`ValueLens` on earlier installs, which keep it). Spaces and hyphens become underscores. |
 | A new Key Vault's resource group, region and name, and the secret's name | `rg-valuelens`, the capacity's region, `valuelens-` and six random characters, and the default secret name. If you can't use `rg-valuelens`, it asks. |
@@ -698,7 +698,8 @@ starts.
 
 ### Load more audit history
 
-The first load reads the history you chose: 30, 90 or 180 days. To load more later, any of these
+The first load reads the history you chose: 30, 90 or 180 days. A new Fabric install that reads the
+Office 365 Management Activity API starts with 7 days, all that API keeps. To load more later, any of these
 work:
 
 - **Repair or change** asks *Load more audit history?* once the first load has finished, offering

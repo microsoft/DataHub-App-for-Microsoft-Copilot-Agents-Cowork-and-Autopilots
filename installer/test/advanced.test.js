@@ -201,9 +201,28 @@ test('advanced: on the Management Activity API, the history question gives the d
   delete config.fabric.lakehouseName;
   config.audit = { source: 'feed' };
   await plan(ctx, PRE);
-  assert.equal(choices.length, 3);
+  assert.deepEqual(choices.map((ch) => ch.value), [7, 30, 90, 180]);
+  assert.equal(config.history.days, 7, 'a new install on the feed starts with the 7 days it keeps');
+  assert.match(choices[0].name, /^7 days \(quickest/);
+  assert.equal(choices[0].description, 'Estimate: the last 7 days, in one run.');
   // The Graph history question comes after it, so each choice says both.
-  for (const ch of choices) assert.match(ch.description, /^Estimate: the last 7 days, in one run\. With the older days from Microsoft Graph audit search, for .+: \d/);
+  for (const ch of choices.slice(1)) assert.match(ch.description, /^Estimate: the last 7 days, in one run\. With the older days from Microsoft Graph audit search, for .+: \d/);
+});
+
+test('plan: a new feed install loads 7 days first; Graph, or a deployed install, keeps its days', async () => {
+  /** @param {(config: any) => void} set */
+  const planned = async (set) => {
+    const { ctx, config } = fakeCtx({ ui: fakeUi().ui, fabric: fakeFabric().api });
+    set(config);
+    await plan(ctx, PRE);
+    return config.history.days;
+  };
+  assert.equal(await planned((c) => (c.audit = { source: 'feed' })), 7);
+  assert.equal(await planned((c) => (c.audit = { source: 'auto' })), 7);
+  assert.equal(await planned(() => {}), 30, 'Graph keeps 30');
+  assert.equal(await planned((c) => ((c.audit = { source: 'graph' }), (c.history.days = 7))), 30, 'Graph never loads fewer than 30');
+  assert.equal(await planned((c) => ((c.audit = { source: 'feed' }), (c.fabric.pipelineId = 'pl-1'))), 30, 'a deployed install keeps its days');
+  assert.equal(await planned((c) => ((c.audit = { source: 'feed' }), (c.history.days = 90))), 90, 'a chosen 90 days is kept');
 });
 
 test('advanced: Resource Graph reads the saved scope, or the whole tenant, without asking', async () => {
