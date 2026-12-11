@@ -213,7 +213,7 @@ export function CoworkFitStage() {
                         <KpiCard label="Cowork sessions" value={sessions} emphasis />
                         <KpiCard label="Tasks completed" value={readNumber(row, "[Tasks Completed]")} />
                         <KpiCard label="Active days per user" value={readNumber(row, "[Active Days Per User]")} format="hours" />
-                        <KpiCard label="Expert equivalent hours" value={readNumber(row, "[Expert Hours]")} format="hours" />
+                        <KpiCard label="Tasks per session" value={readNumber(row, "[Tasks Per Session]")} format="hours" />
                         <KpiCard label="Strong fit" value={shares.strong} format="percent" detail="Share of graded sessions" />
                         <KpiCard label="Worth a look" value={shares.worth} format="percent" detail="Share of graded sessions" />
                     </div>

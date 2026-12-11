@@ -7,11 +7,9 @@
 
 import { describe, expect, it } from "vitest";
 import type { QueryTable } from "@microsoft/fabric-app-data";
-import type { SummaryResult } from "@/hooks/use-table-query";
 import type { SummaryRow } from "@/lib/summary-row";
 import { toDataTable } from "@/lib/to-data-table";
 import { executiveMonths } from "@/queries/executive";
-import rangeRows from "@/queries/executive/__fixtures__/executive-hours-range.rows.json";
 import monthRows from "@/queries/executive/__fixtures__/executive-months.rows.json";
 import summaryRows from "@/queries/executive/__fixtures__/executive-summary.rows.json";
 import {
@@ -21,7 +19,6 @@ import {
     executiveRange,
     formatDay,
     formatMonth,
-    hoursRangeOf,
     joinNames,
     ratio,
     sumPresent,
@@ -88,9 +85,9 @@ describe("cardDelta on the demo months", () => {
     });
 
     it("compares volumes per day, so June's 30 days aren't held against May's 31", () => {
-        expect(cardDelta("volume", pair, months, read("Hours"))).toEqual({
+        expect(cardDelta("volume", pair, months, read("Tasks"))).toEqual({
             direction: "up",
-            amount: "36%",
+            amount: "28%",
             comparison: "Jun vs May, per day",
         });
     });
@@ -113,22 +110,22 @@ describe("cardDelta on the demo months", () => {
     });
 
     it("draws no arrow without two full months or a figure for each", () => {
-        expect(cardDelta("volume", undefined, months, read("Hours"))).toBeUndefined();
-        expect(cardDelta("volume", pair, months, read("Cowork Hours"))).toBeUndefined();
-        expect(cardDelta("volume", { current: "2026-09-01", previous: "2026-08-01" }, months, read("Hours"))).toBeUndefined();
+        expect(cardDelta("volume", undefined, months, read("Tasks"))).toBeUndefined();
+        expect(cardDelta("volume", pair, months, read("Cowork Tasks"))).toBeUndefined();
+        expect(cardDelta("volume", { current: "2026-09-01", previous: "2026-08-01" }, months, read("Tasks"))).toBeUndefined();
     });
 });
 
 describe("cardTrend", () => {
     const read = (row: SummaryRow | undefined) => {
-        const value = row?.Hours;
+        const value = row?.Tasks;
         return typeof value === "number" ? value : undefined;
     };
     const months = new Map<string, SummaryRow>([
-        ["2026-03-01", { Hours: 310 }],
-        ["2026-04-01", { Hours: 300 }],
-        ["2026-05-01", { Hours: 620 }],
-        ["2026-06-01", { Hours: 900 }],
+        ["2026-03-01", { Tasks: 310 }],
+        ["2026-04-01", { Tasks: 300 }],
+        ["2026-05-01", { Tasks: 620 }],
+        ["2026-06-01", { Tasks: 900 }],
     ]);
 
     it("draws one point per full month, volumes per day", () => {
@@ -144,7 +141,7 @@ describe("cardTrend", () => {
     });
 
     it("keeps rates as they are and calls a flat run level", () => {
-        const flat = new Map<string, SummaryRow>(["2026-03-01", "2026-04-01", "2026-05-01"].map((month) => [month, { Hours: 0.4 }]));
+        const flat = new Map<string, SummaryRow>(["2026-03-01", "2026-04-01", "2026-05-01"].map((month) => [month, { Tasks: 0.4 }]));
         const range = executiveRange("2026-03-01", "2026-05-31", "2026-03-01", "2026-05-31");
         const trend = cardTrend("rate", range, flat, read);
         expect(trend?.points.map((point) => point.value)).toEqual([0.4, 0.4, 0.4]);
@@ -159,28 +156,25 @@ describe("cardTrend", () => {
         expect(cardTrend("volume", undefined, months, read)).toBeUndefined();
     });
 });
+
 describe("workRates on the demo summary", () => {
-    it("works out the per-person, per-task and agent figures", () => {
+    it("works out the per-person and agent figures", () => {
         const rates = workRates(summary);
-        expect(rates.minutesPerPersonWeek).toBeCloseTo((1541.5333 * 60) / 1800, 2);
         expect(rates.tasksPerPersonWeek).toBeCloseTo(3.5, 5);
-        expect(rates.minutesPerTask).toBeCloseTo((1541.5333 * 60) / 6300, 3);
-        expect(rates.agentShare).toBeCloseTo(1090.8 / 1541.5333, 5);
+        expect(rates.agentShare).toBeCloseTo(4455 / 6300, 5);
         expect(rates.habitRate).toBeCloseTo(0.2165, 4);
     });
 
     it("leaves every figure blank without a summary", () => {
         expect(workRates(undefined)).toEqual({
-            minutesPerPersonWeek: undefined,
             tasksPerPersonWeek: undefined,
-            minutesPerTask: undefined,
             agentShare: undefined,
             habitRate: undefined,
         });
     });
 
     it("never divides by zero people", () => {
-        expect(workRates({ ...summary, "[People]": 0 }).minutesPerPersonWeek).toBeUndefined();
+        expect(workRates({ ...summary, "[People]": 0 }).tasksPerPersonWeek).toBeUndefined();
     });
 });
 
@@ -206,38 +200,3 @@ describe("small helpers", () => {
     });
 });
 
-describe("the hours range beside the summary", () => {
-    const answered = (row: SummaryRow | undefined): SummaryResult => ({ row, loaded: true, error: undefined, refetch: () => undefined });
-    const waiting: SummaryResult = { row: undefined, loaded: false, error: undefined, refetch: () => undefined };
-    const hours = answered(summary);
-    const range = answered(rangeRows[0] as SummaryRow);
-
-    it("reads the range once both have answered", () => {
-        expect(hoursRangeOf(hours, range)).toEqual({ status: "ready", conservative: 695.0666666666667, optimistic: 2257.75 });
-    });
-
-    it("waits for whichever of the two hasn't answered yet", () => {
-        expect(hoursRangeOf(hours, waiting)).toEqual({ status: "pending" });
-        expect(hoursRangeOf(waiting, range)).toEqual({ status: "pending" });
-    });
-
-    it("holds the range back while either is asked again, so it never sits under hours for other filters", () => {
-        expect(hoursRangeOf({ ...hours, refreshing: true }, range)).toEqual({ status: "pending" });
-        expect(hoursRangeOf(hours, { ...range, refreshing: true })).toEqual({ status: "pending" });
-        expect(hoursRangeOf(hours, { ...waiting, error: "Power BI is busy", refreshing: true })).toEqual({ status: "pending" });
-    });
-
-    it("says so when the range didn't load", () => {
-        expect(hoursRangeOf(hours, { ...waiting, error: "Power BI is busy" })).toEqual({
-            status: "error",
-            message: "Power BI is busy",
-        });
-    });
-
-    it("leaves the line out when the range came back blank", () => {
-        expect(hoursRangeOf(hours, answered(undefined))).toEqual({ status: "none" });
-        expect(hoursRangeOf(hours, answered({ "[Hours Conservative]": 10, "[Hours Optimistic]": null }))).toEqual({
-            status: "none",
-        });
-    });
-});

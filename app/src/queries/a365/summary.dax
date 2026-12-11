@@ -5,7 +5,6 @@ ROW (
     "Copilot Active Users", [Copilot Active Users],
     "Copilot Enabled Users", [Copilot Enabled Users],
     "Copilot Actions", [Copilot Actions],
-    "Copilot Assisted Hours", [Copilot Assisted Hours],
     "Agent Users", [Agent Users],
     "Agents Used", [Agents Used],
     "Agent Sessions", [Agent Sessions],

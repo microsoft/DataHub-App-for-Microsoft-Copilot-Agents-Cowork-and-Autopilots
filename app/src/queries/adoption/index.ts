@@ -7,7 +7,6 @@
 
 export * from "./activation-summary";
 export * from "./activation-by-org";
-export * from "./adoption-cowork-hours";
 export * from "./adoption-summary";
 export * from "./adoption-summary-spuw";
 export * from "./adoption-trend";

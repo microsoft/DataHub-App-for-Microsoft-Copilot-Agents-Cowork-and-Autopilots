@@ -20,6 +20,7 @@ import { formatWholeWeeks, useCoworkWeeks } from "@/hooks/use-cowork-weeks";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { SCENARIOS, useValueAssumptions } from "@/hooks/value-assumptions.context";
 import { gridHeight } from "@/lib/chart-height";
+import { vivaUsageOn } from "@/lib/optional-modules";
 import { currencySymbol } from "@/lib/currency";
 import { dateBetween, treatAs } from "@/lib/dax-filters";
 import { formatKpi } from "@/lib/format-kpi";
@@ -42,6 +43,12 @@ import {
 import { TaskValueBreakdown } from "./task-value-breakdown";
 
 const scenarios = SCENARIOS.map((id) => ({ id, label: id }));
+
+/** How the Viva Insights exports are valued: Microsoft's own methods. Task times change on Assumptions. */
+export const A365_VALUE_METHOD =
+    "Copilot: 6 minutes per Copilot Chat prompt and feature action, plus meeting hours recapped, as Microsoft's " +
+    "Copilot assisted hours count them. Agents and Cowork: Agent 365's method, sessions × time per use case " +
+    "(195 minutes) × 46% AI contribution, × 85% completion for agents. Sessions with no use case carry no value.";
 
 const clampRate = (value: number): number => Math.min(1000, Math.max(0, value));
 
@@ -283,6 +290,9 @@ export function EstimatedValueStage() {
             <p className="max-w-[68ch] text-[length:var(--text-300)] leading-300 text-muted-foreground">
                 {span ? `${assumption}, over ${span}. Same weeks as Cost vs value.` : assumption}
             </p>
+            {vivaUsageOn() && (
+                <p className="max-w-[68ch] text-[length:var(--text-300)] leading-300 text-muted-foreground">{A365_VALUE_METHOD}</p>
+            )}
 
             {detailShown && (
                 <TaskValueBreakdown

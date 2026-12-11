@@ -60,7 +60,7 @@ export function coworkCountingNotes(
         { term: "Credits", text: creditSourcesText(credits) },
         {
             term: "Admin center",
-            text: `Copilot > Cowork > Usage opens on the last 28 days, so set the same dates here. Its Active Cowork users counts anyone who sent a prompt or had a scheduled task run: compare it with ${compareWith}. The Value tab's assisted hours are a different estimate from expert-equivalent hours.`,
+            text: `Copilot > Cowork > Usage opens on the last 28 days, so set the same dates here. Its Active Cowork users counts anyone who sent a prompt or had a scheduled task run: compare it with ${compareWith}.`,
         },
     ];
 }

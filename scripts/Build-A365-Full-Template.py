@@ -10,7 +10,7 @@ Only the model changes. A new `A365 Lakehouse Name` parameter names the A365 Cor
 `FabricTable` and `GetTable` route the tables in ROUTES there with cross-database SQL on the main
 Lakehouse's SQL endpoint, so both Lakehouses must be in the same workspace. Leave the parameter blank to
 read everything from `Lakehouse Name`, as the main template does. The complete-week measures in MEASURES
-switch to Viva Insights weeks (Sunday to Saturday).
+switch to Viva Insights weeks (Sunday to Saturday), and `value_method` values A365 activity as Microsoft does.
 """
 from __future__ import annotations
 
@@ -18,12 +18,16 @@ import argparse
 import copy
 import io
 import json
+import re
 import sys
 import uuid
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'core'))
+from valuelens_core import a365  # noqa: E402
+
 BASE = ROOT / 'DataHub PowerBI' / 'DataHub PowerBI Template.pbit'
 OUT = ROOT / 'in-progress' / 'a365-core' / 'DataHub A365 Full Template.pbit'
 PARAMETER = 'A365 Lakehouse Name'
@@ -45,6 +49,7 @@ AUDIT_RENAMES = {
     'Session_Model_Tier': 'Session Model Tier',
     'Session_Model_Tier_Sort': 'Session Model Tier Sort',
     'Expertise_Role_All_Cohorts': 'Expertise Role (All Cohorts)',
+    'Meeting_Hours': 'Meeting Hours Recapped',
 }
 AUDIT_COLUMNS = (
     'Audit_UserId', 'CreationDate', 'InteractionDate', 'ActivityDate', 'WeekStart', 'MonthStart', 'AppHost',
@@ -167,6 +172,119 @@ MEASURES = {
 }
 
 
+T = AUDIT
+# The A365 value method (valuelens_core.a365). Copilot activity is timed per row at Microsoft's 6 minutes;
+# meeting recaps carry the meeting hours they recapped. Agent use cases and Cowork tasks are timed per row
+# and scaled, in the behaviour basis, by Agent 365's AI contribution (and, for agents, completion rate).
+# A365 Cowork rows are valued there too; audit-log Cowork rows keep the task-category basis, so audit-log
+# data values as before. Mirrored in `app/src/queries/assumptions/hours-measures.ts`.
+RECAP_HOURS = 'Meeting Recap Hours'
+COWORK_TASK = a365.COWORK_TASK
+EXPERT_HOURS = f'''CALCULATE(
+    [Human Equivalent Hours (Behaviour Basis)],
+    KEEPFILTERS({T}[Agent Filter (Normalized)] <> "Cowork" || {T}[Behavior_Enriched_Full] = "{COWORK_TASK}")
+) + CALCULATE(
+    [Cowork Hours (Task Category Basis)],
+    KEEPFILTERS({T}[Behavior_Enriched_Full] <> "{COWORK_TASK}")
+) + [{RECAP_HOURS}]'''
+ROOT_MEASURE = 'Human Equivalent Hours (Behaviour Basis)'
+FACTOR_ANCHOR = '"General Chat & Q&A", [Adj Agents],'
+A365_FACTORS = (f'\n                "{a365.AGENT_GROUP}", [AI Contribution] * [Agent Completion Rate] * [Adj Agents],'
+                f'\n                "{a365.COWORK_GROUP}", [AI Contribution] * [Adj Agents],')
+ASSUMPTIONS = [
+    ('AI Contribution', a365.AI_CONTRIBUTION,
+     "Share of a use case's time AI contributes, scaling Agent use cases and Cowork tasks. Agent 365 white paper "
+     'median; change it to your own.'),
+    ('Agent Completion Rate', a365.AGENT_COMPLETION,
+     'Share of agent use-case sessions that complete, scaling Agent use cases. The A365 export does not carry '
+     "completion, so the Agent 365 white paper's imputed rate applies."),
+]
+# (name, data type, M type, summarize by, description)
+VALUE_COLUMNS = [
+    ('Meeting Hours Recapped', 'double', 'type number', 'sum',
+     'Meeting hours Copilot recapped or summarised, on meeting recap and summary rows. Valued 1:1, as '
+     'Copilot assisted hours count them.'),
+]
+PROCESSED_ANCHOR = '{"Message_Key", Int64.Type}'
+
+
+def tag(table, name):
+    return str(uuid.uuid5(TAG, f'{table}|{name}'))
+
+
+def add_columns(table, columns):
+    """Adds processed columns to the usage table and to every query that types them."""
+    names = {c['name'] for c in table['columns']}
+    for name, kind, _, summarize, description in columns:
+        if name in names:
+            raise ValueError(f'the model already has {name!r}')
+        table['columns'].append({'name': name, 'dataType': kind, 'sourceColumn': name, 'description': description,
+                                 'lineageTag': tag(table['name'], name), 'summarizeBy': summarize,
+                                 'annotations': [{'name': 'SummarizationSetBy', 'value': 'Automatic'}]})
+    added = ''.join(f',\n        {{"{name}", {m_type}}}' for name, _, m_type, _, _ in columns)
+    holders = [(p['source'], 'expression') for p in table.get('partitions', []) if 'expression' in p.get('source', {})]
+    if 'refreshPolicy' in table:
+        holders.append((table['refreshPolicy'], 'sourceExpression'))
+    # The last entry of the query's Processed list, which adds any column the source lacks as nulls.
+    last = re.compile(re.escape(PROCESSED_ANCHOR) + r'(?=\s*\})')
+    for holder, key in holders:
+        text = text_of(holder[key])
+        if len(last.findall(text)) != 1:
+            raise ValueError(f"the {table['name']!r} query no longer lists processed columns as expected")
+        holder[key] = lines(last.sub(lambda m: m.group(0) + added, text))
+
+
+def _m(value):
+    if value is None:
+        return 'null'
+    return m_text(value) if isinstance(value, str) else str(value)
+
+
+def append_rows(table, columns, rows):
+    """Appends rows to a static `#table`; rows naming a Behavior it already has are skipped."""
+    source = table['partitions'][0]['source']
+    text = text_of(source['expression'])
+    end = re.search(r'\}(\s*\n\s*\}\s*\n\s*\),\s*\n\s*#"Changed Type")', text)
+    if not end:
+        raise ValueError(f"the {table['name']!r} query is no longer a static #table")
+    at = columns.index('Behavior')
+    have = {m.group(1) for m in re.finditer(r'\{(?:"(?:[^"]|"")*",\s*){%d}"((?:[^"]|"")*)"' % at, text)}
+    new = [r for r in rows if r['Behavior'] not in have]
+    added = ''.join(',\n            {' + ', '.join(_m(r[c]) for c in columns) + '}' for r in new)
+    source['expression'] = lines(text[:end.start() + 1] + added + text[end.start() + 1:])
+
+
+def value_method(model, columns=()):
+    """Values A365 activity as Microsoft does: adds the meeting-hours column (and `columns`), the A365
+    behaviours and their times, Agent 365's factors and the measures that apply them."""
+    tables = {t['name']: t for t in model['tables']}
+    table = tables[AUDIT_TABLE]
+    add_columns(table, [*VALUE_COLUMNS, *columns])
+    measures = {m['name']: m for m in table['measures']}
+    expert = measures['Expert Equivalent Hours']
+    expert['expression'] = lines(EXPERT_HOURS)
+    root = measures[ROOT_MEASURE]
+    root_text = text_of(root['expression'])
+    if root_text.count(FACTOR_ANCHOR) != 1:
+        raise ValueError(f'[{ROOT_MEASURE}] no longer scales Human Time Estimates categories as expected')
+    root['expression'] = lines(root_text.replace(FACTOR_ANCHOR, FACTOR_ANCHOR + A365_FACTORS))
+    table['measures'].append({
+        'name': RECAP_HOURS, 'expression': f'SUM({T}[Meeting Hours Recapped])', 'formatString': '#,##0.0',
+        'displayFolder': expert.get('displayFolder'),
+        'description': 'Meeting hours Copilot recapped or summarised, counted 1:1 as Copilot assisted hours do.',
+        'lineageTag': tag(AUDIT_TABLE, RECAP_HOURS)})
+    assumptions = tables['Assumptions']
+    for name, value, description in ASSUMPTIONS:
+        assumptions['measures'].append({'name': name, 'expression': str(value), 'formatString': '0%',
+                                        'description': description, 'lineageTag': tag('Assumptions', name)})
+    behaviours = [{'Signal': f'Viva Insights export: {spec[3]}', 'Behavior': b, 'Use Case': spec[3],
+                   'Value Outcome': spec[0], 'Description': spec[4]} for b, spec in a365.BEHAVIOURS.items()]
+    append_rows(tables['Behavior Value Map'], ['Signal', 'Behavior', 'Use Case', 'Value Outcome', 'Description'],
+                behaviours)
+    times = a365.value_rows()
+    append_rows(tables['Human Time Estimates'], list(times[0]), times)
+
+
 def m_text(value):
     return '"' + value.replace('"', '""') + '"'
 
@@ -270,6 +388,7 @@ def apply(model):
     model['expressions'] = expressions[:at] + added[:1] + expressions[at:] + added[1:]
     open_guards(model)
     patch_measures(model)
+    value_method(model)
     return True
 
 

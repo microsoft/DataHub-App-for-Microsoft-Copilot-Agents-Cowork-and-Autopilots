@@ -17,7 +17,7 @@ const columnMetadata: ColumnMetadataMap = {
         displayName: "Active days per user",
         format: FORMAT_HOURS,
     },
-    "[Expert Hours]": { name: "Expert Hours", displayName: "Expert equivalent hours", format: FORMAT_HOURS },
+    "[Tasks Per Session]": { name: "Tasks Per Session", displayName: "Tasks per session", format: FORMAT_HOURS },
     "[Strong Fit Share]": { name: "Strong Fit Share", displayName: "Strong fit", format: FORMAT_PERCENT },
     "[Worth A Look Share]": { name: "Worth A Look Share", displayName: "Worth a look", format: FORMAT_PERCENT },
     "[Fit Notice]": { name: "Fit Notice", displayName: "Fit notice" },
@@ -30,7 +30,7 @@ const columnMetadata: ColumnMetadataMap = {
  * too light to grade are left out of both shares rather than counted as poor
  * fits. `Fit Notice` is the model's own statement of the grading rules and how
  * many sessions it graded, shown verbatim. `Active Days Per User` and
- * `Expert Hours` carry one decimal place, as the report shows them.
+ * `Tasks Per Session` carry one decimal place. Hours and value are on the Value page.
  */
 export function coworkFitSummary() {
     return { connection, query, columnMetadata };

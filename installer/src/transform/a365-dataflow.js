@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { isVivaId } from './dataflow.js';
 
-/** @typedef {'m365' | 'agent365' | 'cowork' | 'consumption' | 'github' | 'usecases'} A365ExportId */
+/** @typedef {'m365' | 'agent365' | 'cowork' | 'consumption' | 'github'} A365ExportId */
 
 /** @type {Record<A365ExportId, { label: string, required: boolean, tables: [string, string | null][] }>} */
 export const A365_EXPORTS = {
@@ -40,14 +40,6 @@ export const A365_EXPORTS = {
     label: 'GitHub Copilot', required: false, tables: [
       ['a365_raw_github_activity', 'GitHubCopilotDailyExportData_GitHubCopilotActivity'],
       ['a365_raw_github_people', 'GitHubCopilotDailyExportData_HR'],
-    ],
-  },
-  usecases: {
-    label: 'Agent 365 use cases', required: false, tables: [
-      ['a365_raw_usecase_activity', 'CoworkAndAgentUseCaseActivityView'],
-      ['a365_raw_agent_impact', 'A365CategoryImpact'],
-      ['a365_raw_cowork_usecase', 'CoworkUseCaseActivityView'],
-      ['a365_raw_task_taxonomy', 'A365TaskCategoryMetadata'],
     ],
   },
 };

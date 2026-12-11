@@ -71,16 +71,15 @@ RETURN
                     )
                 RETURN
                     ROW(
-                        "Copilot Hours",
-                            CALCULATE([Expert Equivalent Hours], 'Effort Scenario'[Scenario] = "Typical",
+                        "Copilot Tasks",
+                            CALCULATE([AI Tasks],
                                 KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Copilot")),
-                        "Agent Hours",
-                            CALCULATE([Expert Equivalent Hours], 'Effort Scenario'[Scenario] = "Typical",
+                        "Agent Tasks",
+                            CALCULATE([AI Tasks],
                                 KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Agents")),
-                        "Cowork Hours",
-                            CALCULATE([Expert Equivalent Hours], 'Effort Scenario'[Scenario] = "Typical",
+                        "Cowork Tasks",
+                            CALCULATE([AI Tasks],
                                 KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Cowork")),
-                        "Hours", CALCULATE([Expert Equivalent Hours], 'Effort Scenario'[Scenario] = "Typical"),
                         "Tasks", [AI Tasks],
                         // [% Active Licensed Users].
                         "Seats In Use Pct", IF(_seats > 0 && _activeLicensed <= _seats, DIVIDE(_activeLicensed, _seats)),

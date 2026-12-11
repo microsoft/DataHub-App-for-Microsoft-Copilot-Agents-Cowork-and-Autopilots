@@ -24,7 +24,7 @@ import { DEFAULT_ORG_ATTRIBUTE, describeOrgAttribute } from "@/lib/org-attribute
 import { currentPriority, type QueryPriority } from "@/lib/query-priority";
 import { QueryScheduler, scheduledProxy } from "@/lib/query-scheduler";
 import { modelCommercialTerms } from "@/queries/consumption/commercial-terms";
-import { executiveHoursRange, executiveRecentMonths, executiveSummary } from "@/queries/executive";
+import { executiveRecentMonths, executiveSummary } from "@/queries/executive";
 import { consumptionOrgAttributeOptions, filterOptions, orgAttributeOptions, orgValueOptions } from "@/queries/filters";
 import { auditLogFreshness, loadStatus } from "@/queries/freshness";
 // Loaded ahead, so the lazily loaded page mounts on the first ticks.
@@ -76,7 +76,6 @@ vi.mock("@/components/prefetcher", () => ({ Prefetcher: () => null }));
 const OPTIONS = filterOptions().query;
 // The page starts on the tenant's default dates, which each query works out for itself.
 const SUMMARY = applyDaxFilters(executiveSummary().query, [tenantDefaultDates()]);
-const HOURS_RANGE = applyDaxFilters(executiveHoursRange().query, [tenantDefaultDates()]);
 const PROBE = mergedSourceProbe(OPTIONAL_SOURCES);
 const ORG_COLUMNS = orgAttributeOptions().query;
 const ORG_VALUES = orgValueOptions(describeOrgAttribute(DEFAULT_ORG_ATTRIBUTE)).query;
@@ -96,8 +95,6 @@ const NAMES = new Map<string, string>([
     [ORG_COLUMNS, "c11 org columns"],
     [modelCommercialTerms().query, "c13 rates"],
     [SUMMARY, "c16 summary"],
-    // Part of the summary in rc.1, now asked on its own.
-    [HOURS_RANGE, "c16 hours range"],
 ]);
 
 function named(query: string): string {
@@ -108,8 +105,7 @@ type Columns = Record<string, unknown[]>;
 
 const ANSWERS = new Map<string, Columns>([
     [OPTIONS, { "[Kind]": ["firstDate", "lastDate", "people"], "[Value]": ["2026-05-08", "2026-07-06", "20000"] }],
-    [SUMMARY, { "[Hours]": [4321], "[Tasks]": [9876], "[Licensed Seats]": [20], "[Seats In Use]": [10] }],
-    [HOURS_RANGE, { "[Hours Conservative]": [1234], "[Hours Optimistic]": [5678] }],
+    [SUMMARY, { "[Tasks]": [9876], "[Licensed Seats]": [20], "[Seats In Use]": [10] }],
     [PROBE, Object.fromEntries(OPTIONAL_SOURCES.map((source) => [`[${source}]`, [1]]))],
     [ACCESS_SCOPE_QUERY, { "[Who]": ["#others", "*"], "[Type]": ["0", "all"], "[Value]": ["", ""] }],
 ]);
@@ -229,7 +225,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-/** What the landing page waits on, on screen. rc.1 asked 17 queries there, and 18 once the hours range was asked on its own. */
+/** What the landing page waits on, on screen. rc.1 asked 17 queries there; the summary no longer asks for an hours range. */
 const LANDING = [
     "c00 freshness",
     "c02 filter options",
@@ -238,7 +234,6 @@ const LANDING = [
     "c13 rates",
     "credits",
     "c16 summary",
-    "c16 hours range",
 ];
 /** Nothing on the landing page waits on these. */
 const BACKGROUND = ["c01 load status", "c11 org columns"];
@@ -274,7 +269,7 @@ const choices = (panel: Element) => [...panel.querySelectorAll("li")].map((item)
 const DEPARTMENT_MENU = describeOrgAttribute("Department").label;
 
 describe("The landing page's queries", () => {
-    it("are eight on screen, with the load status and the org columns in the background", async () => {
+    it("are seven on screen, with the load status and the org columns in the background", async () => {
         const { sent, onScreen, inBackground } = setup();
         renderApp();
         await tick(5000);
@@ -285,7 +280,7 @@ describe("The landing page's queries", () => {
         expect([...sent].sort()).toEqual([...LANDING, ...BACKGROUND].sort());
     });
 
-    it("are nine on screen with access scoping on, which asks who is signed in", async () => {
+    it("are eight on screen with access scoping on, which asks who is signed in", async () => {
         state.access = { groupId: "g", rlsOrgAttribute: "Department" };
         const { sent, onScreen, inBackground } = setup();
         renderApp();
@@ -313,7 +308,7 @@ describe("The landing page's queries", () => {
         renderApp();
         await tick(1000);
         // Named so only as asked over the default window worked out in the query.
-        expect(sent).toEqual(expect.arrayContaining(["c16 summary", "c16 hours range"]));
+        expect(sent).toContain("c16 summary");
         open("c02 filter options");
         await tick(1000);
         expect(sent.filter((name) => name === "c16 summary")).toHaveLength(1);
@@ -324,7 +319,7 @@ describe("The landing page's queries", () => {
         const { sent, open } = setup(["c02 filter options"]);
         renderApp();
         await tick(1000);
-        expect(sent).toEqual(expect.arrayContaining(["c10 trend", "c16 summary", "c16 hours range"]));
+        expect(sent).toEqual(expect.arrayContaining(["c10 trend", "c16 summary"]));
         expect(sent).not.toContain("credits");
 
         open("c02 filter options");

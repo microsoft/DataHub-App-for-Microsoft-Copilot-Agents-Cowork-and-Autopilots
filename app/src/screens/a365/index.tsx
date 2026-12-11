@@ -27,7 +27,6 @@ import {
     a365TopAgents,
     a365UseCaseDetail,
     a365UseCaseDomains,
-    a365UseCases,
     a365Weekly,
 } from "@/queries/a365";
 import { a365Connection } from "@/queries/shared";
@@ -37,7 +36,6 @@ const WEEKLY = a365Weekly();
 const TOP_AGENTS = a365TopAgents();
 const BY_ORG = a365ByOrg();
 const STAGES = a365Stages();
-const USE_CASES = a365UseCases();
 const USE_CASE_DOMAINS = a365UseCaseDomains();
 const USE_CASE_DETAIL = a365UseCaseDetail();
 const SOURCES = a365Sources();
@@ -90,7 +88,7 @@ function OverviewStage() {
                     detail={
                         <div className="flex flex-col gap-100">
                             <KpiStat label="Enabled" value={readNumber(row, "[Copilot Enabled Users]")} />
-                            <KpiStat label="Assisted hours" value={readNumber(row, "[Copilot Assisted Hours]")} format="hours" />
+                            <KpiStat label="Actions" value={readNumber(row, "[Copilot Actions]")} />
                         </div>
                     }
                 />
@@ -186,59 +184,32 @@ function AgentsStage() {
 }
 
 const USE_CASE_COLUMNS: GridColumnDef[] = [
-    { id: "Use Case", header: "Use case", width: 240 },
+    { id: "Use Case", header: "Use case", width: 260 },
     { id: "Domain", header: "Domain", width: 160 },
     { id: "Category", header: "Category", width: 180 },
-    { id: "Agent Sessions", header: "Agent sessions", width: 116, numericStyling: true, cellRenderer: formatCell("whole") },
-    { id: "Agent Completion", header: "Agent completion", width: 120, numericStyling: true, cellRenderer: formatCell("percent") },
-    { id: "Cowork Sessions", header: "Cowork sessions", width: 120, numericStyling: true, cellRenderer: formatCell("whole") },
-    { id: "Cowork Success", header: "Cowork success", width: 116, numericStyling: true, cellRenderer: formatCell("percent") },
-    { id: "Cowork Cost", header: "Cowork cost", width: 108, numericStyling: true, cellRenderer: formatCell("money") },
-    { id: "Hours", header: "Modelled hours", width: 120, numericStyling: true, cellRenderer: formatCell("hours") },
-    { id: "Value", header: "Modelled value", width: 120, numericStyling: true, cellRenderer: formatCell("money") },
+    { id: "Sessions", header: "Sessions", width: 100, numericStyling: true, cellRenderer: formatCell("whole") },
+    { id: "Users", header: "People", width: 96, numericStyling: true, cellRenderer: formatCell("whole") },
+    { id: "Hours", header: "Assisted hours", width: 120, numericStyling: true, cellRenderer: formatCell("hours") },
+    { id: "Value", header: "Assisted value", width: 120, numericStyling: true, cellRenderer: formatCell("money") },
 ];
 
-/**
- * Use cases from the Agent 365 use-case exports, classified by the task taxonomy.
- * Falls back to the older agent use-case table when those exports aren't loaded.
- */
+/** Agent sessions by the Agent 365 export's own use cases, valued by Agent 365's method. */
 function ValueStage() {
     const domains = useTableQuery(USE_CASE_DOMAINS);
     const detail = useTableQuery(USE_CASE_DETAIL);
-    const legacy = useTableQuery(USE_CASES);
     const { theme } = useThemeContext();
-    const noTaxonomy = !domains.isLoading && domains.error === undefined && domains.table?.rows.length === 0;
-    if (noTaxonomy) {
-        return (
-            <Section
-                id={stageAnchor("a365-value")}
-                title="Value by use case"
-                description="Agent sessions by use case, from the Agent 365 export. Hours saved and value show when the export includes minutes per use case."
-            >
-                <ChartPanel
-                    result={legacy}
-                    spec={USE_CASES.vegaLiteSpec}
-                    height={480}
-                    title="Sessions by use case"
-                    subtitle="The fifteen busiest; hover for hours saved"
-                    emptyTitle="No use cases in the export"
-                    emptyDescription={EMPTY}
-                />
-            </Section>
-        );
-    }
     return (
         <Section
             id={stageAnchor("a365-value")}
-            title="Use cases"
-            description="What agents and Cowork are used for, by task taxonomy. Sessions count each use case in a session. Hours and value are modelled estimates, not realised savings."
+            title="Agent use cases"
+            description="Agent sessions by Agent 365 use case. Assisted hours use Agent 365's method at its defaults: 195 minutes × 46% AI contribution × 85% completion. Other carries no value. The Cowork export has no use cases."
         >
             <ChartPanel
                 result={domains}
                 spec={USE_CASE_DOMAINS.vegaLiteSpec}
                 height={420}
                 title="Use-case sessions by domain"
-                subtitle="Agents and Cowork"
+                subtitle="Hover for assisted hours"
                 emptyTitle="No use cases in the export"
                 emptyDescription={EMPTY}
             />
@@ -248,7 +219,7 @@ function ValueStage() {
                         columns={USE_CASE_COLUMNS}
                         data={table}
                         theme={theme}
-                        header={{ title: "Top use cases", subtitle: "Completion, Cowork cost and modelled value; Other carries no value" }}
+                        header={{ title: "Top use cases", subtitle: "The twenty-five with the most sessions" }}
                     />
                 )}
             </Panel>

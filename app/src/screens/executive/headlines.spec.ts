@@ -8,30 +8,31 @@
 import { describe, expect, it } from "vitest";
 import type { DataTable } from "@microsoft/fabric-visuals-core";
 import { CAUSAL_WORDS } from "@/lib/headline";
-import { CREDITS_HEADLINE, HOURS_HEADLINE, withTotal, WORK_KINDS_HEADLINE } from "./headlines";
+import { CREDITS_HEADLINE, TASKS_HEADLINE, withTotal, WORK_KINDS_HEADLINE } from "./headlines";
 
 function table(columns: string[], rows: unknown[][]): DataTable {
     return { columns: columns.map((name) => ({ name, displayName: name })), rows } as unknown as DataTable;
 }
 
-const MONTH_COLUMNS = ["Month Start", "Copilot Hours", "Agent Hours", "Cowork Hours", "Hours", "Tasks"];
+const MONTH_COLUMNS = ["Month Start", "Copilot Tasks", "Agent Tasks", "Cowork Tasks", "Tasks"];
 
 describe("work delivered by month", () => {
-    it("names the busiest month for hours", () => {
-        const text = HOURS_HEADLINE(
+    it("names the busiest month for AI tasks", () => {
+        const text = TASKS_HEADLINE(
             table(MONTH_COLUMNS, [
-                ["2026-02-01T00:00:00", 300, 40, 0, 340, 900],
-                ["2026-03-01T00:00:00", 900.25, 200, 140, 1240.25, 3000],
-                ["2026-04-01T00:00:00", 500, 100, 20, 620, 1500],
+                ["2026-02-01T00:00:00", 700, 200, 0, 900],
+                ["2026-03-01T00:00:00", 2100, 760, 140, 3000],
+                ["2026-04-01T00:00:00", 1100, 380, 20, 1500],
             ]),
         );
-        expect(text).toBe(`Expert-equivalent hours peaked in March 2026, at ${(1240).toLocaleString()}.`);
+        expect(text).toBe(`AI tasks peaked in March 2026, at ${(3000).toLocaleString()}.`);
+        expect(text).not.toMatch(/hour/i);
         expect(text).not.toMatch(CAUSAL_WORDS);
     });
 
     it("says nothing for no months or a single month", () => {
-        expect(HOURS_HEADLINE(table(MONTH_COLUMNS, []))).toBeUndefined();
-        expect(HOURS_HEADLINE(table(MONTH_COLUMNS, [["2026-04-01T00:00:00", 500, 100, 20, 620, 1500]]))).toBeUndefined();
+        expect(TASKS_HEADLINE(table(MONTH_COLUMNS, []))).toBeUndefined();
+        expect(TASKS_HEADLINE(table(MONTH_COLUMNS, [["2026-04-01T00:00:00", 1100, 380, 20, 1500]]))).toBeUndefined();
     });
 });
 
@@ -68,30 +69,30 @@ describe("credits consumed by month", () => {
     });
 });
 
-const KIND_COLUMNS = ["Chat + Agent Interactions (Audit Logs)Task Breakdown Category", "Hours", "Tasks", "People"];
+const KIND_COLUMNS = ["Chat + Agent Interactions (Audit Logs)Task Breakdown Category", "Tasks", "People"];
 
 describe("what the work is", () => {
-    it("names the kind of work with the most hours, without a share of a top-six list", () => {
+    it("names the kind of work with the most AI tasks, without a share of a top-six list", () => {
         const text = WORK_KINDS_HEADLINE(
             table(KIND_COLUMNS, [
-                ["Drafting", 420, 1200, 80],
-                ["Summarising", 300, 900, 60],
-                ["Analysis", 120, 200, 15],
+                ["Drafting", 1200, 80],
+                ["Summarising", 900, 60],
+                ["Analysis", 200, 15],
             ]),
         );
-        expect(text).toBe(`Drafting has the most expert-equivalent hours, at ${(420).toLocaleString()}.`);
+        expect(text).toBe(`Drafting has the most AI tasks, at ${(1200).toLocaleString()}.`);
         expect(text).not.toMatch(/%/);
         expect(text).not.toMatch(CAUSAL_WORDS);
     });
 
     it("says nothing for no kinds, one kind or a tie", () => {
         expect(WORK_KINDS_HEADLINE(table(KIND_COLUMNS, []))).toBeUndefined();
-        expect(WORK_KINDS_HEADLINE(table(KIND_COLUMNS, [["Drafting", 420, 1200, 80]]))).toBeUndefined();
+        expect(WORK_KINDS_HEADLINE(table(KIND_COLUMNS, [["Drafting", 1200, 80]]))).toBeUndefined();
         expect(
             WORK_KINDS_HEADLINE(
                 table(KIND_COLUMNS, [
-                    ["Drafting", 420, 1200, 80],
-                    ["Summarising", 420, 900, 60],
+                    ["Drafting", 1200, 80],
+                    ["Summarising", 1200, 60],
                 ]),
             ),
         ).toBeUndefined();

@@ -1,6 +1,6 @@
 EVALUATE
 // Copilot Studio and Cowork credits by month, for the whole tenant. The
-// caller sets 'Reporting Date' to the same six months as the hours trend.
+// caller sets 'Reporting Date' to the same six months as the tasks trend.
 VAR _months =
     DISTINCT(
         SELECTCOLUMNS(

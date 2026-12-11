@@ -9,90 +9,17 @@ import { useMemo, type ReactNode } from "react";
 import { stageAnchor } from "@/components/destinations";
 import { FilterNote } from "@/components/filter-note";
 import { KpiCard, KpiStat } from "@/components/kpi-card";
+import { OpenDestinationLink } from "@/components/open-destination-link";
 import { QueryEmpty, QueryError, QueryLoading } from "@/components/query-states";
 import { Section } from "@/components/section";
 import { useSourceAvailability } from "@/hooks/source-availability.context";
-import { formatKpi } from "@/lib/format-kpi";
 import { isAbsent } from "@/lib/optional-sources";
-import { isBusyMessage } from "@/lib/query-scheduler";
 import { readNumber, readText, type SummaryRow } from "@/lib/summary-row";
 import { BODY } from "@/lib/type-scale";
 import { cn } from "@/lib/utils";
 import { CONSUMPTION_CONFIGURED } from "@/screens/value/cost-vs-value-data";
-import {
-    byMonth,
-    cardDelta,
-    cardTrend,
-    formatMonth,
-    hoursRangeOf,
-    sumPresent,
-    tableRecords,
-    workRates,
-    type HoursRange,
-} from "./executive-data";
+import { byMonth, cardDelta, cardTrend, formatMonth, sumPresent, tableRecords, workRates } from "./executive-data";
 import type { ExecutiveData } from "./use-executive-data";
-
-/** A label and a figure that isn't a single number, laid out as {@link KpiStat} lays out one that is. */
-function Stat({ label, value }: { label: string; value: string }) {
-    return (
-        <div className="flex items-baseline justify-between gap-200">
-            <span>{label}</span>
-            <span className="font-numeric font-semibold whitespace-nowrap tabular-nums text-[length:var(--text-300)] text-foreground">
-                {value}
-            </span>
-        </div>
-    );
-}
-
-const HOURS_RANGE = "Conservative to Optimistic";
-
-/**
- * The hours range under the Typical hours. It's its own query, so it can land
- * after the hours: until it has answered for the hours on show, the line
- * holds a placeholder rather than a range for other filters, and a download
- * waits for it as it waits for any card still loading.
- */
-function HoursRangeStat({ range, onRetry }: { range: HoursRange; onRetry: () => void }) {
-    switch (range.status) {
-        case "ready":
-            return (
-                <Stat
-                    label={HOURS_RANGE}
-                    value={`${formatKpi(range.conservative, "whole")} – ${formatKpi(range.optimistic, "whole")}`}
-                />
-            );
-        case "none":
-            return null;
-        case "pending":
-            return (
-                <div className="flex items-center justify-between gap-200">
-                    <span>{HOURS_RANGE}</span>
-                    <span role="status" data-query-loading="">
-                        <span className="sr-only">Loading</span>
-                        <span aria-hidden="true" className="block h-200 w-[10ch] animate-pulse rounded-sm bg-muted" />
-                    </span>
-                </div>
-            );
-        case "error": {
-            const busy = isBusyMessage(range.message);
-            return (
-                <div className="flex flex-wrap items-baseline justify-between gap-x-200">
-                    <span>{HOURS_RANGE}</span>
-                    <span className="flex items-baseline gap-200">
-                        <span title={busy ? undefined : range.message}>{busy ? "Power BI is busy" : "Didn't load"}</span>
-                        <button
-                            type="button"
-                            onClick={onRetry}
-                            className="font-semibold text-foreground underline underline-offset-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                        >
-                            Try again
-                        </button>
-                    </span>
-                </div>
-            );
-        }
-    }
-}
 
 function Details({ children }: { children: ReactNode }) {
     return <div className="flex flex-col gap-100">{children}</div>;
@@ -130,10 +57,11 @@ function feedbackNote(hasFeedback: boolean): { scope: string; reason: string } |
 
 /**
  * The bottom line: what Copilot did, how broadly, and whether it is
- * becoming how people work. No figure here is money; Cost vs value has that.
+ * becoming how people work. It counts activity; modelled hours and money are
+ * in Value.
  */
 export function BottomLineStage({ data }: { data: ExecutiveData }) {
-    const { summary, hoursRange, months, credits, creditsInRange, range } = data;
+    const { summary, months, credits, creditsInRange, range } = data;
     const row = summary.row;
     const pair = range.range?.pair;
     const hasFeedback = !isAbsent(useSourceAvailability(), "productFeedback");
@@ -178,32 +106,28 @@ export function BottomLineStage({ data }: { data: ExecutiveData }) {
                 <>
                     <Group title="Is it doing real work?" className={WORK_GRID}>
                         <KpiCard
-                            label="Expert-equivalent hours · Typical effort"
-                            value={readNumber(row, "[Hours]")}
-                            emphasis
-                            delta={cardDelta("volume", pair, monthRows, read("Hours"))}
-                            trend={cardTrend("volume", range.range, monthRows, read("Hours"))}
-                            detail={
-                                <Details>
-                                    <HoursRangeStat range={hoursRangeOf(summary, hoursRange)} onRetry={hoursRange.refetch} />
-                                    {rates.minutesPerPersonWeek !== undefined && (
-                                        <Stat
-                                            label="Per person a week"
-                                            value={`${formatKpi(rates.minutesPerPersonWeek, "whole")} min`}
-                                        />
-                                    )}
-                                </Details>
-                            }
-                        />
-                        <KpiCard
-                            label="Tasks delivered"
+                            label="AI tasks"
                             value={readNumber(row, "[Tasks]")}
+                            emphasis
                             delta={cardDelta("volume", pair, monthRows, read("Tasks"))}
                             trend={cardTrend("volume", range.range, monthRows, read("Tasks"))}
                             detail={
                                 <Details>
-                                    <KpiStat label="Per person a week" value={rates.tasksPerPersonWeek} format="hours" />
-                                    <KpiStat label="Expert minutes per task" value={rates.minutesPerTask} format="hours" />
+                                    <KpiStat label="Per person a week" value={rates.tasksPerPersonWeek} format="rate" />
+                                    <KpiStat label="By agents" value={rates.agentShare} format="percent" />
+                                    <OpenDestinationLink destination="value" stage="cost-vs-value">
+                                        Hours and value: open Value
+                                    </OpenDestinationLink>
+                                </Details>
+                            }
+                        />
+                        <KpiCard
+                            label="People using AI"
+                            value={readNumber(row, "[People]")}
+                            detail={
+                                <Details>
+                                    <KpiStat label="Using agents" value={readNumber(row, "[Agent Users]")} />
+                                    <KpiStat label="Without a Copilot seat" value={readNumber(row, "[Unlicensed Users]")} />
                                 </Details>
                             }
                         />

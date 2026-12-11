@@ -25,6 +25,7 @@ AUDIT_TABLE = 'Chat + Agent Interactions (Audit Logs)'
 _spec = importlib.util.spec_from_file_location('a365_full', Path(__file__).with_name('Build-A365-Full-Template.py'))
 full = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(full)
+a365 = full.a365
 
 
 def _in(values):
@@ -36,9 +37,22 @@ def _case(column, rules, default):
     return f"CASE {whens} ELSE {default} END"
 
 
+def _by_category(categories):
+    """The A365 behaviours in each Human Time Estimates category."""
+    return [b for b, spec in a365.BEHAVIOURS.items() if spec[3] in categories and b != 'Code Writing']
+
+
 B = 'i.[Behavior_Enriched_Full]'
 # processor.py Efficiency_Breakdown, on the A365 behaviour (Viva has no separate raw behaviour category).
 EFFICIENCY = _case(B, [
+    (_by_category({'Email'}), 'Email'),
+    (_by_category({'Document Creation', 'Document Summarisation'}), 'Document Assistance'),
+    (_by_category({'Presentations'}), 'Presentations'),
+    (_by_category({'Meetings'}), 'Meetings'),
+    (_by_category({'Search & Research'}), 'Search & Research'),
+    (_by_category({'Data & Analysis'}), 'Data & Spreadsheets'),
+    (_by_category({'Collaboration & Workflows'}), 'Collaboration & Workflows'),
+    (_by_category({a365.AGENT_GROUP}), 'Specialist Support'),
     (['Email Summarising', 'Email Triage', 'Email Thread Summary', 'Email Drafting'], 'Email'),
     (['Document Summarising', 'Note Taking', 'Document Drafting', 'Content Generation'], 'Document Assistance'),
     (['Presentation Summarising', 'Presentation Creation'], 'Presentations'),
@@ -57,16 +71,18 @@ EFFICIENCY = _case(B, [
     (['M365 Chat Q&A', 'Browser Q&A'], 'BizChat Q&A'),
 ], "CASE WHEN " + B + " LIKE '%Workflow%' THEN 'Collaboration & Workflows' ELSE 'General Q&A' END")
 UNLICENSED_OK = ['General Chat', 'Web Searching', 'PDF Analysis', 'Document Summarising', 'Image / Media Analysis',
-                 'Image Generation', 'Code Analysis', 'Translation']
+                 'Image Generation', 'Code Analysis', 'Translation', 'Chat: Ask and find', 'Chat: Draft and brainstorm',
+                 'Chat: Other prompts', a365.OTHER_ACTIONS, *_by_category({a365.AGENT_GROUP, a365.COWORK_GROUP})]
 # processor.py Behavior_Plausible: what an unlicensed user's behaviour could really have been.
 PLAUSIBLE = (
     f"CASE WHEN i.[License_Status] = 'M365 Copilot Licensed' OR i.[Agent_Filter_Normalized] = 'Code' "
     f"OR {B} IN ({_in(UNLICENSED_OK)}) THEN {B} ELSE "
     + _case(B, [
-        (['Email Summarising', 'Email Drafting'], 'Free Chat Workaround (pasting Email)'),
-        (['Excel Assistance', 'Spreadsheet Review', 'Data Querying'], 'Free Chat Workaround (pasting Spreadsheet/Data)'),
-        (['Meeting Prep', 'Meeting Scheduling'], 'Free Chat Workaround (pasting Meeting info)'),
-        (['Teams Messaging'], 'Free Chat Workaround (pasting Teams content)'),
+        (['Email Summarising', 'Email Drafting', *_by_category({'Email'})], 'Free Chat Workaround (pasting Email)'),
+        (['Excel Assistance', 'Spreadsheet Review', 'Data Querying', *_by_category({'Data & Analysis'})],
+         'Free Chat Workaround (pasting Spreadsheet/Data)'),
+        (['Meeting Prep', 'Meeting Scheduling', *_by_category({'Meetings'})], 'Free Chat Workaround (pasting Meeting info)'),
+        (['Teams Messaging', *_by_category({'Collaboration & Workflows'})], 'Free Chat Workaround (pasting Teams content)'),
         (['Enterprise Searching', 'People Lookup'], 'Free Chat Workaround (pasting Enterprise data)'),
         (['Running a Workflow', 'Task Management'], 'Free Chat Workaround (pasting Workflow)'),
         (['Real-time Collaboration'], 'Free Chat Workaround (pasting Loop content)'),
@@ -129,7 +145,10 @@ AUDIT = {
     'Message_Key': 'i.[Message_Key]',
     'Use Case Id': 'i.[UseCase_Id]',
     'Use Case Name': 'i.[UseCase_Name]',
-    'Use Case Hours': 'i.[UseCase_Hours]',
+    'Use Case Domain': 'i.[UseCase_Domain]',
+    'Use Case Category': 'i.[UseCase_Category]',
+    'Use Case Subcategory': 'i.[UseCase_Subcategory]',
+    'Meeting Hours Recapped': 'i.[Meeting_Hours]',
     **{full.AUDIT_RENAMES.get(c, c): f'i.[{c}]' for c in (
         'Is_Cowork', 'AppHost_Norm', 'Agent_Filter_Normalized', 'Work_Weight_Grade', 'Work_Weight_Grade_Sort',
         'Cowork_Task_Category', 'Task_Breakdown_Category', 'Task_Breakdown_Group', 'Is_Prompt_Row',
@@ -143,27 +162,16 @@ INTERACTIONS = (
     + 'LEFT JOIN (SELECT [AgentId], MAX([CreatorType]) AS [CreatorType] FROM {t}.[a365_agent_dim] GROUP BY [AgentId]) a '
     + 'ON a.[AgentId] = i.[AgentId]')
 
-T = "'" + AUDIT_TABLE + "'"
-# Agent and Cowork use cases carry taxonomy hours (human minutes x AI share x completion rate, from
-# a365.usecase_hours). Rows that have them are valued on those hours; every other row keeps the
-# template's basis. Unclassified use cases carry 0, so they are not valued. Mirrored in the app's
-# `app/src/queries/assumptions/hours-measures.ts` (A365_EXPERT_EQUIVALENT_HOURS).
-USECASE_HOURS = 'Use Case Hours (Taxonomy Basis)'
-EXPERT_HOURS = f'''CALCULATE(
-    CALCULATE(
-        [Human Equivalent Hours (Behaviour Basis)],
-        KEEPFILTERS({T}[Agent Filter (Normalized)] <> "Cowork")
-    ) + [Cowork Hours (Task Category Basis)],
-    KEEPFILTERS(ISBLANK({T}[Use Case Hours]))
-) + [{USECASE_HOURS}]'''
+# The value method is the full template's (`full.value_method`); the app mirrors it in
+# `app/src/queries/assumptions/hours-measures.ts`.
+EXPERT_HOURS, ROOT_MEASURE, RECAP_HOURS = full.EXPERT_HOURS, full.ROOT_MEASURE, full.RECAP_HOURS
+FACTOR_ANCHOR, A365_FACTORS, COWORK_TASK = full.FACTOR_ANCHOR, full.A365_FACTORS, full.COWORK_TASK
 USECASE_COLUMNS = [
-    ('Use Case Id', 'string', 'type text', 'none',
-     'Taxonomy use case (SubSubCategoryID) for Agent and Cowork activity. Blank for Copilot Chat and Code.'),
-    ('Use Case Name', 'string', 'type text', 'none',
-     'Taxonomy use case name for Agent and Cowork activity. Blank for Copilot Chat and Code.'),
-    ('Use Case Hours', 'double', 'type number', 'sum',
-     'Modelled hours from the use-case taxonomy: human minutes x AI share x completion rate. 0 for '
-     'unclassified use cases; blank where there is no taxonomy, so the behaviour basis applies.'),
+    ('Use Case Id', 'string', 'type text', 'none', 'Agent 365 use case for agent sessions. Blank otherwise.'),
+    ('Use Case Name', 'string', 'type text', 'none', 'Agent 365 use case name for agent sessions. Blank otherwise.'),
+    ('Use Case Domain', 'string', 'type text', 'none', 'Agent 365 use-case domain. Blank otherwise.'),
+    ('Use Case Category', 'string', 'type text', 'none', 'Agent 365 use-case category. Blank otherwise.'),
+    ('Use Case Subcategory', 'string', 'type text', 'none', 'Agent 365 use-case subcategory. Blank otherwise.'),
 ]
 
 ORG = ('SELECT [PersonId], [Organization], [FunctionType] AS [Function], CAST(NULL AS varchar(1)) AS [JobTitle], '
@@ -205,36 +213,8 @@ def apply(model):
     at = names.index('Lakehouse Name') + 1
     model['expressions'] = expressions[:at] + added[:1] + expressions[at:] + added[1:]
     snapshot(model)
-    use_cases(model)
+    full.value_method(model, USECASE_COLUMNS)
     return True
-
-
-def use_cases(model):
-    """Adds the use-case columns and values Agent and Cowork work on taxonomy hours."""
-    table = next(t for t in model['tables'] if t['name'] == AUDIT_TABLE)
-    names = {c['name'] for c in table['columns']}
-    for name, kind, m_type, summarize, description in USECASE_COLUMNS:
-        if name in names:
-            raise ValueError(f'the app model already has {name!r}')
-        table['columns'].append({'name': name, 'dataType': kind, 'sourceColumn': name, 'description': description,
-                                 'lineageTag': str(full.uuid.uuid5(full.TAG, f'{AUDIT_TABLE}|{name}')),
-                                 'summarizeBy': summarize,
-                                 'annotations': [{'name': 'SummarizationSetBy', 'value': 'Automatic'}]})
-    source = table['partitions'][0]['source']
-    text = full.text_of(source['expression'])
-    anchor = '{"Message_Key", Int64.Type}'
-    if text.count(anchor) != 1:
-        raise ValueError(f'the {AUDIT_TABLE!r} query no longer lists processed columns as expected')
-    added = ''.join(f',\n        {{"{name}", {m_type}}}' for name, _, m_type, _, _ in USECASE_COLUMNS)
-    source['expression'] = full.lines(text.replace(anchor, anchor + added))
-    measures = {m['name']: m for m in table['measures']}
-    expert = measures['Expert Equivalent Hours']
-    expert['expression'] = full.lines(EXPERT_HOURS)
-    table['measures'].append({
-        'name': USECASE_HOURS, 'expression': f'SUM({T}[Use Case Hours])', 'formatString': '#,##0.0',
-        'displayFolder': expert.get('displayFolder'),
-        'description': 'Agent and Cowork hours valued from the use-case taxonomy. Modelled, not realised.',
-        'lineageTag': str(full.uuid.uuid5(full.TAG, f'{AUDIT_TABLE}|{USECASE_HOURS}'))})
 
 
 def snapshot(model):

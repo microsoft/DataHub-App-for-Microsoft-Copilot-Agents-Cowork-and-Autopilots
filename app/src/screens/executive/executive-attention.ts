@@ -152,23 +152,23 @@ function enablementGap({ departments, orgPlural }: AttentionInputs): AttentionIt
         .map((row) => ({
             name: readText(row, DEPARTMENT_COLUMN),
             seats: readNumber(row, "Licensed Seats") ?? 0,
-            hours: readNumber(row, "Hours Per Seat Month"),
+            tasks: readNumber(row, "Tasks Per Seat Month"),
         }))
         .filter(
-            (row): row is { name: string; seats: number; hours: number } =>
-                row.name !== undefined && row.seats > 0 && row.hours !== undefined,
+            (row): row is { name: string; seats: number; tasks: number } =>
+                row.name !== undefined && row.seats > 0 && row.tasks !== undefined,
         );
     if (rows.length < MIN_DEPARTMENTS) return undefined;
 
-    const hoursQuartile = lowerQuartile(rows.map((row) => row.hours)) ?? 0;
+    const tasksQuartile = lowerQuartile(rows.map((row) => row.tasks)) ?? 0;
     const seats = rows.reduce((sum, row) => sum + row.seats, 0);
-    const average = rows.reduce((sum, row) => sum + row.hours * row.seats, 0) / seats;
+    const average = rows.reduce((sum, row) => sum + row.tasks * row.seats, 0) / seats;
 
     const behind = rows
-        .filter((row) => row.hours <= hoursQuartile && row.hours < average)
-        .sort((a, b) => a.hours - b.hours || a.name.localeCompare(b.name));
-    // Expert hours a quarter if each closed part of its gap to the average hours per seat.
-    const gain = behind.reduce((sum, row) => sum + GAP_CLOSED * (average - row.hours) * row.seats * 3, 0);
+        .filter((row) => row.tasks <= tasksQuartile && row.tasks < average)
+        .sort((a, b) => a.tasks - b.tasks || a.name.localeCompare(b.name));
+    // AI tasks a quarter if each closed part of its gap to the average tasks per seat.
+    const gain = behind.reduce((sum, row) => sum + GAP_CLOSED * (average - row.tasks) * row.seats * 3, 0);
     if (behind.length === 0 || Math.round(gain) < 1) return undefined;
 
     const names = joinNames(behind.map((row) => row.name));
@@ -179,9 +179,9 @@ function enablementGap({ departments, orgPlural }: AttentionInputs): AttentionIt
         rule: "enablement-gap",
         tone: "caution",
         title: `Focus enablement on ${names}`,
-        evidence: `${one ? "It is" : "They are"} in the bottom quarter of ${orgPlural} for expert hours per seat. Closing half ${one ? "its" : "their"} gap to the average of ${formatKpi(average, "hours")} hours per seat a month would add about ${formatKpi(gain, "whole")} expert hours a quarter.`,
+        evidence: `${one ? "It is" : "They are"} in the bottom quarter of ${orgPlural} for AI tasks per seat. Closing half ${one ? "its" : "their"} gap to the average of ${formatKpi(average, "rate")} tasks per seat a month would add about ${formatKpi(gain, "whole")} AI tasks a quarter.`,
         reach,
-        stake: `+${formatKpi(gain, "whole")} hours a quarter`,
+        stake: `+${formatKpi(gain, "whole")} tasks a quarter`,
         link: { destination: "adoption", label: "Open Adoption" },
     };
 }

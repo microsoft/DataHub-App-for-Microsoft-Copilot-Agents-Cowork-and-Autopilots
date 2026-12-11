@@ -12,9 +12,9 @@
       "axis": { "labelLimit": 220 }
     },
     "x": {
-      "field": "Hours",
+      "field": "Tasks",
       "type": "quantitative",
-      "title": "Expert-equivalent hours",
+      "title": "AI tasks",
       "axis": { "labelExpr": "compactFormat(datum.value, '#,0')", "tickCount": 4 }
     },
     "tooltip": [
@@ -23,8 +23,7 @@
         "type": "nominal",
         "title": "Kind of work"
       },
-      { "field": "Hours", "type": "quantitative", "title": "Expert-equivalent hours", "format": ",.0f" },
-      { "field": "Tasks", "type": "quantitative", "title": "Tasks", "format": ",.0f" },
+      { "field": "Tasks", "type": "quantitative", "title": "AI tasks", "format": ",.0f" },
       { "field": "People", "type": "quantitative", "title": "People", "format": ",.0f" }
     ]
   }

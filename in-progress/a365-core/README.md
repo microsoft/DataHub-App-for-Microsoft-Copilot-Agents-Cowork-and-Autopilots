@@ -70,8 +70,6 @@ If you skip this step, the first load leaves A365 Core out and its reports stay 
 | `a365_raw_*` | The exports as the Dataflow loads them. Each refresh replaces them. |
 | `a365_m365_person_week`, `a365_agent_person_day`, `a365_agent_billed_day`, `a365_agent_usecase_person_day`, `a365_cowork_person_day`, `a365_consumption_person_day`, `a365_github_person_day` | Typed history, merged on each load, so older weeks are kept after Viva drops them. |
 | `a365_agent_dim`, `a365_usecase_dim`, `a365_spending_policy_dim` | Agent, use case and spending policy details. |
-| `a365_usecase_activity_day`, `a365_agent_impact_session`, `a365_cowork_usecase_day` | Agent and Cowork use cases: sessions, task completions, Cowork success rate, credits and cost. Optional; see [Use cases](#use-cases). |
-| `a365_task_taxonomy_dim` | The use-case taxonomy: Segment > Domain > Category > Subcategory > use case, with wage, human minutes and AI max per use case. |
 | `a365_person_map` | One row per export `PersonId`, with `PeopleHistoricalId`, `UPN_Normalized` and `MatchMethod` (`identified` or `export_attributes`). The model joins it to `copilot_org_data` by UPN. |
 | `a365_copilot_interactions` | Audit-shaped rows modelled from the M365, agent and Cowork exports, for the full template. Counts match the exports; sessions, hosts and timings within a day are modelled, not observed. |
 | `a365_load_status` | Rows, date range and outcome for each table on each load. |
@@ -89,22 +87,20 @@ agent evaluator and feedback) from the A365 Lakehouse. They stay empty unless th
 there, or you add OneLake shortcuts to them in the A365 Lakehouse. Their measures sit in the
 `Optional` folders.
 
-## Use cases
+## Value method
 
-Agent 365 Business Analytics use-case data adds what agents and Cowork are used for. Load it either way:
+The DataHub App values the exports with Microsoft's own methods:
 
-- **Dataflow:** add the use-case exports to the A365 export query; they land in `a365_raw_*`.
-- **CSV:** upload the `CoworkAndAgentUseCaseActivityView`, `A365CategoryImpact_sessions`,
-  `CoworkUseCaseActivityView` and `A365TaskCategoryMetadata` CSVs to the A365 Lakehouse's
-  `Files/a365_usecase/` folder, then run the notebook. Daily-total and per-day metric files are skipped.
+- **Copilot:** 6 minutes per Copilot Chat prompt and named feature action, plus meeting hours recapped.
+  This reproduces the export's `Copilot_assisted_hours`.
+- **Agents:** Agent 365's method on the export's use cases: sessions x time per use case x AI contribution
+  x completion rate. Defaults: 195 minutes, 46% and 85% (the white paper's figures). Sessions with no use
+  case, or filed under Other, carry no value. Every attributed session counts; other sessions are capped
+  at 50 per person, agent and day.
+- **Cowork:** each completed task x time per use case x AI contribution. The Cowork export has no use cases.
 
-Notes:
-
-- Sessions count each use case in a session, not distinct sessions.
-- Cowork modelled hours = success rate x human minutes / 60 x Cowork AI max; value = hours x hourly wage.
-  Agent hours and value come from the export when present. Both are estimates, not realised savings.
-- Use cases named Other carry no modelled value.
-- Files without `PersonId` load as totals: they don't join to org data, and people counts stay blank.
+Change the times in the app (**Assumptions**). AI contribution and completion rate are measures in the
+app model's `Assumptions` table. All figures are estimates, not realised savings.
 
 ## Reports
 
@@ -118,8 +114,8 @@ The installer publishes both reports. Use the templates below only to open them 
 
 Pages: Overview, Adoption (stages by active days), Tasks & Value, Use cases, Agents, Cowork, Credits & Cost,
 Spending policies, GitHub Copilot, Optional modules, Data quality and Guide. Stages use the last full
-month loaded, or the latest month if none is full. Use cases rank by sessions; hours saved and value stay
-blank unless the export includes minutes per use case.
+month loaded, or the latest month if none is full. Use cases rank by sessions, valued as in
+[Value method](#value-method).
 
 ### A365 full template
 
@@ -150,7 +146,7 @@ Leave **A365 Lakehouse Name** blank to load the main Lakehouse as before. Known 
 ## App
 
 The app places export overview and trends in **Overview**, product adoption in **Adoption**,
-taxonomy sessions and modelled value in **Value**, and load status in **Governance**.
+agent use cases and value in **Value**, and load status in **Governance**.
 The source-specific deep links still work. Date, Organization and FunctionType filters use the
 Core model; unsupported org attributes are explicitly left unapplied. Adoption stages keep the
 source's last full month. Defender shadow AI and Microsoft 365 work patterns remain optional context.

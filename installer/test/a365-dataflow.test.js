@@ -45,15 +45,6 @@ test('A365 optional exports are added only when configured', () => {
   assert.deepEqual(a365Exports({ ...base, queries: { ...base.queries, cowork: ' ' } }), ['m365', 'agent365']);
 });
 
-test('A365 use-case export lands its four tables by connector table name', () => {
-  const pq = a365Mashup({ ...base, queries: { ...base.queries, usecases: G(8) } });
-  for (const [table, connector] of A365_EXPORTS.usecases.tables) {
-    assert.match(pq, new RegExp(`shared ${table} = `));
-    assert.match(pq, new RegExp(`TableName = "${connector}"\\]`));
-  }
-  assert.equal(A365_EXPORTS.usecases.required, false);
-});
-
 test('A365 exports reject missing required queries and bad ids', () => {
   assert.throws(() => a365Exports({ ...base, queries: { m365: G(2) } }), /Agent 365 export query id is required/);
   assert.throws(() => a365Exports({ ...base, partitionId: 'nope' }), /partition id should be a GUID/);

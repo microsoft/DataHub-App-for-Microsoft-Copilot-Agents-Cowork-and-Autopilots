@@ -33,7 +33,7 @@ function isoDay(value: string): string | undefined {
 
 /**
  * Applies the shared x axis, the fade and the colours to a copy of a monthly
- * stacked-bar spec. Both trends take the same months, so the hours and the
+ * stacked-bar spec. Both trends take the same months, so the tasks and the
  * credits bars sit under each other.
  */
 export function shapeMonthlyTrend(base: unknown, params: MonthlyTrendParams = {}): VisualizationSpec {

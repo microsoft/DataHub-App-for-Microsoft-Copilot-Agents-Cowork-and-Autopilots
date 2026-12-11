@@ -51,20 +51,19 @@ describe("A365Screen", () => {
         expect(screen.getByText(/didn't answer/)).toBeTruthy();
     });
 
-    it("shows use cases by taxonomy domain once the use-case exports load", () => {
+    it("shows agent use cases by Agent 365 domain", () => {
         stage.id = "a365-value";
         useSummaryQuery.mockReturnValue(summary({ "[Copilot Active Users]": 120 }));
         useTableQuery.mockReturnValue({ table: { rows: [{ Domain: "Sales" }] }, error: undefined, isLoading: false, refetch: vi.fn() });
         render(<A365Screen />);
         expect(screen.getByText("Use-case sessions by domain")).toBeTruthy();
+        expect(screen.getByText(/195 minutes × 46% AI contribution × 85% completion/)).toBeTruthy();
     });
 
-    it("falls back to the agent use-case table when the taxonomy isn't in the model", () => {
-        stage.id = "a365-value";
-        useSummaryQuery.mockReturnValue(summary({ "[Copilot Active Users]": 120 }));
-        useTableQuery.mockReturnValue({ table: undefined, error: "Cannot find table 'a365_task_taxonomy_dim'.", isLoading: false, refetch: vi.fn() });
+    it("leaves assisted hours out of the overview", () => {
+        useSummaryQuery.mockReturnValue(summary({ "[Copilot Active Users]": 120, "[Copilot Actions]": 900 }));
         render(<A365Screen />);
-        expect(screen.getByText("Sessions by use case")).toBeTruthy();
-        expect(screen.queryByText("Use-case sessions by domain")).toBeNull();
+        expect(screen.queryByText("Assisted hours")).toBeNull();
+        expect(screen.getByText("Actions")).toBeTruthy();
     });
 });

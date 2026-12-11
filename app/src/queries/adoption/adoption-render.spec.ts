@@ -206,9 +206,9 @@ describe("Cowork adoption trend renders", () => {
     const week = "Chat + Agent Interactions (Audit Logs)[WeekStart]";
     // As the stage passes them on: each week's policy members merged in, none before the first snapshot.
     const rows: Row[] = [
-        { [week]: "2026-04-06T00:00:00", "[Used Cowork]": 12, "[Cowork]": 2.5, "[All Sessions]": 30, "[Hours]": 6.5, [POLICY_MEMBERS]: null },
-        { [week]: "2026-04-13T00:00:00", "[Used Cowork]": 18, "[Cowork]": 2.2, "[All Sessions]": 40, "[Hours]": 8.1, [POLICY_MEMBERS]: 60 },
-        { [week]: "2026-04-20T00:00:00", "[Used Cowork]": 21, "[Cowork]": 2.4, "[All Sessions]": 50, "[Hours]": 9.9, [POLICY_MEMBERS]: 64 },
+        { [week]: "2026-04-06T00:00:00", "[Used Cowork]": 12, "[Cowork]": 2.5, "[All Sessions]": 30, "[Tasks]": 65, [POLICY_MEMBERS]: null },
+        { [week]: "2026-04-13T00:00:00", "[Used Cowork]": 18, "[Cowork]": 2.2, "[All Sessions]": 40, "[Tasks]": 81, [POLICY_MEMBERS]: 60 },
+        { [week]: "2026-04-20T00:00:00", "[Used Cowork]": 21, "[Cowork]": 2.4, "[All Sessions]": 50, "[Tasks]": 99, [POLICY_MEMBERS]: 64 },
     ];
     const points = async (measure: AdoptionTrendMeasure, population = false) => {
         const { vegaLiteSpec, columnMetadata } = adoptionTrend({ measure, cowork: true, population });
@@ -242,7 +242,7 @@ describe("Cowork adoption trend renders", () => {
         expect(labels.map((label) => label.text)).toEqual(["6 Apr", "13 Apr", "20 Apr"]);
     });
 
-    it.each<AdoptionTrendMeasure>(["users", "sessionsPerUser", "sessions", "hours"])(
+    it.each<AdoptionTrendMeasure>(["users", "sessionsPerUser", "sessions", "tasks"])(
         "draws one point a week for %s",
         async (measure) => {
             const drawn = await points(measure);

@@ -87,7 +87,7 @@ export const liveColumns = {
         "[Cowork Sessions]",
         "[Tasks Completed]",
         "[Active Days Per User]",
-        "[Expert Hours]",
+        "[Tasks Per Session]",
         "[Strong Fit Share]",
         "[Worth A Look Share]",
         "[Fit Notice]",

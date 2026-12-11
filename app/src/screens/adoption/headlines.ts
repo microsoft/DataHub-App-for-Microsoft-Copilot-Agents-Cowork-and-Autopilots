@@ -63,13 +63,7 @@ export function perUserHeadline(users: Partial<Record<PerUserSeries, number | un
 }
 
 const SESSIONS_HEADLINE = peakHeadline({ date: WEEK, value: "All Sessions", of: "sessions", period: "week" });
-const HOURS_HEADLINE = peakHeadline({
-    date: WEEK,
-    value: "Hours",
-    of: "expert-equivalent hours",
-    period: "week",
-    format: "hours",
-});
+const TASKS_HEADLINE = peakHeadline({ date: WEEK, value: "Tasks", of: "AI tasks", period: "week" });
 const COWORK_USERS_HEADLINE = peakHeadline({ date: WEEK, value: "Used Cowork", of: "people using Cowork", period: "week" });
 const COWORK_PER_USER_HEADLINE = peakHeadline({
     date: WEEK,
@@ -86,7 +80,7 @@ export function adoptionTrendHeadline(
     cowork = false,
 ): Headline {
     if (measure === "sessions") return SESSIONS_HEADLINE;
-    if (measure === "hours") return HOURS_HEADLINE;
+    if (measure === "tasks") return TASKS_HEADLINE;
     if (cowork) return measure === "users" ? COWORK_USERS_HEADLINE : COWORK_PER_USER_HEADLINE;
     return perUserHeadline(users);
 }

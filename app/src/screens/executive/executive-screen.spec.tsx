@@ -17,9 +17,8 @@ import { defaultFilters } from "@/lib/filters";
 import { DEFAULT_ORG_ATTRIBUTE, describeOrgAttribute } from "@/lib/org-attribute";
 import { agentEstateSummary } from "@/queries/agents";
 import registryRows from "@/queries/agents/__fixtures__/agent-estate-summary.rows.json";
-import { executiveHoursRange, executiveSummary, executiveWorkKinds } from "@/queries/executive";
+import { executiveSummary, executiveWorkKinds } from "@/queries/executive";
 import departmentRows from "@/queries/executive/__fixtures__/executive-departments.rows.json";
-import rangeRows from "@/queries/executive/__fixtures__/executive-hours-range.rows.json";
 import monthRows from "@/queries/executive/__fixtures__/executive-months.rows.json";
 import summaryRows from "@/queries/executive/__fixtures__/executive-summary.rows.json";
 import workKindRows from "@/queries/executive/__fixtures__/executive-work-kinds.rows.json";
@@ -67,11 +66,10 @@ function answer(query: string): Rows | undefined {
         [agentEstateSummary().query, registryRows],
         [executiveWorkKinds().query, workKindRows],
         [executiveSummary().query, summaryRows],
-        [executiveHoursRange().query, rangeRows],
     ]);
     if (exact.has(query)) return exact.get(query);
     // The month and department queries are written for the range and org column, so match them by what they return.
-    if (query.includes("Hours Per Seat Month")) return departmentRows;
+    if (query.includes("Tasks Per Seat Month")) return departmentRows;
     if (query.includes('"Month Start"')) return monthRows;
     return undefined;
 }
@@ -157,7 +155,7 @@ describe("Executive summary", () => {
     it("leads with the work done, each figure once", async () => {
         renderScreen();
         const text = await pageText();
-        for (const figure of ["1,542", "695 – 2,258", "51 min", "6,300", "66.7%", "21.7%", "62.2%"]) {
+        for (const figure of ["6,300", "3.5", "70.7%", "180", "66.7%", "21.7%", "62.2%"]) {
             expect(text.split(figure)).toHaveLength(2);
         }
         expect(screen.getByText("Habit rate · June")).toBeTruthy();
@@ -170,7 +168,7 @@ describe("Executive summary", () => {
         expect(text).not.toMatch(/\b[A-Z][a-z]{2} vs [A-Z][a-z]{2}\b/);
     });
 
-    it("ranks the organizations by expert hours per seat", async () => {
+    it("ranks the organizations by AI tasks per seat", async () => {
         renderScreen();
         await pageText();
         const names = screen

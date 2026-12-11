@@ -4,53 +4,53 @@
     "[Licensed Seats]": 44,
     "[Seats In Use Pct]": 0.5681818181818182,
     "[Habit Pct]": 0.20408163265306123,
-    "[Hours]": 409.9166666666666,
+    "[Tasks]": 1675,
     "[People]": 30,
-    "[Hours Per Seat Month]": 4.726075205176767
+    "[Tasks Per Seat Month]": 19.311671401515152
   },
   {
     "Chat + Agent Org Data[Organization]": "IT",
     "[Licensed Seats]": 39,
     "[Seats In Use Pct]": 0.6410256410256411,
     "[Habit Pct]": 0.20454545454545453,
-    "[Hours]": 283.68333333333334,
+    "[Tasks]": 1159,
     "[People]": 30,
-    "[Hours Per Seat Month]": 3.690004896723647
+    "[Tasks Per Seat Month]": 15.075667735042735
   },
   {
     "Chat + Agent Org Data[Organization]": "Legal",
     "[Licensed Seats]": 35,
     "[Seats In Use Pct]": 0.7142857142857143,
     "[Habit Pct]": 0.20512820512820512,
-    "[Hours]": 231.64999999999998,
+    "[Tasks]": 947,
     "[People]": 30,
-    "[Hours Per Seat Month]": 3.3575461309523806
+    "[Tasks Per Seat Month]": 13.725863095238097
   },
   {
     "Chat + Agent Org Data[Organization]": "Marketing",
     "[Licensed Seats]": 39,
     "[Seats In Use Pct]": 0.6410256410256411,
     "[Habit Pct]": 0.20454545454545453,
-    "[Hours]": 232.41666666666669,
+    "[Tasks]": 950,
     "[People]": 30,
-    "[Hours Per Seat Month]": 3.0231548254985756
+    "[Tasks Per Seat Month]": 12.3571047008547
   },
   {
     "Chat + Agent Org Data[Organization]": "Finance",
     "[Licensed Seats]": 36,
     "[Seats In Use Pct]": 0.6944444444444444,
     "[Habit Pct]": 0.24390243902439024,
-    "[Hours]": 213.68333333333337,
+    "[Tasks]": 873,
     "[People]": 30,
-    "[Hours Per Seat Month]": 3.011104841820988
+    "[Tasks Per Seat Month]": 12.301822916666667
   },
   {
     "Chat + Agent Org Data[Organization]": "HR",
     "[Licensed Seats]": 32,
     "[Seats In Use Pct]": 0.78125,
     "[Habit Pct]": 0.24324324324324326,
-    "[Hours]": 170.1833333333333,
+    "[Tasks]": 696,
     "[People]": 30,
-    "[Hours Per Seat Month]": 2.697893337673611
+    "[Tasks Per Seat Month]": 11.03359375
   }
 ]

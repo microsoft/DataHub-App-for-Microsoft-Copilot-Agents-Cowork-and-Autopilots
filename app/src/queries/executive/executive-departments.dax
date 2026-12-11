@@ -16,8 +16,8 @@ DEFINE
         RETURN DIVIDE(INT(_last - _first) + 1, 365.25 / 12)
 
 EVALUATE
-// Each department's seats, how many are in use, the habit rate and hours,
-// then hours per licensed seat a month so departments of different sizes
+// Each department's seats, how many are in use, the habit rate and AI tasks,
+// then tasks per licensed seat a month so departments of different sizes
 // compare fairly.
 VAR _rows =
     FILTER(
@@ -26,12 +26,12 @@ VAR _rows =
             "Licensed Seats", [Licensed Users (Filter-Aware)],
             "Seats In Use Pct", [% Active Licensed Users],
             "Habit Pct", [Habitual Users %, Last Month] + [Power Users %, Last Month],
-            "Hours", CALCULATE([Expert Equivalent Hours], 'Effort Scenario'[Scenario] = "Typical"),
+            "Tasks", [AI Tasks],
             "People", [All Active Users]
         ),
-        LEN(TRIM('Chat + Agent Org Data'[Organization])) > 0 && ([Licensed Seats] > 0 || [Hours] > 0)
+        LEN(TRIM('Chat + Agent Org Data'[Organization])) > 0 && ([Licensed Seats] > 0 || [Tasks] > 0)
     )
 VAR _months = [ValueLens Months In Range]
 RETURN
-    ADDCOLUMNS(_rows, "Hours Per Seat Month", DIVIDE([Hours], [Licensed Seats] * _months))
-ORDER BY [Hours Per Seat Month] DESC
+    ADDCOLUMNS(_rows, "Tasks Per Seat Month", DIVIDE([Tasks], [Licensed Seats] * _months))
+ORDER BY [Tasks Per Seat Month] DESC

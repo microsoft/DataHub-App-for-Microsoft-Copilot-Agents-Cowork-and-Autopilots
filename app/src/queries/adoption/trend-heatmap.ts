@@ -8,7 +8,7 @@
 import type { VisualizationSpec } from "@microsoft/fabric-visuals";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { contrastingTextColor } from "@/lib/color-scale";
-import { connection, FORMAT_HOURS, FORMAT_RATE, FORMAT_WHOLE } from "../shared";
+import { connection, FORMAT_RATE, FORMAT_WHOLE } from "../shared";
 import query from "./trend-heatmap.dax?raw";
 import spec from "./trend-heatmap.json";
 
@@ -45,11 +45,6 @@ const columnMetadata: ColumnMetadataMap = {
         displayName: "Active days per user",
         format: FORMAT_RATE,
     },
-    "[Expert Hours Per User]": {
-        name: "Expert Hours Per User",
-        displayName: "Expert-equivalent hours per user",
-        format: FORMAT_HOURS,
-    },
     "[Sessions Per User]": {
         name: "Sessions Per User",
         displayName: "Sessions per user",
@@ -57,13 +52,13 @@ const columnMetadata: ColumnMetadataMap = {
     },
 };
 
-/** The report's disconnected heatmap toggle, reduced to the four useful metrics. */
-export type TrendHeatmapMetric = "activeUsers" | "activeDays" | "expertHours" | "sessions";
+/** The report's disconnected heatmap toggle, reduced to its activity metrics. */
+export type TrendHeatmapMetric = "activeUsers" | "activeDays" | "sessions";
 
 export const trendHeatmapMetrics: readonly {
     id: TrendHeatmapMetric;
     label: string;
-    order: 0 | 1 | 3 | 4;
+    order: 0 | 1 | 4;
     field: string;
     title: string;
     format: string;
@@ -86,15 +81,6 @@ export const trendHeatmapMetrics: readonly {
         title: "Active days per user",
         format: ",.1f",
         headlineColumn: "[Active Days Headline]",
-    },
-    {
-        id: "expertHours",
-        label: "Expert-equivalent hours per user",
-        order: 3,
-        field: "Expert Hours Per User",
-        title: "Expert-equivalent hours per user",
-        format: ",.1f",
-        headlineColumn: "[Expert Hours Headline]",
     },
     {
         id: "sessions",

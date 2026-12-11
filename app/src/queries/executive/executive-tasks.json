@@ -5,13 +5,13 @@
   "transform": [
     { "calculate": "timeFormat(toDate(datum['Month Start']), '%b %Y')", "as": "Month" },
     { "calculate": "1", "as": "Emphasis" },
-    { "fold": ["Copilot Hours", "Agent Hours", "Cowork Hours"], "as": ["Series", "Value"] },
+    { "fold": ["Copilot Tasks", "Agent Tasks", "Cowork Tasks"], "as": ["Series", "Value"] },
     { "filter": "isValid(datum.Value) && datum.Value > 0" },
     {
-      "calculate": "datum.Series === 'Copilot Hours' ? 'Copilot Chat and apps' : datum.Series === 'Agent Hours' ? 'Agents' : 'Cowork'",
+      "calculate": "datum.Series === 'Copilot Tasks' ? 'Copilot Chat and apps' : datum.Series === 'Agent Tasks' ? 'Agents' : 'Cowork'",
       "as": "Source"
     },
-    { "calculate": "indexof(['Copilot Hours', 'Agent Hours', 'Cowork Hours'], datum.Series)", "as": "Rank" }
+    { "calculate": "indexof(['Copilot Tasks', 'Agent Tasks', 'Cowork Tasks'], datum.Series)", "as": "Rank" }
   ],
   "encoding": {
     "x": {
@@ -51,7 +51,7 @@
         "tooltip": [
           { "field": "Month", "type": "ordinal", "title": "Month" },
           { "field": "Source", "type": "nominal", "title": "Source" },
-          { "field": "Value", "type": "quantitative", "aggregate": "sum", "title": "Expert-equivalent hours", "format": ",.0f" }
+          { "field": "Value", "type": "quantitative", "aggregate": "sum", "title": "AI tasks", "format": ",.0f" }
         ]
       }
     },

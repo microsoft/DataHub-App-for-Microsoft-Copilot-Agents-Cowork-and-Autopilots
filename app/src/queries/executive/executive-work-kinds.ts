@@ -7,7 +7,7 @@
 
 import type { VisualizationSpec } from "@microsoft/fabric-visuals";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
-import { connection, FORMAT_HOURS, FORMAT_WHOLE } from "../shared";
+import { connection, FORMAT_WHOLE } from "../shared";
 import query from "./executive-work-kinds.dax?raw";
 import spec from "./executive-work-kinds.json";
 
@@ -19,15 +19,14 @@ const columnMetadata: ColumnMetadataMap = {
         name: "Chat + Agent Interactions (Audit Logs)Task Breakdown Category",
         displayName: "Kind of work",
     },
-    "[Hours]": { name: "Hours", displayName: "Expert-equivalent hours", format: FORMAT_HOURS },
-    "[Tasks]": { name: "Tasks", displayName: "Tasks", format: FORMAT_WHOLE },
+    "[Tasks]": { name: "Tasks", displayName: "AI tasks", format: FORMAT_WHOLE },
     "[People]": { name: "People", displayName: "People", format: FORMAT_WHOLE },
 };
 
 /**
- * What the work is: the six kinds of work with the most expert-equivalent
- * hours. General Chat and General Assistance are left out, as they are from
- * the unique-skills count, because they say nothing about the work.
+ * What the work is: the six kinds of work with the most AI tasks. General
+ * Chat and General Assistance are left out, as they are from the
+ * unique-skills count, because they say nothing about the work.
  */
 export function executiveWorkKinds() {
     return {
