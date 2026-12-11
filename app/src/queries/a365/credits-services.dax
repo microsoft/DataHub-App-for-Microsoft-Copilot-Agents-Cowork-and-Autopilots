@@ -1,0 +1,20 @@
+// Every observed service, largest cost first. The picker uses the unselected form.
+EVALUATE
+SELECTCOLUMNS (
+    FILTER (
+        CALCULATETABLE (
+            SUMMARIZECOLUMNS (
+                'a365_consumption_person_day'[ServiceName],
+                "@Cost", [Credits Cost (USD)],
+                "@Credits", [Credits Used],
+                "@Users", [Credit Users]
+            )/*SERVICES*/
+        ),
+        NOT ISBLANK ( [@Credits] ) && [@Users] >= MAX ( 5, [Min Group Size Value] )
+    ),
+    "Service", 'a365_consumption_person_day'[ServiceName],
+    "Credits", [@Credits],
+    "Cost", [@Cost],
+    "Users", [@Users]
+)
+ORDER BY [Cost] DESC, [Service] ASC

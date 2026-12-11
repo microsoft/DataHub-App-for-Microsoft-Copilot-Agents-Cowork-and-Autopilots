@@ -48,6 +48,7 @@ function parseRoute(path: string): Route | undefined {
     const [first, second] = path.split("/").filter(Boolean).map(safeDecode);
     if (!first) return undefined;
     if (first === "pack") return second ? { kind: "pack", id: second } : undefined;
+    if (first === "a365" && second === "a365-credits") return { kind: "destination", id: "consumption", stage: "consumption-overview" };
     const destination = findDestination(first);
     if (!destination) return undefined;
     const stage = destination.stages.find((candidate) => candidate.id === second)?.id;

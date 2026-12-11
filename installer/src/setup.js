@@ -11,11 +11,12 @@ import { askModelIn } from './steps/azure/ask.js';
 import { isResumeLater } from './steps/identity.js';
 import { resourceGraphOn } from './steps/resource-graph.js';
 import { checkStaged } from './staging.js';
+import { businessOutcomesSummary } from './business-outcomes.js';
 
 /** @typedef {import('./install.js').Ctx} Ctx */
 /** @typedef {import('./config.js').InstallConfig} InstallConfig */
 
-export const SETUP_SECTIONS = ['data', 'placement', 'networking', 'powerbi', 'access', 'identity', 'sources', 'governance', 'ask', 'schedule'];
+export const SETUP_SECTIONS = ['data', 'placement', 'networking', 'powerbi', 'access', 'identity', 'sources', 'business-outcomes', 'governance', 'ask', 'schedule'];
 const draftFile = (/** @type {string} */ file) => `${file}.draft.json`;
 const recordRevision = (/** @type {string} */ file) => existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : 'new';
 
@@ -41,6 +42,10 @@ export function setupCategories(config) {
     entry('access', 'Viewer access', config.access?.groupName ?? config.access?.groupId ?? 'Choose who can view'),
     ...(!azure ? [entry('identity', 'Identity and secrets', `${config.app.displayName ?? config.app.appId ?? 'App registration'}; ${config.keyVault.mode === 'notebook' ? 'secret in notebooks' : config.keyVault.name ?? 'Key Vault'}`)] : []),
     entry('sources', 'Module connections', 'Credit consumption, data sources and module-specific connections'),
+    ...(!azure ? [{
+      ...entry('business-outcomes', 'Business outcomes (optional)', businessOutcomesSummary(config.businessOutcomes)),
+      complete: !config.businessOutcomes?.enabled || done.has('business-outcomes'),
+    }] : []),
     entry('governance', 'Governance and flows', `Resource Graph: ${resourceGraph}`),
     ...(azure ? [entry('ask', 'Ask / AI', `${az?.ask?.mode ?? 'off'}${az?.ask?.location ? `; ${az.ask.location}` : ''}`)] : []),
     entry('schedule', 'Schedule and loading', `${config.schedule.frequency}, ${config.schedule.time} ${config.schedule.timeZone}; ${config.history.days} days; ${config.reporting?.currency ?? 'USD'}`),
@@ -155,6 +160,7 @@ function changedCategories(before, after) {
     access: config.access,
     identity: [config.app, config.keyVault],
     sources: [config.dataSources, config.consumption, config.agentEvaluator, config.m365Usage, config.a365],
+    'business-outcomes': config.businessOutcomes,
     governance: [config.resourceGraph, config.uploads],
     ask: config.azure?.ask,
     schedule: [config.schedule, config.history, config.reporting, config.setup?.runFirstLoad, config.setup?.reloadHistoryDays],

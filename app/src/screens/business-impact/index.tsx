@@ -21,6 +21,7 @@ import { IMPACT_HINTS } from "./hints";
 import { AgentMeasurement } from "./impact-lineage";
 import { ProcessFocus, TeamFocus } from "./process-focus";
 import { LiveBusinessImpactScreen } from "./live";
+import { BusinessOutcomesScreen } from "./outcomes";
 import { delta, EVIDENCE_MEANING, money, num, pct, READ_STYLE, signed, whole } from "./format";
 import {
     attributableChange, availabilityMeaning, costToServe, coverage, dataContract, d365SalesPreview, headlineMeasures, measureFor, observedChange, opportunities, personaJoins, personas,
@@ -371,6 +372,9 @@ function Method() {
 
 export function BusinessImpactScreen() {
     const { show } = useStageFilter();
+    const outcomeOnly = (show("outcomes-overview") || show("outcomes-value") || show("outcomes-setup")) &&
+        !show("impact-summary") && !show("impact-personas") && !show("impact-agents") && !show("impact-method");
+    if (outcomeOnly) return <BusinessOutcomesScreen />;
     const live = businessImpactLive();
     const demo = import.meta.env.VITE_BUSINESS_IMPACT_DEMO === "true";
     if (!live && !demo) return <p className={BODY}>The Business impact preview is not enabled for this build.</p>;

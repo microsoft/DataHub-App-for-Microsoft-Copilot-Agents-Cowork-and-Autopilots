@@ -1,0 +1,82 @@
+[
+  {
+    "[Group]": "Group 1",
+    "[Users]": 957,
+    "[Credits]": 2484889.5307184034,
+    "[Credits Per User]": 2596.540784449742,
+    "[Limited Users]": 928,
+    "[Observed Exceedance Users]": 0,
+    "[Total Cost]": 19133.64938415489,
+    "[Cost Per User]": 19.993364037779404
+  },
+  {
+    "[Group]": "Group 2",
+    "[Users]": 368,
+    "[Credits]": 1658937.7557129771,
+    "[Credits Per User]": 4507.983031828742,
+    "[Limited Users]": 353,
+    "[Observed Exceedance Users]": 0,
+    "[Total Cost]": 12773.82060278446,
+    "[Cost Per User]": 34.7114690293056
+  },
+  {
+    "[Group]": "Group 3",
+    "[Users]": 839,
+    "[Credits]": 1401684.9404633327,
+    "[Credits Per User]": 1670.66143082638,
+    "[Limited Users]": 820,
+    "[Observed Exceedance Users]": 0,
+    "[Total Cost]": 10792.973937190643,
+    "[Cost Per User]": 12.864092892956666
+  },
+  {
+    "[Group]": "Group 4",
+    "[Users]": 497,
+    "[Credits]": 881376.2087650604,
+    "[Credits Per User]": 1773.3927741751718,
+    "[Limited Users]": 486,
+    "[Observed Exceedance Users]": 0,
+    "[Total Cost]": 6786.596837732791,
+    "[Cost Per User]": 13.655124421997566
+  },
+  {
+    "[Group]": "Group 5",
+    "[Users]": 486,
+    "[Credits]": 843323.9737347403,
+    "[Credits Per User]": 1735.2345138574904,
+    "[Limited Users]": 464,
+    "[Observed Exceedance Users]": 0,
+    "[Total Cost]": 6493.5945836643905,
+    "[Cost Per User]": 13.361305727704508
+  },
+  {
+    "[Group]": "Group 6",
+    "[Users]": 85,
+    "[Credits]": 272496.2025686501,
+    "[Credits Per User]": 3205.8376772782362,
+    "[Limited Users]": 84,
+    "[Observed Exceedance Users]": 0,
+    "[Total Cost]": 2098.22075097043,
+    "[Cost Per User]": 24.684950011416824
+  },
+  {
+    "[Group]": "Group 7",
+    "[Users]": 28,
+    "[Credits]": 37762.234534499985,
+    "[Credits Per User]": 1348.6512333749995,
+    "[Limited Users]": 27,
+    "[Observed Exceedance Users]": 0,
+    "[Total Cost]": 290.76920646299993,
+    "[Cost Per User]": 10.384614516535711
+  },
+  {
+    "[Group]": "Group 8",
+    "[Users]": 8,
+    "[Credits]": 18457.748815,
+    "[Credits Per User]": 2307.218601875,
+    "[Limited Users]": 7,
+    "[Observed Exceedance Users]": 0,
+    "[Total Cost]": 142.1246669139,
+    "[Cost Per User]": 17.7655833642375
+  }
+]

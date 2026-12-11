@@ -1,0 +1,21 @@
+// Credits, cost and people for each week of the Consumption Insights export.
+// The service choice is added where the marker sits.
+EVALUATE
+SELECTCOLUMNS (
+    FILTER (
+        CALCULATETABLE (
+            SUMMARIZECOLUMNS (
+                'Calendar'[Week Start],
+                "@Credits", [Credits Used],
+                "@Cost", [Credits Cost (USD)],
+                "@Users", [Credit Users]
+            )/*SERVICES*/
+        ),
+        NOT ISBLANK ( [@Credits] ) && [@Users] >= MAX ( 5, [Min Group Size Value] )
+    ),
+    "Week Start", 'Calendar'[Week Start],
+    "Credits", [@Credits],
+    "Cost", [@Cost],
+    "Active Users", [@Users]
+)
+ORDER BY [Week Start] ASC

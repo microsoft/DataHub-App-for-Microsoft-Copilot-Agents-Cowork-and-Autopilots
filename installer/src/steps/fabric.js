@@ -980,10 +980,16 @@ export function pipelineSignature(config) {
 export const resourceGraphNotebookOn = (config) => config.dataSources?.resourceGraph === 'api';
 
 /**
- * Cowork credits come from the Viva Insights Dataflow, so the pipeline refreshes it before the Viva load.
+ * The legacy Cowork Dataflow runs only without A365 export ownership; optional billing remains independent.
  * @param {import('../config.js').InstallConfig} config
  */
-export const coworkDataflowOn = (config) => !!(config.modules.consumption && config.dataSources?.coworkCredits === 'api' && config.consumption?.dataflowId);
+export const a365OwnsCredits = (config) => config.target !== 'azure'
+  && !!(config.modules.a365Core && config.dataSources?.a365Core === 'api' && config.a365?.queries?.consumption);
+
+/** @param {import('../config.js').InstallConfig} config */
+export const coworkDataflowOn = (config) => config.target !== 'azure'
+  && !a365OwnsCredits(config)
+  && !!(config.modules.consumption && config.dataSources?.coworkCredits === 'api' && config.consumption?.dataflowId);
 
 /**
  * A365 Core reads the Viva Insights exports Dataflow, so the pipeline refreshes it before the A365 processor.

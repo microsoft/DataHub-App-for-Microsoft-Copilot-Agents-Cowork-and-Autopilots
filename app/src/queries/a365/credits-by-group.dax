@@ -1,0 +1,32 @@
+// Credits and source-reported cost for each group of people, largest first.
+// The service choice is added where the marker sits; the group column is swapped for Organization.
+EVALUATE
+SELECTCOLUMNS (
+    TOPN (
+        40,
+        FILTER (
+            CALCULATETABLE (
+                SUMMARIZECOLUMNS (
+                    'a365_person_map'[Organization],
+                    "@Users", [Credit Users],
+                    "@Credits", [Credits Used],
+                    "@Cost", [Credits Cost (USD)],
+                    "@Limited", [Credit Users With a Limit],
+                    "@Exceedance", [Credit Users With Observed Exceedance]
+                )/*SERVICES*/
+            ),
+            NOT ISBLANK ( [@Credits] ) && [@Users] >= MAX ( 5, [Min Group Size Value] )
+        ),
+        [@Credits], DESC,
+        'a365_person_map'[Organization], ASC
+    ),
+    "Group", COALESCE ( 'a365_person_map'[Organization], "(No value)" ),
+    "Users", [@Users],
+    "Credits", [@Credits],
+    "Credits Per User", DIVIDE ( [@Credits], [@Users] ),
+    "Limited Users", [@Limited],
+    "Observed Exceedance Users", [@Exceedance],
+    "Total Cost", [@Cost],
+    "Cost Per User", DIVIDE ( [@Cost], [@Users] )
+)
+ORDER BY [Credits] DESC, [Group] ASC

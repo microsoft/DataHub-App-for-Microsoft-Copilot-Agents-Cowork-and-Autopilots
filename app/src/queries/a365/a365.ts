@@ -5,7 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 import type { VisualizationSpec } from "@microsoft/fabric-visuals";
-import { A365_CORE as filters } from "@/lib/filter-profiles";
+import { A365_CORE as filters, notApplied, unfiltered, withRules } from "@/lib/filter-profiles";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { a365Connection as connection, FORMAT_CREDITS, FORMAT_HOURS, FORMAT_MONEY, FORMAT_PERCENT, FORMAT_WHOLE } from "../shared";
 import byOrgQuery from "./by-org.dax?raw";
@@ -97,7 +97,7 @@ const stagesColumns: ColumnMetadataMap = {
 
 /** Microsoft 365 Copilot people by adoption stage in the last full month. */
 export function a365Stages() {
-    return { connection, filters, query: stagesQuery, columnMetadata: stagesColumns, vegaLiteSpec: stagesSpec as VisualizationSpec };
+    return { connection, filters: withRules(filters, { dateRange: notApplied("adoption stages use the last full month in the source model.") }), query: stagesQuery, columnMetadata: stagesColumns, vegaLiteSpec: stagesSpec as VisualizationSpec };
 }
 
 const useCasesColumns: ColumnMetadataMap = {
@@ -193,5 +193,5 @@ const sourcesColumns: ColumnMetadataMap = {
 
 /** The latest load of each A365 Core table from the Viva Insights exports. */
 export function a365Sources() {
-    return { connection, filters, query: sourcesQuery, columnMetadata: sourcesColumns };
+    return { connection, filters: unfiltered("load status describes the whole export, not the current selection."), query: sourcesQuery, columnMetadata: sourcesColumns };
 }

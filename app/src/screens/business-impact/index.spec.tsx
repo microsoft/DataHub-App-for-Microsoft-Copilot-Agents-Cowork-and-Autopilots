@@ -17,6 +17,7 @@ afterEach(() => vi.unstubAllEnvs());
 describe("business impact preview", () => {
     it("only exposes the historical explorer in a build that opts into samples", () => {
         const page = destinations.find(d => d.id === "business-impact")!;
+        vi.stubEnv("VITE_BUSINESS_IMPACT_DEMO", "true");
         vi.stubEnv("VITE_BUSINESS_OUTCOME_SAMPLES", "");
         expect(openStage(page, "impact-samples")).toBe("impact-summary");
         vi.stubEnv("VITE_BUSINESS_OUTCOME_SAMPLES", "true");

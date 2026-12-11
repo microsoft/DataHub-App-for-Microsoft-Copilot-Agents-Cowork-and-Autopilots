@@ -1,0 +1,16 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "width": "container",
+  "height": "container",
+  "mark": { "type": "bar", "tooltip": true },
+  "encoding": {
+    "y": { "field": "Group", "type": "nominal", "title": null, "sort": "-x", "axis": { "labelLimit": 180 } },
+    "x": { "field": "Credits", "type": "quantitative", "title": "Copilot credits", "scale": { "zero": true } },
+    "tooltip": [
+      { "field": "Group", "type": "nominal", "title": "Group" },
+      { "field": "Credits", "type": "quantitative", "title": "Copilot credits", "format": ",.0f" },
+      { "field": "Total Cost", "type": "quantitative", "title": "Export cost (USD)", "format": ",.2f" },
+      { "field": "Users", "type": "quantitative", "title": "Consuming people", "format": ",.0f" }
+    ]
+  }
+}

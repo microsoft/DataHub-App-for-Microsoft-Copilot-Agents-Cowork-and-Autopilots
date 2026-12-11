@@ -132,6 +132,21 @@ afterEach(() => {
 });
 
 describe("runtimeConfig", () => {
+    it.each(["fabric", "azure"])("retains a guided measurement plan from the %s deployment", async (host) => {
+        const businessOutcomes = {
+            version: 1, enabled: true, preset: "custom", processName: "Service resolution",
+            sourceSystem: "ITSM", ownerRole: "Process owner", kpiId: "", agentIds: [],
+            unitMapping: "not-mapped", method: "observed", baselineMonths: 6, followupMonths: 3, minGroupSize: 5,
+        };
+        stubFiles({
+            [host === "azure" ? APP_CONFIG_PATH : FABRIC_CONFIG_PATH]: {
+                body: JSON.stringify({ ...(host === "azure" ? azureTab : deployedModels), businessOutcomes }),
+            },
+        });
+        await loadRuntimeConfig();
+        expect(runtimeConfig().businessOutcomes).toEqual(businessOutcomes);
+        expect(runtimeConfig().semanticModels).not.toHaveProperty("bo");
+    });
     it("uses the build's models until the deployed config has loaded", () => {
         expect(runtimeConfig().semanticModels).toEqual({ vl: { workspaceId: "build-ws", itemId: "build-vl" } });
     });

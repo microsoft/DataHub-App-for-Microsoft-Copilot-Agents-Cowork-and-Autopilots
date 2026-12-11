@@ -9,6 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { AUDIT_SOURCES, normaliseModules } from './catalog.js';
 import { normaliseReporting } from './currency.js';
 import { normaliseDataSources } from './uploads.js';
+import { parseBusinessOutcomes } from './business-outcomes.js';
 
 export const CONFIG_VERSION = 1;
 export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
@@ -38,6 +39,7 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
  * @property {AgentEvaluatorConfig} agentEvaluator
  * @property {{ graphHistory: boolean, model: ModelConfig, lastRun?: { jobId: string, mode: string, days: number, graphHistory: boolean }, repairedInputs?: { jobId: string, activities: string[] } }} m365Usage
  * @property {A365Config} a365  A365 Core (preview): the Viva Insights exports, their Dataflow and model.
+ * @property {import('./business-outcomes.js').BusinessOutcomesConfig} [businessOutcomes] Optional business measurement plan and a read-only existing source model. Absent means off.
  * @property {ResourceGraphConfig} resourceGraph
  * @property {DataAgentConfig} dataAgent
  * @property {{ completed: string[], runFirstLoad?: boolean, reloadHistoryDays?: number, baseRevision?: string, approved?: boolean, uploads?: { token?: string, name: string }[] }} [setup] Browser setup draft progress; never contains secrets. runFirstLoad and reloadHistoryDays are kept only in the draft, never in the install record.
@@ -291,6 +293,7 @@ export const flowIdentity = (config) => (config.target !== 'azure' && config.upl
  *   deploy it again. Records from before 0.6.8 have none.
  * @property {import('./currency.js').ReportingConfig} [reporting]  The Value page currency a prebuilt app was deployed with.
  * @property {Record<string, string | boolean>} [access]  The viewer access the app was deployed with, so a change offers a redeploy.
+ * @property {import('./business-outcomes.js').BusinessOutcomesConfig} [businessOutcomes] Measurement configuration last deployed, so a changed plan or model offers a redeploy.
  * @property {{ deployments: any, env?: string }} [rayfin]  Rayfin's `.deployments.json` and `.env` for the prebuilt app, which each installer version unpacks afresh.
  */
 
@@ -540,6 +543,9 @@ function normaliseConfig(raw, file) {
     dataAgent: { ...base.dataAgent, ...(raw.dataAgent ?? {}) },
   };
   if (!config.reporting) delete config.reporting;
+  const outcomes = parseBusinessOutcomes(raw.businessOutcomes);
+  if (outcomes) config.businessOutcomes = outcomes;
+  else delete config.businessOutcomes;
   assertNoSecrets(config);
   return config;
 }
@@ -681,10 +687,14 @@ function pause(ms) {
  */
 export function saveConfig(file, config, io = {}) {
   assertNoSecrets(config);
+  parseBusinessOutcomes(config.businessOutcomes);
   const { rename = renameSync, wait = pause, tries = 8, read = (/** @type {string} */ f) => readFileSync(f, 'utf8') } = io;
   const last = lastSeen.get(config)?.get(resolve(file));
   const merge = last ? mergeTheirs(file, config, last, wait) : undefined;
-  if (merge) assertNoSecrets(merge.merged);
+  if (merge) {
+    assertNoSecrets(merge.merged);
+    parseBusinessOutcomes(merge.merged.businessOutcomes);
+  }
   const text = `${JSON.stringify(merge ? merge.merged : config, null, 2)}\n`;
   const tmp = `${file}.tmp`;
   writeFileSync(tmp, text, 'utf8');

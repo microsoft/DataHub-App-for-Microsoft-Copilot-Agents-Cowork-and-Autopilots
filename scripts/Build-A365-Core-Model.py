@@ -214,6 +214,16 @@ def guarded_chain(parts):
     return '\n'.join(lines)
 
 
+def limited_observations(s):
+    """Daily person-policy observations with a positive recorded limit, not a billing-period allowance."""
+    return (f"FILTER(ADDCOLUMNS(SUMMARIZE('{s}', '{s}'[PersonId], '{s}'[SpendingPolicyId], '{s}'[MetricDate]),\n"
+            f"    \"@c\", CALCULATE(SUM('{s}'[Total_Copilot_Credits_used])),\n"
+            f"    \"@l\", LOOKUPVALUE('a365_spending_policy_dim'[UserLimit], "
+            f"'a365_spending_policy_dim'[SpendingPolicyId], '{s}'[SpendingPolicyId])),\n"
+            f"    NOT ISBLANK('{s}'[PersonId]) && NOT ISBLANK('{s}'[SpendingPolicyId])\n"
+            f"    && [@c] > 0 && NOT ISBLANK([@l]) && [@l] > 0)")
+
+
 def taxonomy_value(row_table, key, column):
     return f"LOOKUPVALUE('{TAXONOMY}'[{column}], '{TAXONOMY}'[SubSubCategoryID], '{row_table}'[{key}])"
 
@@ -266,6 +276,15 @@ def measure_specs():
         ('Agents', 'Billed Agent Sessions', b, f"SUM('{b}'[AgentSessions])", '#,0'),
         ('Consumption', 'Credit Users', s,
          f"CALCULATE(DISTINCTCOUNT('{s}'[PersonId]), '{s}'[Total_Copilot_Credits_used] > 0)", '#,0'),
+        ('Consumption', 'Credit Policies', s,
+         f"CALCULATE(DISTINCTCOUNT('{s}'[SpendingPolicyId]), NOT ISBLANK('{s}'[SpendingPolicyId]))", '#,0'),
+        ('Consumption', 'Credit Users With a Limit', s,
+         f"COUNTROWS(DISTINCT(SELECTCOLUMNS({limited_observations(s)}, \"@Person\", '{s}'[PersonId])))", '#,0'),
+        ('Consumption', 'Credit Users With Observed Exceedance', s,
+         f"(VAR observations = {limited_observations(s)}\n"
+         f"RETURN IF(COUNTROWS(observations) > 0,\n"
+         f"    COALESCE(COUNTROWS(DISTINCT(SELECTCOLUMNS(FILTER(observations, [@c] > [@l]),\n"
+         f"        \"@Person\", '{s}'[PersonId]))), 0)))", '#,0'),
         ('GitHub', 'GitHub Chat Requests', g, f"SUM('{g}'[User_initiated_chat_requests])", '#,0'),
         ('GitHub', 'GitHub AI Credits Used', g, f"SUM('{g}'[Total_GitHub_AI_Credits_used])", '#,0'),
         ('Copilot', 'Copilot Active Days per User per Week', m,
@@ -347,6 +366,7 @@ def ratio_specs():
          'DIVIDE([Cowork Assisted Hours (Use Cases)], [Cowork Use Case Sessions])', '#,0.00'),
         ('Consumption', 'Credits per User', 'DIVIDE([Credits Used], [Credit Users])', '#,0'),
         ('Consumption', 'Cost per Credit User', 'DIVIDE([Credits Cost (USD)], [Credit Users])', '#,0.00'),
+        ('Consumption', 'Blended Credit Rate', 'DIVIDE([Credits Cost (USD)], [Credits Used])', '#,0.0000'),
         ('GitHub', 'GitHub Cost per User', 'DIVIDE([GitHub Copilot Cost], [GitHub Copilot Users])', '#,0.00'),
     ]
 
@@ -425,8 +445,16 @@ def measures_table():
     ]
     measures += [{'name': name, 'expression': value, 'formatString': fmt, 'displayFolder': f'Optional\\{folder}'}
                  for folder, name, value, fmt in optional_measure_specs()]
+    descriptions = {
+        'Credit Policies': 'Distinct nonblank spending policies observed in the selected Consumption Insights rows.',
+        'Credit Users With a Limit': 'Distinct credit-consuming people with a positive recorded user limit. A person is counted once across policies, services and dates. Blank when no qualifying people are observed.',
+        'Credit Users With Observed Exceedance': 'Distinct people whose selected-service credits on at least one day and spending policy exceed its recorded positive user limit. Uses the latest policy metadata, not historical limits. This is an observed comparison, not a policy breach or remaining allowance: reset cadence is not supplied. Blank when no qualifying limits are observed.',
+        'Blended Credit Rate': 'Consumption Insights cost in USD divided by its credits in the same context. An observed effective rate, not a contract price. Never includes agent-billed, Cowork activity or Studio totals again.',
+    }
     for item in measures:
         item['lineageTag'] = tag(MEASURES, item['name'])
+        if item['name'] in descriptions:
+            item['description'] = descriptions[item['name']]
     return {'name': MEASURES, 'lineageTag': tag(MEASURES),
             'columns': [{'type': 'calculatedTableColumn', 'name': 'Value', 'dataType': 'int64', 'isNameInferred': True,
                          'isDataTypeInferred': True, 'isHidden': True, 'sourceColumn': '[Value]', 'lineageTag': tag(MEASURES, 'Value'),

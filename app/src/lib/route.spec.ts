@@ -12,6 +12,9 @@ import { isPlainClick, parseHash, routeHash, sameRoute } from "./route";
 const click = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, defaultPrevented: false };
 
 describe("parseHash", () => {
+    it("keeps old A365 credit links on the single consumption view", () => {
+        expect(parseHash("#/a365/a365-credits").route).toEqual({ kind: "destination", id: "consumption", stage: "consumption-overview" });
+    });
     it("reads a destination and stage", () => {
         expect(parseHash("#/adoption/activation").route).toEqual({ kind: "destination", id: "adoption", stage: "activation" });
     });

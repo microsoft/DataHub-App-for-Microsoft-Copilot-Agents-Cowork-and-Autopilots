@@ -10,6 +10,7 @@ import { fabricConfig } from "@/fabric.generated";
 import type { ModelReference, ModelReferences } from "@/lib/connections";
 import { toCurrencyCode, type InstallCurrency } from "@/lib/currency";
 import { detectTeamsHost, resetTeamsHost } from "@/lib/teams-host";
+import { parseBusinessOutcomes, type BusinessOutcomesConfig } from "@/lib/business-outcomes";
 
 /** Where an Azure install puts the host contract, next to the SPA. */
 export const APP_CONFIG_PATH = "/app.config.json";
@@ -44,6 +45,8 @@ export interface RuntimeConfig {
     access?: AccessInfo;
     /** Where questions about the data go. Undefined when the install set up neither a data agent nor a model. */
     ask?: AskConfig;
+    /** Optional measurement plan; configured mappings are not proof of attribution. */
+    businessOutcomes?: BusinessOutcomesConfig;
     /** The app is running as a static, synthetic-data-only browser demo. */
     demo?: boolean;
 }
@@ -170,6 +173,7 @@ export async function loadRuntimeConfig(): Promise<RuntimeConfig> {
             reporting: azure.reporting,
             access: azure.access,
             ask: azure.ask,
+            businessOutcomes: azure.businessOutcomes,
         };
         return loaded;
     }
@@ -183,6 +187,7 @@ export async function loadRuntimeConfig(): Promise<RuntimeConfig> {
         reporting: fabric?.reporting,
         access: fabric?.access,
         ask: fabric?.ask,
+        businessOutcomes: fabric?.businessOutcomes,
     };
     return loaded;
 }
@@ -228,7 +233,7 @@ export async function loadSemanticModels(path = FABRIC_CONFIG_PATH): Promise<Mod
 
 export async function loadFabricConfig(
     path = FABRIC_CONFIG_PATH,
-): Promise<Pick<RuntimeConfig, "semanticModels" | "modules" | "reporting" | "access" | "ask"> | null> {
+): Promise<Pick<RuntimeConfig, "semanticModels" | "modules" | "reporting" | "access" | "ask" | "businessOutcomes"> | null> {
     let response: Response;
     try {
         response = await fetch(path, { cache: "no-store" });
@@ -258,6 +263,7 @@ export async function loadFabricConfig(
         reporting: parseReporting(json),
         access: parseAccess(json),
         ask: parseAsk(json, "fabric"),
+        businessOutcomes: parseBusinessOutcomes(isRecord(json) ? json.businessOutcomes : undefined),
     };
 }
 
@@ -284,6 +290,7 @@ export function parseAzureConfig(json: unknown, path = APP_CONFIG_PATH): Runtime
         reporting: parseReporting(json),
         access: parseAccess(json),
         ask: parseAsk(json, "azure"),
+        businessOutcomes: parseBusinessOutcomes(json.businessOutcomes),
     };
 }
 

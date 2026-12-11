@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+    A365_CORE,
     CONSUMPTION_COWORK,
     CONSUMPTION_REPORTING,
     CONSUMPTION_STUDIO_AGENT,
@@ -61,6 +62,17 @@ describe("resolveFilters", () => {
 });
 
 describe("profiles", () => {
+    it("filters A365 on verified calendar and person-map attributes only", () => {
+        const result = resolveFilters(A365_CORE, ACTIVE, FILTER_KEYS);
+        expect(result.expressions).toHaveLength(2);
+        expect(result.expressions[0]).toContain("'Calendar'[Date]");
+        expect(result.expressions[1]).toContain("'a365_person_map'[Organization]");
+        expect(resolveFilters(A365_CORE, { ...ACTIVE, orgAttribute: "FunctionType" }, ["organizations"]).expressions[0]).toContain("[FunctionType]");
+        const custom = resolveFilters(A365_CORE, { ...ACTIVE, orgAttribute: "officeLocation" }, ["organizations"]);
+        expect(custom.expressions).toEqual([]);
+        expect(custom.notFilteredBy[0].reason).toContain("no other org attribute is inferred");
+        expect(resolveFilters(A365_CORE, tenantDefaultFilters, ["dateRange"]).expressions).toEqual([]);
+    });
     it("projects custom org membership onto license inventory without treating it as dated activity", () => {
         const { expressions, notFilteredBy } = resolveFilters(
             LICENSE_ROSTER, { ...ACTIVE, orgAttribute: "CustomBand" }, ["dateRange", "organizations"],

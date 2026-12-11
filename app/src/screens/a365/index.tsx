@@ -13,7 +13,7 @@ import { Section } from "@/components/section";
 import { SourceError } from "@/components/source-states";
 import { useStageFilter } from "@/hooks/stage-filter.context";
 import { useThemeContext } from "@/hooks/theme.context";
-import { useSummaryQuery, useTableQuery, type SummaryResult } from "@/hooks/use-table-query";
+import { useSummaryQuery, useTableQuery } from "@/hooks/use-table-query";
 import { gridHeight } from "@/lib/chart-height";
 import { isBusyMessage } from "@/lib/query-scheduler";
 import { readNumber } from "@/lib/summary-row";
@@ -21,8 +21,6 @@ import { formatCell } from "@/lib/tree-grid";
 import { BODY } from "@/lib/type-scale";
 import {
     a365ByOrg,
-    a365CreditsByService,
-    a365Policies,
     a365Sources,
     a365Stages,
     a365Summary,
@@ -42,8 +40,6 @@ const STAGES = a365Stages();
 const USE_CASES = a365UseCases();
 const USE_CASE_DOMAINS = a365UseCaseDomains();
 const USE_CASE_DETAIL = a365UseCaseDetail();
-const CREDITS = a365CreditsByService();
-const POLICIES = a365Policies();
 const SOURCES = a365Sources();
 const SOURCE = { anchor: stageAnchor("a365-overview"), page: "A365 Core", model: "DataHub App A365 Core" };
 
@@ -53,32 +49,30 @@ const EMPTY = "Load the Viva Insights exports into the A365 Core lakehouse and r
 /**
  * The A365 Core model: Microsoft 365 Copilot, agents, Cowork, credits and
  * GitHub Copilot from the Viva Insights exports. It reads its own model, so
- * the filter bar doesn't reach it, and the model blanks any figure below its
- * minimum group size.
+ * date and supported org filters reach it. The model blanks figures below its
+ * minimum group size; unsupported dimensions are never inferred.
  */
 export function A365Screen() {
-    const summary = useSummaryQuery(SUMMARY);
     const { show } = useStageFilter();
-
-    if (summary.error !== undefined && !isBusyMessage(summary.error)) {
-        return <SourceError {...SOURCE} alias={a365Connection} message={summary.error} onRetry={summary.refetch} />;
-    }
 
     return (
         <div className="flex flex-col gap-800">
-            {show("a365-overview") && <OverviewStage summary={summary} />}
+            {show("a365-overview") && <OverviewStage />}
             {show("a365-adoption") && <AdoptionStage />}
             {show("a365-trend") && <TrendStage />}
             {show("a365-agents") && <AgentsStage />}
             {show("a365-value") && <ValueStage />}
-            {show("a365-credits") && <CreditsStage />}
             {show("a365-orgs") && <OrgsStage />}
             {show("a365-sources") && <SourcesStage />}
         </div>
     );
 }
 
-function OverviewStage({ summary }: { summary: SummaryResult }) {
+function OverviewStage() {
+    const summary = useSummaryQuery(SUMMARY);
+    if (summary.error !== undefined && !isBusyMessage(summary.error)) {
+        return <SourceError {...SOURCE} alias={a365Connection} message={summary.error} onRetry={summary.refetch} />;
+    }
     const row = summary.row;
     const linked = readNumber(row, "[People Linked]");
     const loaded = dateTimeText(row?.["[Last Loaded]"]);
@@ -213,7 +207,7 @@ function ValueStage() {
     const detail = useTableQuery(USE_CASE_DETAIL);
     const legacy = useTableQuery(USE_CASES);
     const { theme } = useThemeContext();
-    const noTaxonomy = !domains.isLoading && (domains.error !== undefined || (domains.table?.rows.length ?? 0) === 0);
+    const noTaxonomy = !domains.isLoading && domains.error === undefined && domains.table?.rows.length === 0;
     if (noTaxonomy) {
         return (
             <Section
@@ -255,54 +249,6 @@ function ValueStage() {
                         data={table}
                         theme={theme}
                         header={{ title: "Top use cases", subtitle: "Completion, Cowork cost and modelled value; Other carries no value" }}
-                    />
-                )}
-            </Panel>
-        </Section>
-    );
-}
-
-const POLICY_COLUMNS: GridColumnDef[] = [
-    { id: "Policy", header: "Spending policy", width: 220 },
-    { id: "Status", header: "Status", width: 96 },
-    { id: "Plan Limit", header: "Plan limit", width: 108, numericStyling: true, cellRenderer: formatCell("whole") },
-    { id: "User Limit", header: "User limit", width: 108, numericStyling: true, cellRenderer: formatCell("whole") },
-    { id: "Credits", header: "Credits used", width: 120, numericStyling: true, cellRenderer: formatCell("whole") },
-    { id: "Cost", header: "Cost", width: 108, numericStyling: true, cellRenderer: formatCell("money") },
-    { id: "Users", header: "People", width: 88, numericStyling: true, cellRenderer: formatCell("whole") },
-];
-
-function CreditsStage() {
-    const credits = useTableQuery(CREDITS);
-    const policies = useTableQuery(POLICIES);
-    const { theme } = useThemeContext();
-    return (
-        <Section
-            id={stageAnchor("a365-credits")}
-            title="Credits and policies"
-            description="Copilot credit cost by service, and the spending policies the credits are charged to."
-        >
-            <ChartPanel
-                result={credits}
-                spec={CREDITS.vegaLiteSpec}
-                height={360}
-                title="Cost by service"
-                subtitle="Hover for credits and people"
-                emptyTitle="No credits in the export"
-                emptyDescription={EMPTY}
-            />
-            <Panel
-                result={policies}
-                height={gridHeight(policies.table?.rows.length ?? 4)}
-                emptyTitle="No spending policies"
-                emptyDescription={EMPTY}
-            >
-                {(table) => (
-                    <DataGrid
-                        columns={POLICY_COLUMNS}
-                        data={table}
-                        theme={theme}
-                        header={{ title: "Spending policies", subtitle: "Limits and the credits charged to each" }}
                     />
                 )}
             </Panel>

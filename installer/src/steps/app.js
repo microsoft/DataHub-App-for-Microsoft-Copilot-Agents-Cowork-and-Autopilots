@@ -12,6 +12,7 @@ import { HttpError } from '../http.js';
 import { inCloudShell } from '../launch.js';
 import { publicAccess } from './access.js';
 import { agentEvaluatorModelDeployed, clearPending, consumptionModelDeployed, createItem, noteRenamed } from './fabric.js';
+import { BUSINESS_OUTCOMES_ALIAS, parseBusinessOutcomes } from '../business-outcomes.js';
 
 /** @typedef {import('../install.js').Ctx} Ctx */
 
@@ -227,10 +228,11 @@ export const appModels = (config) => [
   APP_ALIAS,
   ...(consumptionModelDeployed(config) ? [CONSUMPTION_ALIAS] : []),
   ...(agentEvaluatorModelDeployed(config) ? [EVALUATOR_ALIAS] : []),
+  ...(config.target !== 'azure' && config.businessOutcomes?.enabled && config.businessOutcomes.model ? [BUSINESS_OUTCOMES_ALIAS] : []),
 ];
 
 /** Pages each optional alias adds to the app. */
-const ALIAS_PAGES = { [CONSUMPTION_ALIAS]: 'credit consumption', [EVALUATOR_ALIAS]: 'agent evaluation' };
+const ALIAS_PAGES = { [CONSUMPTION_ALIAS]: 'credit consumption', [EVALUATOR_ALIAS]: 'agent evaluation', [BUSINESS_OUTCOMES_ALIAS]: 'business outcomes' };
 
 /**
  * Gives the app item the name in `rayfin.yml` when it still has Rayfin's default (the app id) or
@@ -288,7 +290,8 @@ export async function ensureFabricApp(ctx) {
       const prebuilt = !!ctx.sources.appDir && isPrebuilt(ctx.sources.appDir);
       const currencyChanged = prebuilt && !!config.reporting && reportingKey(fa.reporting) !== reportingKey(config.reporting);
       const accessChanged = accessKey(fa.access) !== accessKey(publicAccess(config));
-      const changed = versionChanged || pagesChanged || currencyChanged || accessChanged;
+      const outcomesChanged = JSON.stringify(fa.businessOutcomes) !== JSON.stringify(config.businessOutcomes);
+      const changed = versionChanged || pagesChanged || currencyChanged || accessChanged || outcomesChanged;
       const again = prebuilt ? 'Deploy it again?' : 'Build and deploy it again?';
       const why = [
         versionChanged
@@ -299,6 +302,7 @@ export async function ensureFabricApp(ctx) {
         pagesChanged ? pagesChange(fa.models ?? [APP_ALIAS], appModels(config)) : '',
         currencyChanged ? `show the Value page in ${config.reporting?.currency}` : '',
         accessChanged ? 'show who can view it and how to share it' : '',
+        outcomesChanged ? 'show the current business measurement plan and source model' : '',
       ].filter(Boolean).join(' and ');
       const question = changed
         ? `The app "${item.displayName}" needs ${prebuilt ? 'redeploying' : 'rebuilding'} to ${why}. ${again}`
@@ -385,6 +389,8 @@ export async function deployApp(ctx) {
   const access = publicAccess(config);
   if (access) fa.access = access;
   else delete fa.access;
+  if (config.businessOutcomes) fa.businessOutcomes = parseBusinessOutcomes(config.businessOutcomes);
+  else delete fa.businessOutcomes;
   ctx.save();
   ui.ok(`Deployed the app "${name}"`);
 }
@@ -526,8 +532,13 @@ export function fabricConfigFile(config, ws, models) {
     [CONSUMPTION_ALIAS]: config.consumption.model.id,
     [EVALUATOR_ALIAS]: config.agentEvaluator.model.id,
   };
-  /** @type {{ semanticModels: Record<string, { workspaceId: string, itemId: string | undefined }>, modules?: Record<string, boolean>, reporting?: import('../currency.js').ReportingConfig, access?: Record<string, string | boolean>, ask?: { workspaceId: string, itemId: string } }} */
-  const body = { semanticModels: Object.fromEntries(models.map((alias) => [alias, { workspaceId: ws, itemId: ids[alias] }])) };
+  /** @type {{ semanticModels: Record<string, { workspaceId: string, itemId: string | undefined }>, modules?: Record<string, boolean>, reporting?: import('../currency.js').ReportingConfig, businessOutcomes?: import('../business-outcomes.js').BusinessOutcomesConfig, access?: Record<string, string | boolean>, ask?: { workspaceId: string, itemId: string } }} */
+  const body = { semanticModels: Object.fromEntries(models.filter((alias) => alias !== BUSINESS_OUTCOMES_ALIAS).map((alias) => [alias, { workspaceId: ws, itemId: ids[alias] }])) };
+  const outcomes = parseBusinessOutcomes(config.businessOutcomes);
+  if (config.target !== 'azure' && outcomes) {
+    body.businessOutcomes = outcomes;
+    if (outcomes.enabled && outcomes.model) body.semanticModels[BUSINESS_OUTCOMES_ALIAS] = { ...outcomes.model };
+  }
   if (config.modules) {
     body.modules = {
       ...Object.fromEntries(

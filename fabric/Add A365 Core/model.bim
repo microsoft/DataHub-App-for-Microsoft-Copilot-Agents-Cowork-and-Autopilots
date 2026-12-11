@@ -2739,6 +2739,30 @@
             "lineageTag": "cc1386bb-e63d-5693-81cc-3299b3a364d0"
           },
           {
+            "name": "Credit Policies",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = CALCULATE(DISTINCTCOUNT('a365_consumption_person_day'[SpendingPolicyId]), NOT ISBLANK('a365_consumption_person_day'[SpendingPolicyId]))\nVAR people = DISTINCTCOUNTNOBLANK('a365_consumption_person_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Consumption",
+            "lineageTag": "61c47491-ed16-5871-a651-9e3973165d52",
+            "description": "Distinct nonblank spending policies observed in the selected Consumption Insights rows."
+          },
+          {
+            "name": "Credit Users With a Limit",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = COUNTROWS(DISTINCT(SELECTCOLUMNS(FILTER(ADDCOLUMNS(SUMMARIZE('a365_consumption_person_day', 'a365_consumption_person_day'[PersonId], 'a365_consumption_person_day'[SpendingPolicyId], 'a365_consumption_person_day'[MetricDate]),\n    \"@c\", CALCULATE(SUM('a365_consumption_person_day'[Total_Copilot_Credits_used])),\n    \"@l\", LOOKUPVALUE('a365_spending_policy_dim'[UserLimit], 'a365_spending_policy_dim'[SpendingPolicyId], 'a365_consumption_person_day'[SpendingPolicyId])),\n    NOT ISBLANK('a365_consumption_person_day'[PersonId]) && NOT ISBLANK('a365_consumption_person_day'[SpendingPolicyId])\n    && [@c] > 0 && NOT ISBLANK([@l]) && [@l] > 0), \"@Person\", 'a365_consumption_person_day'[PersonId])))\nVAR people = DISTINCTCOUNTNOBLANK('a365_consumption_person_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Consumption",
+            "lineageTag": "8ffd5e87-ee39-58c4-a7b8-bf1ae28daa11",
+            "description": "Distinct credit-consuming people with a positive recorded user limit. A person is counted once across policies, services and dates. Blank when no qualifying people are observed."
+          },
+          {
+            "name": "Credit Users With Observed Exceedance",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = (VAR observations = FILTER(ADDCOLUMNS(SUMMARIZE('a365_consumption_person_day', 'a365_consumption_person_day'[PersonId], 'a365_consumption_person_day'[SpendingPolicyId], 'a365_consumption_person_day'[MetricDate]),\n    \"@c\", CALCULATE(SUM('a365_consumption_person_day'[Total_Copilot_Credits_used])),\n    \"@l\", LOOKUPVALUE('a365_spending_policy_dim'[UserLimit], 'a365_spending_policy_dim'[SpendingPolicyId], 'a365_consumption_person_day'[SpendingPolicyId])),\n    NOT ISBLANK('a365_consumption_person_day'[PersonId]) && NOT ISBLANK('a365_consumption_person_day'[SpendingPolicyId])\n    && [@c] > 0 && NOT ISBLANK([@l]) && [@l] > 0)\nRETURN IF(COUNTROWS(observations) > 0,\n    COALESCE(COUNTROWS(DISTINCT(SELECTCOLUMNS(FILTER(observations, [@c] > [@l]),\n        \"@Person\", 'a365_consumption_person_day'[PersonId]))), 0)))\nVAR people = DISTINCTCOUNTNOBLANK('a365_consumption_person_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Consumption",
+            "lineageTag": "d1a3fcb4-6ed5-5bd5-b3f1-8cdfa29b2b9b",
+            "description": "Distinct people whose selected-service credits on at least one day and spending policy exceed its recorded positive user limit. Uses the latest policy metadata, not historical limits. This is an observed comparison, not a policy breach or remaining allowance: reset cadence is not supplied. Blank when no qualifying limits are observed."
+          },
+          {
             "name": "GitHub Chat Requests",
             "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_github_person_day'[User_initiated_chat_requests])\nVAR people = DISTINCTCOUNTNOBLANK('a365_github_person_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
             "formatString": "#,0",
@@ -2926,6 +2950,14 @@
             "formatString": "#,0.00",
             "displayFolder": "Consumption",
             "lineageTag": "9cfb5533-a24d-5af6-9464-4d9aa412e82b"
+          },
+          {
+            "name": "Blended Credit Rate",
+            "expression": "DIVIDE([Credits Cost (USD)], [Credits Used])",
+            "formatString": "#,0.0000",
+            "displayFolder": "Consumption",
+            "lineageTag": "8b75d685-f394-5c01-80d5-cd39444866ad",
+            "description": "Consumption Insights cost in USD divided by its credits in the same context. An observed effective rate, not a contract price. Never includes agent-billed, Cowork activity or Studio totals again."
           },
           {
             "name": "GitHub Cost per User",

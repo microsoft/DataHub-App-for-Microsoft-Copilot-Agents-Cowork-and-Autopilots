@@ -149,9 +149,25 @@ Leave **A365 Lakehouse Name** blank to load the main Lakehouse as before. Known 
 
 ## App
 
-The app's **A365 Core** page reads only this model. Its **Use cases** stage shows sessions by taxonomy
-domain and the top use cases; it falls back to the older agent use-case chart without the taxonomy. Its
-**Data sources** stage lists each table's latest load from the Viva exports. The other app pages still read the audit-log models.
+The app places export overview and trends in **Overview**, product adoption in **Adoption**,
+taxonomy sessions and modelled value in **Value**, and load status in **Governance**.
+The source-specific deep links still work. Date, Organization and FunctionType filters use the
+Core model; unsupported org attributes are explicitly left unapplied. Adoption stages keep the
+source's last full month. Defender shadow AI and Microsoft 365 work patterns remain optional context.
+
+**Cost & consumption** uses Consumption Insights credits and USD cost once. Service, trend and
+org/function views use that same export; missing data is not substituted with another
+source. Views require at least five consuming people, or the source's higher threshold;
+suppressed breakdowns may not sum to the visible total. This does not replace source access controls.
+People with limits are distinct people, not person-policy pairs. Daily exceedance is an
+observation, not a compliance or headroom claim: reset cadence and historical limits are unknown.
+Consumption Central remains optional for Studio tenant billing, Azure and commercial scenarios.
+Its totals are not added to A365 credits. Legacy installs without A365 keep their original views.
+
+The installer skips the overlapping Cowork refresh when A365 Core owns the Consumption Insights
+export. It retains saved legacy configuration; opting out of A365 restores the legacy route.
+Business KPI evidence is a separate, optional source: see [Business outcomes](../../docs/business-outcomes.md)
+for the guided preset/custom setup. A saved plan is not a verified mapping or a realised ROI claim.
 
 Audit-only insights (model choice, readiness, usage patterns, feedback) have no Viva export equivalent.
 

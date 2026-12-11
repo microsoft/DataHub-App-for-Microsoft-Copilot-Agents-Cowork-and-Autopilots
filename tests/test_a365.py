@@ -188,6 +188,28 @@ def test_model_matches_generator_and_outputs():
         assert "otherwise #table(" in tables[name]["partitions"][0]["source"]["expression"]
     assert "Date.From(Text.Start(" in tables["agent_sessions"]["partitions"][0]["source"]["expression"]
 
+
+def test_credit_limits_count_people_not_policy_pairs_and_do_not_imply_a_reset_cadence():
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    model = json.loads((root / "fabric" / "Add A365 Core" / "model.bim").read_text(encoding="utf-8"))["model"]
+    measures = {m["name"]: m for t in model["tables"] for m in t.get("measures", [])}
+    for name in ("Credit Users With a Limit", "Credit Users With Observed Exceedance"):
+        expression = measures[name]["expression"]
+        assert "DISTINCT(SELECTCOLUMNS(" in expression
+        assert "\"@Person\", 'a365_consumption_person_day'[PersonId]" in expression
+        assert "[Min Group Size Value]" in expression
+        assert "NOT ISBLANK([@l]) && [@l] > 0" in expression
+        assert "NOT ISBLANK('a365_consumption_person_day'[PersonId])" in expression
+    exceedance = measures["Credit Users With Observed Exceedance"]
+    assert "'a365_consumption_person_day'[MetricDate]" in exceedance["expression"]
+    assert "IF(COUNTROWS(observations) > 0," in exceedance["expression"]
+    assert "reset cadence is not supplied" in exceedance["description"]
+    assert not {"Credit Allowance Used", "Credit Limit Breach Rate", "People Under a Credit Limit", "People Over a Credit Limit"} & measures.keys()
+    assert measures["Blended Credit Rate"]["expression"] == "DIVIDE([Credits Cost (USD)], [Credits Used])"
+    assert "SUM('a365_consumption_person_day'[Cost_in_USD])" in measures["Credits Cost (USD)"]["expression"]
+
 def test_template_matches_generator_and_model():
     import importlib.util
     import json

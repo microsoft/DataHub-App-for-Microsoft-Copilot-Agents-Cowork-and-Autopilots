@@ -1,12 +1,26 @@
-import { describe, expect, it } from "vitest";
-import { destinations, hasOwnTab, openStage, type DestinationId } from "@/components/destinations";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { availableDestinations, destinations, hasOwnTab, openStage, type DestinationId } from "@/components/destinations";
 import { pageStages } from "@/hooks/stage-filter.context";
 import { availableChapters, chapterFor, sectionStages } from "./narrative";
 import { cleanStages } from "./report-pack";
+import * as config from "./runtime-config";
 
 const available = (...ids: DestinationId[]) => destinations.filter((destination) => ids.includes(destination.id));
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe("question-led navigation", () => {
+    it("keeps Core-only costs usable without billing-only tabs or unsupported right-sizing", () => {
+        const semanticModels = { dh: {
+            workspaceId: "00000000-0000-4000-8000-000000000001",
+            itemId: "00000000-0000-4000-8000-000000000002",
+        } };
+        vi.spyOn(config, "runtimeConfig").mockReturnValue({ ...config.buildTimeConfig(), semanticModels, modules: config.parseModules({ core: false, vivaUsage: true }) });
+        const installed = availableDestinations(semanticModels);
+        expect(installed.some(destination => destination.id === "consumption")).toBe(true);
+        expect(installed.some(destination => destination.id === "optimization")).toBe(false);
+        expect(sectionStages({ destination: "consumption", label: "Costs" }).map(stage => stage.id))
+            .toEqual(["consumption-overview", "cowork-credits"]);
+    });
     it("places existing deep links under the new chapters without changing their query destination", () => {
         expect(chapterFor("feedback", "feedback")?.id).toBe("adoption");
         expect(chapterFor("work-patterns", "m365-suite")?.id).toBe("readiness");
@@ -48,9 +62,24 @@ describe("question-led navigation", () => {
     });
 
     it("moves opportunities out of impact topics and removes retired heavy-users packs", () => {
+        vi.stubEnv("VITE_BUSINESS_IMPACT_DEMO", "true");
         const impact = availableChapters(available("business-impact"), "microsoft");
         expect(impact.map(({ id }) => id)).toEqual(["business-impact", "readiness"]);
         expect(sectionStages(impact[0].sections[0]).map(({ id }) => id)).not.toContain("impact-opportunities");
         expect(cleanStages(["habit-licence", "adoption", "idle-licenses"])).toEqual(["adoption", "idle-licenses"]);
+    });
+
+    it("integrates exports into the narrative instead of adding a competing A365 chapter", () => {
+        const result = availableChapters(available("a365"), "microsoft");
+        expect(result.map(chapter => chapter.id)).toEqual(["executive", "adoption", "value", "governance"]);
+        expect(chapterFor("a365", "a365-value")?.id).toBe("value");
+        expect(chapterFor("a365", "a365-sources")?.id).toBe("governance");
+    });
+
+    it("shows a real setup path without exposing unconnected process or outcome metrics", () => {
+        vi.stubEnv("VITE_BUSINESS_IMPACT_DEMO", "false");
+        const result = availableChapters(available("business-impact"), "microsoft");
+        expect(result.map(chapter => chapter.id)).toEqual(["business-impact"]);
+        expect(result.flatMap(chapter => chapter.sections.flatMap(sectionStages)).map(stage => stage.id)).toEqual(["outcomes-setup"]);
     });
 });

@@ -33,6 +33,8 @@ import { planDataSources } from './data-sources.js';
 import { accessReview, planAccess } from './access.js';
 import { DATA_SOURCES, modulesFromSources, routerWanted, UPLOAD_DIR } from '../uploads.js';
 import { BIG_CAPACITY_PEOPLE, copilotSeats, headcountPhrase, LARGE_TENANT_PEOPLE, scaleFor, seatCount, tenantHeadcount, tenantLine } from '../seats.js';
+import { businessOutcomesReview } from '../business-outcomes.js';
+import { planBusinessOutcomes } from './business-outcomes.js';
 
 /** @typedef {import('../install.js').Ctx} Ctx */
 
@@ -751,6 +753,8 @@ export async function plan(ctx, pre, section) {
     }
   }
 
+  if (editing('business-outcomes')) await planBusinessOutcomes(ctx);
+
   if (editing('schedule')) {
     if (section && ui.web) await editSchedule(ctx);
     else if (advanced()) {
@@ -1338,6 +1342,12 @@ export function planReview(ctx, pre) {
   const access = sm.enabled ? accessReview(config, `Semantic models in workspace ${f.workspaceName ?? f.workspaceId}`) : { creates: [], grants: [] };
   creates.push(...fabricReadRoleReview(config));
   creates.push(...access.creates);
+  if (config.businessOutcomes?.enabled) {
+    creates.push({
+      kind: 'Business measurement plan', name: config.businessOutcomes.processName, isNew: false,
+      detail: businessOutcomesReview(config.businessOutcomes),
+    });
+  }
 
   const appWho = `${appName} (app)`;
   const source = auditSource(config);
@@ -1496,6 +1506,7 @@ export async function confirmPlan(ctx, pre) {
     ui.info(`Agents:      ${envs.length ? `${names}${waiting}` : c.dim('no environments chosen')}`);
   }
   if (resourceGraphOn(config)) ui.info(`Governance:  ${resourceGraphKinds(config)} from Azure Resource Graph, in ${scopeName(config)}`);
+  if (config.businessOutcomes?.enabled) ui.info(`Outcomes:    ${businessOutcomesReview(config.businessOutcomes)}`);
   if (config.target !== 'azure') ui.info(`Audit:       ${AUDIT_SOURCE_LINES[auditSource(config)]}`);
   if (graphHistoryOn(config)) ui.info(`             ${c.dim('History loads read the days older than 7 from Microsoft Graph audit search')}`);
   if (ctx.runFirstLoad) {

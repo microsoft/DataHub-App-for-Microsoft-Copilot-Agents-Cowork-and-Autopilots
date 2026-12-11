@@ -371,7 +371,16 @@ const OTHER_MODEL: FilterProfile = unfiltered("this model has no matching column
 export const EVALUATOR_METADATA: FilterProfile = unfiltered("it describes what the Agent Evaluator model holds.");
 
 /** The A365 Core model, built from the Viva Insights exports rather than the audit log. */
-export const A365_CORE: FilterProfile = unfiltered("A365 Core reads the Viva Insights exports, which the filter bar doesn't reach yet.");
+export const A365_CORE: FilterProfile = {
+    ...unfiltered("A365 Core uses export products and metadata, not audit activity classifications."),
+    dateRange: ownDates("A365 Core", (range) => dateBetween("'Calendar'[Date]", range.from, range.to)),
+    organizations: (state) => {
+        if (state.orgAttribute !== "Organization" && state.orgAttribute !== "FunctionType") {
+            return notApplied("A365 Core has Organization and FunctionType only; no other org attribute is inferred.");
+        }
+        return treatAs(`'a365_person_map'[${state.orgAttribute}]`, state.organizations);
+    },
+};
 
 /** The profile a query without its own takes: every filter on ValueLens, none elsewhere. */
 export function defaultProfile(connection: string, valueLensConnection: string): FilterProfile {
