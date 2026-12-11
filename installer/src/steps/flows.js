@@ -557,7 +557,7 @@ export async function connectFlows(ctx) {
     const left = () => wanted.filter((w) => !isConnected(chosen.get(w.ref)));
     if (left().length) {
       await showSignIns(ctx, env, left(), chosen, page);
-      if (!ui.yes) await waitForSignIns(ctx, env, wanted, chosen);
+      if (!ui.yes) await waitForSignIns(ctx, env, wanted, chosen, page);
     }
     if (!left().length) ui.ok('The flow connections are signed in to');
 
@@ -635,10 +635,11 @@ async function showSignIns(ctx, env, wanted, chosen, page) {
       // The Connections page does the same.
     }
     ui.info(`  ${n++}. ${c.bold(want.displayName)}: sign in as ${want.who}.`);
-    ui.info(`     ${link ?? `${page} (find "${want.displayName}" and click Fix connection)`}`);
+    ui.info(`     ${link ?? `${page} (find "${want.displayName}" and click Reconnect)`}`);
+    ui.note(`     In Power Automate, Reconnect asks for its Base Resource URL, ${want.parameters.baseResourceUrl}, and Microsoft Entra ID Resource URI, ${want.parameters['token:ResourceUri']}.`);
   }
   ui.note('  If a link opens nothing, your browser blocked the pop-up: allow pop-ups for make.powerautomate.com and login.microsoftonline.com, then open it again.');
-  ui.note(`  If a link has expired, open ${page}, find the connection by its name and click Fix connection.`);
+  ui.note(`  Each link works for about 10 minutes. After that, run "${commandLine('update')}" for new ones, or open ${page}, click Reconnect next to the connection and type the two URLs above: Power Automate leaves them blank.`);
   ui.note('  HTTP with Microsoft Entra ID (preauthorized) is a Premium connector: whoever signs in, and you as the flows\' owner, need a Power Automate Premium licence.');
 }
 
@@ -649,9 +650,10 @@ async function showSignIns(ctx, env, wanted, chosen, page) {
  * @param {string} env
  * @param {OwnedConnection[]} wanted
  * @param {Map<string, import('../clients/connections.js').Connection>} chosen
+ * @param {string} page
  * @returns {Promise<boolean>}  Whether they're all signed in to.
  */
-async function waitForSignIns(ctx, env, wanted, chosen) {
+async function waitForSignIns(ctx, env, wanted, chosen, page) {
   const { ui, api } = ctx;
   const connections = /** @type {import('../clients/connections.js').ConnectionsApi} */ (api.connections);
   const left = () => wanted.filter((w) => !isConnected(chosen.get(w.ref)));
@@ -679,7 +681,8 @@ async function waitForSignIns(ctx, env, wanted, chosen) {
     } finally {
       progress.done();
     }
-    ui.warn(`Not signed in to yet: ${left().map((w) => w.displayName).join(', ')}. Use the links above, then check again.`);
+    ui.warn(`Not signed in to yet: ${left().map((w) => w.displayName).join(', ')}. Use these new links, then check again.`);
+    await showSignIns(ctx, env, left(), chosen, page);
   }
 }
 

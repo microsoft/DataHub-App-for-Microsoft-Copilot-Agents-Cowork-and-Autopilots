@@ -6,7 +6,7 @@ and [Install](INSTALL.md).
 
 ## Which version this covers
 
-- This guide covers the latest installer release, **0.7.0**, and `main`. For org-scoped access,
+- This guide covers the latest installer release, **0.7.1**, and `main`. For org-scoped access,
   an administrator assigns the viewer group to **Scoped viewers** in Power BI Service >
   semantic model > **Security**. See
   [Row-level security](CUSTOMIZATION-AND-SECURITY.md#datahub-app-org-scoped-access).

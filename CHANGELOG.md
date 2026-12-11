@@ -20,6 +20,31 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+## 2026-12-09 — DataHub App installer 0.7.1
+
+**What changed since 0.7.0:** Fixes for the flow connection sign-in links, and for the Copilot
+Studio usage reports flow, which couldn't be saved or turned on. Nothing else changed.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.1/install.ps1 | iex`,
+or open installer 0.7.1, and choose **Update**. If the flows' connections are still not signed in
+to, Update gives new sign-in links.
+
+**Fixes**
+
+- **The Copilot Studio usage reports flow (preview) couldn't be saved.** Power Automate rejected it,
+  and the designer showed "Some of the connections are not authorized yet" even after every
+  connection was signed in to, so the flow couldn't be turned on. Its step that packages the two
+  reports hid its outputs from run history, which Power Automate doesn't allow for that kind of
+  step. It now hides only its inputs; the file it saves is unchanged. Run **Update**, then sign in
+  to Power Platform for Admins V2 on the flow and save it.
+
+- **Flow connection sign-in links expired before use.** Each sign-in link works for about 10 minutes,
+  so links printed during a long install or update, or with `--yes`, often failed and the connections
+  stayed unauthenticated. When checking gives up, the installer now prints new links. It also says
+  that links expire, and gives the Base Resource URL and Microsoft Entra ID Resource URI to type when
+  you click **Reconnect** in Power Automate, which leaves both blank.
+
 ## 2026-12-08 — DataHub App installer 0.7.0
 
 **What changed since 0.6.9:** Opt-in preview Copilot credit APIs: the Power Platform reports API

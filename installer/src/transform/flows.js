@@ -573,7 +573,7 @@ export function studioReportsFlowDefinition(t, schedule) {
       startDate: "@variables('FromDate')", endDate: "@variables('ToDate')",
       feature: "@body('Download_Feature')", billing: "@body('Download_Billing')",
     },
-    runtimeConfiguration: SECURE,
+    runtimeConfiguration: SECURE_INPUTS,
   };
   Object.assign(actions, saveFile(t, 'Save_reports', t.dropDir ?? 'Files/landing/studio',
     "StudioReportsPreview_@{variables('RunId')}.json", "@{string(outputs('Package_reports'))}",
