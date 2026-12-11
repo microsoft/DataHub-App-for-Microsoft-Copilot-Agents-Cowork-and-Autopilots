@@ -250,12 +250,12 @@ test('install: an app deployed while the first load runs makes up for its failed
 
 test("install: a first load skipped until admin consent is granted is kept in the record, with its command, so it isn't lost", async (t) => {
   const run = await runInstall(t, { app: 'off', noConsent: true });
-  assert.match(run.text, /Skipped until admin consent is granted\. Then run: .*run --backfill-days 30/);
+  assert.match(run.text, /Skipped until admin consent is granted\. Then run: .*run --backfill-days 7/);
   assert.equal(run.config.firstRun, undefined, 'no load started');
   // Saved, so the next window's status and Done page still have it.
-  assert.deepEqual(loadConfig(run.ctx.file).config.history.pending, { days: 30, reason: 'consent', at: '2026-06-01T12:00:00.000Z', first: true });
-  assert.match(run.text, /\d\. Load 30 days of audit history {2}You\n\s*The first load didn't start, because the data collector app's permissions haven't been approved yet\. Until it runs, the reports don't have the history\./);
-  assert.match(run.text, /Run "valuelens-install run --backfill-days 30"\./);
+  assert.deepEqual(loadConfig(run.ctx.file).config.history.pending, { days: 7, reason: 'consent', at: '2026-06-01T12:00:00.000Z', first: true });
+  assert.match(run.text, /\d\. Load 7 days of audit history {2}You\n\s*The first load didn't start, because the data collector app's permissions haven't been approved yet\. Until it runs, the reports don't have the history\./);
+  assert.match(run.text, /Run "valuelens-install run --backfill-days 7"\./);
 });
 
 test('install: with Agent Evaluator unticked, the transcript read role the installer created is taken back and deleted', async (t) => {

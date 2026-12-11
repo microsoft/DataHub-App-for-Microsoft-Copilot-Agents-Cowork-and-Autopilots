@@ -1639,6 +1639,7 @@ function renderHome() {
 
 const BACKFILL = [
   { value: '', name: 'Usual run' },
+  { value: '7', name: 'Reload the last 7 days of audit history' },
   { value: '30', name: 'Reload the last 30 days of audit history' },
   { value: '90', name: 'Reload the last 90 days of audit history' },
   { value: '180', name: 'Reload the last 180 days of audit history' },

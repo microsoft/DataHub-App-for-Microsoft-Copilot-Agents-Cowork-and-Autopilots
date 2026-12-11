@@ -228,7 +228,7 @@ large tenant the first load may not fit in one run. The audit collector records 
 it finishes, so the next run (the next scheduled one, or **Run** on the home page) queries only the
 windows still to do, and then loads them all. A run cut off at 4 hours publishes nothing, so the
 dashboard fills in once one run has fetched everything left. A reload of more history carries over
-the same way. On a large tenant, start with 30 days of history and
+the same way. On a large tenant, start with 7 days of history (the default) and
 [load more](#load-more-audit-history) once the first load has finished. In an offline test at
 20,000 seats, with the audit service simulated, the run stayed within the job's memory and disk,
 and processing a nightly run took about 5 minutes. For how long the first load takes, see
@@ -363,7 +363,7 @@ install answers it. See [A large tenant](#a-large-tenant).
 |---|---|
 | [Power BI](#power-bi-reports) | The semantic model, the Power BI reports and the app. Or the model and reports, the model and app, the model only, or neither. |
 | Who can view | A new **Analytics Hub Viewers** group. You're who people ask for access. **Manage access** changes it later. |
-| [Audit history](#load-more-audit-history) for the first load | 30 days. Or 90 or 180. |
+| [Audit history](#load-more-audit-history) for the first load | 7 days, for every audit source and on Azure. Or 30, 90 or 180. |
 | Audit source | **Office 365 Management Activity API** (recommended, and new installs): the last 7 days, read from files the audit service has already written, so it isn't slowed or capped like a search. Or **Microsoft Sentinel**: its `CopilotActivity` table, otherwise the Management Activity API, so the first load covers what Sentinel holds, else 7 days. Or **Graph audit search**: any history, but slow and quota-limited on a large tenant. Installs from before this option keep Graph. Not on Azure, which always uses Graph. See [Where the audit log comes from](../fabric/notebooks/README.md#where-the-audit-log-comes-from). |
 | Lakehouse name | `Analytics_Hub`, or the next free name (`ValueLens` on earlier installs, which keep it). Spaces and hyphens become underscores. |
 | A new Key Vault's resource group, region and name, and the secret's name | `rg-valuelens`, the capacity's region, `valuelens-` and six random characters, and the default secret name. If you can't use `rg-valuelens`, it asks. |
@@ -618,7 +618,7 @@ On Fabric, a new install reads the Management Activity API, so the first load re
 days in one run, and older history is optional. From the Graph audit search, which Azure and
 Fabric installs from earlier versions read, expect the first load to take a day or more on
 Fabric, or a few hours on Azure, with 30 days of history: see
-[How long the first load takes](#how-long-the-first-load-takes). Start with 30 days, use an F64 or
+[How long the first load takes](#how-long-the-first-load-takes). Start with 7 days, use an F64 or
 larger capacity, and [load more history](#load-more-audit-history) later. Don't run audit searches
 in the Purview portal while a load reads from the Graph audit search. To change the tenant size,
 run the installer again and answer the size question: in the browser, choose **Repair or change**,
@@ -698,8 +698,8 @@ starts.
 
 ### Load more audit history
 
-The first load reads the history you chose: 30, 90 or 180 days. To load more later, any of these
-work:
+The first load reads the history you chose: 7 (the default), 30, 90 or 180 days. To load more
+later, any of these work:
 
 - **Repair or change** asks *Load more audit history?* once the first load has finished, offering
   only more than you have. On Azure, it reads the run job's state to tell, since a run that started
@@ -710,8 +710,8 @@ work:
   doesn't start: use `run --backfill-days <n>` once that run has finished. The installer keeps
   the reload in the install record, and `status` and the Done page show it, with that command,
   until a run with it starts.
-- On the home page, the **Run** row has an **Audit history** picker: the usual run, or 30, 90 or
-  180 days. With the Management Activity API or Sentinel as the audit source, the 90 and 180 day
+- On the home page, the **Run** row has an **Audit history** picker: the usual run, or 7, 30, 90
+  or 180 days. With the Management Activity API or Sentinel as the audit source, the 90 and 180 day
   choices also come *from Microsoft Graph audit search*, which reads the days older than 7 from
   Graph for that run.
 - In the terminal: `run --backfill-days <n>`, with `<n>` from 1 to 180. Add `--graph-history` to

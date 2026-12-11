@@ -84,8 +84,8 @@ param webAccess string = ''
 @description('Collection modules the run job executes (catalog ids), e.g. core,org,m365.')
 param modules string = 'core'
 @description('Audit history to backfill on the first run, in days.')
-@allowed([30, 90, 180])
-param auditHistoryDays int = 30
+@allowed([7, 30, 90, 180])
+param auditHistoryDays int = 7
 
 @description('Power BI workspace and semantic models (JSON: {"alias":{"workspaceId":"..","itemId":".."}}). Set by the installer after the models exist.')
 param powerBiWorkspaceId string = ''

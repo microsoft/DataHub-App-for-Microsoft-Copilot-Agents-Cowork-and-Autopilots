@@ -19,7 +19,7 @@ class Settings:
     powerbi_workspace_id: str = ""
     semantic_models: dict = field(default_factory=dict)
     modules: frozenset = frozenset(DEFAULT_MODULES)
-    audit_history_days: int = 30
+    audit_history_days: int = 7
     audit_lookback_days: int = 7
     audit_backfill_days: int = 0
     sql_reader_name: str = ""
@@ -77,7 +77,7 @@ class Settings:
             powerbi_workspace_id=env.get("VALUELENS_POWERBI_WORKSPACE_ID", ""),
             semantic_models=models,
             modules=frozenset(modules or DEFAULT_MODULES),
-            audit_history_days=_int(env, "VALUELENS_AUDIT_HISTORY_DAYS", 30),
+            audit_history_days=_int(env, "VALUELENS_AUDIT_HISTORY_DAYS", 7),
             audit_lookback_days=_int(env, "VALUELENS_AUDIT_LOOKBACK_DAYS", 7),
             audit_backfill_days=_int(env, "VALUELENS_AUDIT_BACKFILL_DAYS", 0),
             sql_reader_name=env.get("VALUELENS_SQL_READER_NAME", ""),

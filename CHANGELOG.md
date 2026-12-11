@@ -20,6 +20,11 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+- **Installer:** a new install now starts with 7 days of audit history instead of 30, for every
+  audit source (Management Activity API, Sentinel, Graph audit search) and on Azure. The history
+  question and the **Run** picker offer 7 days first, then 30, 90 and 180. Existing installs keep
+  their history.
+
 ## 2026-12-09 — DataHub App installer 0.7.1
 
 **What changed since 0.7.0:** Fixes for the flow connection sign-in links, and for the Copilot

@@ -14,7 +14,7 @@ import { commandLine, inCloudShell } from '../launch.js';
 import { preflightChecks, reportPreflight } from '../prereqs.js';
 import { c } from '../ui.js';
 import { CURRENCIES, DEFAULT_CURRENCY, describeReporting, parseRate } from '../currency.js';
-import { estimateShort } from '../estimate.js';
+import { estimateShort, FEED_DAYS } from '../estimate.js';
 import { A365_CORE_MODEL_NAME, A365_DATAFLOW_NAME, A365_FULL_MODEL_NAME, AGENT_EVALUATOR_MODEL_NAME, CONSUMPTION_MODEL_NAME, M365_USAGE_MODEL_NAME, DATA_AGENT_NAME, flowIdentity, MODEL_NAME, secretMode } from '../config.js';
 import { MIN_NODE, nodeVersionOk } from './app.js';
 import { agentEvaluatorModelWanted, fabricReadRoleReview, planAgentEvaluator } from './agent-evaluator.js';
@@ -419,7 +419,8 @@ export function collectChoices(modules) {
 
 /** The audit history the first load can pull. How long each takes is in estimate.js: see historyChoices. */
 export const HISTORY_CHOICES = [
-  { name: '30 days (quickest; you can load more later)', value: 30 },
+  { name: `${FEED_DAYS} days (quickest; you can load more later)`, value: FEED_DAYS },
+  { name: '30 days', value: 30 },
   { name: '90 days', value: 90 },
   { name: '180 days (the most the audit log keeps by default)', value: 180 },
 ];
