@@ -20,10 +20,41 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
-- **Installer:** a new install now starts with 7 days of audit history instead of 30, for every
+## 2026-12-11 — DataHub App installer 0.7.2
+
+**What changed since 0.7.1:** New installs start with 7 days of audit history. Licence readiness no
+longer warns that licences don't match when some licences were removed. The app gets the Demo
+design pages and an A365 Core app model; the new preview pages are off by default.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.2/install.ps1 | iex`,
+or open installer 0.7.2, and choose **Update**, so you get the updated app and models.
+
+**Installer**
+
+- **7 days of audit history to start.** A new install now starts with 7 days of audit history instead of 30, for every
   audit source (Management Activity API, Sentinel, Graph audit search) and on Azure. The history
   question and the **Run** picker offer 7 days first, then 30, 90 and 180. Existing installs keep
   their history.
+
+**App**
+
+- **No false "licences don't match" warning.** Readiness and Optimise compared everyone the audit
+  log ever saw with a licence against the people licensed today, so licences removed since, or
+  leavers, tripped the warning even when the data was fine. The check now passes when licences are
+  loaded, at least half of the licensed users are in the org data, and some activity matches a
+  licence. When it fails, the page says why (no licences, concealed names, or no matching activity).
+- **Licence flags read TRUE as well as Yes.** The Power BI template's licence history and org
+  licence status read only "Yes", but the licensed-users feed writes TRUE, so everyone showed as
+  unlicensed there.
+- **Demo design.** Question-led pages that lead with a headline and keep detail a click away, a
+  "How to read" overlay on each section, a line-of-sight guide and an Ask dock. Readiness gets an
+  expansion map in place of the habit and licence stage, and cost gets Chargeback, Forecast and
+  Cowork right-sizing stages.
+- **Optional and preview pages, off by default:** Business impact, which reads an optional process
+  model, and demo-only GitHub Copilot and cross-vendor spend mock-ups behind build flags.
+- **A365 Core preview:** an app model built on the A365 exports, with no Purview data. With
+  `modules.vivaUsage` on, the app names the Viva Insights data instead of the audit log.
 
 ## 2026-12-09 — DataHub App installer 0.7.1
 

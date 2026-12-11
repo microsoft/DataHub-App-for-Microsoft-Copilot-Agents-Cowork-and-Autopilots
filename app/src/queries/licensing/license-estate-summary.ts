@@ -31,6 +31,17 @@ const columnMetadata: ColumnMetadataMap = {
     "[License Inventory Usable]": { name: "License Inventory Usable", displayName: "License inventory usable" },
 };
 
+/** Models before installer 0.7.2 say only that licences don't match, not why. */
+const UNEXPLAINED_MISMATCH = "License inventory does not reconcile";
+
+/**
+ * Why licences don't match, from the model's evidence notice when the inventory isn't usable.
+ * Undefined for older models, so callers keep their own explanation.
+ */
+export function licenseMismatchReason(notice: string | undefined): string | undefined {
+    return notice && !notice.startsWith(UNEXPLAINED_MISMATCH) ? notice : undefined;
+}
+
 /**
  * License roster totals and the model's evidence notes.
  *
