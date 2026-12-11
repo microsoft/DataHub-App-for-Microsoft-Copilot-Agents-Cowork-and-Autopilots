@@ -431,7 +431,7 @@ The job reads its settings from environment variables. Bicep sets them.
 | `VALUELENS_TRANSCRIPT_WINDOWS`, `VALUELENS_TRANSCRIPT_PARALLEL`, `VALUELENS_TRANSCRIPT_PAGE_SIZE` | agentEvaluator: the date windows per environment (default 4), how many are read at once (default 4), and the page size (default 1000) |
 | `VALUELENS_TRANSCRIPT_PARSE_WORKERS` | agentEvaluator: the parse processes. The default, -1, uses one per CPU up to four; 0 or 1 parses in the job's own process. |
 | `VALUELENS_TRANSCRIPT_RESOLVE_UPNS` | agentEvaluator: `false` stops looking up UPNs in Graph for users whose transcripts don't carry one. The default is `true`. |
-| `VALUELENS_AUDIT_HISTORY_DAYS` / `VALUELENS_AUDIT_LOOKBACK_DAYS` | The first-run backfill (default 30) and the re-read window on later runs (default 7) |
+| `VALUELENS_AUDIT_HISTORY_DAYS` / `VALUELENS_AUDIT_LOOKBACK_DAYS` | The first-run backfill (default 7) and the re-read window on later runs (default 7) |
 | `VALUELENS_PROCESS_LOOKBACK_DAYS` | Days before the newest audit record whose months `process` always recomputes (default 14) |
 | `VALUELENS_PROCESS_FULL_REBUILD` | `true` makes `process` recompute every month. Set it on a single execution, not on the job. |
 | `VALUELENS_PROCESS_PASS_ROWS` | The most source rows `process` curates in one pass (default 2,000,000; `0` means one pass). See [Steps](#steps). |

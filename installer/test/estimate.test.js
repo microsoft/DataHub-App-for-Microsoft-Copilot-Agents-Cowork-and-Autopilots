@@ -39,14 +39,14 @@ function ruleFor(target, band, days) {
   const hours = (minutes) => Math.max(1, Math.round(minutes / 60));
   const low = hours(45 + 0.6 * per * s);
   const high = hours(60 + 1.2 * per * s);
-  return { time: `${low} to ${high} hours`, runs: target === 'azure' && high >= 4 ? [1, 2] : [1, 1] };
+  return { time: low === 1 && high === 1 ? 'about 1 hour' : `${low} to ${high} hours`, runs: target === 'azure' && high >= 4 ? [1, 2] : [1, 1] };
 }
 
 /** The audit window that a source file sets, from the first line that starts with CHUNK_HOURS. @param {string} text */
 const chunkHours = (text) => Number(/^CHUNK_HOURS\s*=\s*(\d+)/m.exec(text)?.[1]);
 
 test('estimate table: every target and size has a row for each history choice', () => {
-  assert.deepEqual([...ESTIMATE_DAYS], [30, 90, 180]);
+  assert.deepEqual([...ESTIMATE_DAYS], [7, 30, 90, 180]);
   for (const [target, names] of Object.entries(BANDS)) {
     const table = /** @type {Record<string, any>} */ (FIRST_LOAD_ESTIMATES[/** @type {EstimateTarget} */ (target)]);
     assert.deepEqual(Object.keys(table).sort(), [...names].sort(), target);
@@ -104,7 +104,9 @@ test('bandOf: Fabric without a size keeps its own figures; Azure goes by size al
 
 test('estimateFor: other days use the row at or above them', () => {
   assert.equal(estimateFor('fabric', 30, 'standard')?.time, '1 to 2 hours');
-  assert.equal(estimateFor('fabric', 7, 'standard')?.days, 30);
+  assert.equal(estimateFor('fabric', 7, 'standard')?.time, 'about 1 hour');
+  assert.equal(estimateFor('fabric', 3, 'standard')?.days, 7);
+  assert.equal(estimateFor('fabric', 14, 'large')?.days, 30);
   assert.equal(estimateFor('fabric', 45, 'large')?.days, 90);
   assert.equal(estimateFor('azure', 365, 'large')?.days, 180);
   assert.equal(estimateFor('azure', 0, 'large'), undefined);

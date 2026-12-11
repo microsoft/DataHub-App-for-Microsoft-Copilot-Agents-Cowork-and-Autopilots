@@ -423,7 +423,7 @@ export function emptyConfig() {
     modules: normaliseModules(undefined),
     dataSources: normaliseDataSources(undefined, normaliseModules(undefined)),
     uploads: {},
-    history: { days: 30 },
+    history: { days: 7 },
     audit: { source: 'feed' },
     schedule: { frequency: 'daily', time: '02:00', weekday: 'Sunday', timeZone: 'UTC' },
     app: {},

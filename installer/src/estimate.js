@@ -14,7 +14,7 @@
  * start and the windows searched again, such as a window split at the audit service's record limit.
  *
  * The time, for a load within the allowance: 45 minutes and 0.6 a search, to 60 minutes and 1.2 a search, each end
- * rounded to the nearest hour and at least 1. A large tenant's searches take half as long again: it has about three
+ * rounded to the nearest hour and at least 1, or "about 1 hour" when both are 1. A large tenant's searches take half as long again: it has about three
  * times the records to fetch and process, but most of a search is the audit service's queue. The fixed part covers
  * the other loads, processing and publishing. The figures per search come from two measurements:
  * - On Azure, 30 days of history took 58 minutes by hand: 90 queries of 8 hours, 5 at a time, so about 3 minutes
@@ -49,7 +49,7 @@ export const FEED_DAYS = 7;
  */
 
 /** The rows of the table: the history the installer offers. A load of other days uses the next row up. */
-export const ESTIMATE_DAYS = /** @type {const} */ ([30, 90, 180]);
+export const ESTIMATE_DAYS = /** @type {const} */ ([7, 30, 90, 180]);
 
 /** @typedef {'fabric' | 'azure'} EstimateTarget */
 /** @typedef {'standard' | 'large' | 'unsized'} EstimateBand */
@@ -82,38 +82,43 @@ export function searchesFor(target, band, days) {
 }
 
 /**
- * The figures, by the rules above. The comments give each band's searches for 30, 90 and 180 days.
+ * The figures, by the rules above. The comments give each band's searches for 7, 30, 90 and 180 days.
  * @type {Record<EstimateTarget, Partial<Record<EstimateBand, Record<number, Estimate>>>>}
  */
 export const FIRST_LOAD_ESTIMATES = {
   fabric: {
-    // 30, 90 and 180.
+    // 7, 30, 90 and 180.
     standard: {
+      7: { time: 'about 1 hour', runs: [1, 1] },
       30: { time: '1 to 2 hours', runs: [1, 1] },
       90: { time: '2 to 3 hours', runs: [1, 1] },
       180: { time: '3 to 5 hours', runs: [1, 1] },
     },
-    // 360, 1,080 and 2,160: each over the allowance.
+    // 84, then 360, 1,080 and 2,160: each over the allowance.
     large: {
+      7: { time: '2 to 4 hours', runs: [1, 1] },
       30: { time: '1 to 2 days', runs: [2, 3] },
       90: { time: '5 to 6 days', runs: [6, 7] },
       180: { time: '10 to 11 days', runs: [11, 12] },
     },
-    // 90, 270 and 540.
+    // 21, 90, 270 and 540.
     unsized: {
+      7: { time: 'about 1 hour', runs: [1, 1] },
       30: { time: '2 to 3 hours', runs: [1, 1] },
       90: { time: '1 to 2 days', runs: [2, 3] },
       180: { time: '2 to 3 days', runs: [3, 4] },
     },
   },
-  // 90, 270 and 540, for either size.
+  // 21, 90, 270 and 540, for either size.
   azure: {
     standard: {
+      7: { time: 'about 1 hour', runs: [1, 1] },
       30: { time: '2 to 3 hours', runs: [1, 1] },
       90: { time: '1 to 2 days', runs: [2, 3] },
       180: { time: '2 to 3 days', runs: [3, 4] },
     },
     large: {
+      7: { time: '1 to 2 hours', runs: [1, 1] },
       30: { time: '2 to 4 hours', runs: [1, 2] },
       90: { time: '1 to 2 days', runs: [2, 3] },
       180: { time: '2 to 3 days', runs: [3, 4] },

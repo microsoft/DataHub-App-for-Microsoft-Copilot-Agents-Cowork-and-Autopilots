@@ -92,8 +92,8 @@ folder: the installer uses it to check status, update and repair. For the full w
   When the installer or the Azure job deploys the model, Microsoft 365 activity refreshes the last
   35 days.
 - **The first load.** On Fabric, a new install reads the last 7 days of audit in one run. A new
-  feed subscription can take up to 12 hours to show records. On Azure, the first load reads 30 days
-  of audit. See [How long the first load takes](../installer/README.md#how-long-the-first-load-takes).
+  feed subscription can take up to 12 hours to show records.   On Azure, the first load reads 7 days
+    of audit by default. See [How long the first load takes](../installer/README.md#how-long-the-first-load-takes).
 - **Load status.** On Fabric, the pipeline's last step, `Record_Load_Status`, writes each source's
   result to `dbo.load_log`. It runs after the model refresh, so the model shows the previous run's
   status. See [Load status and reruns](../installer/README.md#load-status-and-reruns).

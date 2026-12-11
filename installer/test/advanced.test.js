@@ -56,7 +56,7 @@ test('advanced: a Fabric plan with No asks only the essentials and keeps the def
   assert.ok(asked.includes('Which capacity should run it?'));
   for (const q of ADVANCED_QUESTIONS) assert.ok(!asked.some((a) => a.startsWith(q)), `didn't ask "${q}"`);
   assert.equal(config.reporting, undefined, 'the Value page stays in US dollars');
-  assert.equal(config.history.days, 30);
+  assert.equal(config.history.days, 7);
   assert.ok(asked.includes(SIZE_QUESTION), 'the size is asked without the advanced settings');
   assert.equal(config.scale, 'large', 'from the F64, with no people counted');
   assert.equal(config.fabric.lakehouseName, 'Analytics_Hub', 'a new install suggests the new name');
@@ -209,7 +209,7 @@ test('advanced: on the Management Activity API, the history question gives the d
   for (const ch of choices.slice(1)) assert.match(ch.description, /^Estimate: the last 7 days, in one run\. With the older days from Microsoft Graph audit search, for .+: \d/);
 });
 
-test('plan: a new feed install loads 7 days first; Graph, or a deployed install, keeps its days', async () => {
+test('plan: every audit source starts with 7 days, and a deployed or chosen history is kept', async () => {
   /** @param {(config: any) => void} set */
   const planned = async (set) => {
     const { ctx, config } = fakeCtx({ ui: fakeUi().ui, fabric: fakeFabric().api });
@@ -217,12 +217,9 @@ test('plan: a new feed install loads 7 days first; Graph, or a deployed install,
     await plan(ctx, PRE);
     return config.history.days;
   };
-  assert.equal(await planned((c) => (c.audit = { source: 'feed' })), 7);
-  assert.equal(await planned((c) => (c.audit = { source: 'auto' })), 7);
-  assert.equal(await planned(() => {}), 30, 'Graph keeps 30');
-  assert.equal(await planned((c) => ((c.audit = { source: 'graph' }), (c.history.days = 7))), 30, 'Graph never loads fewer than 30');
-  assert.equal(await planned((c) => ((c.audit = { source: 'feed' }), (c.fabric.pipelineId = 'pl-1'))), 30, 'a deployed install keeps its days');
-  assert.equal(await planned((c) => ((c.audit = { source: 'feed' }), (c.history.days = 90))), 90, 'a chosen 90 days is kept');
+  for (const source of ['feed', 'auto', 'graph']) assert.equal(await planned((c) => (c.audit = { source })), 7, source);
+  assert.equal(await planned((c) => ((c.fabric.pipelineId = 'pl-1'), (c.history.days = 30))), 30, 'a deployed install keeps its days');
+  assert.equal(await planned((c) => (c.history.days = 90)), 90, 'a chosen 90 days is kept');
 });
 
 test('advanced: Resource Graph reads the saved scope, or the whole tenant, without asking', async () => {

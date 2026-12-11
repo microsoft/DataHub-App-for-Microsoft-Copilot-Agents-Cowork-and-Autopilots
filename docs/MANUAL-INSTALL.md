@@ -332,7 +332,7 @@ WEB=$(get webClientId); READER=$(get sqlReaderClientId); WS=$(get workspace); MI
 |---|---|
 | Sample data, not your tenant's | `put sampleData true` |
 | [Ask](../azure/README.md#ask) | `az provider register -n Microsoft.CognitiveServices --wait`, then `put askMode create` |
-| More history, before step 6 | `put auditHistoryDays 90` (30, 90 or 180 days) |
+| More history, before step 6 | `put auditHistoryDays 90` (7, 30, 90 or 180 days; default 7) |
 | Load time, in UTC (03:00 by default) | `put runSchedule '0 6 * * *'` |
 | Azure SQL's free offer, before step 1 | `put sqlUseFreeLimit true` |
 

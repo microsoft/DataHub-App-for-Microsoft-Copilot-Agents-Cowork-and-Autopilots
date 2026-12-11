@@ -419,34 +419,11 @@ export function collectChoices(modules) {
 
 /** The audit history the first load can pull. How long each takes is in estimate.js: see historyChoices. */
 export const HISTORY_CHOICES = [
-  { name: '30 days (quickest; you can load more later)', value: 30 },
+  { name: `${FEED_DAYS} days (quickest; you can load more later)`, value: FEED_DAYS },
+  { name: '30 days', value: 30 },
   { name: '90 days', value: 90 },
   { name: '180 days (the most the audit log keeps by default)', value: 180 },
 ];
-
-/** The first choice when the audit load reads the Management Activity API, which keeps only FEED_DAYS days. */
-export const FEED_HISTORY_CHOICE = { name: `${FEED_DAYS} days (quickest; all the Management Activity API keeps)`, value: FEED_DAYS };
-
-/**
- * The history choices for the audit source: the feed's 7 days first, then the longer loads.
- * @param {import('../catalog.js').AuditSource} [source]
- */
-export const historyChoicesFor = (source) =>
-  source && readsFeed(source) ? [FEED_HISTORY_CHOICE, ...HISTORY_CHOICES.map((ch) => (ch.value === 30 ? { ...ch, name: '30 days' } : ch))] : HISTORY_CHOICES;
-
-/**
- * The first load's history for the audit source, before anything is deployed: a new install that reads the
- * Management Activity API starts at its 7 days, not 30, and one that reads Graph never asks for fewer than 30.
- * @param {import('../config.js').InstallConfig} config
- */
-export function fitHistoryDays(config) {
-  const first = HISTORY_CHOICES[0].value;
-  if (!readsFeed(auditSource(config))) {
-    if (config.history.days < first) config.history.days = first;
-  } else if (config.history.days === first && !config.firstRun && !config.fabric.pipelineId) {
-    config.history.days = FEED_DAYS;
-  }
-}
 
 /** What the history choice means when the audit load reads Sentinel or the Management Activity API. */
 export const AUTO_HISTORY_NOTE =
@@ -520,7 +497,7 @@ export async function planAuditSource(ctx) {
  * @param {import('../estimate.js').SourceOpts} [opts]  The audit source, so a feed or auto install says the days it holds.
  */
 export const historyChoices = (target, scale, opts = {}) =>
-  historyChoicesFor(target === 'fabric' ? opts.source : undefined).map((ch) => ({ ...ch, description: estimateShort(ch.value, scale, target, { band: true, ...opts }) }));
+  HISTORY_CHOICES.map((ch) => ({ ...ch, description: estimateShort(ch.value, scale, target, { band: true, ...opts }) }));
 
 /**
  * The audit source and the Graph history choice, for the estimates once both are known.
@@ -629,7 +606,6 @@ export async function plan(ctx, pre, section) {
     if (advanced() && config.target !== 'azure') await planAuditSource(ctx);
     if (config.firstRun?.status !== 'Completed') {
       delete ctx.reloadHistoryDays;
-      fitHistoryDays(config);
       // The size is asked in placement, after this, so a full plan's estimate goes by the size it starts at there.
       const scale = config.scale ?? (section ? undefined : defaultScale(pre?.capacities?.find((cap) => cap.id === config.fabric.capacityId), pre?.headcount));
       if (advanced()) {

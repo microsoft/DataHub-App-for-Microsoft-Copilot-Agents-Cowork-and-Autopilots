@@ -1463,13 +1463,13 @@ test("Azure: a history reload that doesn't start leaves setup not finished, and 
   assert.match(failed.ui.text(), /✗ The history reload didn't start: Job not found/);
   assert.match(failed.ui.text(), /Try again with ".*run --backfill-days 90"\./);
   assert.match(failed.ui.text(), /DataHub App is set up, but not finished/);
-  assert.equal(failed.config.history.days, 30);
+  assert.equal(failed.config.history.days, 7);
   // Kept in the record, so the command isn't lost when the window closes: the Done page and status show it.
   assert.deepEqual(failed.config.history.pending, { days: 90, reason: 'failed', at: '2026-06-01T12:00:00.000Z' });
   assert.match(failed.ui.text(), /1 step left\n\s*1\. Load 90 days of audit history {2}You\n\s*The reload of 90 days didn't start\. Until it runs, the reports keep the history they have\.\n\s*a\. Run "valuelens-install run --backfill-days 90"\./);
   failed.ui.out.length = 0;
   await azureStatus(failed.ctx);
-  assert.match(failed.ui.text(), /Asked for: 30 days, and a reload of 90 days waiting to start \(see the step below\)/);
+  assert.match(failed.ui.text(), /Asked for: 7 days, and a reload of 90 days waiting to start \(see the step below\)/);
   assert.match(failed.ui.text(), /1\. Load 90 days of audit history/);
   // A run with the reload clears it.
   failed.arm.api.getContainerAppJob = getJob;
@@ -1652,16 +1652,16 @@ test('Azure first load: the plan and its start give the estimate, once, and the 
   const t = await azureModelChanged();
   t.ctx.runFirstLoad = true;
   const row = () => azurePlanReview(t.ctx).runsOn.find((r) => r.what === 'First load');
-  assert.deepEqual(row(), { what: 'First load', where: '30 days of audit history, straight after setup', detail: 'Estimate for up to 10,000 people: 2 to 3 hours.' });
+  assert.deepEqual(row(), { what: 'First load', where: '7 days of audit history, straight after setup', detail: 'Estimate for up to 10,000 people: about 1 hour.' });
   assert.equal(await confirmAzurePlan(t.ctx), true);
-  assert.match(t.ui.text(), /First load: +30 days of history, straight after setup .*Estimate for up to 10,000 people: 2 to 3 hours\./);
+  assert.match(t.ui.text(), /First load: +7 days of history, straight after setup .*Estimate for up to 10,000 people: about 1 hour\./);
   assert.ok(t.ui.text().includes('Keep this PC plugged in and awake until the installer says setup is finished.'));
 
   t.ui.out.length = 0;
   assert.equal(await installAzure(t.ctx, { wait: true }), true);
   let text = t.ui.text();
   assert.ok(
-    text.includes("Estimate for 30 days of history, for up to 10,000 people: 2 to 3 hours, in one run. The audit service's queue can add hours, and so can Microsoft throttling audit searches. Each run gets up to 4 hours. A run cut off then publishes nothing, so the reports show the new history once one run fetches everything left."),
+    text.includes("Estimate for 7 days of history, for up to 10,000 people: about 1 hour, in one run. The audit service's queue can add hours, and so can Microsoft throttling audit searches. Each run gets up to 4 hours. A run cut off then publishes nothing, so the reports show the new history once one run fetches everything left."),
     text,
   );
   assert.ok(text.includes('Setup is finished. The first load carries on in Azure, so you can close this window. See how far it has got with "valuelens-install status".'), text);
@@ -1703,7 +1703,7 @@ test("Azure status shows the history in the reports from the run job's state, an
 
   // The high-water mark is the newest activity a run has merged, so it's in the reports. Fields it doesn't know are ignored.
   const state = { high_water_mark: '2026-05-31T23:10:00.123456+00:00', windows: {}, a_later_field: { from: 'S5b' } };
-  assert.deepEqual(await history(async () => JSON.stringify(state)), ['Audit history', 'Asked for: 30 days', '✓ In the reports: activity up to 2026-05-31']);
+  assert.deepEqual(await history(async () => JSON.stringify(state)), ['Audit history', 'Asked for: 7 days', '✓ In the reports: activity up to 2026-05-31']);
   assert.deepEqual(reads, ['vlensstabc raw/_state/audit.json'], 'read with the client and account the install already has');
 
   // A reload that hasn't merged yet isn't claimed.
@@ -1711,7 +1711,7 @@ test("Azure status shows the history in the reports from the run job's state, an
   assert.equal(reloading[2], "In the reports: activity up to 2026-05-31. The reload from 2026-03-03 isn't all in them yet.");
   assert.match(reloading[3], /^Fetched from the audit log: /);
 
-  const asked = ['Audit history', 'Asked for: 30 days'];
+  const asked = ['Audit history', 'Asked for: 7 days'];
   const fallback = 'The reports have the history asked for once a run of the run job succeeds. Its runs are listed above.';
   for (const [label, read, line] of /** @type {[string, () => Promise<any>, string][]} */ ([
     ['forbidden', () => Promise.reject(httpError(403, 'AuthorizationPermissionMismatch')), "How much has loaded can't be read from this PC: your account can't read the job's storage."],
@@ -1881,7 +1881,7 @@ test("Azure run: doesn't start a second run while one is going, but ignores one 
   t.arm.jobExecutions['vlens-run'] = runGoing('Running', 30);
   const templates = t.arm.jobTemplates.length;
   assert.equal(await runCommand(t.ctx, 'run', { wait: true, backfillDays: 90 }), false);
-  assert.equal(t.config.history.days, 30);
+  assert.equal(t.config.history.days, 7);
   assert.deepEqual(t.config.history.pending, { days: 90, reason: 'running', at: '2026-06-01T12:00:00.000Z' });
   assert.match(t.ui.text(), /Once it has finished, run "valuelens-install run --backfill-days 90" to reload 90 days of audit history\./);
   assert.equal(t.arm.jobTemplates.length, templates, 'nothing was started with the history');
@@ -1951,7 +1951,7 @@ test("Azure: a history reload that can't start while a run is going is kept for 
   t.arm.calls.length = 0;
   assert.equal(await installAzure(t.ctx, { wait: true }), true);
   assert.ok(!t.arm.calls.includes('startJob vlens-run'));
-  assert.equal(t.config.history.days, 30, 'the reload is offered again next time');
+  assert.equal(t.config.history.days, 7, 'the reload is offered again next time');
   assert.equal(/** @type {any} */ (t.config.azure).status.lastRun, undefined);
   assert.deepEqual(t.config.history.pending, { days: 90, reason: 'running', at: '2026-06-01T12:00:00.000Z' });
   const text = t.ui.text();
