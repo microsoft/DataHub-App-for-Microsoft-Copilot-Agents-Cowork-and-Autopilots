@@ -158,7 +158,7 @@ def test_release_history_and_compatibility_are_explained():
     changelog = text("CHANGELOG.md")
     unreleased, *releases = changelog.split("\n## 2026-")
     assert "## Unreleased" in unreleased
-    assert releases[0].startswith("12-09 — DataHub App installer 0.7.1")
+    assert releases[0].startswith("12-11 — DataHub App installer 0.7.2")
     release_070 = next(r for r in releases if r.startswith("12-08 — DataHub App installer 0.7.0"))
     assert "**DataHub App naming.**" in release_070
     assert "## 2026-10-26 — Analytics Hub installer 0.6.8" in changelog

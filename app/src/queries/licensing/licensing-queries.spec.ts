@@ -14,6 +14,7 @@ import {
     licenseDemandSummary,
     licenseDormancy,
     licenseEstateSummary,
+    licenseMismatchReason,
     licensePriorityByOrg,
     unlicensedHeavyUsers,
 } from "./index";
@@ -154,6 +155,15 @@ describe("license candidates with Microsoft 365 activity", () => {
         const fallback = query.match(/ISBLANK\(\[@Breadth\]\),\s*(\d+) \* _volume \+ (\d+) \* _days,/);
         expect(blended?.slice(1).map(Number)).toEqual([50, 30, 20]);
         expect(fallback?.slice(1).map(Number)).toEqual([60, 40]);
+    });
+});
+
+describe("licence mismatch reason", () => {
+    it("shows the model's reason, but not the unexplained notice from older models", () => {
+        const reason = "Only 12 of 1,359 licensed users are in the org data, so licences can't be matched to people.";
+        expect(licenseMismatchReason(reason)).toBe(reason);
+        expect(licenseMismatchReason("License inventory does not reconcile to the organizational roster.")).toBeUndefined();
+        expect(licenseMismatchReason(undefined)).toBeUndefined();
     });
 });
 
