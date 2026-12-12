@@ -359,6 +359,16 @@ def test_full_template_builder_routes_a365_tables_and_is_current():
     assert '_LatestFullSaturday' in measures['Complete Week (Audit)']
     assert '[Complete Week (Audit)] = 1' in measures['Activity per User per Week']
     assert 'Sun–Sat' in measures['Audit Data Through Note']
+    # GitHub and Copilot Studio tables read A365 through GetTable, in the columns their queries read.
+    assert 'LakehouseFirst' in names['GetTable'] and set(builder.LAKEHOUSE_FIRST) <= set(builder.CREDIT_ROUTES)
+    assert set(builder.CREDIT_ROUTES) <= set(builder.ROUTES)
+    for name, (_, sql) in builder.CREDIT_ROUTES.items():
+        query = next(text for text in partitions if f'GetTable("{name}")' in text)
+        outer = sql[:sql.index(' FROM ')]
+        assert all(f'"{column}"' in query for column in builder.re.findall(r'AS \[(\w+)\]', outer)), name
+    tier = next(c for t in model['tables'] if t['name'] == 'GitHub Usage' for c in t['columns'] if c['name'] == 'Model Tier')
+    assert 'm = "", "Not available",' in builder.text_of(tier['expression'])
+    assert 'IF( Split, "pay-as-you-go credits ", "AI credits " )' in measures['GHCP Cost Headline']
 
 
 def test_a365_weeks_start_on_sunday_and_m365_days_fill_weekdays_first():
@@ -390,6 +400,7 @@ def test_app_model_values_the_a365_method_and_the_app_mirrors_it():
     spec = importlib.util.spec_from_file_location('app_model', root / 'scripts' / 'Build-A365-App-Model.py')
     builder = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(builder)
+    assert not set(builder.ROUTES) & set(builder.full.CREDIT_ROUTES)
     with zipfile.ZipFile(builder.OUT) as z:
         model = json.loads(z.read('DataModelSchema').decode('utf-16-le').lstrip('\ufeff'))['model']
     table = next(t for t in model['tables'] if t['name'] == builder.AUDIT_TABLE)

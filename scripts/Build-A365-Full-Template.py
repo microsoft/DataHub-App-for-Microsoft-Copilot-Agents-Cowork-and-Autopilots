@@ -1,16 +1,18 @@
 """Generate the DataHub App A365 Full Power BI template.
 
 Writes `in-progress/a365-core/DataHub A365 Full Template.pbit`: the main DataHub template with its audit-log,
-org, licence and Cowork credit tables read from the A365 Core Lakehouse instead. Every page, measure and
-optional module table is unchanged.
+org, licence, Cowork credit, GitHub Copilot and Copilot Studio credit tables read from the A365 Core Lakehouse
+instead. Every page, measure and other optional module table is unchanged.
 
     python scripts/Build-A365-Full-Template.py [--check]
 
 Only the model changes. A new `A365 Lakehouse Name` parameter names the A365 Core Lakehouse;
 `FabricTable` and `GetTable` route the tables in ROUTES there with cross-database SQL on the main
-Lakehouse's SQL endpoint, so both Lakehouses must be in the same workspace. Leave the parameter blank to
-read everything from `Lakehouse Name`, as the main template does. The complete-week measures in MEASURES
-switch to Viva Insights weeks (Sunday to Saturday), and `value_method` values A365 activity as Microsoft does.
+Lakehouse's SQL endpoint, so both Lakehouses must be in the same workspace. GitHub always comes from A365;
+Copilot Studio credits come from the optional Copilot Studio ingest when Lakehouse Name has them
+(LAKEHOUSE_FIRST). Leave the parameter blank to read everything from `Lakehouse Name`, as the main template
+does. The complete-week measures in MEASURES switch to Viva Insights weeks (Sunday to Saturday), and
+`value_method` values A365 activity as Microsoft does.
 """
 from __future__ import annotations
 
@@ -114,6 +116,59 @@ AGENTS = (
     "CASE WHEN [CreatorType] = 'User' THEN 'ownerId' END AS [Agent creator source] "
     "FROM {t}.[a365_agent_dim] WHERE [AgentId] IS NOT NULL")
 
+# GitHub Copilot from the A365 GitHub export, in the columns the GitHub billing ingest wrote. Days with no
+# activity are dropped. The export has no model, cost centre, plan, included credits or allowance discount, so
+# those stay blank; `Cost` is the export's cost.
+GITHUB_ACTIVE = ' OR '.join(f'COALESCE([{c}], 0) <> 0' for c in (
+    'Total_GitHub_AI_Credits_used', 'Cost', 'Code_completions_suggested', 'User_initiated_chat_requests',
+    'Agent_adoption'))
+GITHUB_USAGE = (
+    'SELECT [MetricDate] AS [usage_date], [PersonId] AS [username], [Total_GitHub_AI_Credits_used] AS [quantity], '
+    f'[Cost] AS [net_amount] FROM {{t}}.[a365_github_person_day] WHERE {GITHUB_ACTIVE}')
+# Everyone in the export, keyed by PersonId like the org data. Named by UPN when the export is identifiable.
+GITHUB_USERS = (
+    'SELECT g.[PersonId] AS [username], g.[PersonId] AS [user_principal_name], '
+    'COALESCE(m.[upn], g.[PersonId]) AS [display_name] '
+    'FROM (SELECT DISTINCT [PersonId] FROM {t}.[a365_github_person_day] WHERE [PersonId] IS NOT NULL) g '
+    'LEFT JOIN (SELECT [PersonId], MAX([UPN_Normalized]) AS [upn] FROM {t}.[a365_person_map] GROUP BY [PersonId]) m '
+    'ON m.[PersonId] = g.[PersonId]')
+
+
+def month(column):
+    return f'DATEFROMPARTS(YEAR({column}), MONTH({column}), 1)'
+
+
+# Copilot Studio credits from A365, in the columns of the PPAC exports the optional Copilot Studio ingest
+# loads. Days and people come from Consumption Insights, agents from Agent 365 billing. A365 credits are
+# pay-as-you-go: there is no prepaid capacity, entitlement or environment. Agent and user rows carry their
+# month, and the queries keep the latest, as they do for monthly PPAC exports.
+STUDIO_SERVICE = 'Copilot Studio'
+STUDIO_TENANT = (
+    'SELECT [MetricDate] AS [Usage_Date], CAST(NULL AS float) AS [Prepaid_Consumed_Quantity], '
+    'SUM([Total_Copilot_Credits_used]) AS [Pay_as_you_go_Consumed_Quantity] '
+    f"FROM {{t}}.[a365_consumption_person_day] WHERE [ServiceName] = '{STUDIO_SERVICE}' GROUP BY [MetricDate]")
+STUDIO_AGENTS = (
+    'SELECT b.[AgentId] AS [Agent_Id], COALESCE(MAX(d.[AgentName]), b.[AgentId]) AS [Agent_Name], '
+    f'SUM(b.[CreditsUsed]) AS [Billed_credit], {month("b.[MetricDate]")} AS [snapshot_month] '
+    'FROM {t}.[a365_agent_billed_day] b '
+    'LEFT JOIN (SELECT [AgentId], MAX([AgentName]) AS [AgentName] FROM {t}.[a365_agent_dim] GROUP BY [AgentId]) d '
+    f"ON d.[AgentId] = b.[AgentId] WHERE b.[ServiceName] = '{STUDIO_SERVICE}' AND b.[AgentId] IS NOT NULL "
+    f'GROUP BY b.[AgentId], {month("b.[MetricDate]")}')
+STUDIO_USERS = (
+    'SELECT [PersonId] AS [User_Id], [PersonId] AS [User_Email], '
+    'SUM([Total_Copilot_Credits_used]) AS [Billable_credit_used], SUM([Total_Copilot_Credits_used]) AS [Credits_used], '
+    f'{month("[MetricDate]")} AS [snapshot_month] FROM {{t}}.[a365_consumption_person_day] '
+    f"WHERE [ServiceName] = '{STUDIO_SERVICE}' AND [PersonId] IS NOT NULL "
+    f'GROUP BY [PersonId], {month("[MetricDate]")}')
+# GitHub and Copilot Studio tables, read through GetTable. The app model has neither.
+CREDIT_ROUTES = {
+    'github_ai_usage': (['a365_github_person_day'], GITHUB_USAGE),
+    'github_user_map': (['a365_github_person_day', 'a365_person_map'], GITHUB_USERS),
+    'studio_tenant_daily': (['a365_consumption_person_day'], STUDIO_TENANT),
+    'studio_agent': (['a365_agent_billed_day', 'a365_agent_dim'], STUDIO_AGENTS),
+    'studio_user': (['a365_consumption_person_day'], STUDIO_USERS),
+}
+
 
 # Main-template table -> (A365 tables it needs, SQL). {t} is replaced by the A365 Lakehouse's dbo schema.
 ROUTES = {
@@ -134,7 +189,10 @@ ROUTES = {
         'CAST([PlanLimit] AS bigint) AS [plan_limit], CAST([UserLimit] AS bigint) AS [user_limit], '
         '[IncludedServices] AS [included_services] FROM {t}.[a365_spending_policy_dim]'),
     'agents_365': (['a365_agent_dim'], AGENTS),
+    **CREDIT_ROUTES,
 }
+# Routed tables read from Lakehouse Name when it has rows there: the optional Copilot Studio ingest wins.
+LAKEHOUSE_FIRST = ('studio_tenant_daily', 'studio_agent', 'studio_user')
 
 AUDIT = "'Chat + Agent Interactions (Audit Logs)'"
 # A week counts once every A365 feed (Copilot, agents, Cowork) covers it in full, so a week holding only one
@@ -162,6 +220,21 @@ WEEKS = f'VALUES({AUDIT}[WeekStart])'
 COMPLETE_WEEKS = (f'FILTER({WEEKS}, [Complete Week (Audit)] = 1 || '
                   f'ISEMPTY(FILTER({WEEKS}, [Complete Week (Audit)] = 1)))')
 AUDIT_TABLE = 'Chat + Agent Interactions (Audit Logs)'
+# The A365 GitHub export has no allowance split: say "AI credits" and skip the allowance sentence without it.
+GHCP_HEADLINE = '''
+VAR Seats = [GHCP Seat Cost (Monthly)]
+VAR Over  = [GHCP Overage Cost]
+VAR Months = MAX( 1, [GHCP Months Observed] )
+VAR AbsorbedMonthly = DIVIDE( [GHCP Allowance Absorbed], Months )
+VAR Split = NOT ISBLANK( AbsorbedMonthly )
+RETURN
+    IF(
+        ISBLANK( Seats ) || Seats = 0,
+        "No GitHub Copilot seats in this selection.",
+        "Seats cost " & FORMAT( Seats, "$#,0" ) & " a month, "
+            & IF( Split, "pay-as-you-go credits ", "AI credits " ) & FORMAT( Over, "$#,0" ) & "."
+            & IF( Split, " The allowance absorbs about " & FORMAT( AbsorbedMonthly, "$#,0" ) & " of consumption a month." )
+    )'''
 # (table, measure) -> new expression, or (old text, new text) to replace within it.
 MEASURES = {
     ('Settings', 'Complete Week (Audit)'): COMPLETE_WEEK,
@@ -169,6 +242,16 @@ MEASURES = {
     (AUDIT_TABLE, 'Activity per User per Week'): (WEEKS, COMPLETE_WEEKS),
     (AUDIT_TABLE, 'Observed Sessions per User per Week'): (WEEKS, COMPLETE_WEEKS),
     (AUDIT_TABLE, 'Observed Unlicensed Sessions per User per Week'): (WEEKS, COMPLETE_WEEKS),
+    ('Settings', 'Studio Snapshot Note'): (
+        'from a PPAC export or, where your install collects it, the Power Platform licensing API.',
+        'from A365 Consumption Insights or, where your install adds the Copilot Studio ingest, a PPAC export '
+        'or the Power Platform licensing API.'),
+    ('GitHub Usage', 'GHCP Cost Headline'): GHCP_HEADLINE,
+}
+# (table, calculated column) -> (old text, new text). The A365 GitHub export has no model, so a blank model
+# is "Not available" rather than a guessed tier.
+COLUMNS = {
+    ('GitHub Usage', 'Model Tier'): ('TRUE(),', 'TRUE(),\n        m = "", "Not available",'),
 }
 
 
@@ -345,9 +428,14 @@ def get_table(original):
 \tlet
 \t\tBase = (
 {indent(original, 3)}
-\t\t)
+\t\t),
+\t\tKey = Text.Lower(name),
+\t\tRouted = A365Enabled and List.Contains(A365Routed, Key),
+\t\tOwn = if Routed and List.Contains(LakehouseFirst, Key) then Base(name) else null
 \tin
-\t\tif A365Enabled and List.Contains(A365Routed, Text.Lower(name)) then A365Source(name) else Base(name)'''
+\t\tif not Routed then Base(name)
+\t\telse if Own <> null and not Table.IsEmpty(Own) then Own
+\t\telse A365Source(name)'''
 
 
 def expression(name, text, description, result):
@@ -380,6 +468,9 @@ def apply(model):
                    'True when the A365 Lakehouse Name parameter is set.', 'Logical'),
         expression('A365Routed', m_list(ROUTES),
                    'Main-template tables read from the A365 Lakehouse when A365Enabled.', 'List'),
+        expression('LakehouseFirst', m_list(LAKEHOUSE_FIRST),
+                   'Routed tables read from Lakehouse Name when it has rows there (the optional Copilot Studio '
+                   'ingest), and from the A365 Lakehouse otherwise.', 'List'),
         expression('A365Source', a365_source(),
                    'Helper: a main-template table rebuilt from A365 Core tables, or null when they are missing.',
                    'Function'),
@@ -388,8 +479,20 @@ def apply(model):
     model['expressions'] = expressions[:at] + added[:1] + expressions[at:] + added[1:]
     open_guards(model)
     patch_measures(model)
+    patch_columns(model)
     value_method(model)
     return True
+
+
+def patch_columns(model):
+    """Calculated-column fixes for routed data."""
+    found = {(t['name'], c['name']): c for t in model['tables'] for c in t['columns'] if c.get('type') == 'calculated'}
+    for key, (old, new) in COLUMNS.items():
+        if key not in found or old not in text_of(found[key]['expression']):
+            raise ValueError(f'the base template has no calculated column {key[1]!r} containing {old!r}')
+        column = found[key]
+        text = text_of(column['expression']).replace(old, new, 1)
+        column['expression'] = lines(text) if isinstance(column['expression'], list) else text
 
 
 def patch_measures(model):

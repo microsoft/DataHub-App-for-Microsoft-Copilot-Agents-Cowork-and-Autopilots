@@ -26,6 +26,12 @@ separately designed `DataHub App A365 Core Report` and its template are gone; th
 A365 Core model. Update leaves an existing Core report in place but no longer updates it; delete it if
 you don't need it.
 
+**A365 Core (preview): GitHub and Copilot Studio from A365.** The A365 Full model reads GitHub Copilot
+from the GitHub Copilot export instead of the GitHub ingest, and Copilot Studio credits from Consumption
+Insights and Agent 365 billing. The Copilot Studio ingest stays optional and off by default; where it has
+data, it replaces A365 for the Studio pages. Model, cost centre, plan and allowance aren't in the GitHub
+export, so those show blank or Not available.
+
 ## 2026-12-09 — DataHub App installer 0.7.1
 
 **What changed since 0.7.0:** Fixes for the flow connection sign-in links, and for the Copilot

@@ -91,6 +91,9 @@ Set the workspace and Lakehouse at the top of each notebook, then run it.
 | `Ingest_Org` | Viva attributes, optionally overridden by files in `Files/landing/org/` | `org_attributes` |
 | `Ingest_Viva_Consumption` | The Dataflow's `viva_credits_dataflow` table, and Viva CSV exports in `Files/landing/viva/`. For weeks both cover, the Dataflow wins | `viva_credits_weekly`, `viva_spending_policy` |
 
+With [A365 Core](../../in-progress/a365-core/README.md) (preview), skip the GitHub notebooks: its model
+reads GitHub Copilot from the Viva Insights GitHub Copilot export. `Ingest_Studio` is optional there.
+
 ### 3. Open the template
 
 Lakehouse → **Settings** → **SQL analytics endpoint** → copy the connection string. Open

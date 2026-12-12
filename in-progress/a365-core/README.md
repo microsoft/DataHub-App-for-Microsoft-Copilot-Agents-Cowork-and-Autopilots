@@ -74,9 +74,8 @@ If you skip this step, the first load leaves A365 Core out and its report stays 
 | `a365_load_status` | Rows, date range and outcome for each table on each load. |
 
 Only the M365 Copilot and Agent 365 activity tables can fail a refresh. Any other table an export
-lacks or can't serve (it varies by tenant, and the GitHub Copilot export currently fails in Fabric) lands
-empty, and the notebook keeps that table's previous data. Single-table Cowork exports (UPN, EntraId) load
-without a table name and key people by EntraId.
+lacks or can't serve (it varies by tenant) lands empty, and the notebook keeps that table's previous
+data. Single-table Cowork exports (UPN, EntraId) load without a table name and key people by EntraId.
 
 De-identified exports have no UPN. Their people keep the export's own organisation attributes, but
 they don't join to org data.
@@ -109,9 +108,9 @@ its own; the app reads it.
 
 ### A365 full template
 
-The main template's pages and measures, with six tables (audit interactions, org data, licensed users,
-weekly credits, spending policies and the agent registry) read from the A365 Lakehouse. The rest still
-read the main Lakehouse.
+The main template's pages and measures, with audit interactions, org data, licensed users, weekly
+credits, spending policies, the agent registry, GitHub Copilot and Copilot Studio credits read from the
+A365 Lakehouse. The rest still read the main Lakehouse.
 
 1. Install A365 Core and run its processor notebook.
 2. Keep the A365 Lakehouse in the same workspace as the main Lakehouse.
@@ -123,8 +122,14 @@ read the main Lakehouse.
 
 Leave **A365 Lakehouse Name** blank to load the main Lakehouse as before. Known gaps:
 
-- GitHub, Copilot Studio, Azure and feedback still read the main Lakehouse, so their people don't join
-  to A365 org data.
+- Azure and feedback still read the main Lakehouse, so their people don't join to A365 org data.
+- GitHub Copilot comes only from the GitHub Copilot export; the old GitHub ingest isn't read. The export
+  has no model, cost centre, plan, included credits or allowance, so those show blank or Not available,
+  and seats are costed at the Business rate. Cost is the export's `Cost`.
+- Copilot Studio credits come from Consumption Insights (people and days) and Agent 365 billing (agents).
+  They're pay-as-you-go only: no environments, prepaid capacity or entitlement. The optional Copilot
+  Studio ingest (off by default) adds those and, where it has data, replaces A365 for these pages. Its
+  people don't join to de-identified org data.
 - The agent registry comes from `a365_agent_dim`. It has no owner, sharing or blocked data, so those
   lifecycle states don't appear.
 - A person counts as licensed when an M365 export row flags `Copilot_Enabled_User`, or the people

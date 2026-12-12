@@ -133,7 +133,7 @@ export const DATA_SOURCES = [
   {
     id: 'studioCredits',
     label: 'Copilot Studio credits',
-    description: 'Copilot Studio credits by day, environment, agent and user, from the Power Platform licensing API.',
+    description: 'Copilot Studio credits by day, environment, agent and user, from the Power Platform licensing API. Optional with A365 Core, which already reports them by day and person; this adds environments and prepaid capacity.',
     modes: ['reports', 'api', 'csv', 'skip'],
     defaultMode: 'skip',
     optInMode: 'reports',

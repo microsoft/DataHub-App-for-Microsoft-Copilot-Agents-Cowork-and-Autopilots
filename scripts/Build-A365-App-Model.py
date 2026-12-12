@@ -179,7 +179,7 @@ ORG = ('SELECT [PersonId], [Organization], [FunctionType] AS [Function], CAST(NU
        'CAST(NULL AS varchar(1)) AS [country] FROM {t}.[a365_person_map]')
 
 ROUTES = {
-    **full.ROUTES,
+    **{name: route for name, route in full.ROUTES.items() if name not in full.CREDIT_ROUTES},
     'copilot_interactions_curated': (['a365_copilot_interactions', 'a365_agent_dim'], INTERACTIONS),
     'copilot_org_data': (['a365_person_map'], ORG),
 }
