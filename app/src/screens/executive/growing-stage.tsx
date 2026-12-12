@@ -61,7 +61,7 @@ export function GrowingStage({ data }: { data: ExecutiveData }) {
                             headline={CREDITS_HEADLINE}
                             subtitle={`Whole tenant. ${TREND_SUBTITLE}`}
                             emptyTitle="No credits in these months"
-                            emptyDescription="DataHub has no Copilot Studio or Cowork credits in the six months to the end of the date range."
+                            emptyDescription="DataHub App has no Copilot Studio or Cowork credits in the six months to the end of the date range."
                         />
                     )}
                 </div>
@@ -83,7 +83,7 @@ export function GrowingStage({ data }: { data: ExecutiveData }) {
                             {
                                 term: "Credits",
                                 text: CONSUMPTION_CONFIGURED
-                                    ? "Copilot Studio and Cowork credits from DataHub, for the whole tenant."
+                                    ? "Copilot Studio and Cowork credits from DataHub App, for the whole tenant."
                                     : undefined,
                             },
                         ]}

@@ -37,8 +37,8 @@ Deployment instructions do **not** live here. They live in the READMEs:
   are timed by their task categories, so it reads the same as the Overview's expert hours.
 - **Hidden pages explained.** With Viva Insights off, the app says why the A365 Core, Agent
   Evaluation, Feedback and Cross-vendor pages are hidden.
-- **App text says DataHub.** Old product names in app text now read DataHub. Fabric item names are
-  unchanged, so existing installs keep working.
+- **App text says DataHub App.** Old product names in app text now read DataHub App. Fabric item
+  names are unchanged, so existing installs keep working.
 
 ## 2026-12-11 — DataHub App installer 0.7.2
 

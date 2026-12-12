@@ -155,7 +155,7 @@ export function CoworkStage({ options, rates }: CoworkStageProps) {
                 count={5}
                 className={KPI_GRID}
                 emptyTitle="No Cowork credits"
-                emptyDescription="DataHub has no Cowork or Work IQ credit rows for this period. Check that the credit export has loaded."
+                emptyDescription="DataHub App has no Cowork or Work IQ credit rows for this period. Check that the credit export has loaded."
             >
                 {cost ? (
                     <>

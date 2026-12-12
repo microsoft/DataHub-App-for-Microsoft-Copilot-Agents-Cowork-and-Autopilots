@@ -30,7 +30,7 @@ export function studioTotalsEmpty(userCredits: boolean): EmptyText {
         : {
               title: "No Copilot Studio credits",
               description:
-                  "DataHub has no Copilot Studio credit rows for this period. Check that the Copilot Studio credits flow is on, or that a PPAC export has loaded.",
+                  "DataHub App has no Copilot Studio credit rows for this period. Check that the Copilot Studio credits flow is on, or that a PPAC export has loaded.",
           };
 }
 

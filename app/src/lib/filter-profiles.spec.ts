@@ -144,7 +144,7 @@ describe("Consumption Central's org filter", () => {
         expect(resolveFilters(CONSUMPTION_COWORK, ACTIVE, ["organizations"], held).expressions).toHaveLength(1);
         const missing = { consumptionOrgAttributes: ["Department"] };
         expect(resolveFilters(CONSUMPTION_COWORK, ACTIVE, ["organizations"], missing).notFilteredBy).toEqual([
-            { key: "organizations", reason: "DataHub has no organization for people." },
+            { key: "organizations", reason: "DataHub App has no organization for people." },
         ]);
     });
 });

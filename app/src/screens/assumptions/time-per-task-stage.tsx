@@ -396,7 +396,7 @@ export function TimePerTaskStage() {
             actions={rows && rows.length > 0 ? toolbar : undefined}
         >
             <p className={cn(BODY, "max-w-[85ch] text-muted-foreground")}>
-                Each task starts at the research figures DataHub ships with. Change any of them to match how long the
+                Each task starts at the research figures DataHub App ships with. Change any of them to match how long the
                 work takes in your organisation, then save: every page in the app uses them straight away. The Value
                 page's Conservative, Typical and Optimistic scenarios each use their own column.
             </p>
@@ -415,7 +415,7 @@ export function TimePerTaskStage() {
             ) : rows.length === 0 ? (
                 <QueryEmpty
                     title="No task times in the model"
-                    description="The semantic model's Human Time Estimates table is empty. It ships with the DataHub template, so check that the model was deployed from it."
+                    description="The semantic model's Human Time Estimates table is empty. It ships with the DataHub App template, so check that the model was deployed from it."
                 />
             ) : (
                 <>

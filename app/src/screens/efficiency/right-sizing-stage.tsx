@@ -84,7 +84,7 @@ export function RightSizingStage() {
         <Section
             id={stageAnchor("cowork-right-sizing")}
             title="Cowork right-sizing"
-            description="DataHub's seat actions and usage cohorts, brought together for an allowance review. Recommendations come from the model, not new thresholds in the app."
+            description="DataHub App's seat actions and usage cohorts, brought together for an allowance review. Recommendations come from the model, not new thresholds in the app."
         >
             <p className={`${SMALL} text-muted-foreground`}>
                 Latest billing snapshot · not date-filtered. Organization filters use current membership.
@@ -98,7 +98,7 @@ export function RightSizingStage() {
                 </>
             ) : result.isLoading || !result.table ? <QueryLoading /> : result.table.rows.length === 0 ? (
                 <QueryEmpty title="No Cowork recommendations in this scope" description={runtimeConfig().demo
-                    ? "The published synthetic CSV pack does not contain a CoworkBilling recommendation snapshot. No actions or percentile cohorts have been invented. The live view reads those fields from DataHub."
+                    ? "The published synthetic CSV pack does not contain a CoworkBilling recommendation snapshot. No actions or percentile cohorts have been invented. The live view reads those fields from DataHub App."
                     : "The latest Cowork billing snapshot contains no people visible in this organization selection. Check the selection and source refresh."} />
             ) : (
                 <>
