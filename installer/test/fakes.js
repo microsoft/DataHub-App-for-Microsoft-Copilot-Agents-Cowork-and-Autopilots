@@ -96,7 +96,7 @@ export function fakeConnections(o = {}) {
     /** @param {string} env @param {string} api */
     list: async (env, api) => {
       calls.push(`list ${env} ${api}`);
-      return structuredClone(conns);
+      return structuredClone(conns.filter((x) => !x.properties?.apiId || x.properties.apiId.endsWith(`/${api}`)));
     },
     /** @param {string} _env @param {string} _api @param {string} id */
     get: async (_env, _api, id) => {

@@ -272,19 +272,19 @@ const consumptionOrg = (state: FilterState, env: FilterEnvironment): string | No
     const attribute = consumptionOrgAttribute(state.orgAttribute);
     const held = env.consumptionOrgAttributes;
     if (held && !held.includes(attribute)) {
-        return notApplied(`Consumption Central has no ${describeOrgAttribute(state.orgAttribute).noun} for people.`);
+        return notApplied(`DataHub has no ${describeOrgAttribute(state.orgAttribute).noun} for people.`);
     }
     const people = `CALCULATETABLE(VALUES('Org Attribute Source'[UserPrincipalName]), 'Org Attribute Source'[Attribute] = ${daxString(attribute)}, ${treatAs("'Org Attribute Source'[Value]", state.organizations)})`;
     return `TREATAS(${people}, 'Org'[UserPrincipalName])`;
 };
 
-const reportingDate = ownDates("Consumption Central", (range) => dateBetween("'Reporting Date'[Date]", range.from, range.to));
+const reportingDate = ownDates("DataHub's consumption model", (range) => dateBetween("'Reporting Date'[Date]", range.from, range.to));
 
 const agentBridge = (state: FilterState) => treatAs("'Agent Bridge'[Agent Name]", state.agentNames);
 
 const CREDITS_NO_LICENCE = notApplied("credits aren't recorded by Copilot license.");
 const CREDITS_NO_ACTIVITY = notApplied("credits are counted by product, not by activity.");
-const CREDITS_NO_AGENT_TYPE = notApplied("Consumption Central doesn't record agent types.");
+const CREDITS_NO_AGENT_TYPE = notApplied("DataHub doesn't record agent types.");
 
 /**
  * Every product's credits over the reporting dates. Studio and Azure are
@@ -363,7 +363,7 @@ export const CONSUMPTION_AZURE: FilterProfile = {
 };
 
 /** What Consumption Central holds — dates, sources, slicer choices — rather than activity. */
-export const CONSUMPTION_METADATA: FilterProfile = unfiltered("it describes what Consumption Central holds.");
+export const CONSUMPTION_METADATA: FilterProfile = unfiltered("it describes what DataHub holds.");
 
 const OTHER_MODEL: FilterProfile = unfiltered("this model has no matching column.");
 

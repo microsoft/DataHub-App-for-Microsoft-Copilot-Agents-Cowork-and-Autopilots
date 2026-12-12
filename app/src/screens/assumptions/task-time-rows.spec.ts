@@ -110,6 +110,12 @@ describe("typicalHours", () => {
     it("has nothing to add up without activity", () => {
         expect(typicalHours(buildRows(TASKS, [], {}, undefined))).toEqual({});
     });
+
+    it("adds the untimed (Cowork) hours to both totals, so they match the Overview", () => {
+        const rows = buildRows(TASKS, [], { "email drafting": { low: "4", typical: "12", high: "20" } }, RATES);
+        expect(typicalHours(rows, 17)).toEqual({ research: 10 * 8 + 50 * 2 + 17, shown: 10 * 12 + 50 * 2 + 17 });
+        expect(typicalHours(buildRows(TASKS, [], {}, undefined), 17)).toEqual({ research: 17, shown: 17 });
+    });
 });
 
 describe("sortRows", () => {

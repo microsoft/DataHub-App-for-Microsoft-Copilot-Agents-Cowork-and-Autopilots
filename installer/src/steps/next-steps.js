@@ -136,7 +136,7 @@ function shareStep(config, user) {
   return {
     id: 'share-app',
     title: `Share the app with ${group}`,
-    why: `Once only. Until it's shared, people in the group get "no access" when they open the app. After that, give people access by adding them to the group${config.access?.groupId ? ` (${myGroupsUrl(config.access.groupId)})` : ''}.`,
+    why: `Once for each app, even if the group can open another one. Fabric has no API for it, so it's a few clicks. Until then, people in the group get "no access". After that, give people access by adding them to the group${config.access?.groupId ? ` (${myGroupsUrl(config.access.groupId)})` : ''}.`,
     who: 'You',
     link: appItemUrl(config, user.tenantId),
     linkText: 'Open the app item in Fabric',
@@ -153,7 +153,8 @@ function shareStep(config, user) {
  */
 function flowsStep(config, user) {
   const up = config.uploads;
-  const kinds = flowsWanted(config).filter((k) => up?.flowIds?.[k] || up?.flowFiles?.[k]);
+  // A flow the installer signed in and turned on needs nothing more.
+  const kinds = flowsWanted(config).filter((k) => up?.flowFiles?.[k] || (up?.flowIds?.[k] && up.flowsConnected?.[k] !== up.flowIds[k]));
   if (!kinds.length) return null;
   const env = up.flowEnvironment;
   const link = env?.id ? `${MAKER}environments/${env.id}/flows` : MAKER;

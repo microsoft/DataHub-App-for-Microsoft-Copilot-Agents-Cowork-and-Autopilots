@@ -74,7 +74,8 @@ The Graph beta API isn't supported for production.
 ### Copilot Studio reports (preview)
 
 The Power Platform reports API is delegated-only, in public preview and unavailable in sovereign
-clouds. Keep the existing licensing flow and CSV exports as fallbacks. To create a separate
+clouds. It replaces the licensing flow, whose endpoints are deprecated: turn that flow off. CSV
+exports remain the fallback. To create a separate
 scheduled flow by hand:
 
 1. Follow [Microsoft's report-flow tutorial](https://learn.microsoft.com/power-platform/admin/programmability-tutorial-download-copilot-credit-usage-reports)

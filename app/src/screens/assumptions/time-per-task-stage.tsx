@@ -22,7 +22,9 @@ import {
     modelTaskTimes,
     readHoursPerMinute,
     readModelTaskTimes,
+    readUntimedHours,
     taskHoursPerMinute,
+    untimedHours,
     type ScenarioBand,
 } from "@/queries/assumptions";
 import {
@@ -56,6 +58,7 @@ const GHOST =
     "rounded-md px-200 py-100 font-semibold whitespace-nowrap text-primary transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50";
 
 const hoursPerMinuteSource = taskHoursPerMinute();
+const untimedSource = untimedHours();
 
 function safeUrl(value: string | undefined): string | undefined {
     if (!value) return undefined;
@@ -235,6 +238,7 @@ export function TimePerTaskStage() {
     const taskTimes = useTaskTimes();
     const tasksResult = useFilteredQuery(modelTaskTimes());
     const hoursResult = useFilteredQuery(hoursPerMinuteSource);
+    const untimedResult = useFilteredQuery(untimedSource);
 
     const [drafts, setDrafts] = useState<Drafts>({});
     const [category, setCategory] = useState<string>();
@@ -275,7 +279,8 @@ export function TimePerTaskStage() {
     const invalid = rows?.filter((row) => row.error).length ?? 0;
     const custom = rows?.filter((row) => row.custom).length ?? 0;
     const resettable = rows?.some((row) => row.saved || row.draft) ?? false;
-    const totals = useMemo(() => (rows ? typicalHours(rows) : {}), [rows]);
+    const untimed = untimedResult.data?.status === "success" ? readUntimedHours(untimedResult.data.table) : undefined;
+    const totals = useMemo(() => (rows ? typicalHours(rows, untimed) : {}), [rows, untimed]);
     const editable = taskTimes.status === "ready" && !saving;
     const changed = changedLine(lastChange(taskTimes.saved));
 
@@ -391,7 +396,7 @@ export function TimePerTaskStage() {
             actions={rows && rows.length > 0 ? toolbar : undefined}
         >
             <p className={cn(BODY, "max-w-[85ch] text-muted-foreground")}>
-                Each task starts at the research figures ValueLens ships with. Change any of them to match how long the
+                Each task starts at the research figures DataHub ships with. Change any of them to match how long the
                 work takes in your organisation, then save: every page in the app uses them straight away. The Value
                 page's Conservative, Typical and Optimistic scenarios each use their own column.
             </p>
@@ -410,12 +415,16 @@ export function TimePerTaskStage() {
             ) : rows.length === 0 ? (
                 <QueryEmpty
                     title="No task times in the model"
-                    description="The semantic model's Human Time Estimates table is empty. It ships with the ValueLens template, so check that the model was deployed from it."
+                    description="The semantic model's Human Time Estimates table is empty. It ships with the DataHub template, so check that the model was deployed from it."
                 />
             ) : (
                 <>
                     <dl className="grid grid-cols-1 gap-400 border-y border-border py-400 sm:grid-cols-3">
-                        <Figure label="Hours at Typical effort, research times" value={hours(totals.research)} />
+                        <Figure
+                            label="Expert hours at Typical effort, research times"
+                            value={hours(totals.research)}
+                            detail={untimed && untimed >= 0.5 ? `incl. ${hours(untimed)} timed by category` : undefined}
+                        />
                         <Figure
                             label={pending > 0 ? "With the times shown, not saved yet" : "With the times in use"}
                             value={hours(totals.shown)}
@@ -543,8 +552,8 @@ export function TimePerTaskStage() {
                         <p className={cn(SMALL, "max-w-[85ch] text-muted-foreground")}>
                             {changed && <>{changed} </>}
                             Anyone who can open this app can change these, for everyone. The Power BI report keeps the
-                            research figures. Hours cover all the activity ValueLens holds; Cowork's come from its own Task
-                            Breakdown, so they aren't counted here and don't change.
+                            research figures. Hours match the Overview. Cowork's are timed by its own task categories,
+                            so they don't change with these times.
                         </p>
                         <button
                             type="button"

@@ -80,17 +80,17 @@ function creditsNote(data: CostVsValue): string {
     if (data.mode === "cowork") return coworkCreditsNote(data);
     switch (data.credits.kind) {
         case "ready":
-            return "Copilot Studio and Cowork, from Consumption Central at the rates set under Rates & packs on the Consumption page. Cowork credits use the Capacity Pack first, at the prepaid rate, then pay-as-you-go, as on the Consumption page's Cowork section; Work IQ shares the pack in proportion. Unused pack credits aren't counted.";
+            return "Copilot Studio and Cowork, from DataHub at the rates set under Rates & packs on the Consumption page. Cowork credits use the Capacity Pack first, at the prepaid rate, then pay-as-you-go, as on the Consumption page's Cowork section; Work IQ shares the pack in proportion. Unused pack credits aren't counted.";
         case "off":
-            return "Not counted: Consumption Central isn't set up for this app, so the cost is licences alone and the return reads high.";
+            return "Not counted: credit data isn't set up for this app, so the cost is licences alone and the return reads high.";
         case "apart":
             return data.credits.held
-                ? `Not counted: Consumption Central holds ${formatDateRange(data.credits.held.from, data.credits.held.to)}, which doesn't overlap the activity. The cost is licences alone, so the return reads high.`
-                : "Not counted: Consumption Central holds no dated credits yet. The cost is licences alone, so the return reads high.";
+                ? `Not counted: DataHub holds ${formatDateRange(data.credits.held.from, data.credits.held.to)}, which doesn't overlap the activity. The cost is licences alone, so the return reads high.`
+                : "Not counted: DataHub holds no dated credits yet. The cost is licences alone, so the return reads high.";
         case "error":
-            return `Not counted: Consumption Central couldn't be read (${data.credits.message}). The cost is licences alone, so the return reads high.`;
+            return `Not counted: credit data couldn't be read (${data.credits.message}). The cost is licences alone, so the return reads high.`;
         case "loading":
-            return "Reading Consumption Central…";
+            return "Reading credit data…";
     }
 }
 
@@ -98,18 +98,18 @@ function coworkCreditsNote(data: CostVsValue): string {
     switch (data.credits.kind) {
         case "ready":
             return data.weeks
-                ? "Cowork's own credits from Consumption Central, at the rates set under Rates & packs on the Consumption page: the Capacity Pack first, at the prepaid rate, then pay-as-you-go. Work IQ shares the pack in proportion to its credits. Unused pack credits aren't counted."
+                ? "Cowork's own credits from DataHub, at the rates set under Rates & packs on the Consumption page: the Capacity Pack first, at the prepaid rate, then pay-as-you-go. Work IQ shares the pack in proportion to its credits. Unused pack credits aren't counted."
                 : "Not counted: credits come by the week, and these dates hold no whole Sunday–Saturday week of both Cowork's activity and its credits.";
         case "off":
-            return "Not counted: Consumption Central isn't set up for this app, so Cowork's cost isn't known.";
+            return "Not counted: credit data isn't set up for this app, so Cowork's cost isn't known.";
         case "apart":
             return data.credits.held
-                ? `Not counted: Consumption Central holds Cowork credits for ${formatDateRange(data.credits.held.from, data.credits.held.to)}, which doesn't overlap Cowork's activity.`
-                : "Not counted: Consumption Central holds no Cowork credits yet.";
+                ? `Not counted: DataHub holds Cowork credits for ${formatDateRange(data.credits.held.from, data.credits.held.to)}, which doesn't overlap Cowork's activity.`
+                : "Not counted: DataHub holds no Cowork credits yet.";
         case "error":
-            return `Not counted: Consumption Central couldn't be read (${data.credits.message}).`;
+            return `Not counted: credit data couldn't be read (${data.credits.message}).`;
         case "loading":
-            return "Reading Consumption Central…";
+            return "Reading credit data…";
     }
 }
 
@@ -118,13 +118,13 @@ function coworkCostGap(data: CostVsValue): string | undefined {
     if (data.cowork.cost !== undefined || data.usd.cowork !== undefined) return undefined;
     switch (data.credits.kind) {
         case "off":
-            return "Consumption Central isn't set up, so Cowork's cost isn't known.";
+            return "Credit data isn't set up, so Cowork's cost isn't known.";
         case "error":
-            return "Consumption Central couldn't be read.";
+            return "Credit data couldn't be read.";
         case "apart":
-            return "Consumption Central holds no Cowork credits for these dates.";
+            return "DataHub holds no Cowork credits for these dates.";
         case "loading":
-            return "Reading Consumption Central…";
+            return "Reading credit data…";
         case "ready":
             return !data.weeks
                 ? "Needs a whole Sunday–Saturday week of activity and credits."
@@ -142,9 +142,9 @@ function coworkNotes(data: CostVsValue): Note[] {
         {
             term: "Dates",
             text: weeks
-                ? `${formatDateRange(weeks.from, weeks.to)} (${weeksText(data.cowork.weeks ?? 0)}): the whole Sunday–Saturday weeks from Cowork's first use that ValueLens and Consumption Central both hold, inside the date filter.${loaded ? ` ValueLens has activity to ${loaded}` : ""}${loaded && creditsTo ? `, Consumption Central Cowork credits to ${creditsTo}` : ""}${loaded ? ". A week in progress counts once it ends." : ""}`
+                ? `${formatDateRange(weeks.from, weeks.to)} (${weeksText(data.cowork.weeks ?? 0)}): the whole Sunday–Saturday weeks from Cowork's first use that DataHub and DataHub both hold, inside the date filter.${loaded ? ` DataHub has activity to ${loaded}` : ""}${loaded && creditsTo ? `, DataHub Cowork credits to ${creditsTo}` : ""}${loaded ? ". A week in progress counts once it ends." : ""}`
                 : span
-                  ? `${rangeText(span)}: the days from Cowork's first use that ValueLens holds activity for, inside the date filter. There's no whole week, so nothing is shown a week.`
+                  ? `${rangeText(span)}: the days from Cowork's first use that DataHub holds activity for, inside the date filter. There's no whole week, so nothing is shown a week.`
                   : undefined,
         },
         { term: "Credits", text: creditsNote(data) },
@@ -179,7 +179,7 @@ function howNotes(data: CostVsValue): Note[] {
         {
             term: "Dates",
             text: span
-                ? `${rangeText(span)}: the days ${counted ? "both ValueLens and Consumption Central hold" : "ValueLens holds activity for"}, inside the date filter.`
+                ? `${rangeText(span)}: the days ${counted ? "DataHub holds both activity and credits for" : "DataHub holds activity for"}, inside the date filter.`
                 : undefined,
         },
         {
@@ -212,13 +212,13 @@ function howNotes(data: CostVsValue): Note[] {
                     : ""
             }${
                 azure.cost !== undefined
-                    ? `Azure AI Foundry (${formatKpi(azure.cost, "money", { prefix: currencyPrefix(azure.currency ?? "USD") })} over these dates, as billed), as ValueLens doesn't record the work it does. `
-                    : "Azure AI Foundry, as ValueLens doesn't record the work it does. "
+                    ? `Azure AI Foundry (${formatKpi(azure.cost, "money", { prefix: currencyPrefix(azure.currency ?? "USD") })} over these dates, as billed), as DataHub doesn't record the work it does. `
+                    : "Azure AI Foundry, as DataHub doesn't record the work it does. "
             }${
                 data.workIq !== undefined
-                    ? `Work IQ credits (${formatKpi(data.workIq, "currency", { prefix })}), as ValueLens doesn't record their work. `
+                    ? `Work IQ credits (${formatKpi(data.workIq, "currency", { prefix })}), as DataHub doesn't record their work. `
                     : counted
-                      ? "Work IQ credits, as ValueLens doesn't record their work. "
+                      ? "Work IQ credits, as DataHub doesn't record their work. "
                       : ""
             }GitHub Copilot, which neither model holds. Filters other than dates, as costs aren't split that way.`,
         },
@@ -239,17 +239,17 @@ function agentNotes(data: CostVsValue): Note[] {
     return [
         {
             term: "Cost",
-            text: `Copilot Studio's cost over these dates${studio}, split by each agent's share of all the Copilot Studio credits Consumption Central holds by agent.`,
+            text: `Copilot Studio's cost over these dates${studio}, split by each agent's share of all the Copilot Studio credits DataHub holds by agent.`,
         },
         {
             term: "Value",
-            text: `The work ValueLens records for the agent with the same name, at ${prefix}${formatKpi(rate, "whole")} an hour, ${scenario.toLowerCase()} effort.`,
+            text: `The work DataHub records for the agent with the same name, at ${prefix}${formatKpi(rate, "whole")} an hour, ${scenario.toLowerCase()} effort.`,
         },
         {
             term: "Not found",
             text:
                 agents.unmatched.length > 0
-                    ? `${agents.unmatched.join(", ")}: no activity under that name in ValueLens over these dates, so ${agents.unmatched.length === 1 ? "its" : "their"} share isn't set against any value.`
+                    ? `${agents.unmatched.join(", ")}: no activity under that name in DataHub over these dates, so ${agents.unmatched.length === 1 ? "its" : "their"} share isn't set against any value.`
                     : undefined,
         },
     ];
@@ -535,12 +535,12 @@ export function CostVsValueStage() {
             return coworkMode ? (
                 <QueryEmpty
                     title="No Cowork activity in these dates"
-                    description="ValueLens holds no Cowork activity inside the filters, so there's no value to set against Cowork's cost."
+                    description="DataHub holds no Cowork activity inside the filters, so there's no value to set against Cowork's cost."
                 />
             ) : (
                 <QueryEmpty
                     title="No activity in these dates"
-                    description="ValueLens holds no Copilot activity inside the date filter, so there's no value to set against cost."
+                    description="DataHub holds no Copilot activity inside the date filter, so there's no value to set against cost."
                 />
             );
         }
@@ -724,7 +724,7 @@ export function CostVsValueStage() {
                                                 : "Each agent's share of the credit cost and the value of its work"
                                         }
                                         emptyTitle="No agents found by name"
-                                        emptyDescription="None of the agents with Copilot Studio credits has activity under the same name in ValueLens over these dates."
+                                        emptyDescription="None of the agents with Copilot Studio credits has activity under the same name in DataHub over these dates."
                                     />
                                 </div>
                                 <div className="xl:self-start">
@@ -737,7 +737,7 @@ export function CostVsValueStage() {
                                     table={agentRows}
                                     height={gridHeight(agents.lines.length, { max: 520 })}
                                     emptyTitle="No agents found by name"
-                                    emptyDescription="None of the agents with Copilot Studio credits has activity under the same name in ValueLens over these dates."
+                                    emptyDescription="None of the agents with Copilot Studio credits has activity under the same name in DataHub over these dates."
                                 >
                                     {(table) => (
                                         <DataGrid
@@ -746,7 +746,7 @@ export function CostVsValueStage() {
                                             theme={theme}
                                             header={{
                                                 title: "Agent cost and value",
-                                                subtitle: `${agents.lines.length} of ${agents.total} Copilot Studio agents found in ValueLens by name`,
+                                                subtitle: `${agents.lines.length} of ${agents.total} Copilot Studio agents found in DataHub by name`,
                                             }}
                                         />
                                     )}

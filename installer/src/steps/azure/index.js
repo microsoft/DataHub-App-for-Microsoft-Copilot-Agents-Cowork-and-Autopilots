@@ -768,7 +768,7 @@ export async function planAzureConsumption(ctx, subs) {
       if (await ui.confirm('Try the preview Power Platform reports for Copilot Studio?', false)) studioDefault = 'reports';
     }
     ds.studioCredits = await ui.select('Where should Copilot Studio credits come from?', [
-      { name: 'New API: Power Platform reports (preview)', value: 'reports', description: 'Needs Power Automate Premium and a Global, Power Platform or Dynamics 365 administrator signed in to Power Platform for Admins V2. The existing licensing flow also runs.' },
+      { name: 'New API: Power Platform reports (preview)', value: 'reports', description: 'Needs Power Automate Premium and a Global, Power Platform or Dynamics 365 administrator signed in to Power Platform for Admins V2. Replaces the licensing flow.' },
       { name: 'Existing Power Platform licensing API', value: 'api', description: 'A daily Power Automate flow, signed in as you, saves them for the jobs. The first run loads about six months.' },
       { name: 'CSV exports', value: 'csv', description: `Drop the Power Platform admin center's Copilot Studio exports in the ${AZURE_LANDING_DIRS.studio} folder yourself.` },
       { name: 'Leave Copilot Studio out', value: 'skip' },
@@ -1509,6 +1509,7 @@ export function azurePlanReview(ctx, pre) {
   const transcripts = transcriptAccessReview(ctx.config);
   creates.push(...transcripts.creates);
   if (consumption && flowsWanted(ctx.config).includes('studio')) creates.push({ kind: 'Power Automate flow', name: 'Copilot Studio credits', isNew: !ctx.config.uploads.flowIds?.studio, detail: `Daily, signed in as you; saves to ${azureDropLabel(az)}. The installer helps you sign in to its connections, then turns it on.` });
+  if (consumption && flowsWanted(ctx.config).includes('studioReports')) creates.push({ kind: 'Power Automate flow', name: 'Copilot Studio usage reports (preview)', isNew: !ctx.config.uploads.flowIds?.studioReports, detail: `Daily, signed in as a Power Platform administrator; saves to ${azureDropLabel(az)}. The installer helps you sign in to its connections, then turns it on.` });
   if (flowsWanted(ctx.config).includes('agents')) creates.push({ kind: 'Power Automate flow', name: 'Agent inventory', isNew: !ctx.config.uploads.flowIds?.agents, detail: `Daily, signed in as an admin; saves to ${azureDropLabel(az, AZURE_LANDING_DIRS.argInventory)} for when Resource Graph returns no agents. The installer helps you sign in to its connections, then turns it on.` });
   /** @type {{ who: string, what: string, where: string, detail?: string }[]} */
   const consumptionGrants = [];
@@ -1636,7 +1637,7 @@ export async function confirmAzurePlan(ctx, pre) {
   if (azureWorkdayOn(config)) ui.info(`Workday:     CSV export, in ${azureDropLabel(az, AZURE_LANDING_DIRS.workday)}`);
   if (azureConsumptionOn(config)) {
     const ds = config.dataSources;
-    const studio = { api: 'Power Platform licensing API (daily flow)', reports: 'Power Platform reports preview and licensing fallback', csv: 'CSV exports', skip: 'Left out' }[ds.studioCredits] ?? ds.studioCredits;
+    const studio = { api: 'Power Platform licensing API (daily flow)', reports: 'Power Platform reports preview (daily flow)', csv: 'CSV exports', skip: 'Left out' }[ds.studioCredits] ?? ds.studioCredits;
     ui.info(`Studio:      ${studio}${ds.studioCredits === 'skip' ? '' : `, in ${azureDropLabel(az)}`}`);
     ui.info(`Copilot cost: ${ds.copilotCost === 'api' ? `Microsoft Graph Cost Management (beta; Cowork population and credits${config.consumption.coworkGroupIds?.length ? `, ${config.consumption.coworkGroupIds.length} fallback group${config.consumption.coworkGroupIds.length === 1 ? '' : 's'}` : ''})` : 'Left out'}`);
     ui.info(`Cowork:      ${ds.coworkCredits === 'csv' ? 'CSV export' : 'Left out'}`);

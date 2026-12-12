@@ -30,6 +30,7 @@ import {
     availableDestinations,
     destinations,
     hasOwnTab,
+    hiddenPages,
     isDestinationReady,
     isPackable,
     isReference,
@@ -48,6 +49,7 @@ import { PackActions } from "./report-pack-actions";
 import { ErrorGroup } from "./query-states";
 import { ReportPackEditor } from "./report-pack-editor";
 import { ReportsNav } from "./reports-nav";
+import { HiddenPagesNote } from "./hidden-pages-note";
 import { SharePanel } from "./share-panel";
 import { StageTabs } from "./stage-tabs";
 import { AskDock } from "./ask-dock";
@@ -185,6 +187,7 @@ export function AppShell({ view, onNavigate, onOpenPack, children }: AppShellPro
     const current = destinations.find((destination) => destination.id === active);
     const sources = useSourceAvailability();
     const available = useMemo(() => availableDestinations(runtimeConfig().semanticModels, sources), [sources]);
+    const hidden = useMemo(() => hiddenPages(runtimeConfig().semanticModels, sources), [sources]);
     const navigation = useMemo(() => availableChapters(available, scope), [available, scope]);
     const sections = navigation.find(({ id }) => id === chapter?.id)?.sections ?? [];
     const section = sections.find((candidate) => candidate.destination === active &&
@@ -391,6 +394,8 @@ export function AppShell({ view, onNavigate, onOpenPack, children }: AppShellPro
                             setEditing({ pack: { id: newPackId(), name: "", stages: [] }, heading: "New report pack" });
                         }}
                     />
+
+                    <HiddenPagesNote pages={hidden} />
 
                     <SharePanel />
 

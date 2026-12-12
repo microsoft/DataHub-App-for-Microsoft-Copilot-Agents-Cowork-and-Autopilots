@@ -119,12 +119,12 @@ function feedbackNote(hasFeedback: boolean): { scope: string; reason: string } |
         return CONSUMPTION_CONFIGURED
             ? {
                   scope: "to satisfaction or credits",
-                  reason: "feedback isn't linked to people, and Consumption Central records credits for the whole tenant.",
+                  reason: "feedback isn't linked to people, and DataHub records credits for the whole tenant.",
               }
             : { scope: "to satisfaction", reason: "feedback isn't linked to people, so it covers everyone." };
     }
     return CONSUMPTION_CONFIGURED
-        ? { scope: "to credits", reason: "Consumption Central records credits for the whole tenant." }
+        ? { scope: "to credits", reason: "DataHub records credits for the whole tenant." }
         : undefined;
 }
 

@@ -35,7 +35,7 @@ import { CrossVendorPanel } from "@/screens/cross-vendor/page-panel-gate";
 import { ForecastStage } from "./forecast-stage";
 import { ChargebackStage } from "./chargeback-stage";
 
-const SOURCE = { anchor: stageAnchor("consumption-overview"), page: "Consumption", model: "Consumption Central" };
+const SOURCE = { anchor: stageAnchor("consumption-overview"), page: "Consumption", model: "DataHub Consumption" };
 
 /**
  * Consumption Central's consumption and cost pages: every product side by
@@ -84,7 +84,7 @@ function ConsumptionPage() {
                 <SourceEmpty
                     {...SOURCE}
                     title="No consumption yet"
-                    description="Consumption Central is connected, but its model holds no Cowork, Copilot Studio or Azure usage. Once its lakehouse is loaded and the model refreshes, this page fills in."
+                    description="DataHub's consumption model is connected, but holds no Cowork, Copilot Studio or Azure usage. Once its lakehouse is loaded and the model refreshes, this page fills in."
                 />
                 {show("consumption-overview") && <CopilotCostStage />}
             </div>

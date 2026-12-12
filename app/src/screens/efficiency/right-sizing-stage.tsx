@@ -84,7 +84,7 @@ export function RightSizingStage() {
         <Section
             id={stageAnchor("cowork-right-sizing")}
             title="Cowork right-sizing"
-            description="Consumption Central's seat actions and usage cohorts, brought together for an allowance review. Recommendations come from the model, not new thresholds in the app."
+            description="DataHub's seat actions and usage cohorts, brought together for an allowance review. Recommendations come from the model, not new thresholds in the app."
         >
             <p className={`${SMALL} text-muted-foreground`}>
                 Latest billing snapshot · not date-filtered. Organization filters use current membership.
@@ -93,12 +93,12 @@ export function RightSizingStage() {
             <NotFilteredHint from={[result.notFilteredBy]} />
             {result.error !== undefined ? (
                 <>
-                    {accessDenied && <QueryEmpty title="Consumption Central access required" description="Ask the model owner for permission to read Cowork billing recommendations. No recommendations are inferred when access is denied." />}
+                    {accessDenied && <QueryEmpty title="Consumption data access required" description="Ask the model owner for permission to read Cowork billing recommendations. No recommendations are inferred when access is denied." />}
                     <QueryError message={result.error} onRetry={result.refetch} />
                 </>
             ) : result.isLoading || !result.table ? <QueryLoading /> : result.table.rows.length === 0 ? (
                 <QueryEmpty title="No Cowork recommendations in this scope" description={runtimeConfig().demo
-                    ? "The published synthetic CSV pack does not contain a CoworkBilling recommendation snapshot. No actions or percentile cohorts have been invented. The live view reads those fields from Consumption Central."
+                    ? "The published synthetic CSV pack does not contain a CoworkBilling recommendation snapshot. No actions or percentile cohorts have been invented. The live view reads those fields from DataHub."
                     : "The latest Cowork billing snapshot contains no people visible in this organization selection. Check the selection and source refresh."} />
             ) : (
                 <>

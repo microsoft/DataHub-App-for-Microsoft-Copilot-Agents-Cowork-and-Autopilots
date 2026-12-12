@@ -632,7 +632,7 @@ export function consumptionSummary(ctx) {
   const ds = config.dataSources;
   if (ds.studioCredits !== 'skip') {
     const api = ds.studioCredits === 'api' || ds.studioCredits === 'reports';
-    const source = ds.studioCredits === 'reports' ? '  (reports preview and licensing flows)' : api ? '  (a daily flow reads the licensing API)' : '  (upload the exports)';
+    const source = ds.studioCredits === 'reports' ? '  (a daily flow reads the reports preview)' : api ? '  (a daily flow reads the licensing API)' : '  (upload the exports)';
     ui.info(c.bold('Copilot Studio credits') + c.dim(source));
     if (api) {
       ui.info('  1. Sign in to the flow and turn it on: see Power Automate flows.');

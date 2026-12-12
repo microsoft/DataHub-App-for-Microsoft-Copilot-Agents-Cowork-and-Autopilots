@@ -135,6 +135,20 @@ test('next steps: in order, share, flows, Cowork Dataflow, then hand-offs; each 
   assert.match(String(m365.message), /emailed to admin@contoso\.com/);
 });
 
+test('next steps: no flows card once the installer has signed in and turned on each flow', () => {
+  const t = installed();
+  /** @type {any} */ (t.config.access).appShared = true;
+  t.config.dataSources.productFeedback = 'api';
+  t.config.uploads = { ...t.config.uploads, flowIds: { feedback: 'flow-1' }, flowEnvironment: { id: 'env-1', name: 'Contoso (default)', url: 'https://org.crm.dynamics.com' } };
+  assert.ok(ids(nextSteps(t.config, USER)).includes('flows'));
+
+  /** @type {any} */ (t.config.uploads).flowsConnected = { feedback: 'flow-1' };
+  assert.ok(!ids(nextSteps(t.config, USER)).includes('flows'));
+
+  /** @type {any} */ (t.config.uploads).flowsConnected = { feedback: 'flow-old' };
+  assert.ok(ids(nextSteps(t.config, USER)).includes('flows'), 'a flow put back since it was turned on needs signing in again');
+});
+
 test('next steps: the Global Reader hand-off shows until the role is recorded as assigned', () => {
   const t = installed();
   /** @type {any} */ (t.config.access).appShared = true;

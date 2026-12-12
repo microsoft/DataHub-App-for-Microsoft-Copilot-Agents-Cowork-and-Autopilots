@@ -48,7 +48,7 @@ describe("ChargebackStage states", () => {
         state.error = "403 Forbidden";
         state.isLoading = false;
         view.rerender(<ChargebackStage />);
-        expect(screen.getByText("Consumption Central access required")).toBeTruthy();
+        expect(screen.getByText("Consumption data access required")).toBeTruthy();
         expect(screen.queryByRole("table")).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Try again" }));
         expect(state.refetch).toHaveBeenCalledOnce();

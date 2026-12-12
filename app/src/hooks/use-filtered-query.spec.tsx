@@ -93,7 +93,7 @@ describe("useFilteredQuery", () => {
 
         expect(lastQuery()).toBe("EVALUATE 'Cowork'");
         expect(result.current.notFilteredBy).toEqual([
-            { key: "organizations", reason: expect.stringContaining("Consumption Central has no") },
+            { key: "organizations", reason: expect.stringContaining("DataHub has no") },
         ]);
     });
 

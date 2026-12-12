@@ -361,7 +361,7 @@ export function AzureStage({ options }: { options: ConsumptionOptions | undefine
             ) : (
                 <QueryEmpty
                     title="No Azure cost loaded"
-                    description="Consumption Central has neither a whole-solution Azure cost export nor Foundry model spend. Load either one to fill this section."
+                    description="DataHub has neither a whole-solution Azure cost export nor Foundry model spend. Load either one to fill this section."
                 />
             )}
         </Section>

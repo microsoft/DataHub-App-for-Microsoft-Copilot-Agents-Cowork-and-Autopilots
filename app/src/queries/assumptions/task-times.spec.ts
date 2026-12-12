@@ -17,9 +17,12 @@ import {
     readHoursPerMinute,
     readModelTaskTimes,
     readsTaskTimes,
+    readUntimedHours,
     sameTaskTime,
     taskHoursPerMinute,
     taskTimeKey,
+    UNTIMED_HOURS,
+    untimedHours,
     validateTaskTime,
     withTaskTimes,
     type TaskTimeOverride,
@@ -153,6 +156,21 @@ describe("taskHoursPerMinute", () => {
 
     it("is not itself moved by saved times", () => {
         expect(readsTaskTimes(query)).toBe(false);
+    });
+});
+
+describe("untimedHours", () => {
+    const { connection, query } = untimedHours();
+
+    it("is the Overview's Typical hours less the per-task ones, so the page reconciles", () => {
+        expect(connection).toBe("vl");
+        expect(query).toContain("[Expert Equivalent Hours]");
+        expect(query).toContain(`[Agent Filter (Normalized)] <> "Cowork"`);
+        expect(query).toContain(`'Effort Scenario'[Scenario] = "Typical"`);
+    });
+
+    it("reads the one figure back", () => {
+        expect(readUntimedHours(toTable([{ [`[${UNTIMED_HOURS}]`]: 16.87 }]))).toBeCloseTo(16.87);
     });
 });
 

@@ -232,7 +232,7 @@ export function OverviewStage() {
                 table={productTable}
                 height={productTableHeight(byProduct)}
                 emptyTitle="No product totals"
-                emptyDescription="Consumption Central returned no products for these dates. Check that its model has been refreshed."
+                emptyDescription="DataHub returned no products for these dates. Check that its model has been refreshed."
             >
                 {(table) => (
                     <DataGrid

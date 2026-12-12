@@ -322,7 +322,7 @@ export function accessSummaryLines(config) {
   const a = config.access;
   if (!a?.groupId) return [];
   return [
-    `Viewers: members of "${a.groupName}". To share, add people to it: run "access", use Share in the app, or open ${myGroupsUrl(a.groupId)}.`,
+    `Viewers: members of "${a.groupName}"${shareAppPending(config) ? ", once the app is shared with the group (see the steps left)" : ''}. To share, add people to it: run "access", use Share in the app, or open ${myGroupsUrl(a.groupId)}.`,
     `People without access are asked to contact ${a.contact ?? 'you'}${a.requestUrl ? ` or request it at ${a.requestUrl}` : ''}.`,
   ];
 }

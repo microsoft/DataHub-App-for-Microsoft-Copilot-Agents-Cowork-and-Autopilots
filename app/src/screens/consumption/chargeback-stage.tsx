@@ -61,7 +61,7 @@ export function ChargebackStage() {
             </p>
             {result.error !== undefined ? (
                 <>
-                    {accessDenied && <QueryEmpty title="Consumption Central access required" description="Ask the model owner for permission to read this data. No allocation estimate is substituted for denied access." />}
+                    {accessDenied && <QueryEmpty title="Consumption data access required" description="Ask the model owner for permission to read this data. No allocation estimate is substituted for denied access." />}
                     <QueryError message={result.error} onRetry={result.refetch} />
                 </>
             ) : result.isLoading || !result.table ? (

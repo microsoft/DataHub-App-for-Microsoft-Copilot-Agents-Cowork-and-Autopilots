@@ -451,7 +451,7 @@ export function studioReportsFlowDefinition(t, schedule) {
   for (const [label, report] of [['Feature', 'FeatureDetailsPerResource'], ['Billing', 'BillingDetailsPerEnvironment']]) {
     const submit = `Submit_${label}`;
     const check = `Check_${label}_submission`;
-    const initialWait = `Initial_${label}_wait`;
+    const pollIfRunning = `Poll_${label}_if_running`;
     const poll = `Poll_${label}`;
     const record = `Record_${label}_status`;
     const until = `Until_${label}_ready`;
@@ -491,19 +491,10 @@ export function studioReportsFlowDefinition(t, schedule) {
         value: `@if(equals(outputs('${submit}')?['statusCode'], 200), body('${submit}')?['fileName'], '')`,
       },
     };
-    actions[initialWait] = {
-      type: 'If', runAfter: { [`${label}_submission_file`]: ['Succeeded'] },
-      expression: `@equals(variables('${status}'), 'Running')`,
-      actions: {
-        [`Wait_${label}_initial_retry`]: {
-          type: 'Wait', runAfter: {},
-          inputs: { interval: { count: `@int(${header(submit, 'Retry-After')})`, unit: 'Second' } },
-        },
-      },
-      else: { actions: {} },
-    };
-    actions[until] = {
-      type: 'Until', runAfter: { [initialWait]: ['Succeeded'] },
+    // An Until runs its body at least once, so it sits inside this If: a submission that has
+    // already succeeded goes straight to the download without a poll.
+    const untilAction = {
+      type: 'Until', runAfter: { [`Wait_${label}_initial_retry`]: ['Succeeded'] },
       expression: `@not(equals(variables('${status}'), 'Running'))`,
       limit: { count: 120, timeout: 'PT2H' },
       operationOptions: 'FailWhenLimitsReached',
@@ -553,8 +544,20 @@ export function studioReportsFlowDefinition(t, schedule) {
         },
       },
     };
+    actions[pollIfRunning] = {
+      type: 'If', runAfter: { [`${label}_submission_file`]: ['Succeeded'] },
+      expression: `@equals(variables('${status}'), 'Running')`,
+      actions: {
+        [`Wait_${label}_initial_retry`]: {
+          type: 'Wait', runAfter: {},
+          inputs: { interval: { count: `@int(${header(submit, 'Retry-After')})`, unit: 'Second' } },
+        },
+        [until]: untilAction,
+      },
+      else: { actions: {} },
+    };
     actions[terminal] = {
-      type: 'If', runAfter: { [until]: ['Succeeded'] },
+      type: 'If', runAfter: { [pollIfRunning]: ['Succeeded'] },
       expression: `@and(equals(variables('${status}'), 'Succeeded'), not(empty(variables('${fileName}'))))`,
       actions: {},
       else: { actions: { [`Fail_${label}_result`]: fail('The report did not succeed with a file name. Inspect the operation before retrying.') } },

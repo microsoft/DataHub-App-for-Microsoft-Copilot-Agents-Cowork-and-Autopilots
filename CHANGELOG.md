@@ -20,6 +20,26 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+**Installer**
+
+- **Copilot Studio usage reports flow skips the wait when the report is ready.** If Submit returns
+  Succeeded, the flow reads the reports straight away instead of polling.
+- **Reports mode leaves the old licensing flow off.** With `studioCredits=reports`, the installer
+  no longer runs or turns on the deprecated licensing flow.
+- **Clearer next steps.** Flows whose connections are already signed in are no longer listed for
+  sign-in. The Admins V2 manual sign-in and sharing the app with viewers are spelled out.
+- **Start fresh.** A saved setup draft from another tenant no longer stops setup; you can start
+  fresh instead.
+
+**App**
+
+- **Assumptions hours match the Overview.** The Assumptions total now includes Cowork hours, which
+  are timed by their task categories, so it reads the same as the Overview's expert hours.
+- **Hidden pages explained.** With Viva Insights off, the app says why the A365 Core, Agent
+  Evaluation, Feedback and Cross-vendor pages are hidden.
+- **App text says DataHub.** Old product names in app text now read DataHub. Fabric item names are
+  unchanged, so existing installs keep working.
+
 ## 2026-12-11 — DataHub App installer 0.7.2
 
 **What changed since 0.7.1:** New installs start with 7 days of audit history. Licence readiness no

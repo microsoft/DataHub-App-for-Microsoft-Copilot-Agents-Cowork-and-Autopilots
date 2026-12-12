@@ -1,8 +1,8 @@
 // @ts-check
 import assert from 'node:assert/strict';
-import { mkdtempSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
@@ -268,6 +268,23 @@ test('newer deployment IDs are never overwritten by an older draft; conflict res
   assert.ok(existsSync(draft), 'a new draft uses the latest deployment state');
 });
 
+test("a draft from another tenant offers Start fresh, which sets it aside rather than deleting it", async (t) => {
+  const { ctx, config, ui, draft } = fixture(t);
+  saveConfig(draft, { ...structuredClone(config), tenantId: 'tenant-other' });
+  assert.equal(restoreSetupDraft(ctx), 'other-tenant');
+  const asked = respond(ui, (e) => (e.kind === 'select' ? 0 : 'close'));
+  await reviewSetup(ctx);
+  assert.match(asked[0], /belongs to a different tenant\. Start fresh here\?/);
+  const kept = readdirSync(dirname(draft)).filter((f) => /^record\.json\.draft\.\d{8}-\d{6}\.json$/.test(f));
+  assert.equal(kept.length, 1, 'the other tenant\'s draft is kept, renamed');
+  assert.equal(loadConfig(join(dirname(draft), kept[0])).config.tenantId, 'tenant-other');
+
+  const stop = fixture(t);
+  saveConfig(stop.draft, { ...structuredClone(stop.config), tenantId: 'tenant-other' });
+  respond(stop.ui, () => 1);
+  await assert.rejects(reviewSetup(stop.ctx), /belongs to a different tenant/);
+  assert.ok(existsSync(stop.draft), 'Stop leaves the draft where it is');
+});
 test('an existing AI account permits disabling Ask or using another deployment, without moving it', async (t) => {
   const { ctx, config, arm } = fixture(t);
   assert.ok(config.azure);
