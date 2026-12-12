@@ -10,7 +10,7 @@ import { a365CoreModelWanted, a365FullModelWanted, planA365Core, validateA365Cor
 import { reportsWanted } from '../src/steps/report.js';
 import { sourceFiles } from '../packaging/payload.js';
 import { a365CoreModelDeployed, a365DataflowOn, modelKey, pipelineSettings, pipelineSignature } from '../src/steps/fabric.js';
-import { A365_CORE_MODEL, A365_CORE_TEMPLATE, A365_FULL_PARALLELISM, A365_FULL_TEMPLATE, buildA365CoreModel, buildA365FullModel, loadA365CoreModel, loadTemplateModel } from '../src/transform/model.js';
+import { A365_CORE_MODEL, A365_FULL_PARALLELISM, A365_FULL_TEMPLATE, buildA365CoreModel, buildA365FullModel, loadA365CoreModel, loadTemplateModel } from '../src/transform/model.js';
 import {
   A365_ACTIVITY,
   A365_DATAFLOW_ACTIVITY,
@@ -184,17 +184,17 @@ test('the A365 dashboard model points both Lakehouse parameters at the install a
   assert.equal(/** @type {any} */ (bim.model).maxParallelismPerRefresh, A365_FULL_PARALLELISM);
 });
 
-test('with A365 Core on, the installer ships and publishes both A365 reports and refreshes the dashboard model after the Core one', () => {
+test('with A365 Core on, the installer ships and publishes only the A365 full report and refreshes the dashboard model after the Core one', () => {
   const files = sourceFiles();
-  for (const f of [A365_CORE_MODEL, A365_CORE_TEMPLATE, A365_FULL_TEMPLATE]) assert.ok(files.includes(f), f);
+  for (const f of [A365_CORE_MODEL, A365_FULL_TEMPLATE]) assert.ok(files.includes(f), f);
+  assert.ok(!files.some((f) => /A365 Core Template/.test(f)));
 
   const config = onConfig();
   config.semanticModel.reports = true;
   const on = fakeCtx({ config, ui: fakeUi().ui }).ctx;
   assert.equal(a365FullModelWanted(on), true);
-  const names = reportsWanted(on).map((r) => r.name);
-  assert.ok(names.includes('DataHub App A365 Full Report'));
-  assert.ok(names.includes('DataHub App A365 Core Report'));
+  const names = reportsWanted(on).map((r) => r.name).filter((n) => /A365/.test(n));
+  assert.deepEqual(names, ['DataHub App A365 Full Report']);
   const off = emptyConfig();
   off.semanticModel.enabled = true;
   off.semanticModel.reports = true;

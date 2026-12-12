@@ -409,7 +409,6 @@ export const AGENT_EVALUATOR_MODEL_NAME = 'Analytics Hub Agent Evaluator Model';
 export const M365_USAGE_MODEL_NAME = 'Analytics Hub M365 Usage Model';
 export const M365_USAGE_REPORT_NAME = 'M365 Usage Analytics';
 export const A365_CORE_MODEL_NAME = 'DataHub App A365 Core Model';
-export const A365_CORE_REPORT_NAME = 'DataHub App A365 Core Report';
 export const A365_FULL_MODEL_NAME = 'DataHub App A365 Full Model';
 export const A365_FULL_REPORT_NAME = 'DataHub App A365 Full Report';
 export const A365_DATAFLOW_NAME = 'DataHub_A365_Exports';

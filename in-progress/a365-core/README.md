@@ -8,11 +8,10 @@ the main model, pipeline loads or the Azure route.
 
 | In this folder | What it is |
 |---|---|
-| [`DataHub A365 Core Template.pbit`](DataHub%20A365%20Core%20Template.pbit) | Eleven-page report on the A365 Core model. |
 | [`DataHub A365 Full Template.pbit`](DataHub%20A365%20Full%20Template.pbit) | The main DataHub template, with A365 data in place of the audit data. |
 | [`DataHub A365 App Model.pbit`](DataHub%20A365%20App%20Model.pbit) | The DataHub App's model, with A365 data in place of the audit data. Built by `scripts/Build-A365-App-Model.py`. Deploy it by hand for now; the installer doesn't build it yet. |
 
-The installer deploys both, with the rest of A365 Core, behind the **A365 Core (preview)** option. Your
+The installer deploys the Full template's report, with the rest of A365 Core, behind the **A365 Core (preview)** option. Your
 only manual step is one Dataflow sign-in.
 
 ## Before you start
@@ -43,7 +42,7 @@ The installer creates:
 - the `DataHub_A365_Exports` Dataflow Gen2, which reads the exports;
 - the `DataHub_A365_Core_Processor` notebook;
 - the `DataHub App A365 Core Model` and `DataHub App A365 Full Model` semantic models;
-- the `DataHub App A365 Core Report` and `DataHub App A365 Full Report` (with **Power BI reports** on);
+- the `DataHub App A365 Full Report` (with **Power BI reports** on), the main DataHub report on A365 data;
 - a pipeline step that runs after org data: Dataflow, notebook, then each model in turn.
 
 ## 3. Sign in to the Dataflow
@@ -60,7 +59,7 @@ When the installer asks:
 The installer then finishes everything else and runs the first load. When it's done, open
 **DataHub App A365 Full Report** in the workspace.
 
-If you skip this step, the first load leaves A365 Core out and its reports stay empty. Sign in later
+If you skip this step, the first load leaves A365 Core out and its report stays empty. Sign in later
 (steps 1–3), then run the pipeline or wait for the next scheduled run.
 
 ## What is loaded
@@ -102,20 +101,11 @@ The DataHub App values the exports with Microsoft's own methods:
 Change the times in the app (**Assumptions**). AI contribution and completion rate are measures in the
 app model's `Assumptions` table. All figures are estimates, not realised savings.
 
-## Reports
+## Report
 
-The installer publishes both reports. Use the templates below only to open them in Power BI Desktop.
-
-### A365 Core template
-
-1. Open [`DataHub A365 Core Template.pbit`](DataHub%20A365%20Core%20Template.pbit).
-2. Enter the A365 Lakehouse's **Fabric SQL Endpoint** and **Lakehouse Name**.
-3. Sign in and choose **Load**. Optional-module cards stay blank until those modules load.
-
-Pages: Overview, Adoption (stages by active days), Tasks & Value, Use cases, Agents, Cowork, Credits & Cost,
-Spending policies, GitHub Copilot, Optional modules, Data quality and Guide. Stages use the last full
-month loaded, or the latest month if none is full. Use cases rank by sessions, valued as in
-[Value method](#value-method).
+The installer publishes one report: the main DataHub report, with the same pages and design, on A365
+data. Use the template below only to open it in Power BI Desktop. The A365 Core model has no report of
+its own; the app reads it.
 
 ### A365 full template
 
@@ -175,9 +165,8 @@ Audit-only insights (model choice, readiness, usage patterns, feedback) have no 
 
 ## Regenerate
 
-Both templates are generated; don't edit them by hand. From the repository root:
+The template is generated; don't edit it by hand. From the repository root:
 
 ```powershell
-python scripts\Build-A365-Core-Template.py
 python scripts\Build-A365-Full-Template.py    # --check reports drift from the main template
 ```

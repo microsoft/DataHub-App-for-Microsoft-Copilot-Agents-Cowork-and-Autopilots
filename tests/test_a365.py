@@ -212,39 +212,6 @@ def test_credit_limits_count_people_not_policy_pairs_and_do_not_imply_a_reset_ca
     assert measures["Blended Credit Rate"]["expression"] == "DIVIDE([Credits Cost (USD)], [Credits Used])"
     assert "SUM('a365_consumption_person_day'[Cost_in_USD])" in measures["Credits Cost (USD)"]["expression"]
 
-def test_template_matches_generator_and_model():
-    import importlib.util
-    import json
-    import zipfile
-    from pathlib import Path
-    root = Path(__file__).resolve().parents[1]
-    spec = importlib.util.spec_from_file_location("a365_template", root / "scripts" / "Build-A365-Core-Template.py")
-    builder = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(builder)
-    with zipfile.ZipFile(builder.OUT_PBIT) as committed:
-        files = {n[len("Report/"):]: committed.read(n) for n in committed.namelist() if n.startswith("Report/")}
-        schema = json.loads(committed.read("DataModelSchema").decode("utf-16-le"))
-    with zipfile.ZipFile(builder.BASE_PBIT) as base:
-        assert files == builder.report_files(base)
-    expressions = {e["name"]: e["expression"] for e in schema["model"]["expressions"]}
-    assert all(str(expressions[p]).startswith("null meta") for p in builder.PROMPTED)
-    pages = json.loads(files["definition/pages/pages.json"])["pageOrder"]
-    assert pages == [p["name"] for p in builder.PAGES] and pages[0] == "overview" and pages[-1] == "guide"
-    assert {"adoption", "value", "agents", "policies"} <= set(pages)
-    fields = {(t["name"], o["name"]) for t in schema["model"]["tables"] for o in t.get("columns", []) + t.get("measures", [])}
-    def refs(node):
-        if isinstance(node, dict):
-            for kind in ("Measure", "Column"):
-                if isinstance(node.get(kind), dict) and "Property" in node[kind]:
-                    yield node[kind]["Expression"]["SourceRef"]["Entity"], node[kind]["Property"]
-            for v in node.values():
-                yield from refs(v)
-        elif isinstance(node, list):
-            for v in node:
-                yield from refs(v)
-    used = {r for n, d in files.items() if n.endswith("visual.json") for r in refs(json.loads(d))}
-    assert len(used) > 40 and used <= fields, used - fields
-
 def test_m365_interactions_emit_one_row_per_activity_with_stable_keys():
     from valuelens_core.a365 import INTERACTION_COLUMNS, m365_interactions
     row = {'PersonId': 'p1', 'MetricDate': '2026-11-02', 'Total_Copilot_active_days': 2, 'Copilot_Enabled_User': 1,

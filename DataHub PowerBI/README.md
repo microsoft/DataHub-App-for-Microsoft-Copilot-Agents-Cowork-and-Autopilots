@@ -44,10 +44,10 @@ For source coverage, parameter values, page descriptions, org filtering,
 refresh and sharing, see the **[Power BI instruction guide](../docs/POWER-BI-GUIDE.md)**.
 Need to create the lakehouse first? Follow [Fabric setup](../fabric/README.md).
 
-## A365 templates (in progress)
+## A365 template (in progress)
 
-The A365 Core and A365 full templates are previews in
-[in-progress/a365-core](../in-progress/a365-core/README.md). They aren't part of this release.
+The A365 full template, this design on A365 data, is a preview in
+[in-progress/a365-core](../in-progress/a365-core/README.md). It isn't part of this release.
 
 ## Restore defaults after exporting
 

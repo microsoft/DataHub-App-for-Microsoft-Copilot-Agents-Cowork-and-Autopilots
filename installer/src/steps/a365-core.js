@@ -282,7 +282,7 @@ export function a365CoreSummary({ config, ui }) {
   const exports = Object.keys(config.a365.queries ?? {}).map((id) => A365_EXPORTS[/** @type {import('../transform/a365-dataflow.js').A365ExportId} */ (id)]?.label).filter(Boolean);
   ui.info(`Exports: ${exports.length ? exports.join(', ') : 'none yet'}. People are ${config.a365.identified ? 'identified (UPN)' : 'de-identified'}; minimum group size ${config.a365.minGroupSize || 'off'}.`);
   ui.info('Tables: a365_* in the Lakehouse; person mapping: a365_person_map; load outcome: a365_load_status.');
-  const reports = [config.a365.fullModel?.report?.name, config.a365.model?.report?.name].filter(Boolean);
-  if (reports.length) ui.info(`Reports: ${reports.join(', ')}.`);
+  const report = config.a365.fullModel?.report?.name;
+  if (report) ui.info(`Report: ${report}.`);
   if (a365DataflowOn(config)) ui.note(`If the A365 exports load fails with a sign-in error: ${a365SignInSteps(config).join(' ')}`);
 }

@@ -20,6 +20,12 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+**A365 Core (preview): one report design.** With A365 Core on, the installer now publishes only the
+`DataHub App A365 Full Report`: the main DataHub report, same pages and design, on A365 data. The
+separately designed `DataHub App A365 Core Report` and its template are gone; the app still reads the
+A365 Core model. Update leaves an existing Core report in place but no longer updates it; delete it if
+you don't need it.
+
 ## 2026-12-09 — DataHub App installer 0.7.1
 
 **What changed since 0.7.0:** Fixes for the flow connection sign-in links, and for the Copilot
