@@ -57,7 +57,8 @@ or **Skip**. See [Data sources and exports](../installer/README.md#data-sources-
 | Always on | Audit log and licences, and org data |
 | On by default | Microsoft 365 activity |
 | Off by default | Workday (CSV only), Agent 365, product feedback, Copilot Studio credits, Copilot Cowork credits, Azure AI, Agent Evaluator, Defender, Azure Resource Graph |
-| By hand (Fabric) | GitHub Copilot and commercial terms, from the [credit consumption notebooks](../fabric/Add%20Credit%20Consumption/README.md) |
+| By hand (Fabric) | Commercial terms, from the [credit consumption notebooks](../fabric/Add%20Credit%20Consumption/README.md) |
+| Legacy, separate | GitHub Copilot billing, from the [legacy GitHub ingest](../fabric/Legacy%20GitHub%20Ingest/README.md). A365 Core reads GitHub Copilot from its Viva Insights export instead |
 
 - **Audit source.** On Fabric, audit comes from the Office 365 Management Activity feed by default.
   On Azure, it comes from Microsoft Graph.

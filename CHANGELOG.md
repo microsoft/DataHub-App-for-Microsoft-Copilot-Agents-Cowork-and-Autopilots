@@ -32,6 +32,11 @@ Insights and Agent 365 billing. The Copilot Studio ingest stays optional and off
 data, it replaces A365 for the Studio pages. Model, cost centre, plan and allowance aren't in the GitHub
 export, so those show blank or Not available.
 
+**Old GitHub ingest kept apart.** `Ingest_GitHub` and `Ingest_GitHub_API` moved from
+`fabric/notebooks/credit-consumption/` to their own folder, `fabric/Legacy GitHub Ingest/`. They are no
+longer listed with the default data sources. They work as before; the installer never used them. If you
+run them from a copy you imported earlier, nothing changes.
+
 ## 2026-12-09 — DataHub App installer 0.7.1
 
 **What changed since 0.7.0:** Fixes for the flow connection sign-in links, and for the Copilot

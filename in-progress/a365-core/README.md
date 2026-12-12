@@ -123,7 +123,8 @@ A365 Lakehouse. The rest still read the main Lakehouse.
 Leave **A365 Lakehouse Name** blank to load the main Lakehouse as before. Known gaps:
 
 - Azure and feedback still read the main Lakehouse, so their people don't join to A365 org data.
-- GitHub Copilot comes only from the GitHub Copilot export; the old GitHub ingest isn't read. The export
+- GitHub Copilot comes only from the GitHub Copilot export; the
+  [legacy GitHub ingest](../../fabric/Legacy%20GitHub%20Ingest/README.md) isn't read. The export
   has no model, cost centre, plan, included credits or allowance, so those show blank or Not available,
   and seats are costed at the Business rate. Cost is the export's `Cost`.
 - Copilot Studio credits come from Consumption Insights (people and days) and Agent 365 billing (agents).

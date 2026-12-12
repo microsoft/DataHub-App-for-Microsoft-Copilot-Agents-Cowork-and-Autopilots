@@ -326,7 +326,8 @@ Per-user consumption. Same no-date caveat as `studio_agent`.
 
 ## `github_ai_usage`
 
-GitHub Copilot AI credit consumption. Person × day, further split by SKU and model.
+GitHub Copilot AI credit consumption. Person × day, further split by SKU and model. Written by the
+separate [legacy GitHub ingest](../Legacy%20GitHub%20Ingest/README.md), which isn't a default source.
 
 | Column | Type | Notes |
 |---|---|---|
