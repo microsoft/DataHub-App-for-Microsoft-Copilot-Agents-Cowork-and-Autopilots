@@ -117,3 +117,29 @@ test('ensureApp: a new registration uses its requested display name', async () =
   assert.ok(t.calls.includes('createApplication Isolated test collector'));
   assert.equal(t.config.app.displayName, 'Isolated test collector');
 });
+
+test('ensureApp: an app the installer made gets the signed-in user as owner; a refusal only warns', async () => {
+  /** @param {Error | undefined} err @param {boolean} existing */
+  const run = async (err, existing) => {
+    const t = setup({ existing, sp: [{ id: 'sp-x', appId: APP }] });
+    t.ctx.api.graph.addOwner = async (/** @type {string} */ obj, /** @type {string} */ who) => {
+      t.calls.push(`addOwner ${obj} ${who}`);
+      if (err) throw err;
+    };
+    await ensureApp(t.ctx);
+    return t;
+  };
+  const made = await run(undefined, false);
+  assert.ok(made.calls.includes('addOwner obj-9 user-1'), 'saved installer-made apps get an owner on update too');
+  assert.doesNotMatch(made.ui.text(), /owner/);
+
+  const already = await run(new HttpError('400', { method: 'POST', url: 'x', status: 400, body: { error: { message: 'One or more added object references already exist' } } }), false);
+  assert.doesNotMatch(already.ui.text(), /owner/);
+
+  const refused = await run(forbidden(), false);
+  assert.match(refused.ui.text(), /Couldn't make you an owner of Their app[^\n]*only admins can manage it/);
+  assert.equal(refused.config.app.servicePrincipalId, 'sp-x', 'carries on');
+
+  const brought = await run(undefined, true);
+  assert.ok(!brought.calls.some((c) => c.startsWith('addOwner')), 'a brought app is left as it is');
+});

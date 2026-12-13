@@ -72,9 +72,9 @@ export function ConsumptionScreen() {
             {ccStage && (cc ? (
                 <CommercialTermsProvider><ConsumptionDetails legacyCredits={legacyCredits} /></CommercialTermsProvider>
             ) : (
-                <SourceEmpty anchor={stageAnchor(ccStage)} page="Billing details" model="Consumption Central"
+                <SourceEmpty anchor={stageAnchor(ccStage)} page="Billing details" model="DataHub App consumption"
                     title="Billing details unavailable"
-                    description="The optional Consumption Central connection (cc) is not configured. Connect it for Studio tenant billing, Azure and commercial-term scenarios. A365 credits are not tenant billing." />
+                    description="The optional DataHub App consumption model (cc) is not configured. Connect it for Studio tenant billing, Azure and commercial-term scenarios. A365 credits are not tenant billing." />
             ))}
         </div>
     );
@@ -95,7 +95,7 @@ function ConsumptionDetails({ legacyCredits }: { legacyCredits: boolean }) {
     const anchor = stageAnchor(legacyCredits && show("consumption-overview") ? "consumption-overview"
         : legacyCredits && show("cowork-credits") ? "cowork-credits"
         : DETAIL_STAGES.find((stage) => show(stage)) ?? "studio-credits");
-    const source = { anchor, page: legacyCredits ? "Consumption" : "Billing details", model: "Consumption Central" };
+    const source = { anchor, page: legacyCredits ? "Consumption" : "Billing details", model: "DataHub App consumption" };
     const azureCurrency =
         azure.kind === "solution" ? azure.currencies[0] : azure.kind === "foundry" ? azure.currency : undefined;
 
@@ -117,7 +117,7 @@ function ConsumptionDetails({ legacyCredits }: { legacyCredits: boolean }) {
                 <SourceEmpty
                     {...source}
                     title="No consumption yet"
-                    description="Consumption Central is connected, but its model holds no Cowork, Copilot Studio or Azure usage. Once its lakehouse is loaded and the model refreshes, this page fills in."
+                    description="DataHub App's consumption model is connected, but holds no Cowork, Copilot Studio or Azure usage. Once its lakehouse is loaded and the model refreshes, this page fills in."
                 />
                 {legacyCredits && show("consumption-overview") && <CopilotCostStage />}
             </div>

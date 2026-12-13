@@ -45,6 +45,7 @@ import {
   STUDIO_BACKFILL_DAYS,
   STUDIO_FLOW_DAYS,
   STUDIO_FLOW_NAME,
+  STUDIO_REPORTS_FLOW_NAME,
   studioFlowDefinition,
   studioReportsFlowDefinition,
 } from '../src/transform/flows.js';
@@ -108,10 +109,13 @@ test('Studio preview reports wait for both report downloads before saving', () =
       const submissionStatus = def.actions[`Record_${label}_submission`];
       assert.equal(submissionStatus.inputs.value, `@if(equals(outputs('Submit_${label}')?['statusCode'], 200), body('Submit_${label}')?['status'], 'Running')`);
       assert.ok(def.actions[`${label}_submission_file`].inputs.value.includes(`body('Submit_${label}')?['fileName']`));
-      const initialWait = def.actions[`Initial_${label}_wait`];
-      assert.equal(initialWait.type, 'If', 'an already-completed connector response must not wait or poll');
-      assert.match(initialWait.expression, /variables\('\w+Status'\).*Running/);
-      const until = def.actions[`Until_${label}_ready`];
+      const ifRunning = def.actions[`Poll_${label}_if_running`];
+      assert.equal(ifRunning.type, 'If', 'an already-completed connector response must not wait or poll');
+      assert.match(ifRunning.expression, /variables\('\w+Status'\).*Running/);
+      assert.equal(def.actions[`Until_${label}_ready`], undefined, 'an Until always runs once, so it must sit inside the If');
+      const until = ifRunning.actions[`Until_${label}_ready`];
+      assert.deepEqual(until.runAfter, { [`Wait_${label}_initial_retry`]: ['Succeeded'] });
+      assert.deepEqual(def.actions[`Check_${label}_result`].runAfter, { [`Poll_${label}_if_running`]: ['Succeeded'] });
       assert.equal(until.operationOptions, 'FailWhenLimitsReached');
       assert.equal(until.actions[`Poll_${label}`].inputs.host.operationId, 'GetLicensingReportOperation');
       assert.ok(until.actions[`Record_${label}_file_name`].inputs.value.includes(`body('Poll_${label}')?['fileName']`));
@@ -335,10 +339,10 @@ test('flowDefinitions: the user identity by default, the app on request', () => 
   assert.match(JSON.stringify(app), /"clientId":"app-1"/);
 });
 
-test('reports mode creates both the preview and the licensing fallback', () => {
+test('reports mode creates the preview flow instead of the licensing flow', () => {
   const { config } = fakeCtx();
   config.dataSources.studioCredits = 'reports';
-  assert.deepEqual(flowsWanted(config), ['studio', 'studioReports']);
+  assert.deepEqual(flowsWanted(config), ['studioReports']);
   const definitions = flowDefinitions(config, 'tenant-1');
   assert.deepEqual(connectorsUsed(definitions.studioReports.definition),
     [CONNECTORS.powerPlatformAdmin.name, CONNECTORS.storage.name].sort());
@@ -482,6 +486,28 @@ test('ensureFlows: as a user, grants nothing, creates each flow once, and update
   await ensureFlows(ctx);
   assert.match(text(), /was deleted\. Creating it again/);
   assert.equal(config.uploads.flowIds.feedback, 'flow-3');
+});
+
+test('ensureFlows: switching to reports mode turns the licensing flow off and keeps it', async () => {
+  const dv = fakeDataverse();
+  const { ui, text } = fakeUi();
+  const { ctx, config } = fakeCtx({ ui, fabric: fakeFabric().api, dataverse: () => dv.api });
+  config.dataSources.studioCredits = 'api';
+  config.uploads = { flowEnvironment: { url: 'https://org1.crm.dynamics.com', id: 'env-1', name: 'Default' } };
+  await ensureFlows(ctx);
+  signIn(dv, 'flow-1');
+  config.uploads.flowsConnected = { studio: 'flow-1' };
+
+  config.dataSources.studioCredits = 'reports';
+  await ensureFlows(ctx);
+  assert.deepEqual(dv.calls.slice(1), [`turnOffFlow ${STUDIO_FLOW_NAME}`, `createFlow ${STUDIO_REPORTS_FLOW_NAME}`]);
+  assert.equal(dv.flows.get('flow-1').statecode, 0);
+  assert.equal(config.uploads.flowIds?.studio, 'flow-1', 'kept, so switching back reuses it');
+  assert.equal(config.uploads.flowsConnected?.studio, undefined);
+  assert.match(text(), /Turned off Analytics Hub - Copilot Studio credits: .* replaces it/);
+
+  await ensureFlows(ctx);
+  assert.equal(dv.calls.filter((call) => call.startsWith('turnOffFlow')).length, 1, 'already off: nothing to do');
 });
 
 test('ensureFlows: a repair moves an app flow to the user identity, turning it off until OneLake is signed in to', async () => {
@@ -976,6 +1002,38 @@ test('ensureFlows: makes the two connections with their URLs, one sign-in link e
   await ensureFlows(ctx);
   assert.equal(conns.calls.length, calls, 'a flow that is on is left alone');
   assert.equal(pa.calls.filter((x) => x.startsWith('setConnections')).length, 1);
+});
+
+test('ensureFlows: the reports flow reuses an Admins V2 connection the user already signed in to', async () => {
+  const adminApi = `/providers/Microsoft.PowerApps/apis/${CONNECTORS.powerPlatformAdmin.api}`;
+  const existing = [
+    { name: 'admin-other', properties: { displayName: 'Someone else', apiId: adminApi, statuses: [{ status: 'Connected' }], createdBy: { id: 'user-2' } } },
+    { name: 'admin-mine', properties: { displayName: 'Mine', apiId: adminApi, statuses: [{ status: 'Connected' }], createdBy: { id: 'user-1' } } },
+  ];
+  const conns = fakeConnections({ signsIn: true, existing });
+  const { ui, text } = fakeUi({ answers: ['check'] });
+  const { ctx, config, dv, pa } = connectCtx({ ui, conns });
+  config.dataSources.studioCredits = 'reports';
+
+  await ensureFlows(ctx);
+  const id = /** @type {string} */ (config.uploads.flowIds?.studioReports);
+  const set = pa.calls.find((x) => x.startsWith(`setConnections ${id}`));
+  assert.match(String(set), new RegExp(`${CONNECTORS.powerPlatformAdmin.name}=admin-mine`), 'only one the user made');
+  assert.equal(dv.flows.get(id).statecode, 1);
+  assert.equal(config.uploads.flowsConnected?.studioReports, id);
+  assert.doesNotMatch(text(), /only Power Automate can sign in to/);
+  assert.ok(!conns.calls.includes('remove admin-mine'));
+});
+
+test('ensureFlows: without a signed-in Admins V2 connection the reports flow stays off and says how', async () => {
+  const conns = fakeConnections({ signsIn: true });
+  const { ui, text } = fakeUi({ answers: ['check'] });
+  const { ctx, config, dv } = connectCtx({ ui, conns });
+  config.dataSources.studioCredits = 'reports';
+
+  await ensureFlows(ctx);
+  assert.equal(dv.flows.get(/** @type {string} */ (config.uploads.flowIds?.studioReports)).statecode, 0);
+  assert.match(text(), /also needs Power Platform for Admins V2, which only Power Automate can sign in to/);
 });
 
 test('ensureFlows: disabled schedules leave flows off and do not touch connections', async () => {

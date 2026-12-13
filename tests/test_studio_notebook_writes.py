@@ -1101,6 +1101,13 @@ class Reader:
         rows = [tuple(v if v != "" else None for v in r) + (None,) * (len(header) - len(r)) for r in body]
         return Frame(self.spark, [Field(h, STRING) for h in header], rows)
 
+    def text(self, path, wholetext=False):
+        if self.options or not wholetext:
+            raise not_modelled(f"text() with options {self.options} and wholetext={wholetext}")
+        if path not in self.spark.files:
+            raise AnalysisError(f"[PATH_NOT_FOUND] {path}")
+        return SimpleNamespace(first=lambda: (self.spark.files[path],))
+
 
 class FakeSpark:
     def __init__(self):
@@ -1160,9 +1167,9 @@ class FakeSpark:
         prefix = path.rstrip("/") + "/"
         return any(p.startswith(prefix) for p in self.files)
 
-    def head(self, path, max_bytes=None):
-        value = self.files[path]
-        return value if max_bytes is None else value[:max_bytes]
+    def head(self, path, max_bytes=65536):
+        """notebookutils.fs.head() returns at most 64 KB, whatever max_bytes asks for."""
+        return self.files[path][:min(max_bytes, 65536)]
 
 
 class FakeDeltaTable:

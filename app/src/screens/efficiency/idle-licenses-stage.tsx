@@ -12,7 +12,7 @@ import { readNumber, readText, toSummaryRow } from "@/lib/summary-row";
 import { toDataTable } from "@/lib/to-data-table";
 import { SMALL } from "@/lib/type-scale";
 import { cn } from "@/lib/utils";
-import { licenseDormancy, licenseEstateSummary } from "@/queries/licensing";
+import { licenseDormancy, licenseEstateSummary, licenseMismatchReason } from "@/queries/licensing";
 
 export function IdleLicensesStage() {
     const { theme } = useThemeContext();
@@ -23,7 +23,9 @@ export function IdleLicensesStage() {
     const table = useMemo(() => result.data?.status === "success" ? toDataTable(result.data.table, dormancy.columnMetadata) : undefined,
         [result.data, dormancy.columnMetadata]);
     const unreconciled = readNumber(row, "[License Inventory Usable]") === 0;
-    const notices = [readText(row, "[License Evidence Notice]"), readText(row, "[Reclaim Cost Notice]")].filter(Boolean);
+    const evidenceNotice = readText(row, "[License Evidence Notice]");
+    const mismatchReason = unreconciled ? licenseMismatchReason(evidenceNotice) : undefined;
+    const notices = [mismatchReason ? undefined : evidenceNotice, readText(row, "[Reclaim Cost Notice]")].filter(Boolean);
     return (
         <Section id={stageAnchor("idle-licenses")} title="Idle licences"
             description="Review unused seats before buying more. Inactivity is a review signal, not a recommendation to remove a licence automatically.">
@@ -36,8 +38,10 @@ export function IdleLicensesStage() {
                     <KpiCard label="Average days since last activity" value={readNumber(row, "[Avg Days Since Last Active]")} format="whole" />
                 </div>}
             {unreconciled && <p role="status" className={cn(SMALL, "rounded-md bg-secondary p-300")}>
-                The licence roster does not match the activity identities. Idle seats cannot be identified reliably.
-                Review concealed identities and reconcile the roster before making licence decisions.
+                {mismatchReason ?? <>
+                    The licence roster does not match the activity identities. Idle seats cannot be identified reliably.
+                    Review concealed identities and reconcile the roster before making licence decisions.
+                </>}
             </p>}
             <div style={{ height: rowChartHeight(table?.rows.length ?? 5, { perRow: 40, chrome: 100 }) }}>
                 {result.data?.status === "error" ? <QueryError className="h-full" message={result.data.error.message} onRetry={result.refetch} />

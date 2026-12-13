@@ -607,7 +607,7 @@ test('run loads the history until a run has loaded it, then runs as usual', asyn
   config.fabric.pipelineId = 'pipe-1';
   const wait = { wait: true };
 
-  assert.deepEqual(await chooseLoad(ctx, wait), { wait: true, backfillDays: 30, first: true }, 'nothing has run yet');
+  assert.deepEqual(await chooseLoad(ctx, wait), { wait: true, backfillDays: 7, first: true }, 'nothing has run yet');
 
   config.firstRun = { jobId: 'job-9', status: 'Completed' };
   assert.deepEqual(await chooseLoad(ctx, wait), { wait: true });
@@ -626,7 +626,7 @@ test('run loads the history until a run has loaded it, then runs as usual', asyn
   fabric.activityRuns['job-9'].push(activity(REFRESH_ACTIVITY, 'Succeeded'));
   config.modules.agentEvaluator = true;
   config.agentEvaluator.environments = [{ url: 'https://org.crm.dynamics.com', access: true }];
-  assert.deepEqual(await chooseLoad(ctx, wait), { wait: true, backfillDays: 30, first: true }, 'the transcripts are missing');
+  assert.deepEqual(await chooseLoad(ctx, wait), { wait: true, backfillDays: 7, first: true }, 'the transcripts are missing');
   assert.deepEqual(await chooseLoad(ctx, { wait: true, backfillDays: 60 }), { wait: true, backfillDays: 60, first: true });
   fabric.activityRuns['job-9'].push(activity('Run_Agent_Evaluator_Transcripts', 'Succeeded'));
   assert.equal(await historyLoaded(ctx), true);
@@ -649,9 +649,9 @@ test("run starts the first load again when the last one didn't load the history"
 
   await runCommand(ctx, 'run', { wait: true });
   assert.match(fabric.calls[0], /"AuditMode":"backfill"/);
-  assert.match(fabric.calls[0], /"BackfillDays":30/);
-  assert.match(ui.text(), /Started the first load: 30 days of audit history/);
-  assert.match(ui.text(), /Estimate for 30 days of history, for an install with no tenant size set: 2 to 3 hours, in one run\./);
+  assert.match(fabric.calls[0], /"BackfillDays":7/);
+  assert.match(ui.text(), /Started the first load: 7 days of audit history/);
+  assert.match(ui.text(), /Estimate for 7 days of history, for an install with no tenant size set: about 1 hour, in one run\./);
   assert.equal(config.firstRun?.jobId, 'job-1');
   assert.equal(config.firstRun?.status, 'Incomplete', 'job-1 has no proof the history loaded');
 });
@@ -670,7 +670,7 @@ test("a first load whose job completed but whose audit load failed is recorded a
   assert.equal(result.status, 'Completed');
   assert.equal(result.ok, false);
   assert.equal(config.firstRun?.status, 'Incomplete');
-  assert.deepEqual(await chooseLoad(ctx, { wait: true }), { wait: true, backfillDays: 30, first: true }, 'the next run offers the first load again');
+  assert.deepEqual(await chooseLoad(ctx, { wait: true }), { wait: true, backfillDays: 7, first: true }, 'the next run offers the first load again');
 
   // Once a rerun of its failed loads succeeds, the same job proves the history loaded.
   fabric.activityRuns['job-1'] = [activity('Run_Audit_Log_Ingester', 'Succeeded'), activity('Run_Audit_Log_Processor', 'Succeeded')];
@@ -964,6 +964,7 @@ async function statusDuringFirstLoad(readManifest) {
   const ui = fakeUi();
   const { ctx, config } = fakeCtx({ fabric: fabric.api, oneLake, ui: ui.ui });
   config.fabric.pipelineId = 'pipe-1';
+  config.history.days = 30;
   config.firstRun = { jobId: 'job-1', status: 'NotStarted', startedAt: '2026-06-01T11:00:00.000Z' };
   await status(ctx);
   return { text: ui.text(), reads };
@@ -1050,7 +1051,7 @@ test('status and run agree on whether the history has loaded, whichever runs sta
   assert.equal(c.config.firstRun, undefined);
 
   for (const [label, s] of Object.entries({ A: a, 'A, not listed': unlisted, B: b, C: c })) {
-    assert.deepEqual(historyLines(s.text), ['Audit history', 'Asked for: 30 days', 'In the reports: run "valuelens-install check" to see the dates.'], label);
+    assert.deepEqual(historyLines(s.text), ['Audit history', 'Asked for: 7 days', 'In the reports: run "valuelens-install check" to see the dates.'], label);
     assert.doesNotMatch(s.text, /not the full history yet|To carry on|To load it/, label);
     assert.deepEqual(await chooseLoad(s.ctx, { wait: true }), { wait: true }, `${label}: run does the usual run too`);
   }
@@ -1087,7 +1088,7 @@ test("a load of history that a run going holds back is kept for later, unless it
 
   // The first load that's going is the load asked for: nothing waits.
   config.firstRun = { jobId: 'j-running', status: 'InProgress', startedAt: '2026-06-01T11:30:00.000Z' };
-  assert.equal((await runPipeline(ctx, { backfillDays: 30, wait: false, first: true })).started, false);
+  assert.equal((await runPipeline(ctx, { backfillDays: 7, wait: false, first: true })).started, false);
   assert.equal(pending(), undefined);
   assert.match(ui.text(), /Once it has finished, run "valuelens-install run" to start a new run\./);
 

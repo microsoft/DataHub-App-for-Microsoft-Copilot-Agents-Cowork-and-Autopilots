@@ -32,6 +32,7 @@ import {
     licenseCandidatesM365,
     licenseDemandSummary,
     licenseEstateSummary,
+    licenseMismatchReason,
     licensePriorityByOrg,
 } from "@/queries/licensing";
 
@@ -125,6 +126,7 @@ export function LicenseReadinessStage() {
     const evidenceNotice = readText(estateRow, "[License Evidence Notice]");
     // The roster doesn't join to the people using Copilot, so everyone reads as unlicensed.
     const unreconciled = readNumber(estateRow, "[License Inventory Usable]") === 0;
+    const mismatchReason = unreconciled ? licenseMismatchReason(evidenceNotice) : undefined;
 
     return (
         <Section
@@ -134,10 +136,16 @@ export function LicenseReadinessStage() {
         >
             {unreconciled && (
                 <p role="status" className={cn(SMALL, "max-w-[90ch] rounded-md bg-secondary px-300 py-200 text-foreground")}>
-                    Licenses don't match the people using Copilot, so everyone here counts as unlicensed and the list
-                    below may include people who already have a license. This is usually because Microsoft 365 reports
-                    hide user names: in the Microsoft 365 admin center, go to Settings &gt; Org settings &gt; Reports,
-                    untick "Display concealed user, group, and site names in all reports", then run the pipeline again.
+                    {mismatchReason ? (
+                        <>Licenses don't match the people using Copilot, so the list below may include people who already have a license. {mismatchReason}</>
+                    ) : (
+                        <>
+                            Licenses don't match the people using Copilot, so everyone here counts as unlicensed and the list
+                            below may include people who already have a license. This is usually because Microsoft 365 reports
+                            hide user names: in the Microsoft 365 admin center, go to Settings &gt; Org settings &gt; Reports,
+                            untick "Display concealed user, group, and site names in all reports", then run the pipeline again.
+                        </>
+                    )}
                 </p>
             )}
 
@@ -236,7 +244,7 @@ export function LicenseReadinessStage() {
                 />
             )}
 
-            {evidenceNotice && (
+            {evidenceNotice && !mismatchReason && (
                 <div className="flex flex-col gap-200">
                     {evidenceNotice && (
                         <p className="max-w-[90ch] text-[length:var(--text-300)] leading-300 text-muted-foreground">

@@ -14,7 +14,7 @@ import { estimateShort, firstLoadEstimate } from '../../estimate.js';
 import { rlsOn, rlsSettings } from '../../transform/access.js';
 import { buildAgentEvaluatorModel, buildConsumptionModel, buildModel, loadTemplateModel, PBISM } from '../../transform/model.js';
 import { connectionCreatedAnyway, deployModel, MODEL_UPDATE_NOTE, modelSignature, REFRESH_POLL_MS, settleReloads } from '../model.js';
-import { addMonths, OPTIONAL_PERMISSION_EFFECTS, OPTIONAL_PERMISSIONS, SECRET_LIFETIME_MONTHS } from '../identity.js';
+import { addMonths, ensureOwner, OPTIONAL_PERMISSION_EFFECTS, OPTIONAL_PERMISSIONS, SECRET_LIFETIME_MONTHS } from '../identity.js';
 import { addTrackedSecret, promoteSecret, removeRetired } from '../secrets.js';
 import { manifestVersion, writeTeamsPackage } from '../../azure/teams.js';
 import { askToPublishTeamsApp, checkCatalogAccess, publishTeamsApp, removeTeamsApp, signInForTeamsApp, TEAMS_APP_PENDING, teamsAppPlanRow } from './teams-catalog.js';
@@ -768,7 +768,7 @@ export async function planAzureConsumption(ctx, subs) {
       if (await ui.confirm('Try the preview Power Platform reports for Copilot Studio?', false)) studioDefault = 'reports';
     }
     ds.studioCredits = await ui.select('Where should Copilot Studio credits come from?', [
-      { name: 'New API: Power Platform reports (preview)', value: 'reports', description: 'Needs Power Automate Premium and a Global, Power Platform or Dynamics 365 administrator signed in to Power Platform for Admins V2. The existing licensing flow also runs.' },
+      { name: 'New API: Power Platform reports (preview)', value: 'reports', description: 'Needs Power Automate Premium and a Global, Power Platform or Dynamics 365 administrator signed in to Power Platform for Admins V2. Replaces the licensing flow.' },
       { name: 'Existing Power Platform licensing API', value: 'api', description: 'A daily Power Automate flow, signed in as you, saves them for the jobs. The first run loads about six months.' },
       { name: 'CSV exports', value: 'csv', description: `Drop the Power Platform admin center's Copilot Studio exports in the ${AZURE_LANDING_DIRS.studio} folder yourself.` },
       { name: 'Leave Copilot Studio out', value: 'skip' },
@@ -1509,6 +1509,7 @@ export function azurePlanReview(ctx, pre) {
   const transcripts = transcriptAccessReview(ctx.config);
   creates.push(...transcripts.creates);
   if (consumption && flowsWanted(ctx.config).includes('studio')) creates.push({ kind: 'Power Automate flow', name: 'Copilot Studio credits', isNew: !ctx.config.uploads.flowIds?.studio, detail: `Daily, signed in as you; saves to ${azureDropLabel(az)}. The installer helps you sign in to its connections, then turns it on.` });
+  if (consumption && flowsWanted(ctx.config).includes('studioReports')) creates.push({ kind: 'Power Automate flow', name: 'Copilot Studio usage reports (preview)', isNew: !ctx.config.uploads.flowIds?.studioReports, detail: `Daily, signed in as a Power Platform administrator; saves to ${azureDropLabel(az)}. The installer helps you sign in to its connections, then turns it on.` });
   if (flowsWanted(ctx.config).includes('agents')) creates.push({ kind: 'Power Automate flow', name: 'Agent inventory', isNew: !ctx.config.uploads.flowIds?.agents, detail: `Daily, signed in as an admin; saves to ${azureDropLabel(az, AZURE_LANDING_DIRS.argInventory)} for when Resource Graph returns no agents. The installer helps you sign in to its connections, then turns it on.` });
   /** @type {{ who: string, what: string, where: string, detail?: string }[]} */
   const consumptionGrants = [];
@@ -1636,7 +1637,7 @@ export async function confirmAzurePlan(ctx, pre) {
   if (azureWorkdayOn(config)) ui.info(`Workday:     CSV export, in ${azureDropLabel(az, AZURE_LANDING_DIRS.workday)}`);
   if (azureConsumptionOn(config)) {
     const ds = config.dataSources;
-    const studio = { api: 'Power Platform licensing API (daily flow)', reports: 'Power Platform reports preview and licensing fallback', csv: 'CSV exports', skip: 'Left out' }[ds.studioCredits] ?? ds.studioCredits;
+    const studio = { api: 'Power Platform licensing API (daily flow)', reports: 'Power Platform reports preview (daily flow)', csv: 'CSV exports', skip: 'Left out' }[ds.studioCredits] ?? ds.studioCredits;
     ui.info(`Studio:      ${studio}${ds.studioCredits === 'skip' ? '' : `, in ${azureDropLabel(az)}`}`);
     ui.info(`Copilot cost: ${ds.copilotCost === 'api' ? `Microsoft Graph Cost Management (beta; Cowork population and credits${config.consumption.coworkGroupIds?.length ? `, ${config.consumption.coworkGroupIds.length} fallback group${config.consumption.coworkGroupIds.length === 1 ? '' : 's'}` : ''})` : 'Left out'}`);
     ui.info(`Cowork:      ${ds.coworkCredits === 'csv' ? 'CSV export' : 'Left out'}`);
@@ -1950,6 +1951,7 @@ async function ensureAzureWebApp(ctx) {
     Object.assign(az.webApp, { created: true, clientId: app.appId, objectId: app.id });
     ui.ok(`Created app registration ${WEB_APP_NAME}`);
   }
+  if (az.webApp.created) await ensureOwner(ctx, app.id, WEB_APP_NAME);
   await api.graph.updateAzureWebApplication(app, { fqdn, clientId: /** @type {string} */ (az.webApp.clientId), ...registration });
   az.webApp.appIdUri = `api://${fqdn}/${az.webApp.clientId}`;
   let sp = az.webApp.servicePrincipalId ? await api.graph.findServicePrincipal(/** @type {string} */ (az.webApp.clientId)).catch(() => null) : null;
@@ -2016,6 +2018,7 @@ async function ensureSqlReader(ctx) {
     Object.assign(az.sqlReader, { clientId: app.appId, objectId: app.id, created: true });
     ui.ok(`Created app registration ${SQL_READER_NAME}`);
   }
+  if (az.sqlReader.created) await ensureOwner(ctx, app.id, SQL_READER_NAME);
   let sp = az.sqlReader.servicePrincipalId ? await api.graph.findServicePrincipal(/** @type {string} */ (az.sqlReader.clientId)).catch(() => null) : null;
   if (!sp) sp = await api.graph.createServicePrincipal(/** @type {string} */ (az.sqlReader.clientId));
   az.sqlReader.servicePrincipalId = sp.id;

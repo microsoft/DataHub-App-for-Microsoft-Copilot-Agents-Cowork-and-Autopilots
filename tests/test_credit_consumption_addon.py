@@ -48,6 +48,16 @@ class CreditConsumptionAddon(unittest.TestCase):
                     self.assertIn("ModelLabel(List.FirstN(ws, i))", text, (name, member))
                     self.assertNotIn("Text.Proper(Text.Combine(List.FirstN(ws, i)", text, (name, member))
 
+    def test_reconciliation_page_has_no_sample_data_wording(self):
+        # Real installs write only UsageEstimate and AzureActual rows; the page mustn't call them fictional.
+        for path, name in PBITS.items():
+            with zipfile.ZipFile(ROOT / path / ADDON / name) as archive:
+                for member in archive.namelist():
+                    if "azure-billing-reconciliation" in member:
+                        self.assertNotRegex(archive.read(member).decode("utf-8"), r"(?i)fictional|synthetic", member)
+                model = archive.read("DataModelSchema").decode("utf-16-le")
+                self.assertNotRegex(model, r"(?i)synthetic evidence", name)
+
     def test_fabric_sample_seeder_points_at_shared_sample(self):
         source = (ROOT / "fabric" / ADDON / "seed_sample_data.py").read_text(encoding="utf-8")
         self.assertIn('"..", "..", "samples", "consumption"', source)

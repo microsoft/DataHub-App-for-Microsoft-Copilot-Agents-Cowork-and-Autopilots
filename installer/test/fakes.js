@@ -96,7 +96,7 @@ export function fakeConnections(o = {}) {
     /** @param {string} env @param {string} api */
     list: async (env, api) => {
       calls.push(`list ${env} ${api}`);
-      return structuredClone(conns);
+      return structuredClone(conns.filter((x) => !x.properties?.apiId || x.properties.apiId.endsWith(`/${api}`)));
     },
     /** @param {string} _env @param {string} _api @param {string} id */
     get: async (_env, _api, id) => {
@@ -874,6 +874,10 @@ export function fakeAzureGraph() {
       const app = { id: `app-obj-${++n}`, appId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, displayName: name };
       applications.push(app);
       return app;
+    },
+    addOwner: async (/** @type {string} */ objectId, /** @type {string} */ userId) => {
+      const app = applications.find((a) => a.id === objectId);
+      if (app) app.owners = [...new Set([...(app.owners ?? []), userId])];
     },
     createServicePrincipal: async (/** @type {string} */ appId) => {
       calls.push(`createServicePrincipal ${appId}`);

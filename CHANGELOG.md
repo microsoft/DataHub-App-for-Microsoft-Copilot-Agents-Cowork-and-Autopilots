@@ -37,6 +37,99 @@ export, so those show blank or Not available.
 longer listed with the default data sources. They work as before; the installer never used them. If you
 run them from a copy you imported earlier, nothing changes.
 
+## 2026-12-13 — DataHub App installer 0.7.4
+
+**What changed since 0.7.3:** Copilot Studio usage reports now load. In 0.7.3 the flow saved the
+reports, but the Studio notebook failed on any real-sized report, so Studio credits stayed blank.
+The reports carry agent, feature and billing detail but no per-user detail; for Studio user views,
+upload the per-user export from the Power Platform admin center.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.4/install.ps1 | iex`,
+or open installer 0.7.4, and choose **Update**, then run the pipeline (or `rerun-failed`).
+
+**Notebooks**
+
+- **Copilot Studio usage reports load.** The Studio notebook read the saved reports with a call that
+  returns only the first 64 KB, so a real report failed with "Unterminated string" and Studio
+  credits stayed blank. It now reads the whole file.
+
+## 2026-12-13 — DataHub App installer 0.7.3
+
+**What changed since 0.7.2:** The Copilot Studio usage reports flow no longer fails when a report
+is ready at once, so Studio credits load. Reports mode leaves the old licensing flow off. You now
+own the app registrations the installer creates. The app's hours match between Assumptions and the
+Overview, and app text says DataHub App.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.3/install.ps1 | iex`,
+or open installer 0.7.3, and choose **Update**, so you get the fixed flow, app and models.
+
+**Installer**
+
+- **Copilot Studio usage reports flow skips the wait when the report is ready.** If Submit returns
+  Succeeded, the flow reads the reports straight away. Before, it polled with the file name, got
+  "operation not found" and failed, so no Studio credits loaded.
+- **Reports mode leaves the old licensing flow off.** With `studioCredits=reports`, the installer
+  no longer runs or turns on the deprecated licensing flow.
+- **Clearer next steps.** Flows whose connections are already signed in are no longer listed for
+  sign-in. The Admins V2 manual sign-in and sharing the app with viewers are spelled out.
+- **Start fresh.** A saved setup draft from another tenant no longer stops setup; you can start
+  fresh instead.
+- **You own the apps it creates.** The collector, Azure and SQL reader app registrations now list
+  the person who ran the installer as an owner, so they can manage them without an admin. An
+  update adds you to the ones an earlier version made.
+
+**Power BI**
+
+- **Billing reconciliation no longer mentions sample data.** The page dropped its always-blank
+  "Fictional evidence" card, and its note and subtitle now say estimates use list prices.
+
+**App**
+
+- **Assumptions hours match the Overview.** The Assumptions total now includes Cowork hours, which
+  are timed by their task categories, so it reads the same as the Overview's expert hours.
+- **Hidden pages explained.** With Viva Insights off, the app says why the A365 Core, Agent
+  Evaluation, Feedback and Cross-vendor pages are hidden.
+- **App text says DataHub App.** Old product names in app text now read DataHub App. Fabric item
+  names are unchanged, so existing installs keep working.
+
+## 2026-12-11 — DataHub App installer 0.7.2
+
+**What changed since 0.7.1:** New installs start with 7 days of audit history. Licence readiness no
+longer warns that licences don't match when some licences were removed. The app gets the Demo
+design pages and an A365 Core app model; the new preview pages are off by default.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.2/install.ps1 | iex`,
+or open installer 0.7.2, and choose **Update**, so you get the updated app and models.
+
+**Installer**
+
+- **7 days of audit history to start.** A new install now starts with 7 days of audit history instead of 30, for every
+  audit source (Management Activity API, Sentinel, Graph audit search) and on Azure. The history
+  question and the **Run** picker offer 7 days first, then 30, 90 and 180. Existing installs keep
+  their history.
+
+**App**
+
+- **No false "licences don't match" warning.** Readiness and Optimise compared everyone the audit
+  log ever saw with a licence against the people licensed today, so licences removed since, or
+  leavers, tripped the warning even when the data was fine. The check now passes when licences are
+  loaded, at least half of the licensed users are in the org data, and some activity matches a
+  licence. When it fails, the page says why (no licences, concealed names, or no matching activity).
+- **Licence flags read TRUE as well as Yes.** The Power BI template's licence history and org
+  licence status read only "Yes", but the licensed-users feed writes TRUE, so everyone showed as
+  unlicensed there.
+- **Demo design.** Question-led pages that lead with a headline and keep detail a click away, a
+  "How to read" overlay on each section, a line-of-sight guide and an Ask dock. Readiness gets an
+  expansion map in place of the habit and licence stage, and cost gets Chargeback, Forecast and
+  Cowork right-sizing stages.
+- **Optional and preview pages, off by default:** Business impact, which reads an optional process
+  model, and demo-only GitHub Copilot and cross-vendor spend mock-ups behind build flags.
+- **A365 Core preview:** an app model built on the A365 exports, with no Purview data. With
+  `modules.vivaUsage` on, the app names the Viva Insights data instead of the audit log.
+
 ## 2026-12-09 — DataHub App installer 0.7.1
 
 **What changed since 0.7.0:** Fixes for the flow connection sign-in links, and for the Copilot

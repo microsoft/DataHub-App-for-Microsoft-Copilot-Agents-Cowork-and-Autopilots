@@ -74,7 +74,8 @@ The Graph beta API isn't supported for production.
 ### Copilot Studio reports (preview)
 
 The Power Platform reports API is delegated-only, in public preview and unavailable in sovereign
-clouds. Keep the existing licensing flow and CSV exports as fallbacks. To create a separate
+clouds. It replaces the licensing flow, whose endpoints are deprecated: turn that flow off. CSV
+exports remain the fallback. To create a separate
 scheduled flow by hand:
 
 1. Follow [Microsoft's report-flow tutorial](https://learn.microsoft.com/power-platform/admin/programmability-tutorial-download-copilot-credit-usage-reports)
@@ -332,7 +333,7 @@ WEB=$(get webClientId); READER=$(get sqlReaderClientId); WS=$(get workspace); MI
 |---|---|
 | Sample data, not your tenant's | `put sampleData true` |
 | [Ask](../azure/README.md#ask) | `az provider register -n Microsoft.CognitiveServices --wait`, then `put askMode create` |
-| More history, before step 6 | `put auditHistoryDays 90` (30, 90 or 180 days) |
+| More history, before step 6 | `put auditHistoryDays 90` (7, 30, 90 or 180 days; default 7) |
 | Load time, in UTC (03:00 by default) | `put runSchedule '0 6 * * *'` |
 | Azure SQL's free offer, before step 1 | `put sqlUseFreeLimit true` |
 

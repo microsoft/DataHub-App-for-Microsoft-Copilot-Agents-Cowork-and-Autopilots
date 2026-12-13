@@ -40,7 +40,7 @@ describe("RightSizingStage", () => {
         state.error = "403 Forbidden";
         state.isLoading = false;
         view.rerender(<RightSizingStage />);
-        expect(screen.getByText("Consumption Central access required")).toBeTruthy();
+        expect(screen.getByText("Consumption data access required")).toBeTruthy();
         expect(screen.queryByRole("table")).toBeNull();
     });
 
