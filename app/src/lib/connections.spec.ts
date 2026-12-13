@@ -6,7 +6,7 @@
 //-----------------------------------------------------------------------
 
 import { describe, expect, it } from "vitest";
-import { availableDestinations } from "@/components/destinations";
+import { availableDestinations, hiddenPages } from "@/components/destinations";
 import { isConnectionConfigured, type ModelReferences } from "./connections";
 import { ALL_UNKNOWN, type SourceAvailability } from "./optional-sources";
 
@@ -84,5 +84,23 @@ describe("availableDestinations", () => {
         expect(availableDestinations(valuelensOnly, noRegistry).map((destination) => destination.id)).toContain(
             "governance",
         );
+    });
+});
+
+describe("hiddenPages", () => {
+    const valuelensOnly = { vl: { workspaceId: WORKSPACE, itemId: ITEM } };
+
+    it("says what turns on each page an install left out", () => {
+        const sources = { ...ALL_UNKNOWN, productFeedback: "notConfigured", m365Activity: "absent" } as const;
+        const hidden = hiddenPages(valuelensOnly, sources);
+        expect(hidden.map(({ id }) => id)).toEqual(["cross-vendor", "work-patterns", "agent-evaluation", "a365", "feedback"]);
+        expect(hidden.find(({ id }) => id === "a365")?.reason).toBe("Turn on A365 Core (Viva Insights exports) in the installer.");
+        expect(hidden.find(({ id }) => id === "feedback")?.reason).toBe("Turn on Product feedback in the installer.");
+        expect(hidden.find(({ id }) => id === "work-patterns")?.reason).toBe("Microsoft 365 activity is on but has no data yet.");
+    });
+
+    it("lists nothing that is shown, or still being checked", () => {
+        const all = { ...valuelensOnly, ae: { workspaceId: WORKSPACE, itemId: ITEM }, dh: { workspaceId: WORKSPACE, itemId: ITEM } };
+        expect(hiddenPages(all, { ...ALL_UNKNOWN, productFeedback: "checking" }).map(({ id }) => id)).toEqual(["cross-vendor"]);
     });
 });

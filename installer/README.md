@@ -907,7 +907,7 @@ members are the population.
 | Upload exports during the install | `install --data productFeedback=csv --csv feedback.csv` |
 | Create the product feedback email flow | `install --data productFeedback=flow --flow-environment https://contoso.crm.dynamics.com` |
 | Read Copilot Studio credits with the flow | `install --data studioCredits=api --flow-environment https://contoso.crm.dynamics.com` |
-| Read preview Studio reports and keep the licensing fallback | `install --data studioCredits=reports --flow-environment https://contoso.crm.dynamics.com` |
+| Read preview Studio reports instead of the licensing flow | `install --data studioCredits=reports --flow-environment https://contoso.crm.dynamics.com` |
 | Read aggregate Copilot Cost Management (Graph beta) | `install --data copilotCost=api` |
 | The same, with the Cowork groups to use when no spending policy can be read | `install --data copilotCost=api --cowork-groups <id>,<id>` (`none` clears them) |
 | Have the flows write as the app, with its secret in Key Vault | `install --flow-identity app` |

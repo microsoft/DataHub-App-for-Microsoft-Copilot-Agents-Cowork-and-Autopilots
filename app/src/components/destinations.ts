@@ -401,6 +401,46 @@ export function availableDestinations(models: ModelReferences, sources?: SourceA
     );
 }
 
+/** The installer module behind each page an install can leave out, as the installer names it. */
+const PAGE_MODULES: Partial<Record<DestinationId, string>> = {
+    a365: "A365 Core (Viva Insights exports)",
+    "agent-evaluation": "Agent Evaluator",
+    feedback: "Product feedback",
+    "cross-vendor": "the cross-vendor view",
+    "work-patterns": "Microsoft 365 activity",
+};
+
+export interface HiddenPage {
+    id: DestinationId;
+    label: string;
+    /** What would bring it back, in a sentence. */
+    reason: string;
+}
+
+/**
+ * The pages this install leaves out because an installer module is off or
+ * has no data yet, so the sidebar can say why they are missing. Build-time
+ * mock-ups aren't listed, and nothing is in the browser demo.
+ */
+export function hiddenPages(models: ModelReferences, sources?: SourceAvailability): HiddenPage[] {
+    if (runtimeConfig().demo) return [];
+    const shown = new Set(availableDestinations(models, sources).map(({ id }) => id));
+    return destinations.flatMap((destination) => {
+        const module = PAGE_MODULES[destination.id];
+        if (!module || shown.has(destination.id)) return [];
+        const reason = !valueLensOn() && readsValueLens(destination)
+            ? "Needs Copilot usage and licences."
+            : "source" in destination && sources?.[destination.source] === "absent"
+                ? `${capitalise(module)} is on but has no data yet.`
+                : `Turn on ${module} in the installer.`;
+        return [{ id: destination.id, label: destination.label, reason }];
+    });
+}
+
+function capitalise(text: string): string {
+    return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** The DOM id a stage's section carries, so a link can bring it into view. */
 export function stageAnchor(id: StageId): string {
     return `stage-${id}`;

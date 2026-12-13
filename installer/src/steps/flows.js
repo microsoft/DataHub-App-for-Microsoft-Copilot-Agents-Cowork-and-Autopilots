@@ -67,7 +67,8 @@ const flowsChosen = (config) => {
   const unreachable = azure && config.azure?.publicNetworkAccess === false && !azureDropsToSharePoint(config.azure);
   return [
     ...(!azure && config.dataSources.productFeedback === 'api' ? /** @type {const} */ (['feedback']) : []),
-    ...(['api', 'reports'].includes(config.dataSources.studioCredits) && (!azure || (!!config.modules.consumption && !sample)) ? /** @type {const} */ (['studio']) : []),
+    // Reports mode replaces the licensing flow, whose endpoints are deprecated, rather than keeping it as a fallback.
+    ...(config.dataSources.studioCredits === 'api' && (!azure || (!!config.modules.consumption && !sample)) ? /** @type {const} */ (['studio']) : []),
     ...(config.dataSources.studioCredits === 'reports' && (!azure || (!!config.modules.consumption && !sample)) ? /** @type {const} */ (['studioReports']) : []),
     ...(config.dataSources.resourceGraph === 'api' && config.resourceGraph?.agents !== false && !sample && !unreachable ? /** @type {const} */ (['agents']) : []),
   ];
@@ -232,7 +233,7 @@ export function flowDefinitions(config, tenantId) {
     },
     studioReports: {
       name: STUDIO_REPORTS_FLOW_NAME,
-      description: 'Saves Power Platform Copilot Credits preview reports alongside the existing licensing flow.',
+      description: `Saves Power Platform Copilot Credits preview reports to ${where} each day. Replaces the licensing flow. Created by the Analytics Hub installer.`,
       definition: nameByConnection(studioReportsFlowDefinition(t, schedule), t),
     },
     agents: {
@@ -265,6 +266,7 @@ const connectorLabel = (name, config) => {
 export async function ensureFlows(ctx) {
   const { ui, config, api } = ctx;
   const kinds = flowsWanted(config);
+  await turnOffLicensingFlow(ctx, kinds);
   if (!kinds.length) return;
   const up = config.uploads;
   if (flowIdentity(config) === 'app') {
@@ -327,6 +329,33 @@ export async function ensureFlows(ctx) {
   for (const kind of off) {
     ui.info(`To finish ${c.bold(FLOW_NAMES[kind])} in Power Automate:`);
     flowSteps(ctx, kind, link);
+  }
+}
+
+/**
+ * In reports mode, turns off the licensing flow an earlier install made, so it stops failing
+ * every day. It's kept, not deleted, so switching back to the licensing API reuses it.
+ * @param {Ctx} ctx
+ * @param {FlowKind[]} kinds  The flows wanted.
+ */
+async function turnOffLicensingFlow(ctx, kinds) {
+  const { ui, config, api } = ctx;
+  const up = config.uploads;
+  const id = up.flowIds?.studio;
+  if (config.dataSources.studioCredits !== 'reports' || kinds.includes('studio') || !id || !up.flowEnvironment) return;
+  try {
+    const dv = api.dataverse(up.flowEnvironment.url);
+    const existing = await dv.getFlow(id);
+    if (existing?.statecode === 1) {
+      await dv.turnOffFlow(id);
+      ui.ok(`Turned off ${existing.name}: ${STUDIO_REPORTS_FLOW_NAME} replaces it`);
+    }
+    if (up.flowsConnected?.studio) {
+      delete up.flowsConnected.studio;
+      ctx.save();
+    }
+  } catch (err) {
+    ui.warn(`Couldn't turn off ${STUDIO_FLOW_NAME} (${/** @type {Error} */ (err).message}). Turn it off in Power Automate: ${STUDIO_REPORTS_FLOW_NAME} replaces it.`);
   }
 }
 
@@ -566,6 +595,17 @@ export async function connectFlows(ctx) {
     const byName = new Map(existing.map((conn) => [conn.name, conn]));
     for (const conn of chosen.values()) byName.set(conn.name, conn);
     let waiting = false;
+    const admin = CONNECTORS.powerPlatformAdmin;
+    /** @type {import('../clients/connections.js').Connection | null | undefined} */
+    let adminConn;
+    // Only Power Automate can sign in to Admins V2, but one the user already signed in to can be reused.
+    const signedInAdmin = async () => {
+      if (adminConn === undefined) {
+        const mine = (await connections.list(env, admin.api).catch(() => [])).filter((conn) => isConnected(conn) && madeByMe(ctx, conn));
+        adminConn = mine[0] ?? null;
+      }
+      return adminConn;
+    };
     for (const kind of pending) {
       const id = /** @type {string} */ (up.flowIds?.[kind]);
       const flow = flows[kind];
@@ -580,7 +620,9 @@ export async function connectFlows(ctx) {
         const boundOk = typeof bound === 'string' && bound !== '' && (owned.has(ref) ? isConnected(byName.get(bound)) : true);
         if (boundOk) refs[ref] = current[ref];
         else if (conn && isConnected(conn)) refs[ref] = { connectionName: conn.name, source: 'Embedded', id: `/providers/Microsoft.PowerApps/apis/${WEBCONTENTS}`, tier: 'NotSpecified' };
-        else missing.push(ref);
+        else if (ref === admin.name && (await signedInAdmin())) {
+          refs[ref] = { connectionName: /** @type {any} */ (adminConn).name, source: 'Embedded', id: `/providers/Microsoft.PowerApps/apis/${admin.api}`, tier: 'NotSpecified' };
+        } else missing.push(ref);
       }
       if (missing.length) {
         const others = missing.filter((ref) => !owned.has(ref));
@@ -738,7 +780,7 @@ export function connectionSteps(config, kind) {
         : `${CONNECTORS.storage.label}: Base Resource URL ${ONELAKE_DFS}, Resource URI ${STORAGE_RESOURCE}. Sign in as someone with Contributor or higher on ${workspace}. Its actions end in "via OneLake".`) +
     (flowIdentity(config) === 'app' || azureDropsToSharePoint(config.azure) ? '' : orPick(CONNECTORS.storage.name));
   if (kind === 'feedback') return [`${CONNECTORS.outlook.label}: sign in as the mailbox the export is emailed to.`, storage];
-  if (kind === 'studioReports') return [`${CONNECTORS.powerPlatformAdmin.label}: sign in as a Global, Power Platform or Dynamics 365 administrator.`, storage];
+  if (kind === 'studioReports') return [`${CONNECTORS.powerPlatformAdmin.label}: only Power Automate can sign in to it. On "Submit Feature", add a new connection as a Global, Power Platform or Dynamics 365 administrator, then pick it on the other Admins V2 actions. Once you have one, "${commandLine('update')}" reuses it.`, storage];
   const ppApi = `${CONNECTORS.entra.label}: Base Resource URL and Resource URI ${PPAPI}.`;
   const ppActions = `Its actions end in "via Power Platform API".${orPick(CONNECTORS.entra.name)}`;
   if (kind === 'agents') {

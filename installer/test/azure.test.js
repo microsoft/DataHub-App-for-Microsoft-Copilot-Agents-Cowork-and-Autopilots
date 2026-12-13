@@ -106,7 +106,7 @@ test('Azure plan identifies both selected preview credit sources', async () => {
   config.dataSources.studioCredits = 'reports';
   config.dataSources.copilotCost = 'api';
   assert.equal(await confirmAzurePlan(ctx), true);
-  assert.match(ui.text(), /Studio: +Power Platform reports preview and licensing fallback/);
+  assert.match(ui.text(), /Studio: +Power Platform reports preview \(daily flow\)/);
   assert.match(ui.text(), /Copilot cost: Microsoft Graph Cost Management \(beta; Cowork population and credits\)/);
   config.consumption.coworkGroupIds = ['00000000-0000-0000-0000-0000000000a1'];
   assert.equal(await confirmAzurePlan(ctx), true);

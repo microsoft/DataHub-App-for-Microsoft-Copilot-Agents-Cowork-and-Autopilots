@@ -102,11 +102,19 @@ export function pendingChanges(rows: readonly TaskTimeRow[]): TaskTimeChange[] {
         .map((row) => ({ task: row.task, time: sameTaskTime(row.shown, row.research) ? null : row.shown }));
 }
 
-/** Hours at Typical effort across the activity, with the research times and with the times shown. */
-export function typicalHours(rows: readonly TaskTimeRow[]): { research?: number; shown?: number } {
-    let research = 0;
-    let shown = 0;
-    let any = false;
+/**
+ * Hours at Typical effort across the activity, with the research times and
+ * with the times shown. `untimed` (mainly Cowork's hours, which no task time
+ * drives) is added to both so the total matches the Overview's.
+ */
+export function typicalHours(
+    rows: readonly TaskTimeRow[],
+    untimed?: number,
+): { research?: number; shown?: number } {
+    const extra = untimed !== undefined && Number.isFinite(untimed) && untimed > 0 ? untimed : 0;
+    let research = extra;
+    let shown = extra;
+    let any = extra > 0;
     for (const row of rows) {
         if (row.hoursPerMinute === undefined) continue;
         any = true;

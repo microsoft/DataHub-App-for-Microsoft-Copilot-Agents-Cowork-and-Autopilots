@@ -142,7 +142,7 @@ export const DATA_SOURCES = [
     modeLabels: { api: 'Existing licensing API (Power Automate)', reports: 'New API: Power Platform reports (preview)', csv: 'Upload CSV only' },
     hints: {
       api: 'A daily Power Automate flow reads the licensing API. Needs Power Automate Premium for whoever signs in to the flow; you sign in to its connections once. Exports are optional and win for the months they cover.',
-      reports: 'Preview; requires Power Automate Premium and a Global, Power Platform or Dynamics 365 administrator to sign in to Power Platform for Admins V2. The existing licensing flow also runs; exports take precedence.',
+      reports: 'Preview; requires Power Automate Premium and a Global, Power Platform or Dynamics 365 administrator to sign in to Power Platform for Admins V2. It replaces the licensing flow; exports take precedence.',
       csv: 'Upload the exports each month. No flow.',
     },
     export: {

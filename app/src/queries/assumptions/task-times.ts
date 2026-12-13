@@ -276,3 +276,34 @@ export function taskHoursPerMinute() {
     );
     return { connection, query };
 }
+
+export const UNTIMED_HOURS = "Untimed Hours";
+
+/**
+ * Typical-effort hours in `[Expert Equivalent Hours]` that no task time
+ * drives, mainly Cowork's, timed by its task categories. Added to the
+ * per-task hours, the page's total matches the Overview's.
+ */
+export function untimedHours() {
+    const query = [
+        "EVALUATE",
+        "ROW(",
+        `    ${daxString(UNTIMED_HOURS)},`,
+        "    CALCULATE(",
+        "        [Expert Equivalent Hours]",
+        "            - CALCULATE(",
+        "                [Human Equivalent Hours (Behaviour Basis)],",
+        `                KEEPFILTERS(${quoteTable(MEASURE_TABLE)}[Agent Filter (Normalized)] <> "Cowork")`,
+        "            ),",
+        "        'Effort Scenario'[Scenario] = \"Typical\"",
+        "    )",
+        ")",
+    ].join("\n");
+    return { connection, query };
+}
+
+/** The untimed hours, or undefined when the model returns none. */
+export function readUntimedHours(table: QueryTable): number | undefined {
+    const row = toRecords(table)[0];
+    return row ? readNumber(row, `[${UNTIMED_HOURS}]`) : undefined;
+}

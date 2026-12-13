@@ -74,7 +74,12 @@ export function setupRecovery(err, config) {
   return { section, label, code: codes || undefined };
 }
 
-/** @param {Ctx} ctx */
+/**
+ * Loads the saved setup draft into the config. False when the install record changed after it was
+ * saved; 'other-tenant' when it was saved in another tenant.
+ * @param {Ctx} ctx
+ * @returns {boolean | 'other-tenant'}
+ */
 export function restoreSetupDraft(ctx) {
   const file = draftFile(ctx.file);
   if (!existsSync(file)) return true;
@@ -84,7 +89,7 @@ export function restoreSetupDraft(ctx) {
     removeFile(file);
     return true;
   }
-  if (config.tenantId && config.tenantId !== ctx.user.tenantId) throw new Error('The saved setup draft belongs to a different tenant. Sign in to that tenant to resume it.');
+  if (config.tenantId && config.tenantId !== ctx.user.tenantId) return 'other-tenant';
   if (config.setup?.baseRevision !== recordRevision(ctx.file)) return false;
   replaceConfig(ctx.config, config);
   ctx.runFirstLoad = config.setup?.runFirstLoad;
@@ -189,7 +194,19 @@ async function refreshRegions(ctx) {
  * @param {Ctx} ctx
  */
 export async function reviewSetup(ctx) {
-  if (!restoreSetupDraft(ctx)) {
+  let restored = restoreSetupDraft(ctx);
+  if (restored === 'other-tenant') {
+    ctx.ui.heading('Setup draft from another tenant');
+    const choice = await ctx.ui.select('The saved setup draft belongs to a different tenant. Start fresh here?', [
+      { name: 'Start fresh: set the draft aside, renamed with the date and time', value: 'fresh' },
+      { name: 'Stop, and sign in to that tenant to resume it', value: 'stop' },
+    ], 'fresh');
+    if (choice === 'stop') throw new Error('The saved setup draft belongs to a different tenant. Sign in to that tenant to resume it.');
+    const archived = archiveConfig(draftFile(ctx.file));
+    ctx.ui.ok(`Set the other tenant's draft aside as ${archived}`);
+    restored = restoreSetupDraft(ctx);
+  }
+  if (!restored) {
     ctx.ui.heading('Setup draft conflict');
     const choice = await ctx.ui.select('The install record changed after this draft was saved. Keep the newer deployed IDs and archive the older draft?', [
       { name: 'Use the latest install record and archive the older draft', value: 'record' },
