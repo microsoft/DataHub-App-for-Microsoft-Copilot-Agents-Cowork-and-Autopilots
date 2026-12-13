@@ -321,7 +321,7 @@ export const NOTEBOOKS = [
     displayName: 'AnalyticsHub_Load_Status',
     module: 'core',
     credentials: false,
-    parameters: ['PIPELINE_RUN_ID', 'PIPELINE_TRIGGER_TIME'],
+    parameters: ['PIPELINE_RUN_ID', 'PIPELINE_TRIGGER_TIME', 'SEMANTIC_MODEL_ID'],
     placeholder: null,
     patches: [{
       find: "    for rule in rules:\n        hits = [item for item, status in seen if status in rule['statuses']]",

@@ -6,7 +6,7 @@
 //-----------------------------------------------------------------------
 
 import { describe, expect, it } from "vitest";
-import { formatKpi } from "./format-kpi";
+import { formatKpi, spendFormat } from "./format-kpi";
 
 describe("formatKpi", () => {
     it("keeps BLANK distinct from zero", () => {
@@ -48,6 +48,13 @@ describe("formatKpi", () => {
         expect(formatKpi(0.005, "money", { prefix: "$" })).toBe("$0.01");
         expect(formatKpi(0, "money", { prefix: "$" })).toBe("$0.00");
         expect(formatKpi(0.0003, "currency", { prefix: "$" })).toBe("$0");
+    });
+
+    it("shows cents on a spend under one unit, so it never reads as free", () => {
+        expect(formatKpi(0.38, spendFormat(0.38), { prefix: "$" })).toBe("$0.38");
+        expect(formatKpi(22.4, spendFormat(22.4), { prefix: "$" })).toBe("$22");
+        expect(spendFormat(0)).toBe("currency");
+        expect(spendFormat(undefined)).toBe("currency");
     });
 
     it("shows how many times one figure covers another, to one decimal", () => {

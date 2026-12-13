@@ -176,6 +176,22 @@ describe("adoption trend heatmap at scale", () => {
         expect(labels.map((label) => label.text)).toContain("12.3K");
         expect(labels.map((label) => label.text)).toContain("950");
     });
+
+    it.each([
+        { metric: "activeUsers" as const, field: "[Active Users]", values: [2, 3, 4] },
+        { metric: "sessions" as const, field: "[Sessions Per User]", values: [1, 1.1, 1.2] },
+    ])("labels each $metric legend tick once, never a rounded repeat", async ({ metric, field, values }) => {
+        const { vegaLiteSpec, columnMetadata } = trendHeatmap({ metric });
+        const spec = applyTrendHeatmapTheme(vegaLiteSpec, colors);
+        const small = rows.map((row, index) => ({ ...row, [field]: values[index % values.length] }));
+        const ticks = (await renderRects(spec, small, columnMetadata, "value", "text", "legend-label")) as unknown as {
+            text: string;
+        }[];
+        const texts = ticks.map((tick) => tick.text);
+
+        expect(texts.length).toBeGreaterThan(1);
+        expect(new Set(texts).size).toBe(texts.length);
+    });
 });
 
 describe("activation by organization renders", () => {

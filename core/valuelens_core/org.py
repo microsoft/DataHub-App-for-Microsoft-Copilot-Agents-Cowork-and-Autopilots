@@ -86,6 +86,12 @@ def _canonical_org_row(user):
             raise ValueError('Org attribute must be scalar.')
         return str(value)
 
+    def text(value):
+        # Entra values can carry stray spaces (" Human Resources"), which would split one team in two.
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
+
     if not isinstance(user, dict):
         raise ValueError('Org data item is not an object.')
     norm = _normalise_identity(user.get('userPrincipalName'))
@@ -99,18 +105,18 @@ def _canonical_org_row(user):
         manager_upn = manager.get('userPrincipalName', '') or ''
     row = {
         'PersonId':         user.get('userPrincipalName'),
-        'displayName':      user.get('displayName'),
-        'Organization':     user.get('department'),
-        'JobTitle':         user.get('jobTitle'),
-        'companyName':      user.get('companyName'),
-        'officeLocation':   user.get('officeLocation'),
-        'city':             user.get('city'),
-        'country':          user.get('country'),
+        'displayName':      text(user.get('displayName')),
+        'Organization':     text(user.get('department')),
+        'JobTitle':         text(user.get('jobTitle')),
+        'companyName':      text(user.get('companyName')),
+        'officeLocation':   text(user.get('officeLocation')),
+        'city':             text(user.get('city')),
+        'country':          text(user.get('country')),
         'accountEnabled':   str(user.get('accountEnabled', '')),
         'managerUPN':       manager_upn,
     }
     for field in ('usageLocation', 'state', 'employeeType', 'employeeHireDate', 'userType'):
-        row[field] = scalar(user.get(field))
+        row[field] = text(scalar(user.get(field)))
     for parent, fields in (
         ('employeeOrgData', ('costCenter', 'division')),
         ('onPremisesExtensionAttributes', tuple(f'extensionAttribute{i}' for i in range(1, 16))),
@@ -121,7 +127,7 @@ def _canonical_org_row(user):
         if not isinstance(nested, dict):
             raise ValueError(f'Org data has a non-object {parent} payload.')
         for field in fields:
-            row[field] = scalar(nested.get(field))
+            row[field] = text(scalar(nested.get(field)))
     return row
 
 

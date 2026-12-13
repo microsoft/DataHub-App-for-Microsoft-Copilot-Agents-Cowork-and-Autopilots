@@ -10,8 +10,19 @@ import { firstHeadline, type Headline, leaderHeadline, MIN_PEOPLE, shareText, to
 /** "What goes to Cowork": the Task Breakdown with the most graded sessions. */
 export const COWORK_TASK_HEADLINE = leaderHeadline({ label: "Task", value: "Sessions", of: "graded sessions" });
 
-/** "Model usage": the model behind the most sessions, across its cost tiers. */
-export const MODEL_USAGE_HEADLINE = leaderHeadline({ label: "Model", value: "Sessions", of: "sessions with a logged model" });
+const modelLeader = leaderHeadline({ label: "Model", value: "Sessions", of: "sessions with a logged model" });
+const NOT_LOGGED = /no model logged|model not logged/i;
+
+/**
+ * "Model usage": the model behind the most sessions, across its cost tiers.
+ * The chart keeps the not-logged bar so the gap stays visible, but it is not
+ * a model, so the headline ranks logged models only.
+ */
+export const MODEL_USAGE_HEADLINE: Headline = (table) => {
+    const modelAt = table.columns.findIndex((column) => column.name === "Model");
+    if (modelAt < 0) return undefined;
+    return modelLeader({ ...table, rows: table.rows.filter((row) => !NOT_LOGGED.test(String(row[modelAt] ?? ""))) });
+};
 
 const GOOD_MATCH = "Good match";
 

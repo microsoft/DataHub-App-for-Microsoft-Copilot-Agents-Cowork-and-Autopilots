@@ -79,6 +79,8 @@ test('pipeline: the status step runs last, whatever happened before it', () => {
   assert.deepEqual(status.dependsOn.map((/** @type {any} */ d) => d.activity).sort(), leaves.map((/** @type {any} */ a) => a.name).sort());
   for (const d of status.dependsOn) assert.deepEqual(d.dependencyConditions, ['Completed', 'Skipped']);
   assert.match(status.typeProperties.parameters.PIPELINE_RUN_ID.value.value, /pipeline\(\)\.RunId/);
+  assert.deepEqual(status.typeProperties.parameters.SEMANTIC_MODEL_ID, { value: 'model-1', type: 'string' }, 'refreshes the Load Log table it just wrote');
+  assert.equal(findActivity(build({ semanticModelId: undefined }).properties.activities, STATUS_ACTIVITY).typeProperties.parameters.SEMANTIC_MODEL_ID, undefined);
 
   const { loadStatus: _, ...without } = ids;
   const old = buildPipeline(template, { workspaceId: WS, notebookIds: without, modules });
@@ -89,7 +91,7 @@ test('the status notebook is a core notebook that gets the labels and reasons', 
   const nb = NOTEBOOKS.find((n) => n.key === 'loadStatus');
   assert.ok(nb);
   assert.equal(nb.module, 'core');
-  assert.deepEqual(nb.parameters, ['PIPELINE_RUN_ID', 'PIPELINE_TRIGGER_TIME']);
+  assert.deepEqual(nb.parameters, ['PIPELINE_RUN_ID', 'PIPELINE_TRIGGER_TIME', 'SEMANTIC_MODEL_ID']);
   const { ctx } = fakeCtx({ fabric: fakeFabric().api });
   const settings = notebookSettings(ctx, nb);
   assert.equal(settings.values?.STATUS_JSON, statusConfigJson());

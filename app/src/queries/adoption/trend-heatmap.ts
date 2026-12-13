@@ -141,6 +141,9 @@ export function trendHeatmap(params?: TrendHeatmapParams) {
             .replaceAll("__TITLE__", metric.title)
             .replaceAll("__FORMAT__", metric.format),
     ) as VisualizationSpec;
+    // Without a minimum step, a nice scale puts ticks between whole numbers that round to repeats ("2 3 3 4 4").
+    const decimals = Number(/\.(\d)f$/.exec(metric.format)?.[1] ?? 0);
+    (vegaLiteSpec as unknown as MutableHeatmapSpec).layer[0].encoding.color.legend.tickMinStep = 10 ** -decimals;
 
     return { connection, query, columnMetadata, vegaLiteSpec };
 }
@@ -162,7 +165,7 @@ export function applyTrendHeatmapTheme(
 
 interface MutableHeatmapSpec {
     layer: [
-        { encoding: { color: { field: string; scale?: Record<string, unknown> } } },
+        { encoding: { color: { field: string; scale?: Record<string, unknown>; legend: Record<string, unknown> } } },
         { encoding: { color?: unknown } },
     ];
 }
