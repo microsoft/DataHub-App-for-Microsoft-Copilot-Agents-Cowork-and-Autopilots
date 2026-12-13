@@ -30,6 +30,14 @@ Deployment instructions do **not** live here. They live in the READMEs:
   sign-in. The Admins V2 manual sign-in and sharing the app with viewers are spelled out.
 - **Start fresh.** A saved setup draft from another tenant no longer stops setup; you can start
   fresh instead.
+- **You own the apps it creates.** The collector, Azure and SQL reader app registrations now list
+  the person who ran the installer as an owner, so they can manage them without an admin. An
+  update adds you to the ones an earlier version made.
+
+**Power BI**
+
+- **Billing reconciliation no longer mentions sample data.** The page dropped its always-blank
+  "Fictional evidence" card, and its note and subtitle now say estimates use list prices.
 
 **App**
 
