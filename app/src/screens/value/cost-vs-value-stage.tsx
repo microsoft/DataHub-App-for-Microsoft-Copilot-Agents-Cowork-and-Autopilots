@@ -24,7 +24,7 @@ import { SCENARIOS, useValueAssumptions } from "@/hooks/value-assumptions.contex
 import { gridHeight, rowChartHeight } from "@/lib/chart-height";
 import { formatDateRange } from "@/lib/filters";
 import { currencyPrefix, currencySymbol, DEFAULT_CURRENCY } from "@/lib/currency";
-import { formatKpi } from "@/lib/format-kpi";
+import { formatKpi, spendFormat } from "@/lib/format-kpi";
 import { formatFreshnessDate } from "@/lib/freshness";
 import { columnHeat, heatRenderer } from "@/lib/heat";
 import { runtimeConfig } from "@/lib/runtime-config";
@@ -628,13 +628,13 @@ export function CostVsValueStage() {
                                 <KpiCard
                                     label="Cost"
                                     value={comparison.cost}
-                                    format="currency"
+                                    format={spendFormat(comparison.cost)}
                                     prefix={prefix}
                                     detail={
                                         <div className="flex flex-col gap-100">
-                                            <KpiStat label="Licences" value={costs.licences} format="currency" prefix={prefix} />
+                                            <KpiStat label="Licences" value={costs.licences} format={spendFormat(costs.licences)} prefix={prefix} />
                                             {counted && (
-                                                <KpiStat label="Credits" value={comparison.credits} format="currency" prefix={prefix} />
+                                                <KpiStat label="Credits" value={comparison.credits} format={spendFormat(comparison.credits)} prefix={prefix} />
                                             )}
                                         </div>
                                     }

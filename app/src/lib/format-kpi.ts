@@ -57,6 +57,14 @@ const formatters: Record<KpiFormat, Intl.NumberFormat> = {
 };
 
 /**
+ * Whole currency for a spend, or cents when a real spend is under one unit,
+ * which whole currency would round to 0 and show as free.
+ */
+export function spendFormat(value: number | undefined): KpiFormat {
+    return value !== undefined && value > 0 && value < 1 ? "money" : "currency";
+}
+
+/**
  * Formats a figure for display, or returns an em dash when the model returned
  * BLANK. A missing figure must never be shown as a zero — the two mean very
  * different things in this report.

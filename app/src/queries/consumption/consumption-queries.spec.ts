@@ -193,6 +193,14 @@ describe("consumption spec field references", () => {
             expect(source.query).toMatch(/EVALUATE\s+VAR WindowDays = \[Studio Period Days\]/);
         }
     });
+
+    it("averages each week's active users over the Cowork period, not every user on the date filter", () => {
+        const { query } = coworkCreditsSummary();
+        expect(query).toMatch(/"Weekly Active Users",\s*\[ValueLens Avg Weekly Active Users\]/);
+        expect(query).toMatch(/AVERAGEX\(VALUES\('CreditsWeekly'\[Weeks Ago\]\), \[Weekly Active Users\]\)/);
+        expect(query).toMatch(/'CreditsWeekly'\[Weeks Ago\] < Wks/);
+        expect(query).toContain("REMOVEFILTERS('Date')");
+    });
 });
 
 describe("consumption slicers", () => {

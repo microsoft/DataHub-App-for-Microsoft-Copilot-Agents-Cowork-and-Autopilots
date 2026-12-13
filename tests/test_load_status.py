@@ -199,6 +199,64 @@ class LoadStatusTests(unittest.TestCase):
         self.assertEqual(s["window"]("", now)[0], datetime(2026, 5, 30, 11, 0, tzinfo=timezone.utc))
         self.assertIsNone(s["parse_time"]("not a time"))
 
+    def test_load_log_table_is_refreshed_after_writing_and_never_fails_the_run(self):
+        import ast
+        from types import SimpleNamespace
+        _, code = cells()
+        self.assertIn("refresh_load_log(workspace_id)", code[2])
+        self.assertIn("LOAD_LOG_TABLE = 'Load Log'", (INSTALLER / "src" / "transform" / "load-log.js").read_text(encoding="utf-8"))
+        tree = ast.parse(code[2])
+        keep = [n for n in tree.body if isinstance(n, ast.FunctionDef)
+                or (isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and n.targets[0].id.isupper()
+                    and n.targets[0].id not in ("STATUS", "NOW", "SCHEMA", "FAILED_LOADS", "SUMMARY"))]
+        calls = []
+
+        class Resp:
+            def __init__(self, status, body=None, headers=None):
+                self.status_code, self._body, self.headers, self.text = status, body or {}, headers or {}, ""
+
+            def json(self):
+                return self._body
+
+            def raise_for_status(self):
+                if self.status_code >= 400:
+                    raise RuntimeError(self.status_code)
+
+        def get(url, **_):
+            calls.append(("GET", url, None))
+            if url.endswith("/lakehouses/lh"):
+                return Resp(200, {"properties": {"sqlEndpointProperties": {"id": "sql"}}})
+            return Resp(200, {"status": "Completed"})
+
+        def post(url, json=None, **_):
+            calls.append(("POST", url, json))
+            return Resp(202 if url.endswith("/refreshes") else 200, headers={"Location": url + "/r1"})
+
+        def run(model_id, post_fn=post):
+            calls.clear()
+            s = namespace()
+            s.update(SEMANTIC_MODEL_ID=model_id, requests=SimpleNamespace(get=get, post=post_fn),
+                     time=SimpleNamespace(time=lambda: 0, sleep=lambda _: None),
+                     notebookutils=SimpleNamespace(credentials=SimpleNamespace(getToken=lambda _: "t"),
+                                                   runtime=SimpleNamespace(context={"defaultLakehouseId": "lh"})))
+            exec(compile(ast.Module(body=keep, type_ignores=[]), str(NOTEBOOK), "exec"), s)
+            s["refresh_load_log"]("ws")
+            return calls
+
+        model = "11111111-2222-3333-4444-555555555555"
+        sent = run(model)
+        self.assertEqual([c[0] for c in sent[:2]], ["GET", "POST"])
+        self.assertTrue(sent[1][1].endswith("/sqlEndpoints/sql/refreshMetadata"), "syncs the SQL endpoint first")
+        refresh = next(c for c in sent if c[1].endswith(f"/datasets/{model}/refreshes"))
+        self.assertEqual(refresh[2]["objects"], [{"table": "Load Log"}])
+        self.assertFalse(refresh[2]["applyRefreshPolicy"])
+        self.assertTrue(sent[-1][1].endswith("/refreshes/r1"))
+        self.assertEqual(run(""), [], "no model, no refresh")
+
+        def broken(url, **_):
+            raise ConnectionError("down")
+        run(model, broken)  # prints, never raises
+
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_labels_and_reasons_match_the_installer(self):
         script = "import('./src/loads.js').then(m => process.stdout.write(m.statusConfigJson()))"

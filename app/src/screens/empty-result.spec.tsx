@@ -65,13 +65,14 @@ const RANKED = [
 ];
 
 /** The app's client on Azure: the SDK's JSON protocol through the same-origin API, where only `fetch` is answered here. */
-function azure(): string[] {
+function azure(answer: (query: string) => unknown = () => NO_ROWS): string[] {
     const sent: string[] = [];
     vi.stubGlobal(
         "fetch",
         vi.fn(async (_url: string, init: RequestInit) => {
-            sent.push((JSON.parse(String(init.body)) as { query: string }).query);
-            return new Response(JSON.stringify(NO_ROWS), { status: 200, headers: { "content-type": "application/json" } });
+            const { query } = JSON.parse(String(init.body)) as { query: string };
+            sent.push(query);
+            return new Response(JSON.stringify(answer(query)), { status: 200, headers: { "content-type": "application/json" } });
         }),
     );
     state.client = new FabricClient({
@@ -166,6 +167,21 @@ describe("A ranked chart whose query has no rows", () => {
             await expectEmptyState(empty);
             expect(sent).toContain(ranked.query);
         });
+    });
+
+    it("Adoption: Trend heatmap says there is nothing to plot when every week's value is blank", async () => {
+        const { query, columnMetadata } = trendHeatmap();
+        const [org, week, ...values] = Object.keys(columnMetadata);
+        const blank = ["Sales", "HR"].map((name) => ({
+            [org]: name,
+            [week]: "2026-05-04T00:00:00",
+            ...Object.fromEntries(values.map((value) => [value, null])),
+        }));
+        azure((sent) => (sent === query ? { results: [{ tables: [{ rows: blank }] }] } : NO_ROWS));
+
+        render(page(TrendHeatmapStage));
+
+        await expectEmptyState("Nothing to plot");
     });
 
     describe("on Fabric, where the answer keeps its columns", () => {

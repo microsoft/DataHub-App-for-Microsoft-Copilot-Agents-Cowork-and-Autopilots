@@ -81,6 +81,16 @@ def test_graph_rejects_malformed_org_attributes(payload):
             build([user] if build is org.build_snapshot else user)
 
 
+def test_graph_trims_padded_values_so_groups_do_not_split():
+    user = {"userPrincipalName": "person@example.invalid", "department": " Human Resources",
+            "country": "Canada ", "city": "   ", "employeeType": " Permanent",
+            "employeeOrgData": {"division": " Services "}}
+    for build in (org._canonical_org_row, graph()["_canonical_org_row"]):
+        row = build(user)
+        assert row["Organization"] == "Human Resources" and row["country"] == "Canada"
+        assert row["city"] is None and row["employeeType"] == "Permanent" and row["division"] == "Services"
+
+
 def test_graph_conflicting_extra_attributes_and_empty_snapshots_are_safe():
     first = {"userPrincipalName": "person@example.invalid", "employeeOrgData": {"costCenter": "A"}}
     with pytest.raises(ValueError, match="Conflicting"):

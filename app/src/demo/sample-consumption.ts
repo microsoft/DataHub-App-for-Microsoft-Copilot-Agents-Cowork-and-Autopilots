@@ -125,7 +125,7 @@ export function sampleConsumptionRows(query: string, columns: readonly string[])
         const allowance = (values: typeof cowork) => sum(groups(values, row => `${row.SpendingPolicyId}|${row.MetricDate.slice(0, 7)}`),
             ([, rows]) => number(rows[0], "User limit"));
         return output({ ...note, "Period Label": `${cwFirst} - ${weekDates.at(-1)}`, "Credits Used": cw, "Consuming Users": byUser.length,
-            "Weekly Active Users": unique(cowork.filter(row => row.MetricDate === [...cowork.map(row => row.MetricDate)].sort().at(-1)), row => row.PersonId),
+            "Weekly Active Users": ratio(sum(groups(cowork, row => row.MetricDate), ([, rows]) => unique(rows, row => row.PersonId)), groups(cowork, row => row.MetricDate).length),
             "Avg Credits Per User": ratio(cw, byUser.length), "Allowance Used": ratio(cw, sum(byUser, ([, values]) => allowance(values))),
             "Users Over Limit": ratio(byUser.filter(([, values]) => sum(values, credits) > allowance(values)).length, byUser.length),
             Policies: unique(cowork, row => row.SpendingPolicyId), "Total Cost": cwCost, "Prepaid Cost": prepaid * prepaidRate,
