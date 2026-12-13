@@ -20,16 +20,36 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+## 2026-12-13 — DataHub App installer 0.7.3
+
+**What changed since 0.7.2:** The Copilot Studio usage reports flow no longer fails when a report
+is ready at once, so Studio credits load. Reports mode leaves the old licensing flow off. You now
+own the app registrations the installer creates. The app's hours match between Assumptions and the
+Overview, and app text says DataHub App.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.3/install.ps1 | iex`,
+or open installer 0.7.3, and choose **Update**, so you get the fixed flow, app and models.
+
 **Installer**
 
 - **Copilot Studio usage reports flow skips the wait when the report is ready.** If Submit returns
-  Succeeded, the flow reads the reports straight away instead of polling.
+  Succeeded, the flow reads the reports straight away. Before, it polled with the file name, got
+  "operation not found" and failed, so no Studio credits loaded.
 - **Reports mode leaves the old licensing flow off.** With `studioCredits=reports`, the installer
   no longer runs or turns on the deprecated licensing flow.
 - **Clearer next steps.** Flows whose connections are already signed in are no longer listed for
   sign-in. The Admins V2 manual sign-in and sharing the app with viewers are spelled out.
 - **Start fresh.** A saved setup draft from another tenant no longer stops setup; you can start
   fresh instead.
+- **You own the apps it creates.** The collector, Azure and SQL reader app registrations now list
+  the person who ran the installer as an owner, so they can manage them without an admin. An
+  update adds you to the ones an earlier version made.
+
+**Power BI**
+
+- **Billing reconciliation no longer mentions sample data.** The page dropped its always-blank
+  "Fictional evidence" card, and its note and subtitle now say estimates use list prices.
 
 **App**
 

@@ -549,8 +549,27 @@ export async function ensureApp(ctx) {
     app.servicePrincipalId = sp.id;
   }
   ctx.save();
+  if (!app.existing) await ensureOwner(ctx, /** @type {string} */ (app.objectId), app.displayName ?? APP_NAME);
 
   await ensureSecret(ctx);
+}
+
+/**
+ * Makes the signed-in user an owner of an app registration the installer made. Graph doesn't
+ * add the creator, and an app with no owners can only be managed by admins. Best effort: a refusal warns.
+ * @param {Ctx} ctx
+ * @param {string} objectId
+ * @param {string} name
+ */
+export async function ensureOwner(ctx, objectId, name) {
+  const { api, ui, user } = ctx;
+  if (!user?.id || !objectId) return;
+  try {
+    await api.graph.addOwner(objectId, user.id);
+  } catch (err) {
+    if (err instanceof HttpError && err.status === 400 && /already exist/i.test(JSON.stringify(err.body ?? err.message))) return;
+    ui.warn(`Couldn't make you an owner of ${name} (${/** @type {Error} */ (err).message}). Until someone adds an owner in Entra, only admins can manage it.`);
+  }
 }
 
 /** @param {Ctx} ctx */

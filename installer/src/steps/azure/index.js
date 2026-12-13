@@ -14,7 +14,7 @@ import { estimateShort, firstLoadEstimate } from '../../estimate.js';
 import { rlsOn, rlsSettings } from '../../transform/access.js';
 import { buildAgentEvaluatorModel, buildConsumptionModel, buildModel, loadTemplateModel, PBISM } from '../../transform/model.js';
 import { connectionCreatedAnyway, deployModel, MODEL_UPDATE_NOTE, modelSignature, REFRESH_POLL_MS, settleReloads } from '../model.js';
-import { addMonths, OPTIONAL_PERMISSION_EFFECTS, OPTIONAL_PERMISSIONS, SECRET_LIFETIME_MONTHS } from '../identity.js';
+import { addMonths, ensureOwner, OPTIONAL_PERMISSION_EFFECTS, OPTIONAL_PERMISSIONS, SECRET_LIFETIME_MONTHS } from '../identity.js';
 import { addTrackedSecret, promoteSecret, removeRetired } from '../secrets.js';
 import { manifestVersion, writeTeamsPackage } from '../../azure/teams.js';
 import { askToPublishTeamsApp, checkCatalogAccess, publishTeamsApp, removeTeamsApp, signInForTeamsApp, TEAMS_APP_PENDING, teamsAppPlanRow } from './teams-catalog.js';
@@ -1951,6 +1951,7 @@ async function ensureAzureWebApp(ctx) {
     Object.assign(az.webApp, { created: true, clientId: app.appId, objectId: app.id });
     ui.ok(`Created app registration ${WEB_APP_NAME}`);
   }
+  if (az.webApp.created) await ensureOwner(ctx, app.id, WEB_APP_NAME);
   await api.graph.updateAzureWebApplication(app, { fqdn, clientId: /** @type {string} */ (az.webApp.clientId), ...registration });
   az.webApp.appIdUri = `api://${fqdn}/${az.webApp.clientId}`;
   let sp = az.webApp.servicePrincipalId ? await api.graph.findServicePrincipal(/** @type {string} */ (az.webApp.clientId)).catch(() => null) : null;
@@ -2017,6 +2018,7 @@ async function ensureSqlReader(ctx) {
     Object.assign(az.sqlReader, { clientId: app.appId, objectId: app.id, created: true });
     ui.ok(`Created app registration ${SQL_READER_NAME}`);
   }
+  if (az.sqlReader.created) await ensureOwner(ctx, app.id, SQL_READER_NAME);
   let sp = az.sqlReader.servicePrincipalId ? await api.graph.findServicePrincipal(/** @type {string} */ (az.sqlReader.clientId)).catch(() => null) : null;
   if (!sp) sp = await api.graph.createServicePrincipal(/** @type {string} */ (az.sqlReader.clientId));
   az.sqlReader.servicePrincipalId = sp.id;

@@ -875,6 +875,10 @@ export function fakeAzureGraph() {
       applications.push(app);
       return app;
     },
+    addOwner: async (/** @type {string} */ objectId, /** @type {string} */ userId) => {
+      const app = applications.find((a) => a.id === objectId);
+      if (app) app.owners = [...new Set([...(app.owners ?? []), userId])];
+    },
     createServicePrincipal: async (/** @type {string} */ appId) => {
       calls.push(`createServicePrincipal ${appId}`);
       const sp = { id: `sp-${appId}`, appId };
