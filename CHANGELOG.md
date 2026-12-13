@@ -20,6 +20,12 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+**Notebooks**
+
+- **Copilot Studio usage reports load.** The Studio notebook read the saved reports with a call that
+  returns only the first 64 KB, so a real report failed with "Unterminated string" and Studio
+  credits stayed blank. It now reads the whole file.
+
 ## 2026-12-13 — DataHub App installer 0.7.3
 
 **What changed since 0.7.2:** The Copilot Studio usage reports flow no longer fails when a report
