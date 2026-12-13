@@ -20,6 +20,17 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+## 2026-12-13 — DataHub App installer 0.7.4
+
+**What changed since 0.7.3:** Copilot Studio usage reports now load. In 0.7.3 the flow saved the
+reports, but the Studio notebook failed on any real-sized report, so Studio credits stayed blank.
+The reports carry agent, feature and billing detail but no per-user detail; for Studio user views,
+upload the per-user export from the Power Platform admin center.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.4/install.ps1 | iex`,
+or open installer 0.7.4, and choose **Update**, then run the pipeline (or `rerun-failed`).
+
 **Notebooks**
 
 - **Copilot Studio usage reports load.** The Studio notebook read the saved reports with a call that
