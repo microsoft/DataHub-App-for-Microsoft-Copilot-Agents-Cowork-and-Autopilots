@@ -18,8 +18,11 @@ def preflight(payload):
     content = json.dumps(payload)
     fs = SimpleNamespace(exists=lambda _: True,
                          ls=lambda _: [SimpleNamespace(isDir=False, name=NAME, size=len(content))],
-                         head=lambda *_: content)
-    scope = {"notebookutils": SimpleNamespace(fs=fs), "LANDING": "Files/landing/studio",
+                         head=lambda _, max_bytes=65536: content[:min(max_bytes, 65536)])
+    path = f"Files/landing/studio/{NAME}"
+    text = lambda p, wholetext=False: SimpleNamespace(first=lambda: (content,)) if p == path and wholetext else None
+    spark = SimpleNamespace(read=SimpleNamespace(text=text))
+    scope = {"notebookutils": SimpleNamespace(fs=fs), "spark": spark, "LANDING": "Files/landing/studio",
              "RUN_NOW": datetime(2026, 11, 23, tzinfo=timezone.utc), "REPORT_SOURCE_PREFIX": "ppac-reports:",
              "date": date, "datetime": datetime, "re": re}
     exec(compile(source, str(NOTEBOOK), "exec"), scope)
@@ -40,6 +43,13 @@ def payload():
 def test_notebook_preflights_valid_report_pair():
     pair = preflight(payload())
     assert pair[1:3] == (date(2026, 11, 20), date(2026, 11, 21))
+
+
+def test_notebook_reads_report_pairs_larger_than_fs_head_returns():
+    data = payload()
+    data["feature"] += "2026-11-20,Copilot Studio,Agent,1,2\n" * 4000
+    assert len(json.dumps(data)) > 65536
+    assert len(preflight(data)[3]) == 4001
 
 
 def test_notebook_rejects_bad_rows_before_existing_writes():
