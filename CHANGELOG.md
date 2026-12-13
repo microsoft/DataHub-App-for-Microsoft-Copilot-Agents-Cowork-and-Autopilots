@@ -20,6 +20,14 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+**A365 Core (preview): A365 as the usage source.** A new Fabric install with A365 Core can use A365
+instead of the audit log (the default when A365 Core is chosen). It then skips the audit log, licensed
+users, audit processor and data check notebooks and their permissions. The main model is built on the A365
+tables and refreshes after the A365 notebook, and `DataHub App A365 Full Report` is the only main report.
+The app also reads the A365 Core model. Microsoft 365 activity and the other optional loads still run.
+Existing installs keep the audit log; an update never switches them. Not available with M365 Usage
+Analytics, which reads the audit log.
+
 **A365 Core (preview): one report design.** With A365 Core on, the installer now publishes only the
 `DataHub App A365 Full Report`: the main DataHub report, same pages and design, on A365 data. The
 separately designed `DataHub App A365 Core Report` and its template are gone; the app still reads the

@@ -5,7 +5,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { rlsOn } from '../transform/access.js';
-import { auditSource, collectedLabels, ESSENTIAL_MODULES, graphHistoryOn, MANAGEMENT_API_ROLE, MODULES, notebooksFor, OPTIONAL_MODULES, permissionsFor, readsFeed, needsManagementFeed } from '../catalog.js';
+import { a365UsageOn, auditSource, collectedLabels, ESSENTIAL_MODULES, graphHistoryOn, MANAGEMENT_API_ROLE, MODULES, notebooksFor, OPTIONAL_MODULES, permissionsFor, readsFeed, needsManagementFeed } from '../catalog.js';
 import { allowsAction, armLocation, validateVaultName } from '../clients/azure.js';
 import { TRANSCRIPT_ROLE } from '../clients/dataverse.js';
 import { APP_ROLES, CONSENT_ROLES } from '../clients/graph.js';
@@ -604,7 +604,8 @@ export async function plan(ctx, pre, section) {
     if (config.modules.agentEvaluator) await planAgentEvaluator(ctx);
   }
 
-  if (editing('schedule')) {
+  // With A365 as the usage source there's no audit load, so no audit source or history to choose.
+  if (editing('schedule') && !a365UsageOn(config)) {
     if (advanced() && config.target !== 'azure') await planAuditSource(ctx);
     if (config.firstRun?.status !== 'Completed') {
       delete ctx.reloadHistoryDays;
@@ -1159,6 +1160,7 @@ export async function reserveNames(ctx) {
     azureAi: !!config.modules.consumption && !!cc.azureSubscriptionId,
     dataverse: !!config.modules.agentEvaluator && ae.environments.length > 0,
     access: rlsOn(config),
+    a365Usage: a365UsageOn(config),
     dataSources: config.dataSources,
   });
   f.notebookNames ??= {};
@@ -1237,7 +1239,7 @@ export function planReview(ctx, pre) {
   const appName = config.app.displayName?.trim() || config.app.appId || APP_NAME;
   const withAzureAi = !!config.modules.consumption && !!cc.azureSubscriptionId;
   const withTranscripts = !!config.modules.agentEvaluator && ae.environments.length > 0;
-  const notebooks = notebooksFor(config.modules, { semanticModel: !!sm.enabled, azureAi: withAzureAi, dataverse: withTranscripts, access: rlsOn(config), dataSources: config.dataSources });
+  const notebooks = notebooksFor(config.modules, { semanticModel: !!sm.enabled, azureAi: withAzureAi, dataverse: withTranscripts, access: rlsOn(config), a365Usage: a365UsageOn(config), dataSources: config.dataSources });
 
   const mode = secretMode(config);
   /** @type {ReviewItem[]} */
@@ -1356,7 +1358,7 @@ export function planReview(ctx, pre) {
   const grants = [
     {
       who: appWho,
-      what: `Microsoft Graph application permissions: ${permissionsFor(config.modules, config.dataSources, source).join(', ')}`,
+      what: `Microsoft Graph application permissions: ${permissionsFor(config.modules, config.dataSources, source, a365UsageOn(config)).join(', ')}`,
       where: 'Your tenant, through admin consent',
       detail: pre && !pre.canConsent ? 'You can\'t grant it yourself. You get a link for a Global Administrator or Privileged Role Administrator to approve.' : undefined,
     },
@@ -1431,7 +1433,9 @@ export function planReview(ctx, pre) {
     },
   ];
   if (ctx.runFirstLoad) {
-    runsOn.push({ what: 'First load', where: `${config.history.days} days of audit history, straight after setup`, detail: estimateShort(config.history.days, config.scale, 'fabric', { band: true, ...sourceOpts(config) }) });
+    runsOn.push(a365UsageOn(config)
+      ? { what: 'First load', where: 'The A365 exports, straight after setup', detail: 'Usually a few minutes once the Dataflow is signed in.' }
+      : { what: 'First load', where: `${config.history.days} days of audit history, straight after setup`, detail: estimateShort(config.history.days, config.scale, 'fabric', { band: true, ...sourceOpts(config) }) });
   }
   if (ctx.reloadHistoryDays) runsOn.push({ what: 'History reload', where: reloadLine(ctx.reloadHistoryDays), detail: reloadDetail(ctx.reloadHistoryDays, config.scale, sourceOpts(config)) });
   return { creates, grants, runsOn, costs: planCosts(config), sizedFor: sizedFor(config.scale, pre) };
@@ -1508,9 +1512,10 @@ export async function confirmPlan(ctx, pre) {
   }
   if (resourceGraphOn(config)) ui.info(`Governance:  ${resourceGraphKinds(config)} from Azure Resource Graph, in ${scopeName(config)}`);
   if (config.businessOutcomes?.enabled) ui.info(`Outcomes:    ${businessOutcomesReview(config.businessOutcomes)}`);
-  if (config.target !== 'azure') ui.info(`Audit:       ${AUDIT_SOURCE_LINES[auditSource(config)]}`);
-  if (graphHistoryOn(config)) ui.info(`             ${c.dim('History loads read the days older than 7 from Microsoft Graph audit search')}`);
-  if (ctx.runFirstLoad) {
+  if (config.target !== 'azure') ui.info(`Audit:       ${a365UsageOn(config) ? `not loaded ${c.dim('(A365 is the usage source)')}` : AUDIT_SOURCE_LINES[auditSource(config)]}`);
+  if (graphHistoryOn(config) && !a365UsageOn(config)) ui.info(`             ${c.dim('History loads read the days older than 7 from Microsoft Graph audit search')}`);
+  if (ctx.runFirstLoad && a365UsageOn(config)) ui.info('First load:  the A365 exports, straight after setup');
+  else if (ctx.runFirstLoad) {
     ui.info(`First load:  ${config.history.days} days of history, straight after setup ${c.dim(`(${estimateShort(config.history.days, config.scale, 'fabric', { band: true, ...sourceOpts(config) })})`)}`);
   }
   if (ctx.reloadHistoryDays) ui.info(`History:     ${reloadLine(ctx.reloadHistoryDays)} ${c.dim(`(${reloadDetail(ctx.reloadHistoryDays, config.scale, sourceOpts(config))})`)}`);

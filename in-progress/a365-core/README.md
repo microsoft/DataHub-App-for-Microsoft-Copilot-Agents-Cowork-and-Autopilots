@@ -3,13 +3,14 @@
 > **In progress. Preview, not released.** Off by default; the current release is unchanged.
 
 The next DataHub App version: it loads the Agent 365 Business Analytics exports from Viva Insights in
-place of the Purview audit logs, and joins people to org data. Optional, Fabric only. It doesn't change
-the main model, pipeline loads or the Azure route.
+place of the Purview audit logs, and joins people to org data. Optional, Fabric only. On a new install it
+can replace the audit log as the usage source; an existing install keeps the audit log and adds A365
+alongside it. The Azure route is unchanged.
 
 | In this folder | What it is |
 |---|---|
 | [`DataHub A365 Full Template.pbit`](DataHub%20A365%20Full%20Template.pbit) | The main DataHub template, with A365 data in place of the audit data. |
-| [`DataHub A365 App Model.pbit`](DataHub%20A365%20App%20Model.pbit) | The DataHub App's model, with A365 data in place of the audit data. Built by `scripts/Build-A365-App-Model.py`. Deploy it by hand for now; the installer doesn't build it yet. |
+| [`DataHub A365 App Model.pbit`](DataHub%20A365%20App%20Model.pbit) | The DataHub App's model, with A365 data in place of the audit data. Built by `scripts/Build-A365-App-Model.py`. The installer deploys it as the main model when A365 is the usage source. |
 
 The installer deploys the Full template's report, with the rest of A365 Core, behind the **A365 Core (preview)** option. Your
 only manual step is one Dataflow sign-in.
@@ -36,6 +37,8 @@ only manual step is one Dataflow sign-in.
 4. Set the **minimum group size**. People-level measures are blank for groups smaller than this; 0
    turns it off. The Viva connector doesn't apply it, so the model does.
 5. Set the **hourly rate** for time-saved value, or 0 to leave value out.
+6. New installs only: choose whether A365 replaces the audit log (default **Yes**). See
+   [A365 as the usage source](#a365-as-the-usage-source).
 
 The installer creates:
 
@@ -44,6 +47,24 @@ The installer creates:
 - the `DataHub App A365 Core Model` and `DataHub App A365 Full Model` semantic models;
 - the `DataHub App A365 Full Report` (with **Power BI reports** on), the main DataHub report on A365 data;
 - a pipeline step that runs after org data: Dataflow, notebook, then each model in turn.
+
+### A365 as the usage source
+
+When A365 replaces the audit log:
+
+- The audit log, licensed users, audit processor and data check notebooks aren't deployed. The app
+  registration doesn't need `AuditLogsQuery.Read.All` or `ActivityFeed.Read`.
+- The main model is built from `DataHub A365 App Model.pbit`. It refreshes after the A365 notebook, at
+  the end of each run, then the Core and Full models refresh in turn.
+- `DataHub App A365 Full Report` is the only main report.
+- The app reads the main model and the A365 Core model, and labels its usage as Viva Insights data.
+- Microsoft 365 activity, Defender, feedback, consumption and the other optional loads still run.
+
+Limits:
+
+- New installs only. An existing install keeps the audit log, so an update never switches its model,
+  report or app. To move an install, set A365 up in a new workspace.
+- M365 Usage Analytics reads the audit log, so it can't be used in this mode.
 
 ## 3. Sign in to the Dataflow
 

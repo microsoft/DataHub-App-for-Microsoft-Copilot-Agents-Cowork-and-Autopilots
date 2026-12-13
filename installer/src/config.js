@@ -60,6 +60,8 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
  * @property {string} [dataflowSignature]
  * @property {ModelConfig} model
  * @property {ModelConfig} fullModel The main DataHub App template, reading the A365 Core tables.
+ * @property {boolean} [replaceAudit]  A365 is the usage source instead of the audit log: no audit load, and the
+ *   main model, report and app read the A365 tables. Offered on new installs only; an existing install keeps the audit log.
  */
 
 /**

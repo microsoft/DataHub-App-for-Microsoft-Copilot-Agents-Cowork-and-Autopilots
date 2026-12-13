@@ -3,22 +3,26 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { defaultModules, normaliseModules, notebooksFor } from '../src/catalog.js';
+import { defaultModules, needsManagementFeed, normaliseModules, notebooksFor, permissionsFor } from '../src/catalog.js';
 import { emptyConfig } from '../src/config.js';
 import { preview } from '../src/install.js';
 import { a365CoreModelWanted, a365FullModelWanted, planA365Core, validateA365CoreTarget } from '../src/steps/a365-core.js';
+import { appModels, fabricConfigFile } from '../src/steps/app.js';
 import { reportsWanted } from '../src/steps/report.js';
+import { loadedBy } from '../src/steps/run.js';
 import { sourceFiles } from '../packaging/payload.js';
 import { a365CoreModelDeployed, a365DataflowOn, modelKey, pipelineSettings, pipelineSignature } from '../src/steps/fabric.js';
-import { A365_CORE_MODEL, A365_FULL_PARALLELISM, A365_FULL_TEMPLATE, buildA365CoreModel, buildA365FullModel, loadA365CoreModel, loadTemplateModel } from '../src/transform/model.js';
+import { A365_APP_TEMPLATE, A365_CORE_MODEL, A365_FULL_PARALLELISM, A365_FULL_TEMPLATE, buildA365CoreModel, buildA365FullModel, loadA365CoreModel, loadTemplateModel } from '../src/transform/model.js';
 import {
   A365_ACTIVITY,
   A365_DATAFLOW_ACTIVITY,
   A365_FULL_REFRESH_ACTIVITY,
   A365_REFRESH_ACTIVITY,
   A365_WRAPPER_ACTIVITY,
+  AUDIT_ACTIVITIES,
   buildPipeline,
   findActivity,
+  REFRESH_ACTIVITY,
   SKIP_A365_PARAMETER,
 } from '../src/transform/pipeline.js';
 import { defaultDataSources, modulesFromSources } from '../src/uploads.js';
@@ -206,4 +210,94 @@ test('with A365 Core on, the installer ships and publishes only the A365 full re
   assert.deepEqual(both[3].dependsOn, [{ activity: A365_REFRESH_ACTIVITY, dependencyConditions: ['Completed'] }]);
   const fullOnly = inner({ a365CoreModelId: undefined, a365FullModelId: 'model-full' });
   assert.deepEqual(fullOnly.at(-1).dependsOn, [{ activity: A365_ACTIVITY, dependencyConditions: ['Succeeded'] }]);
+});
+
+test('A365 as the usage source is offered on new installs only, never with M365 Usage Analytics', async () => {
+  const answers = [G(3), G(4), G(5), '', '', '', false, '0', '0'];
+  const plan = async (/** @type {(c: any) => void} */ edit, /** @type {any[]} */ extra = []) => {
+    const config = emptyConfig();
+    config.dataSources.a365Core = 'api';
+    config.modules.a365Core = true;
+    edit(config);
+    const ui = fakeUi({ answers: [...answers, ...extra] });
+    await planA365Core(fakeCtx({ config, ui: ui.ui }).ctx);
+    return { config, asked: ui.asked.some((q) => /instead of the audit log/.test(q)) };
+  };
+  const fresh = await plan(() => {});
+  assert.equal(fresh.asked, true);
+  assert.equal(fresh.config.a365.replaceAudit, true, 'new installs default to A365');
+  assert.equal((await plan(() => {}, [false])).config.a365.replaceAudit, false);
+  const existing = await plan((c) => { c.semanticModel.id = 'model-main'; });
+  assert.equal(existing.asked, false);
+  assert.equal(existing.config.a365.replaceAudit, undefined, 'an existing install keeps the audit log');
+  const withUsage = await plan((c) => { c.modules.m365Usage = true; });
+  assert.equal(withUsage.asked, false);
+
+  const config = onConfig();
+  config.a365.replaceAudit = true;
+  config.modules.m365Usage = true;
+  assert.throws(() => validateA365CoreTarget(config), /M365 Usage Analytics reads the audit log/);
+  assert.throws(() => pipeline({ a365Usage: true, modules: { ...modules, m365Usage: true } }), /audit log/);
+});
+
+test('with A365 as the usage source the pipeline has no audit loads and refreshes the main model in the A365 lane, last', () => {
+  const on = pipeline({ a365Usage: true, a365FullModelId: 'model-full', modules: { ...modules, m365Activity: true }, notebookIds: { ...ids, m365Activity: 'nb-m365' } });
+  const top = on.properties.activities;
+  for (const name of AUDIT_ACTIVITIES) assert.equal(findActivity(top, name), undefined, name);
+  assert.ok(!top.some((/** @type {any} */ a) => a.name === REFRESH_ACTIVITY), 'the main refresh moves into the A365 lane');
+  const inner = findActivity(top, A365_WRAPPER_ACTIVITY).typeProperties.ifTrueActivities;
+  assert.deepEqual(inner.map((/** @type {any} */ a) => a.name), [A365_DATAFLOW_ACTIVITY, A365_ACTIVITY, REFRESH_ACTIVITY, A365_REFRESH_ACTIVITY, A365_FULL_REFRESH_ACTIVITY]);
+  assert.deepEqual(inner[2].dependsOn, [{ activity: A365_ACTIVITY, dependencyConditions: ['Succeeded'] }]);
+  assert.equal(inner[2].typeProperties.parameters.CHECK_AUDIT_STATE.value, false);
+  assert.deepEqual(inner[3].dependsOn, [{ activity: REFRESH_ACTIVITY, dependencyConditions: ['Completed'] }]);
+  assert.deepEqual(findActivity(top, A365_WRAPPER_ACTIVITY).dependsOn, [{ activity: 'Conditionally_Run_M365_Activity', dependencyConditions: ['Completed'] }]);
+
+  const audit = pipeline({ a365FullModelId: 'model-full' });
+  assert.equal(findActivity(audit.properties.activities, REFRESH_ACTIVITY).typeProperties.parameters.CHECK_AUDIT_STATE.value, true);
+  assert.ok(findActivity(audit.properties.activities, 'Run_Audit_Log_Ingester'));
+  const config = onConfig();
+  assert.ok(!pipelineSignature(config).includes('a365Usage'));
+  config.a365.replaceAudit = true;
+  assert.ok(pipelineSignature(config).includes('a365Usage'));
+  assert.equal(pipelineSettings(config).a365Usage, true);
+  assert.equal(loadedBy(config, new Map([[A365_ACTIVITY, { status: 'Succeeded' }], [REFRESH_ACTIVITY, { status: 'Succeeded' }]])), true);
+});
+
+test('with A365 as the usage source the main model, report, app and permissions read A365, not the audit log', () => {
+  assert.ok(sourceFiles().includes(A365_APP_TEMPLATE));
+  const keys = notebooksFor(modules, { semanticModel: true, a365Usage: true }).map((n) => n.key);
+  for (const key of ['auditIngester', 'licensedUsers', 'processor', 'dataCheck']) assert.ok(!keys.includes(/** @type {any} */ (key)), key);
+  assert.ok(keys.includes('a365Core') && keys.includes('orgData'));
+  assert.ok(!permissionsFor(modules, undefined, 'auto', true).some((p) => p === 'AuditLogsQuery.Read.All' || p === 'ThreatHunting.Read.All'));
+  assert.ok(permissionsFor(modules, undefined, 'auto').includes('AuditLogsQuery.Read.All'));
+
+  const config = onConfig();
+  config.semanticModel.reports = true;
+  Object.assign(config.a365.fullModel, { id: 'model-full', bound: true });
+  const addOn = fakeCtx({ config: structuredClone(config), ui: fakeUi().ui }).ctx;
+  assert.ok(reportsWanted(addOn).some((r) => r.name === 'ValueLens'));
+  assert.deepEqual(appModels(addOn.config), ['vl']);
+  assert.equal(fabricConfigFile(addOn.config, G(1), ['vl']).modules?.vivaUsage, undefined);
+  assert.equal(needsManagementFeed(addOn.config), true);
+
+  config.a365.replaceAudit = true;
+  const ctx = fakeCtx({ config, ui: fakeUi().ui }).ctx;
+  assert.deepEqual(reportsWanted(ctx).map((r) => r.name), ['DataHub App A365 Full Report']);
+  assert.deepEqual(appModels(config), ['vl', 'dh']);
+  const body = fabricConfigFile(config, G(1), appModels(config));
+  assert.equal(body.modules?.vivaUsage, true);
+  assert.equal(body.semanticModels.dh.itemId, 'model-a365');
+  assert.equal(needsManagementFeed(config), false);
+
+  const dir = mkdtempSync(join(process.cwd(), '.a365-test-'));
+  try {
+    preview({ config, sources: realSources(), ui: fakeUi().ui, outDir: dir });
+    const bim = JSON.parse(readFileSync(join(dir, 'model.bim'), 'utf8'));
+    const lakehouse = bim.model.expressions.find((/** @type {any} */ e) => e.name === 'A365 Lakehouse Name');
+    assert.match([lakehouse.expression].flat().join('\n'), /^"ExampleLake"/);
+    assert.ok(!existsSync(join(dir, 'notebooks', 'Copilot_Audit_Log_Direct_Ingester.ipynb')));
+    assert.doesNotMatch(readFileSync(join(dir, 'graph-permissions.txt'), 'utf8'), /AuditLogsQuery|ActivityFeed/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

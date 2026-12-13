@@ -4,7 +4,7 @@
  * install record points at; `update` pushes fresh notebook and pipeline content.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { auditSource, enabledModules, notebooksFor } from '../catalog.js';
+import { a365UsageOn, auditSource, enabledModules, notebooksFor } from '../catalog.js';
 import { routedSources, routerSignaturesJson, routerWanted } from '../uploads.js';
 import { statusConfigJson } from '../loads.js';
 import { parseResourceId } from '../clients/azure.js';
@@ -598,6 +598,7 @@ export const notebookOptions = (config) => ({
   azureAi: azureAiOn(config),
   dataverse: agentEvaluatorOn(config),
   access: rlsOn(config),
+  a365Usage: a365UsageOn(config),
   dataSources: config.dataSources,
 });
 
@@ -967,6 +968,7 @@ export function pipelineSignature(config) {
   if (a365DataflowOn(config)) parts.push(`a365=${config.a365.dataflowId}`);
   if (a365CoreModelDeployed(config)) parts.push(`a365Model=${config.a365.model.id}`);
   if (a365FullModelDeployed(config)) parts.push(`a365Full=${config.a365.fullModel.id}`);
+  if (a365UsageOn(config)) parts.push('a365Usage');
   if (resourceGraphNotebookOn(config)) parts.push('resourceGraph');
   if (rlsOn(config)) parts.push('access');
   if (config.scale) parts.push(`scale=${config.scale}`);
@@ -1083,6 +1085,7 @@ export function pipelineSettings(config) {
     a365CoreDataflowId: a365DataflowOn(config) ? config.a365.dataflowId : undefined,
     a365CoreModelId: a365CoreModelDeployed(config) ? config.a365.model.id : undefined,
     a365FullModelId: a365FullModelDeployed(config) ? config.a365.fullModel.id : undefined,
+    ...(a365UsageOn(config) ? { a365Usage: true } : {}),
   };
 }
 

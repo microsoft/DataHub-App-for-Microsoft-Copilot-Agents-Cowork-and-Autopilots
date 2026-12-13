@@ -4,10 +4,11 @@
  * Lakehouse through a cloud connection that signs in as the app registration, and refreshed.
  */
 import { createHash } from 'node:crypto';
-import { enabledModules, MODEL_MODULES } from '../catalog.js';
+import { a365UsageOn, enabledModules, MODEL_MODULES } from '../catalog.js';
 import { servicePrincipalCredentials, semanticModelDefinition, sqlConnectionBody } from '../clients/fabric.js';
 import { HttpError } from '../http.js';
 import { commandLine } from '../launch.js';
+import { mainModelFile } from '../sources.js';
 import { rlsSettings } from '../transform/access.js';
 import { buildModel, datasourcePath, loadTemplateModel, PBISM } from '../transform/model.js';
 import { formatDuration } from '../ui.js';
@@ -267,14 +268,19 @@ export async function deployModel(ctx, m, o) {
 export async function ensureSemanticModel(ctx, opts = {}) {
   const { config, sources } = ctx;
   const sm = config.semanticModel;
-  if (!sources.modelFile) throw new Error('This checkout has no "ValueLens - Fabric.pbit" to build the semantic model from.');
+  const a365Usage = a365UsageOn(config);
+  const file = mainModelFile(config, sources);
+  if (!file) throw new Error(`This checkout has no "${a365Usage ? 'DataHub A365 App Model.pbit' : 'ValueLens - Fabric.pbit'}" to build the semantic model from.`);
 
   const { server, database } = await waitForSqlEndpoint(ctx);
   await deployModel(ctx, sm, {
-    signature: modelSignature(server, database, config.modules),
+    signature: `${modelSignature(server, database, config.modules)}${a365Usage ? ';a365' : ''}`,
     definition: () =>
       semanticModelDefinition(
-        buildModel(loadTemplateModel(/** @type {string} */ (sources.modelFile)), { server, database, modules: config.modules, resourceGraph: config.dataSources?.resourceGraph === 'api', currency: config.reporting?.currency, access: rlsSettings(config) }),
+        buildModel(loadTemplateModel(file), {
+          server, database, modules: config.modules, resourceGraph: config.dataSources?.resourceGraph === 'api', currency: config.reporting?.currency, access: rlsSettings(config),
+          ...(a365Usage ? { a365Lakehouse: database } : {}),
+        }),
         PBISM,
       ),
     force: opts.force,

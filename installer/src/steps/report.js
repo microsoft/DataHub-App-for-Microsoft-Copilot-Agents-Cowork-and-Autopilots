@@ -4,6 +4,7 @@
  * installer's semantic models, so nobody has to open Power BI Desktop.
  */
 import { A365_FULL_REPORT_NAME, AGENT_EVALUATOR_REPORT_NAME, CONSUMPTION_REPORT_NAME, M365_USAGE_REPORT_NAME, REPORT_NAME } from '../config.js';
+import { a365UsageOn } from '../catalog.js';
 import { commandLine } from '../launch.js';
 import { loadTemplateReport, reportDefinition, reportSignature } from '../transform/report.js';
 import { c } from '../ui.js';
@@ -34,7 +35,8 @@ export const reportsOn = (config) => !!(config.semanticModel.enabled && config.s
 
 /**
  * The reports to publish: ValueLens, and the credit consumption, Agent Evaluator, M365 Usage and A365 full ones with their models.
- * The A365 Core model has no report of its own; the app reads it.
+ * The A365 Core model has no report of its own; the app reads it. With A365 as the usage source, the A365 full report
+ * replaces ValueLens's, which would read the same tables.
  * @param {Ctx} ctx
  * @returns {WantedReport[]}
  */
@@ -43,7 +45,7 @@ export function reportsWanted(ctx) {
   if (!reportsOn(config)) return [];
   /** @type {{ model: ModelConfig, file?: string, name: string }[]} */
   const all = [
-    { model: config.semanticModel, file: sources.modelFile, name: REPORT_NAME },
+    ...(a365UsageOn(config) ? [] : [{ model: config.semanticModel, file: sources.modelFile, name: REPORT_NAME }]),
     ...(consumptionModelWanted(ctx) ? [{ model: config.consumption.model, file: sources.consumptionModelFile, name: CONSUMPTION_REPORT_NAME }] : []),
     ...(agentEvaluatorModelWanted(ctx) ? [{ model: config.agentEvaluator.model, file: sources.agentEvaluatorModelFile, name: AGENT_EVALUATOR_REPORT_NAME }] : []),
     ...(m365UsageModelWanted(ctx) ? [{ model: config.m365Usage.model, file: sources.m365UsageModelFile, name: M365_USAGE_REPORT_NAME }] : []),

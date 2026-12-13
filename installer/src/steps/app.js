@@ -8,10 +8,11 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { a365UsageOn } from '../catalog.js';
 import { HttpError } from '../http.js';
 import { inCloudShell } from '../launch.js';
 import { publicAccess } from './access.js';
-import { agentEvaluatorModelDeployed, clearPending, consumptionModelDeployed, createItem, noteRenamed } from './fabric.js';
+import { a365CoreModelDeployed, agentEvaluatorModelDeployed, clearPending, consumptionModelDeployed, createItem, noteRenamed } from './fabric.js';
 import { BUSINESS_OUTCOMES_ALIAS, parseBusinessOutcomes } from '../business-outcomes.js';
 
 /** @typedef {import('../install.js').Ctx} Ctx */
@@ -22,6 +23,8 @@ export const APP_ALIAS = 'vl';
 export const CONSUMPTION_ALIAS = 'cc';
 /** The alias the app's agent evaluation pages query (`evaluatorConnection` in the app). */
 export const EVALUATOR_ALIAS = 'ae';
+/** The alias the app's A365 pages query (`a365Connection` in the app): the A365 Core model, when A365 is the usage source. */
+export const A365_ALIAS = 'dh';
 export const RAYFIN_CLI = join('node_modules', '@microsoft', 'rayfin-cli', 'scripts', 'main');
 export const DATA_CLI = join('node_modules', '@microsoft', 'fabric-app-data-cli', 'dist', 'cli.js');
 export const GENERATED = 'src/fabric.generated.ts';
@@ -228,11 +231,12 @@ export const appModels = (config) => [
   APP_ALIAS,
   ...(consumptionModelDeployed(config) ? [CONSUMPTION_ALIAS] : []),
   ...(agentEvaluatorModelDeployed(config) ? [EVALUATOR_ALIAS] : []),
+  ...(a365UsageOn(config) && a365CoreModelDeployed(config) ? [A365_ALIAS] : []),
   ...(config.target !== 'azure' && config.businessOutcomes?.enabled && config.businessOutcomes.model ? [BUSINESS_OUTCOMES_ALIAS] : []),
 ];
 
 /** Pages each optional alias adds to the app. */
-const ALIAS_PAGES = { [CONSUMPTION_ALIAS]: 'credit consumption', [EVALUATOR_ALIAS]: 'agent evaluation', [BUSINESS_OUTCOMES_ALIAS]: 'business outcomes' };
+const ALIAS_PAGES = { [CONSUMPTION_ALIAS]: 'credit consumption', [EVALUATOR_ALIAS]: 'agent evaluation', [A365_ALIAS]: 'A365 credits and agents', [BUSINESS_OUTCOMES_ALIAS]: 'business outcomes' };
 
 /**
  * Gives the app item the name in `rayfin.yml` when it still has Rayfin's default (the app id) or
@@ -449,6 +453,7 @@ async function buildAndDeploy(ctx, dir, ws, models) {
   for (const [alias, id] of /** @type {const} */ ([
     [CONSUMPTION_ALIAS, config.consumption.model.id],
     [EVALUATOR_ALIAS, config.agentEvaluator.model.id],
+    [A365_ALIAS, config.a365?.model?.id],
   ])) {
     if (models.includes(alias)) {
       await data('add', 'semanticModel', alias, '--workspace', ws, '--item', /** @type {string} */ (id), '--profile', profile);
@@ -531,6 +536,7 @@ export function fabricConfigFile(config, ws, models) {
     [APP_ALIAS]: config.semanticModel.id,
     [CONSUMPTION_ALIAS]: config.consumption.model.id,
     [EVALUATOR_ALIAS]: config.agentEvaluator.model.id,
+    [A365_ALIAS]: config.a365?.model?.id,
   };
   /** @type {{ semanticModels: Record<string, { workspaceId: string, itemId: string | undefined }>, modules?: Record<string, boolean>, reporting?: import('../currency.js').ReportingConfig, businessOutcomes?: import('../business-outcomes.js').BusinessOutcomesConfig, access?: Record<string, string | boolean>, ask?: { workspaceId: string, itemId: string } }} */
   const body = { semanticModels: Object.fromEntries(models.filter((alias) => alias !== BUSINESS_OUTCOMES_ALIAS).map((alias) => [alias, { workspaceId: ws, itemId: ids[alias] }])) };
@@ -545,6 +551,8 @@ export function fabricConfigFile(config, ws, models) {
         ['m365Activity', 'agent365', 'productFeedback', 'consumption', 'agentEvaluator', 'defender'].map((id) => [id, Boolean(config.modules[id])]),
       ),
       resourceGraph: config.dataSources?.resourceGraph === 'api',
+      // The main model reads the A365 tables; the app words its pages for that.
+      ...(a365UsageOn(config) ? { vivaUsage: true } : {}),
     };
   }
   if (config.reporting) body.reporting = { ...config.reporting };

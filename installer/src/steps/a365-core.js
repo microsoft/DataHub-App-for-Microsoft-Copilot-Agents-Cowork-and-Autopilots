@@ -5,6 +5,7 @@
  * Import model reads the result. Off unless selected; nothing else changes.
  */
 import { semanticModelDefinition } from '../clients/fabric.js';
+import { a365UsageOn } from '../catalog.js';
 import { A365_DATAFLOW_NAME } from '../config.js';
 import { rlsOn } from '../transform/access.js';
 import { A365_EXPORT_IDS, A365_EXPORTS, a365DataflowDefinition, a365DataflowSignature, a365Exports } from '../transform/a365-dataflow.js';
@@ -27,7 +28,8 @@ export const a365CoreModelWanted = ({ config, sources }) => a365CoreOn(config) &
 export const a365FullModelWanted = ({ config, sources }) => a365CoreOn(config) && !!config.semanticModel.enabled && !!sources.a365FullModelFile;
 
 /**
- * A365 Core is Fabric only, needs org data, and has no org-scoped access yet.
+ * A365 Core is Fabric only, needs org data, and has no org-scoped access yet. With A365 as the usage
+ * source there's no audit load, so M365 Usage Analytics, which reads the audit log, can't run.
  * @param {InstallConfig} config
  */
 export function validateA365CoreTarget(config) {
@@ -36,6 +38,25 @@ export function validateA365CoreTarget(config) {
   if (config.target === 'azure') throw new Error('A365 Core is Fabric only. Set its data source to Skip before using the Azure target.');
   if (rlsOn(config)) throw new Error('A365 Core doesn\'t support org-scoped access yet. Turn org-scoped access off, or set A365 Core to Skip.');
   if (config.modules.orgData === false) throw new Error('A365 Core needs org data (Entra ID) to map people. Turn org data on, or set A365 Core to Skip.');
+  if (a365UsageOn(config) && config.modules.m365Usage) throw new Error('M365 Usage Analytics reads the audit log, and this install uses A365 instead. Set M365 Usage Analytics to Skip.');
+}
+
+/**
+ * Whether A365 replaces the audit log as the usage source. Asked on a new install only: an existing
+ * install keeps the audit log, so its model, report and app are never switched by an update.
+ * @param {Ctx} ctx
+ */
+export async function planA365Usage(ctx) {
+  const { ui, config } = ctx;
+  const a = config.a365;
+  const isNew = !config.semanticModel.id && !config.fabric.pipelineId;
+  if (!isNew && a.replaceAudit !== true) return;
+  if (config.modules.m365Usage) {
+    ui.note('The audit log stays the usage source, because M365 Usage Analytics reads it.');
+    return;
+  }
+  ui.note('A365 can replace the audit log as the usage source. The audit log isn\'t loaded then: the main model, the DataHub App A365 Full Report and the app read the A365 tables. Microsoft 365 activity and the other optional loads still run.');
+  a.replaceAudit = await ui.confirm('Use A365 instead of the audit log for Copilot and agent usage?', a.replaceAudit ?? true);
 }
 
 /** The A365 Dataflow in Fabric, to open and sign in. @param {InstallConfig} config */
@@ -139,6 +160,7 @@ export async function planA365Core(ctx) {
     validate: (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? true : 'Enter a number, 0 or more.'),
   }));
   a.hourlyRate = Number.isFinite(rate) && rate > 0 ? rate : 0;
+  await planA365Usage(ctx);
 }
 
 /** @param {InstallConfig} config @returns {import('../transform/a365-dataflow.js').A365DataflowOptions} */
@@ -282,6 +304,7 @@ export function a365CoreSummary({ config, ui }) {
   const exports = Object.keys(config.a365.queries ?? {}).map((id) => A365_EXPORTS[/** @type {import('../transform/a365-dataflow.js').A365ExportId} */ (id)]?.label).filter(Boolean);
   ui.info(`Exports: ${exports.length ? exports.join(', ') : 'none yet'}. People are ${config.a365.identified ? 'identified (UPN)' : 'de-identified'}; minimum group size ${config.a365.minGroupSize || 'off'}.`);
   ui.info('Tables: a365_* in the Lakehouse; person mapping: a365_person_map; load outcome: a365_load_status.');
+  if (a365UsageOn(config)) ui.info('Usage source: the A365 exports. The audit log isn\'t loaded; the main model and the app read the A365 tables.');
   const report = config.a365.fullModel?.report?.name;
   if (report) ui.info(`Report: ${report}.`);
   if (a365DataflowOn(config)) ui.note(`If the A365 exports load fails with a sign-in error: ${a365SignInSteps(config).join(' ')}`);

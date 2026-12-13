@@ -39,10 +39,18 @@ export const auditSource = (config) => {
 /** Whether the source reads the Office 365 Management Activity API (it needs ActivityFeed.Read). */
 export const readsFeed = (/** @type {AuditSource} */ source) => source === 'feed' || source === 'auto';
 
-/** Feed consent is independent of the core audit source for the Fabric-only add-on.
- * @param {{ target?: string, audit?: { source?: string }, modules?: { m365Usage?: boolean } }} config
+/**
+ * A365 is the usage source instead of the audit log (Fabric only, chosen on a new install): the audit
+ * loads aren't deployed, and the main model, report and app read the A365 tables.
+ * @param {{ target?: string, modules?: { a365Core?: boolean }, a365?: { replaceAudit?: boolean } }} config
  */
-export const needsManagementFeed = (config) => config.target !== 'azure' && (readsFeed(auditSource(config)) || config.modules?.m365Usage === true);
+export const a365UsageOn = (config) => config.target !== 'azure' && !!config.modules?.a365Core && config.a365?.replaceAudit === true;
+
+/** Feed consent is independent of the core audit source for the Fabric-only add-on.
+ * @param {{ target?: string, audit?: { source?: string }, modules?: { m365Usage?: boolean, a365Core?: boolean }, a365?: { replaceAudit?: boolean } }} config
+ */
+export const needsManagementFeed = (config) => config.target !== 'azure'
+  && ((readsFeed(auditSource(config)) && !a365UsageOn(config)) || config.modules?.m365Usage === true);
 
 /**
  * Whether backfill runs read the days the feed doesn't hold from the Graph audit search.
@@ -202,6 +210,7 @@ export const OPTIONAL_MODULES = /** @type {const} */ (['m365Activity', 'm365Usag
  * @property {boolean} [registry]  Left out when Agent 365 comes from its CSV export instead of the API.
  * @property {boolean} [resourceGraph]  Only deployed when agent configuration and Foundry come from Azure Resource Graph.
  * @property {boolean} [access]  Only deployed with org-scoped access (row-level security) on.
+ * @property {boolean} [audit]  Reads or checks the audit log, so it's left out when A365 is the usage source.
  * @property {Record<string, string>} [values]  String settings the installer's copy always has.
  * @property {Record<string, string>} [expressions]  Python expressions the installer's copy always has, e.g. `True`.
  * @property {NotebookPatch[]} [patches]
@@ -244,6 +253,7 @@ export const NOTEBOOKS = [
     credentials: true,
     parameters: ['MODE', 'BACKFILL_DAYS'],
     placeholder: 'REPLACE_WITH_AUDIT_LOG_NOTEBOOK_ID',
+    audit: true,
   },
   {
     key: 'licensedUsers',
@@ -253,6 +263,7 @@ export const NOTEBOOKS = [
     credentials: true,
     parameters: [],
     placeholder: 'REPLACE_WITH_LICENSED_USERS_NOTEBOOK_ID',
+    audit: true,
   },
   {
     key: 'processor',
@@ -262,6 +273,7 @@ export const NOTEBOOKS = [
     credentials: false,
     parameters: ['WRITE_MODE'],
     placeholder: 'REPLACE_WITH_AUDIT_LOG_PROCESSOR_NOTEBOOK_ID',
+    audit: true,
   },
   {
     key: 'dataCheck',
@@ -271,6 +283,7 @@ export const NOTEBOOKS = [
     credentials: false,
     parameters: [],
     placeholder: null,
+    audit: true,
   },
   {
     key: 'orgData',
@@ -516,7 +529,8 @@ export function enabledModules(modules) {
 /**
  * Notebooks to deploy for the chosen modules, in deployment order.
  * @param {ModuleChoice} modules
- * @param {{ semanticModel?: boolean, azureAi?: boolean, dataverse?: boolean, access?: boolean, dataSources?: import('./uploads.js').DataSourceModes }} [opts]
+ * @param {{ semanticModel?: boolean, azureAi?: boolean, dataverse?: boolean, access?: boolean, a365Usage?: boolean, dataSources?: import('./uploads.js').DataSourceModes }} [opts]
+ *   `a365Usage`: A365 is the usage source (see a365UsageOn), so the audit notebooks are left out.
  * @returns {NotebookInfo[]}
  */
 export function notebooksFor(modules, opts = {}) {
@@ -532,7 +546,8 @@ export function notebooksFor(modules, opts = {}) {
       (!nb.workday || ds?.workday === 'csv') &&
       (!nb.registry || ds?.agent365 !== 'csv') &&
       (!nb.resourceGraph || ds?.resourceGraph === 'api') &&
-      (!nb.access || !!opts.access),
+      (!nb.access || !!opts.access) &&
+      (!nb.audit || !opts.a365Usage),
   );
 }
 
@@ -547,18 +562,21 @@ export const COST_MANAGEMENT_PERMISSIONS = ['CopilotCostManagement.Read.All', 'G
  * Org data's User.Read.All is always included, because org data is always collected.
  * Agent 365 from its CSV export needs none of the registry's permissions. The `auto` audit source
  * reads Sentinel with ThreatHunting.Read.All; the Management Activity API role isn't a Graph permission.
+ * With A365 as the usage source (`a365Usage`), the audit log's own permissions aren't needed.
  * @param {ModuleChoice} modules
  * @param {import('./uploads.js').DataSourceModes} [dataSources]
  * @param {AuditSource} [source]
+ * @param {boolean} [a365Usage]
  * @returns {string[]}
  */
-export function permissionsFor(modules, dataSources, source = 'graph') {
-  const set = new Set([...MODULES.core.permissions, ...MODULES.orgData.permissions]);
+export function permissionsFor(modules, dataSources, source = 'graph', a365Usage = false) {
+  const set = new Set([...(a365Usage ? [] : MODULES.core.permissions), ...MODULES.orgData.permissions]);
   for (const id of enabledModules(modules)) {
     if (id === 'agent365' && dataSources?.agent365 === 'csv') continue;
+    if (id === 'core' && a365Usage) continue;
     for (const p of MODULES[id].permissions) set.add(p);
   }
-  if (source === 'auto') set.add(SENTINEL_PERMISSION);
+  if (source === 'auto' && !a365Usage) set.add(SENTINEL_PERMISSION);
   if (modules.consumption && dataSources?.copilotCost === 'api') for (const p of COST_MANAGEMENT_PERMISSIONS) set.add(p);
   return [...set].sort();
 }

@@ -310,7 +310,8 @@ See the [source contract, counting and coverage rules](M365-USAGE.md#what-is-col
 ### A365 Core (preview, Fabric only)
 
 `DataHub_A365_Core_Processor` writes the `a365_*` tables from the Viva Insights exports, including
-`a365_person_map` and `a365_load_status`. They serve a separate model. See [A365 Core](../in-progress/a365-core/README.md#what-is-loaded).
+`a365_person_map` and `a365_load_status`. They serve the A365 models, and the main model when A365 is the
+usage source. See [A365 Core](../in-progress/a365-core/README.md#what-is-loaded).
 
 ### 4. `agents_365`
 Landed into the Lakehouse by **`Copilot_Agent365_Registry_Ingester`** (the default — Graph app-only,
