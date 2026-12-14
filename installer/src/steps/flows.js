@@ -18,7 +18,6 @@ import {
   AGENT_INVENTORY_DIR,
   AGENT_INVENTORY_FLOW_NAME,
   agentInventoryFlowDefinition,
-  BACKFILL_MARKER,
   connectionReferencesOf,
   connectorByName,
   connectorsUsed,
@@ -27,7 +26,6 @@ import {
   FEEDBACK_SUBJECT,
   feedbackFlowDefinition,
   flowClientData,
-  FLOW_STATE_DIR,
   flowFile,
   isBound,
   nameByConnection,
@@ -94,7 +92,7 @@ export const azureDropsToSharePoint = (az) => !!az?.drop?.siteId;
  * @returns {import('../transform/flows.js').FlowTarget}
  */
 export function azureFlowTarget(az) {
-  const dirs = { dropDir: AZURE_LANDING_DIRS.studio, stateDir: AZURE_LANDING_DIRS.flows };
+  const dirs = { dropDir: AZURE_LANDING_DIRS.studio };
   if (azureDropsToSharePoint(az)) {
     return { identity: 'user', endpoint: '', sharePoint: { siteUrl: az?.drop?.siteUrl ?? '', folder: az?.drop?.sitePath ?? '' }, ...dirs };
   }
@@ -828,7 +826,7 @@ function flowSteps(ctx, kind, link) {
   if (kind === 'feedback') ui.info(`  ${n++}. ${feedbackExportStep}`);
   else if (kind === 'agents') ui.note('     It runs daily, an hour before the pipeline. The collector reads its newest file only when Azure Resource Graph returns no agents.');
   else if (config.schedule.enabled !== false) {
-    ui.info(`  ${n++}. To load about six months now rather than at its first daily run, click Run. Or use "${commandLine('run')}", which offers to run it before the pipeline.`);
+    ui.info(`  ${n++}. To save the Copilot Studio entitlement now rather than at its first daily run, click Run. Or use "${commandLine('run')}", which offers to run it before the pipeline.`);
     ui.note('     After that it runs daily, an hour before the pipeline.');
   }
 }
@@ -870,9 +868,9 @@ export const STUDIO_RUN_POLLS = 120;
 const RUN_ACTIVE = new Set(['Running', 'Waiting']);
 
 /**
- * The Studio credits flow loads about six months on its first run, which is otherwise the next
- * daily one. When the flow is on and hasn't done that yet, offers to run it now as the signed-in
- * user, and to wait so the pipeline that follows picks up its files. When it's off, says how to.
+ * The Studio credits flow saves its first entitlement snapshot on its first run, which is otherwise
+ * the next daily one. When the flow is on and has never run, offers to run it now as the signed-in
+ * user, and to wait so the pipeline that follows picks up its file. When it's off, says how to.
  * Never throws: anything that goes wrong ends in the steps to do it by hand.
  * @param {Ctx} ctx
  * @param {{ pipelineNext?: boolean, quietWhenOff?: boolean }} [opts]
@@ -887,10 +885,10 @@ export async function offerStudioRun(ctx, opts = {}) {
   if (!flowsWanted(config).includes('studio') || !id || up.flowFiles?.studio || !up.flowEnvironment) return 'skipped';
   const steps = (/** @type {string} */ why) => {
     const link = up.flowEnvironment?.id ? `${MAKER}environments/${up.flowEnvironment.id}/flows` : MAKER;
-    ui.info(`${why ? `${why} ` : ''}To load about six months of Copilot Studio credits now:`);
+    ui.info(`${why ? `${why} ` : ''}To save the Copilot Studio entitlement now:`);
     ui.info(`  1. Open ${link} and open ${STUDIO_FLOW_NAME}.`);
     ui.info('  2. If it is off, sign in to its connections, save, and turn it on.');
-    ui.info('  3. Click Run. Otherwise it loads them at its next daily run, an hour before the pipeline.');
+    ui.info('  3. Click Run. Otherwise it saves it at its next daily run, an hour before the pipeline.');
   };
   try {
     const env = await flowEnvironmentId(ctx);
@@ -904,18 +902,18 @@ export async function offerStudioRun(ctx, opts = {}) {
       if (!opts.quietWhenOff) steps(`${STUDIO_FLOW_NAME} is ${state === 'Suspended' ? 'suspended' : 'off'}.`);
       return 'off';
     }
-    if (await backfillDone(ctx, env, id)) return 'done';
+    if ((await ctx.api.flow.listRuns(env, id)).some((r) => r.properties?.status === 'Succeeded')) return 'done';
     const running = (await ctx.api.flow.listRuns(env, id)).find((r) => RUN_ACTIVE.has(r.properties?.status ?? ''));
     if (running) {
       if (!opts.pipelineNext || ui.yes || !(await ui.confirm(`${STUDIO_FLOW_NAME} is running now. Wait for it before starting the pipeline?`, true))) return 'started';
       return await waitForStudioRun(ctx, env, id, running.name);
     }
     if (ui.yes) {
-      ui.note(`${STUDIO_FLOW_NAME} hasn't loaded its first six months yet. Run it in Power Automate, or run this without --yes to be offered it.`);
+      ui.note(`${STUDIO_FLOW_NAME} hasn't run yet. Run it in Power Automate, or run this without --yes to be offered it.`);
       return 'skipped';
     }
     const choice = await ui.select(
-      `${STUDIO_FLOW_NAME} hasn't loaded its first six months of Copilot Studio credits yet. Run it now?`,
+      `${STUDIO_FLOW_NAME} hasn't saved the Copilot Studio entitlement yet. Run it now?`,
       [
         { name: `Run it now and wait${opts.pipelineNext ? ', so the pipeline picks up its files (recommended)' : ''}`, value: 'wait' },
         { name: "Run it now, don't wait", value: 'start' },
@@ -956,25 +954,6 @@ async function flowEnvironmentId(ctx) {
 }
 
 /**
- * Whether the flow has loaded its six months. On Fabric its marker file says so; on Azure, or if
- * OneLake can't be read, any run that succeeded.
- * @param {Ctx} ctx
- * @param {string} env
- * @param {string} id
- */
-async function backfillDone(ctx, env, id) {
-  const { config, api } = ctx;
-  if (config.target !== 'azure' && config.fabric.workspaceId && config.fabric.lakehouseId) {
-    try {
-      return await api.oneLake.exists(config.fabric.workspaceId, config.fabric.lakehouseId, `${FLOW_STATE_DIR}/${BACKFILL_MARKER}`);
-    } catch {
-      // Fall back to the run history.
-    }
-  }
-  return (await api.flow.listRuns(env, id)).some((r) => r.properties?.status === 'Succeeded');
-}
-
-/**
  * Waits for a Studio flow run: the named one, or the first not in `before`.
  * @param {Ctx} ctx
  * @param {string} env
@@ -1002,7 +981,7 @@ async function waitForStudioRun(ctx, env, id, name, before) {
   }
   const status = found?.properties?.status;
   if (status === 'Succeeded') {
-    ui.ok(`${STUDIO_FLOW_NAME} loaded its first six months`);
+    ui.ok(`${STUDIO_FLOW_NAME} saved the Copilot Studio entitlement`);
     return 'ran';
   }
   if (!status || RUN_ACTIVE.has(status)) {

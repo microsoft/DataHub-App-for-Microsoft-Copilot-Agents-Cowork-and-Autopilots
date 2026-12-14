@@ -230,8 +230,9 @@ this table. An export for the month replaces them.
 
 ## `studio_user_daily`
 
-Per-user consumption by day, from the same flow's `StudioApiUserDaily_*.csv` files. The flow reads
-an undocumented licensing API route, so this is best effort: empty if the route returns nothing.
+Per-user consumption by day, from `StudioApiUserDaily_*.csv` files earlier versions of the flow
+saved. Microsoft deprecated that licensing route, so current flows don't add rows here; per-user
+credits come from the PPAC Users export.
 
 | Column | Type | Notes |
 |---|---|---|

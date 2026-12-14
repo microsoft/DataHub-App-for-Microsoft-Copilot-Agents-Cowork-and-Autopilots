@@ -226,7 +226,8 @@ sign-in broker: nothing loads them when the installer runs.
   [M365 Usage Analytics](M365-USAGE.md) collector also reads allowlisted M365 and other-AI operations.
   Check its source status and [replay/repair guidance](M365-USAGE.md#replay-failure-and-repair);
   empty content does not prove optional AI logging is enabled.
-- **Per-user Copilot Studio credits are best effort.** They come from an undocumented API route,
-  and the flow only sees environments with credits allocated. Exports, where you add them, win.
+- **Per-user Copilot Studio credits need the PPAC Users export.** Microsoft deprecated the
+  licensing routes for credits by agent and user, so the flow saves only the entitlement and
+  environment allocations. Credits by agent come from the usage reports preview or the exports.
 - **On a large tenant, audit records that arrive more than 3 days late are missed.** See
   [A large tenant](../installer/README.md#a-large-tenant).
