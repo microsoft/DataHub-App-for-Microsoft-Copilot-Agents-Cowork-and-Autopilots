@@ -23,7 +23,7 @@ const columnMetadata: ColumnMetadataMap = {
 /**
  * Copilot Studio and Cowork credits by month from Consumption Central. They
  * cover the whole tenant: the model has no department to narrow them by.
- * The caller limits 'Reporting Date' to the months the tasks trend shows.
+ * The caller limits 'Reporting Date' to the months the hours trend shows.
  */
 export function executiveCredits(params?: MonthlyTrendParams) {
     return {

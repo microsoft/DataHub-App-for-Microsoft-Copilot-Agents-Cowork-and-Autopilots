@@ -14,17 +14,18 @@ import { ChartPanel, NoteCard, Panel } from "@/components/report-panels";
 import { Section } from "@/components/section";
 import { useOrgAttribute } from "@/hooks/filter.context";
 import { useThemeContext } from "@/hooks/theme.context";
+import { useTableQuery } from "@/hooks/use-table-query";
 import { gridHeight, rowChartHeight } from "@/lib/chart-height";
 import { formatKpi } from "@/lib/format-kpi";
 import { columnFormat, columnHeat, heatRenderer } from "@/lib/heat";
 import { readNumber } from "@/lib/summary-row";
 import { departmentAdvice, orgEmptyDescription } from "@/lib/department-coverage";
-import { DEPARTMENT_COLUMN, DEPARTMENT_MAP_MIN, departmentMapSpec, WORK_KINDS_SHOWN } from "@/queries/executive";
+import { DEPARTMENT_COLUMN, DEPARTMENT_MAP_MIN, departmentMapSpec, executiveWorkKinds, WORK_KINDS_SHOWN } from "@/queries/executive";
 import { workRates } from "./executive-data";
 import { WORK_KINDS_HEADLINE } from "./headlines";
 import type { ExecutiveData } from "./use-executive-data";
 
-const SORT_COLUMN = "Tasks Per Seat Month";
+const SORT_COLUMN = "Hours Per Seat Month";
 const DEPARTMENT_MAP_HEIGHT = 360;
 
 function heatColumn(table: DataTable | undefined, id: string, header: string, width: number): GridColumnDef {
@@ -43,8 +44,8 @@ function departmentColumns(orgLabel: string, table: DataTable | undefined): Grid
         { id: "Licensed Seats", header: "Licensed seats", width: 132, numericStyling: true },
         heatColumn(table, "Seats In Use Pct", "Seats in use", 124),
         heatColumn(table, "Habit Pct", "Habit rate", 116),
-        { id: "Tasks", header: "AI tasks", width: 128, numericStyling: true },
-        heatColumn(table, SORT_COLUMN, "Tasks per seat", 136),
+        { id: "Hours", header: "Expert hours", width: 128, numericStyling: true },
+        heatColumn(table, SORT_COLUMN, "Hours per seat", 136),
     ];
 }
 
@@ -53,15 +54,17 @@ function plural(count: number | undefined, one: string, many: string): string {
 }
 
 /**
- * Where the work is landing: which parts of the organization use their seats
- * most, what the work is, and how much of it agents do.
+ * Where the value is landing: which parts of the organization get the most
+ * from their seats, what the work is, and how much of it agents do.
  */
 export function LandingStage({ data }: { data: ExecutiveData }) {
-    const { departments, summary, workKinds, workKindsSource } = data;
+    const { departments, summary } = data;
     const { theme } = useThemeContext();
     const org = useOrgAttribute();
     const groups = org.plural.charAt(0).toUpperCase() + org.plural.slice(1);
 
+    const workKindsSource = useMemo(() => executiveWorkKinds(), []);
+    const workKinds = useTableQuery(workKindsSource);
 
     const columns = useMemo(() => departmentColumns(org.label, departments.table), [org.label, departments.table]);
     const mapSpec = useMemo(() => departmentMapSpec(org.label), [org.label]);
@@ -70,7 +73,7 @@ export function LandingStage({ data }: { data: ExecutiveData }) {
     const row = summary.row;
     const advice = departmentAdvice(org);
     const rates = workRates(row);
-    const agentTasks = readNumber(row, "[Agent Tasks]");
+    const agentHours = readNumber(row, "[Agent Hours]");
     const agentsInUse = readNumber(row, "[Agents In Use]");
     const agentUsers = readNumber(row, "[Agent Users]");
 
@@ -91,7 +94,7 @@ export function LandingStage({ data }: { data: ExecutiveData }) {
                     spec={mapSpec}
                     height={DEPARTMENT_MAP_HEIGHT}
                     title={`${groups} by reach and depth`}
-                    subtitle={`One circle per ${org.noun}, sized by seats. Right: more seats in use. Up: more AI tasks per seat. Dashes: the median.`}
+                    subtitle={`One circle per ${org.noun}, sized by seats. Right: more seats in use. Up: more hours per seat. Dashes: the median.`}
                     emptyTitle={`No ${org.plural} to compare`}
                     emptyDescription={`Nobody in the current selection has a license or a task with ${org.noun} recorded.`}
                 />
@@ -114,8 +117,8 @@ export function LandingStage({ data }: { data: ExecutiveData }) {
                         defaultSort={[{ columnId: SORT_COLUMN, direction: "desc" }]}
                         theme={theme}
                         header={{
-                            title: `${groups} by AI tasks per seat`,
-                            subtitle: `${plural(table.rows.length, org.noun, org.plural)}, most AI tasks per licensed seat a month first. Shading compares the ${org.plural} with each other.${
+                            title: `${groups} by expert hours per seat`,
+                            subtitle: `${plural(table.rows.length, org.noun, org.plural)}, most expert-equivalent hours per licensed seat a month first. Shading compares the ${org.plural} with each other.${
                                 advice ? ` ${advice}` : ""
                             }`,
                         }}
@@ -131,7 +134,7 @@ export function LandingStage({ data }: { data: ExecutiveData }) {
                         height={rowChartHeight(workKinds.table?.rows.length ?? WORK_KINDS_SHOWN)}
                         title="What the work is"
                         headline={WORK_KINDS_HEADLINE}
-                        subtitle={`The ${WORK_KINDS_SHOWN} kinds of work with the most AI tasks`}
+                        subtitle={`The ${WORK_KINDS_SHOWN} kinds of work with the most expert-equivalent hours`}
                         emptyTitle="No kinds of work to show"
                         emptyDescription="No task in the current selection has a kind of work other than General Chat or General Assistance."
                     />
@@ -150,9 +153,9 @@ export function LandingStage({ data }: { data: ExecutiveData }) {
                             {
                                 term: "Agent work",
                                 text:
-                                    agentTasks === undefined
+                                    agentHours === undefined
                                         ? undefined
-                                        : `${plural(agentTasks, "AI task", "AI tasks")}${
+                                        : `${formatKpi(agentHours, "whole")} expert-equivalent hours${
                                               rates.agentShare === undefined
                                                   ? ""
                                                   : `, ${formatKpi(Math.round(rates.agentShare * 100) / 100, "percent")} of the total`

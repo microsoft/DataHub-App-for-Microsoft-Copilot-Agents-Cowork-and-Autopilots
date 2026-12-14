@@ -27,10 +27,11 @@ import { parseFitNotice } from "@/lib/fit-notice";
 import { readNumber, readText, toSummaryRow, type SummaryRow } from "@/lib/summary-row";
 import { toDataTable } from "@/lib/to-data-table";
 import { coworkFitSummary } from "@/queries/agents";
+import { coworkFitSummary as vivaCoworkFitSummary } from "@/queries/agents/viva/cowork-fit-summary";
 import { COWORK_GRADE_DOMAIN, coworkFitByTask, withGradeNames } from "@/queries/efficiency";
 import { PeopleTable, WorkShapeTable } from "./cowork-fit-tables";
 import { COWORK_TASK_HEADLINE } from "./headlines";
-import { usageSource } from "@/lib/optional-modules";
+import { usageSource, vivaUsageOn } from "@/lib/optional-modules";
 
 /** Room for the VegaVisual header, a top legend and the share axis. */
 const LEGEND_CHART = { perRow: 44, chrome: 190 };
@@ -171,7 +172,8 @@ function FitRules({ notice }: { notice: string | undefined }) {
 export function CoworkFitStage() {
     const { filters, applicable } = useFilterContext();
     const org = useOrgAttribute();
-    const summary = useFilteredQuery(coworkFitSummary());
+    const viva = vivaUsageOn();
+    const summary = useFilteredQuery(viva ? vivaCoworkFitSummary() : coworkFitSummary());
     const unlicensed = unlicensedOnly(filters, applicable);
 
     const row = useMemo(
@@ -213,7 +215,11 @@ export function CoworkFitStage() {
                         <KpiCard label="Cowork sessions" value={sessions} emphasis />
                         <KpiCard label="Tasks completed" value={readNumber(row, "[Tasks Completed]")} />
                         <KpiCard label="Active days per user" value={readNumber(row, "[Active Days Per User]")} format="hours" />
-                        <KpiCard label="Tasks per session" value={readNumber(row, "[Tasks Per Session]")} format="hours" />
+                        {viva ? (
+                            <KpiCard label="Tasks per session" value={readNumber(row, "[Tasks Per Session]")} format="hours" />
+                        ) : (
+                            <KpiCard label="Expert equivalent hours" value={readNumber(row, "[Expert Hours]")} format="hours" />
+                        )}
                         <KpiCard label="Strong fit" value={shares.strong} format="percent" detail="Share of graded sessions" />
                         <KpiCard label="Worth a look" value={shares.worth} format="percent" detail="Share of graded sessions" />
                     </div>

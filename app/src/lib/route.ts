@@ -5,8 +5,12 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
-import { destinations, type DestinationId, type StageId } from "@/components/destinations";
+import { consumptionCreditsLegacy, destinations, type DestinationId, type StageId } from "@/components/destinations";
+import { a365Connection } from "@/queries/shared";
+import { isConnectionConfigured } from "./connections";
 import type { VendorScope } from "./narrative";
+import { vivaUsageOn } from "./optional-modules";
+import { runtimeConfig } from "./runtime-config";
 import {
     TENANT_DEFAULT_RANGE,
     tenantDefaultFilters,
@@ -44,11 +48,18 @@ function findDestination(id: string) {
     return destinations.find((destination) => destination.id === id);
 }
 
+/** A365 credits moved to Consumption; only installs with the A365 exports have the old links. */
+function a365Install(): boolean {
+    return vivaUsageOn() || isConnectionConfigured(runtimeConfig().semanticModels, a365Connection);
+}
+
 function parseRoute(path: string): Route | undefined {
     const [first, second] = path.split("/").filter(Boolean).map(safeDecode);
     if (!first) return undefined;
     if (first === "pack") return second ? { kind: "pack", id: second } : undefined;
-    if (first === "a365" && second === "a365-credits") return { kind: "destination", id: "consumption", stage: "consumption-overview" };
+    if (first === "a365" && second === "a365-credits" && a365Install()) {
+        return { kind: "destination", id: "consumption", stage: consumptionCreditsLegacy() ? "a365-credits" : "consumption-overview" };
+    }
     const destination = findDestination(first);
     if (!destination) return undefined;
     const stage = destination.stages.find((candidate) => candidate.id === second)?.id;

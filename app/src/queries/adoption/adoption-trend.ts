@@ -7,7 +7,7 @@
 
 import type { VisualizationSpec } from "@microsoft/fabric-visuals";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
-import { connection, FORMAT_RATE, FORMAT_WHOLE } from "../shared";
+import { connection, FORMAT_HOURS, FORMAT_RATE, FORMAT_WHOLE } from "../shared";
 import query from "./adoption-trend.dax?raw";
 import coworkQuery from "./adoption-trend-cowork.dax?raw";
 import populationQuery from "./adoption-trend-cowork-population.dax?raw";
@@ -40,7 +40,7 @@ const columnMetadata: ColumnMetadataMap = {
         PRODUCT_SERIES.map((name) => [`[${name}]`, { name, displayName: name, format: FORMAT_RATE }]),
     ),
     "[All Sessions]": { name: "All Sessions", displayName: "Sessions", format: FORMAT_WHOLE },
-    "[Tasks]": { name: "Tasks", displayName: "AI tasks", format: FORMAT_WHOLE },
+    "[Hours]": { name: "Hours", displayName: "Expert-equivalent hours", format: FORMAT_HOURS },
 };
 
 const coworkColumnMetadata: ColumnMetadataMap = {
@@ -48,7 +48,7 @@ const coworkColumnMetadata: ColumnMetadataMap = {
     "[Used Cowork]": { name: "Used Cowork", displayName: "Used Cowork", format: FORMAT_WHOLE },
     "[Cowork]": { name: "Cowork", displayName: "Sessions per user", format: FORMAT_RATE },
     "[All Sessions]": { name: "All Sessions", displayName: "Sessions", format: FORMAT_WHOLE },
-    "[Tasks]": { name: "Tasks", displayName: "AI tasks", format: FORMAT_WHOLE },
+    "[Hours]": { name: "Hours", displayName: "Expert-equivalent hours", format: FORMAT_HOURS },
 };
 
 const populationColumnMetadata: ColumnMetadataMap = {
@@ -62,7 +62,7 @@ const windowColumnMetadata: ColumnMetadataMap = {
 };
 
 /** Series the weekly trend can plot. `users` is Cowork's alone. */
-export type AdoptionTrendMeasure = "users" | "sessionsPerUser" | "sessions" | "tasks";
+export type AdoptionTrendMeasure = "users" | "sessionsPerUser" | "sessions" | "hours";
 
 interface Series {
     fields: string[];
@@ -77,7 +77,7 @@ const seriesByMeasure: Record<Exclude<AdoptionTrendMeasure, "users">, Series> = 
         format: ".2f",
     },
     sessions: { fields: ["All Sessions"], axisTitle: "Sessions", format: ",.0f" },
-    tasks: { fields: ["Tasks"], axisTitle: "AI tasks", format: ",.0f" },
+    hours: { fields: ["Hours"], axisTitle: "Expert-equivalent hours", format: ",.1f" },
 };
 
 function coworkSeries(measure: AdoptionTrendMeasure, population: boolean): Series {

@@ -15,7 +15,7 @@ import { defaultFilters } from "@/lib/filters";
 import { DEFAULT_ORG_ATTRIBUTE, describeOrgAttribute } from "@/lib/org-attribute";
 import type { SummaryRow } from "@/lib/summary-row";
 import { toDataTable } from "@/lib/to-data-table";
-import { executiveDepartments, executiveWorkKinds } from "@/queries/executive";
+import { executiveDepartments } from "@/queries/executive";
 import departmentRows from "@/queries/executive/__fixtures__/executive-departments.rows.json";
 import summaryRows from "@/queries/executive/__fixtures__/executive-summary.rows.json";
 import { LandingStage } from "./landing-stage";
@@ -31,6 +31,15 @@ vi.stubGlobal(
     },
 );
 
+// The kinds of work aren't under test here.
+vi.mock("@/hooks/use-filtered-query", () => ({
+    useFilteredQuery: () => ({
+        data: { status: "success", table: { columns: [], rows: [] } },
+        isLoading: false,
+        isRefreshing: false,
+        refetch: () => undefined,
+    }),
+}));
 
 const COLUMNS = Object.keys(departmentRows[0]);
 const refetch = () => undefined;
@@ -50,9 +59,6 @@ function renderStage(departments: readonly Record<string, unknown>[], have: numb
             error: undefined,
             refetch,
         },
-        // The kinds of work aren't under test here.
-        workKinds: { table: undefined, isLoading: false, error: undefined, refetch },
-        workKindsSource: executiveWorkKinds(),
     } as unknown as ExecutiveData;
     render(
         <FilterContext.Provider

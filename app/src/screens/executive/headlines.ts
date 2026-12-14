@@ -26,12 +26,13 @@ export function withTotal(parts: readonly string[], total: string, headline: Hea
     };
 }
 
-/** "Work delivered by month": the busiest month for AI tasks. */
-export const TASKS_HEADLINE = peakHeadline({
+/** "Work delivered by month": the busiest month for expert-equivalent hours. */
+export const HOURS_HEADLINE = peakHeadline({
     date: "Month Start",
-    value: "Tasks",
-    of: "AI tasks",
+    value: "Hours",
+    of: "expert-equivalent hours",
     period: "month",
+    format: "hours",
 });
 
 /** "Credits consumed by month": the month Copilot Studio and Cowork used the most credits between them. */
@@ -41,9 +42,10 @@ export const CREDITS_HEADLINE = withTotal(
     peakHeadline({ date: "Month Start", value: "Credits", of: "credits", period: "month" }),
 );
 
-/** "What the work is": the kind of work with the most AI tasks. */
+/** "What the work is": the kind of work with the most expert-equivalent hours. */
 export const WORK_KINDS_HEADLINE = largestHeadline({
     label: "Chat + Agent Interactions (Audit Logs)Task Breakdown Category",
-    value: "Tasks",
-    of: "AI tasks",
+    value: "Hours",
+    of: "expert-equivalent hours",
+    format: "hours",
 });

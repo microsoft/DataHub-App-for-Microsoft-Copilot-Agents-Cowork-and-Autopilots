@@ -43,7 +43,7 @@ const COLUMNS: GridColumnDef[] = [
 ];
 
 /** Source-reported credits and cost only: commercial terms never reprice this stage. */
-export function A365CreditsStage({ focus }: { focus?: "cowork" }) {
+export function A365CreditsStage({ focus, stage }: { focus?: "cowork"; stage?: "a365-credits" }) {
     const [lens, setLens] = useState<CreditLens>("credits");
     const [service, setService] = useState<string | undefined>(focus === "cowork" ? "cowork-workiq" : undefined);
     const [groupBy, setGroupBy] = useState<CreditGroup>("organization");
@@ -74,8 +74,8 @@ export function A365CreditsStage({ focus }: { focus?: "cowork" }) {
     const first = readText(row, "[First Day]")?.slice(0, 10);
     const last = readText(row, "[Last Day]")?.slice(0, 10);
     const observed = first && last ? `${first} – ${last}` : undefined;
-    const anchor = stageAnchor(focus === "cowork" ? "cowork-credits" : "consumption-overview");
-    const title = focus === "cowork" ? "Cowork / WorkIQ credits" : "Copilot credits";
+    const anchor = stageAnchor(stage ?? (focus === "cowork" ? "cowork-credits" : "consumption-overview"));
+    const title = stage ? "A365 credits" : focus === "cowork" ? "Cowork / WorkIQ credits" : "Copilot credits";
     const noVisibleCredits = summary.loaded && readNumber(row, "[Credits Used]") === undefined;
 
     if (summary.error && !isBusyMessage(summary.error)) {

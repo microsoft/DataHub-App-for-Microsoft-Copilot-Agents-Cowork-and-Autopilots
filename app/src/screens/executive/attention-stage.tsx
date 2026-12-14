@@ -150,7 +150,7 @@ export function AttentionStage({ data }: { data: ExecutiveData }) {
         <Section
             id={stageAnchor("what-needs-attention")}
             title="What needs attention"
-            description="Decisions the data points to, the most people affected first."
+            description="Decisions the data points to, the most people or hours affected first."
         >
             <NotFilteredHint
                 from={[estate.notFilteredBy, themes.notFilteredBy, CONSUMPTION_CONFIGURED ? cowork.notFilteredBy : undefined, registry.notFilteredBy]}

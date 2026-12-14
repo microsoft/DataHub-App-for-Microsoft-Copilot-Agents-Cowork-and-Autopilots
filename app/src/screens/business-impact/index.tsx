@@ -12,7 +12,7 @@ import { Section } from "@/components/section";
 import { useStageFilter } from "@/hooks/stage-filter.context";
 import { BODY, SMALL } from "@/lib/type-scale";
 import { cn } from "@/lib/utils";
-import { businessImpactLive, outcomeSamplesOn } from "@/lib/optional-modules";
+import { businessImpactLive, outcomeSamplesOn, vivaUsageOn } from "@/lib/optional-modules";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Chart } from "../cross-vendor/insights";
 import { ConnectStage, DiscoveredPersonas, ProcessCatalogue } from "./discovery-view";
@@ -29,12 +29,13 @@ import {
 } from "./scenario";
 import {
     AgentLanes, AgentOutcomeDumbbell, AgentReadiness, AgentSessionsCases, ApTrend, AvailabilityBadge, AvailabilityByProcess, Chips, CoverageBars, CostPerCase, CostStack, Dumbbells,
-    EvidenceBadge, EvidenceLadder, OutcomeLollipop, PersonaAdoption, PersonaOutcomes, ProcessIntervals, ProcessKindHeatmap, ReadScoreboard, StepFlow,
+    EvidenceBadge, EvidenceLadder, OutcomeLollipop, PersonaAdoption, PersonaHours, PersonaOutcomes, ProcessIntervals, ProcessKindHeatmap, ReadScoreboard, StepFlow,
     ValueStrip, panel,
 } from "./visuals";
 
 const SampleExplorer = lazy(() => import("./outcome-explorer"));
 const qualityChecks = processScorecard.filter(m => m.kind === "Quality check");
+const estHours = personas.reduce((sum, p) => sum + p.people * p.estHoursPerPerson, 0);
 const link = "font-semibold text-primary underline-offset-4 hover:underline";
 
 const TASK_SHORT: Record<string, string> = {
@@ -113,6 +114,7 @@ function BottomLine() {
 }
 
 function Personas() {
+    const viva = vivaUsageOn();
     return (
         <Section id={stageAnchor("impact-personas")} title="Team impact by business function" description="Choose a function and process to see where a team's AI use could be compared with business results. Functions organise outcomes; they are not departments or job titles.">
             <TeamFocus />
@@ -120,7 +122,7 @@ function Personas() {
             <Chips items={["Separate rollout scenario", "Roles are authored examples", "Groups of 5 or more people only"]} />
             <div className="grid gap-400 lg:grid-cols-2">
                 <PersonaAdoption />
-                <PersonaOutcomes />
+                {viva ? <PersonaOutcomes /> : <PersonaHours />}
             </div>
             <div className="grid gap-400 lg:grid-cols-[3fr_2fr]">
                 <Chart
@@ -155,12 +157,17 @@ function Personas() {
             </div>
             <Details title="Table: personas, top tasks and the outcome each owns">
                 <Table
-                    caption="Adoption and top AI tasks by persona, with the business outcome each persona owns. Hours and value are on the Value page."
-                    headers={["Persona", "Process", "People", "Using agents", "Habit (weekly 3+ days)", "Top AI tasks", "Business outcome", "Evidence"]}
+                    caption={viva
+                        ? "Adoption and top AI tasks by persona, with the business outcome each persona owns. Hours and value are on the Value page."
+                        : `The Value page's measures by persona, with the business outcome each persona owns. ${whole(Math.round(estHours))} expert-equivalent hours a month in total: an estimate, not a saving.`}
+                    headers={viva
+                        ? ["Persona", "Process", "People", "Using agents", "Habit (weekly 3+ days)", "Top AI tasks", "Business outcome", "Evidence"]
+                        : ["Persona", "Process", "People", "Using agents", "Habit (weekly 3+ days)", "Top AI tasks", "Expert-equivalent hours a month", "Business outcome", "Evidence"]}
                     rows={personas.map(p => {
                         const throughput = throughputFor(p);
                         return [
                             <strong>{p.name}</strong>, p.process, whole(p.people), pct(p.agentUsers), pct(p.habit), p.topTasks.join(", "),
+                            ...(viva ? [] : [`${whole(Math.round(p.people * p.estHoursPerPerson))} h (${p.estHoursPerPerson} h each)`]),
                             <>{p.kpi}: {delta(attributableChange(p), p.unit)} beyond comparison{throughput && <span className="block text-muted-foreground">{throughput.measure}: {whole(throughput.baseline)} → {whole(throughput.current)}</span>}</>,
                             <EvidenceBadge level={p.evidence} />,
                         ];

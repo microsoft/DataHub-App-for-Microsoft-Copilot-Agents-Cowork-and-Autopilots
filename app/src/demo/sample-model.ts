@@ -171,16 +171,18 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
         return output({ "Last Date": date });
     }
 
-    if (has("Tasks", "Licensed Seats", "Skills Available")) return output({
-        ...metric, Weeks: weekCount, "Skills Available": samples.times.length,
+    if (has("Hours", "Licensed Seats", "Skills Available")) return output({
+        ...metric, Hours: hours(rows, query, "Typical"), Weeks: weekCount, "Skills Available": samples.times.length,
         "Licensed Seats": seats.length, "Seats In Use": distinct(licensed), "Seats In Use Pct": ratio(distinct(licensed), seats.length),
         "Unlicensed Users": distinct(unlicensed), "Habit Month": lastMonth,
         "Habitual Pct": ratio(habit.filter(person => person.licensed && stage(person.days) === "Habitual").length, seats.length),
         "Power Pct": ratio(habit.filter(person => person.licensed && stage(person.days) === "Power").length, seats.length),
-        "Agent Users": distinct(agents), "Agent Tasks": prompt(agents).length,
+        "Agent Users": distinct(agents), "Agent Hours": hours(agents, query, "Typical"),
         "Agents In Use": unique(agents, row => row.agent), Satisfaction: ratings.Satisfaction, Feedback: ratings["Total Feedback"],
         "People With Organization": distinct(rows.filter(row => Boolean(peopleById.get(row.user)?.org))),
     });
+    if (has("Hours Conservative", "Hours Optimistic")) return output({ "Hours Conservative": hours(rows, query, "Conservative"),
+        "Hours Optimistic": hours(rows, query, "Optimistic") });
     if (has("First Date", "Last Date", "Licensed Users")) return output({
         "First Date": rows.length ? [...rows.map(row => row.date)].sort()[0] : null, "Last Date": last(rows.map(row => row.date)) || null,
         "Licensed Users": seats.length, "Currency Symbol": "$",
@@ -207,24 +209,24 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
             Month: lastMonth, Cohort, People: values.length, Hours: sum(values, person => person.hours),
         })), ...cuts(byPerson.map(person => person.hours)).map(cut => ({ ...cut, Month: lastMonth })));
     }
-    if (has("Licensed Seats", "Tasks Per Seat Month")) return output(...groups(rows, row => personGroup(row, query)).map(([label, values]) => {
+    if (has("Licensed Seats", "Hours Per Seat Month")) return output(...groups(rows, row => personGroup(row, query)).map(([label, values]) => {
         const seatCount = selectedPeople(query).filter(person => person[orgAttribute(query)] === label && person.licensed).length;
         const used = distinct(values.filter(row => row.licensed));
         return { [groupColumn]: label, "Licensed Seats": seatCount, "Seats In Use Pct": ratio(used, seatCount),
             "Habit Pct": ratio(habit.filter(person => person[orgAttribute(query)] === label && person.licensed && person.days >= 11).length, seatCount),
-            Tasks: prompt(values).length, People: distinct(values),
-            "Tasks Per Seat Month": ratio(prompt(values).length, seatCount * unique(values, row => row.month)) };
+            Hours: hours(values, query), People: distinct(values),
+            "Hours Per Seat Month": ratio(hours(values, query), seatCount * unique(values, row => row.month)) };
     }));
-    if (has("Month Start", "Copilot Tasks", "Agent Tasks")) return output(...groups(rows, row => row.month).sort().map(([month, values]) => ({
-        "Month Start": month,
-        "Copilot Tasks": prompt(values.filter(row => row.audience === "Copilot")).length,
-        "Agent Tasks": prompt(values.filter(row => row.audience === "Agents")).length, "Cowork Tasks": prompt(values.filter(row => row.cowork)).length,
+    if (has("Month Start", "Copilot Hours", "Agent Hours")) return output(...groups(rows, row => row.month).sort().map(([month, values]) => ({
+        "Month Start": month, Hours: hours(values, query),
+        "Copilot Hours": hours(values.filter(row => row.audience === "Copilot"), query),
+        "Agent Hours": hours(values.filter(row => row.audience === "Agents"), query), "Cowork Hours": hours(values.filter(row => row.cowork), query),
         Tasks: prompt(values).length, "Seats In Use Pct": ratio(distinct(values.filter(row => row.licensed)), seats.length),
         "Habit Pct": ratio(seats.filter(person => unique(values.filter(row => row.user === person.user), row => row.date) >= 11).length, seats.length),
         Satisfaction: feedbackMetrics(feedbackRows.filter(row => feedbackDate(row["Date Submitted UTC"]).startsWith(month.slice(0, 7)))).Satisfaction,
         Feedback: feedbackRows.filter(row => feedbackDate(row["Date Submitted UTC"]).startsWith(month.slice(0, 7))).length,
     })));
-    if (has("Tasks", "People") && columns.some(column => /Task Breakdown Category/.test(column))) {
+    if (has("Hours", "Tasks", "People") && columns.some(column => /Task Breakdown Category/.test(column))) {
         const column = columns.find(column => /Task Breakdown Category/.test(column))!;
         return output(...groups(rows, row => row.category).map(([label, values]) => ({ [column]: label, ...cohortMetrics(values, query) })));
     }
@@ -249,11 +251,12 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
             "Chat Tasks": prompt(chat).length, "Agent Tasks": prompt(agents).length, "Cowork Tasks": prompt(cowork).length,
             "Code Tasks": prompt(code).length, "Autopilot Tasks": prompt(autopilot).length });
     }
-    if (has("Overall Users", "Overall Tasks")) return output({
-        "Overall Users": distinct(rows), "Overall Sessions": observed.length, "Overall Tasks": prompt(rows).length,
+    if (names.length === 1 && has("Cowork Hours")) return output({ "Cowork Hours": hours(cowork, query) });
+    if (has("Overall Users", "Overall Hours Wk")) return output({
+        "Overall Users": distinct(rows), "Overall Sessions": observed.length, "Overall Hours Wk": ratio(hours(rows, query), weekCount),
         "Overall Top Outcome": topOutcome(rows, query),
         "Chat Users": distinct(chat), "Agent Users": distinct(agents), "Code Users": distinct(code), "Autopilot Users": distinct(autopilot),
-        "Cowork Users": distinct(cowork), "Cowork Tasks": prompt(cowork).length, "Cowork Top Outcome": topOutcome(cowork, query),
+        "Cowork Users": distinct(cowork), "Cowork Hours Wk": ratio(hours(cowork, query), weeks(cowork)), "Cowork Top Outcome": topOutcome(cowork, query),
     });
     if (has("Overall SPUW")) return output(Object.fromEntries(
         [["Overall", rows], ["Chat", chat], ["Agent", agents], ["Cowork", cowork], ["Code", code], ["Autopilot", autopilot]].map(([label, values]) => {
@@ -264,7 +267,7 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
         const weekColumn = columns.find(column => /WeekStart/.test(column))!;
         const perUser = (values: readonly Activity[]) => values.length ? ratio(sessions(values).length, distinct(values)) : null;
         return output(...groups(rows, row => row.week).sort().map(([week, values]) => ({
-            [weekColumn]: week, "All Sessions": sessions(values).length, Tasks: prompt(values).length,
+            [weekColumn]: week, "All Sessions": sessions(values).length, Hours: hours(values, query),
             "Copilot Chat": perUser(values.filter(row => row.audience === "Copilot")),
             Agents: perUser(values.filter(row => row.audience === "Agents")),
             Cowork: perUser(values.filter(row => row.cowork)),
@@ -272,11 +275,11 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
             Autopilot: perUser(values.filter(row => row.audience === "Autopilot")),
         })));
     }
-    if (has("Used Cowork", "Cowork", "All Sessions", "Tasks")) {
+    if (has("Used Cowork", "Cowork", "All Sessions", "Hours")) {
         const weekColumn = columns.find(column => /WeekStart/.test(column))!;
         return output(...groups(cowork, row => row.week).sort().map(([week, values]) => ({
             [weekColumn]: week, "Used Cowork": distinct(values), Cowork: ratio(sessions(values).length, distinct(values)),
-            "All Sessions": sessions(values).length, Tasks: prompt(values).length,
+            "All Sessions": sessions(values).length, Hours: hours(values, query, "Typical"),
         })));
     }
     if (has("Policy members")) {
@@ -291,13 +294,14 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
     });
     if (has("Active Users Headline")) return output({ "Active Users Headline": distinct(rows),
         "Active Days Headline": ratio(unique(rows, row => `${row.user}|${row.date}`), distinct(rows) * weekCount),
+        "Expert Hours Headline": ratio(hours(rows, query), distinct(rows) * weekCount),
         "Sessions Headline": ratio(observed.length, distinct(rows) * weekCount) });
-    if (has("Active Days Per User", "Sessions Per User") && columns.some(column => /WeekStart/.test(column))) {
+    if (has("Active Days Per User", "Expert Hours Per User")) {
         const weekColumn = columns.find(column => /WeekStart/.test(column))!;
         return output(...groups(rows, row => row.week).flatMap(([week, weekly]) => groups(weekly, row => personGroup(row, query)).map(([label, values]) => ({
             [weekColumn]: week, [groupColumn]: label, "Active Users": distinct(values),
             "Active Days Per User": ratio(unique(values, row => `${row.user}|${row.date}`), distinct(values)),
-            "Sessions Per User": ratio(sessions(values).length, distinct(values)),
+            "Expert Hours Per User": ratio(hours(values, query), distinct(values)), "Sessions Per User": ratio(sessions(values).length, distinct(values)),
         }))));
     }
     if (has("Cowork Active", "Cowork Inactive") && !has("All Active")) {
@@ -368,7 +372,7 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
         const fit = fitMetrics(cowork);
         return output({ "Cowork Sessions": sessions(cowork).length, "Tasks Completed": prompt(cowork).length,
             "Active Days Per User": ratio(unique(cowork, row => `${row.user}|${row.date}`), distinct(cowork)),
-            "Tasks Per Session": ratio(prompt(cowork).length, sessions(cowork).length), "Strong Fit Share": fit.Strong, "Worth A Look Share": fit["Worth A Look"],
+            "Expert Hours": hours(cowork, query), "Strong Fit Share": fit.Strong, "Worth A Look Share": fit["Worth A Look"],
             "Fit Notice": [...WORK_WEIGHT_GRADES.slice(0, 3).map(grade => `${grade.name} · ${grade.rule}`),
                 `${fit.Sessions} graded sessions. Shares exclude sessions too light to grade. Balanced setting.`].join("   ") });
     }

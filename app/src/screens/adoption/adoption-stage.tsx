@@ -10,12 +10,12 @@ import { VegaVisual } from "@/components/vega-visual";
 import { Headlined, HEADLINE_SPACE } from "@/components/headlined";
 import { stageAnchor } from "@/components/destinations";
 import { KpiCard, KpiStat } from "@/components/kpi-card";
-import { OpenDestinationLink } from "@/components/open-destination-link";
 import { QueryEmpty, QueryError, QueryLoading } from "@/components/query-states";
 import { Section } from "@/components/section";
 import { SegmentedControl } from "@/components/segmented-control";
 import { useThemeContext } from "@/hooks/theme.context";
 import { useFilterContext } from "@/hooks/filter.context";
+import { formatWholeWeeks } from "@/hooks/use-cowork-weeks";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { PRODUCTS, selectedCohort } from "@/lib/filters";
 import { formatFreshnessDate } from "@/lib/freshness";
@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { adoptionTrend, adoptionTrendPopulation, type AdoptionTrendMeasure } from "@/queries/adoption";
 import { adoptionTrendHeadline } from "./headlines";
 import { useAdoptionSummary } from "./use-adoption-summary";
+import { useCoworkHours, type CoworkHours } from "./use-cowork-hours";
 import { useTrendWeeks, wholeWeekRows, withPopulation } from "./use-trend-weeks";
 
 /** The products usage is reported across, alongside the overall total. */
@@ -46,7 +47,7 @@ const PICKABLE = PRODUCTS;
 const trendMeasures: { id: AdoptionTrendMeasure; label: string }[] = [
     { id: "sessionsPerUser", label: "Per user" },
     { id: "sessions", label: "Sessions" },
-    { id: "tasks", label: "AI tasks" },
+    { id: "hours", label: "Hours" },
 ];
 
 const coworkTrendMeasures: { id: AdoptionTrendMeasure; label: string }[] = [
@@ -57,12 +58,12 @@ const coworkTrendMeasures: { id: AdoptionTrendMeasure; label: string }[] = [
 const populationSource = adoptionTrendPopulation();
 
 /** One surface's sessions per user per week, with its active users. */
-function SurfaceCard({ surface, row, emphasis, coworkTasks }: {
+function SurfaceCard({ surface, row, emphasis, coworkHours }: {
     surface: Surface;
     row: SummaryRow;
     emphasis: boolean;
-    /** Show the Cowork card's own AI tasks, as the All view does. */
-    coworkTasks: boolean;
+    /** Show the Cowork card's own hours a week, as the All view does. */
+    coworkHours: boolean;
 }) {
     const absent = surface.id !== "overall" && readNumber(row, surface.usersColumn) === undefined;
     return (
@@ -82,8 +83,8 @@ function SurfaceCard({ surface, row, emphasis, coworkTasks }: {
                         {surface.id === "overall" && (
                             <KpiStat label="Sessions" value={readNumber(row, "[Overall Sessions]")} />
                         )}
-                        {surface.id === "cowork" && coworkTasks && (
-                            <KpiStat label="AI tasks" value={readNumber(row, "[Cowork Tasks]")} />
+                        {surface.id === "cowork" && coworkHours && (
+                            <KpiStat label="Hours per week" value={readNumber(row, "[Cowork Hours Wk]")} format="hours" />
                         )}
                     </div>
                 )
@@ -92,7 +93,7 @@ function SurfaceCard({ surface, row, emphasis, coworkTasks }: {
     );
 }
 
-/** The outcome, or under Cowork the task, with the most estimated value; Value shows how it's worked out. */
+/** The outcome, or under Cowork the task, returning the most expert-equivalent hours. */
 function OutcomeCard({ label, outcome, note, className }: {
     label: string;
     outcome: string | undefined;
@@ -105,13 +106,33 @@ function OutcomeCard({ label, outcome, note, className }: {
             <span className="text-[length:var(--text-500)] leading-500 font-semibold text-card-foreground">
                 {outcome ?? "Not yet established"}
             </span>
-            <div className="flex flex-col gap-100 border-t border-border pt-200">
-                <p className="text-[length:var(--text-200)] leading-300 text-muted-foreground">{note}</p>
-                <OpenDestinationLink destination="value" stage="task-breakdown">
-                    How it's worked out: open Value
-                </OpenDestinationLink>
-            </div>
+            <p className="border-t border-border pt-200 text-[length:var(--text-200)] leading-300 text-muted-foreground">
+                {note}
+            </p>
         </div>
+    );
+}
+
+/** Cowork's hours a week over the whole weeks Cost vs value counts, so the two pages agree. */
+function CoworkHoursCard({ hours }: { hours: CoworkHours }) {
+    if (hours.error) return <QueryError message={hours.error} onRetry={hours.refetch} />;
+    if (!hours.loaded) return <QueryLoading />;
+    const { perWeek, weeks, weekCount } = hours;
+    const span = weeks && weekCount ? formatWholeWeeks(weeks) : undefined;
+    return (
+        <KpiCard
+            label="Hours per week"
+            value={perWeek}
+            format="hours"
+            emptyValue={span ? "No activity" : "No whole week"}
+            detail={
+                !span
+                    ? "Needs a whole Sunday–Saturday week of Cowork activity in these dates."
+                    : perWeek === undefined
+                      ? `No Cowork hours in ${span}.`
+                      : `Cowork's expert-equivalent time at typical effort, over ${span}. Same weeks as Cost vs value.`
+            }
+        />
     );
 }
 
@@ -133,6 +154,7 @@ export function AdoptionStage() {
     const measure: AdoptionTrendMeasure =
         picked === "users" && !coworkView ? "sessionsPerUser" : (picked ?? (coworkView ? "users" : "sessionsPerUser"));
     const summary = useAdoptionSummary();
+    const coworkHours = useCoworkHours(coworkView);
     const trendWeeks = useTrendWeeks(coworkView);
 
     // Cowork's population by week, alongside the people using it. Fails soft:
@@ -225,17 +247,12 @@ export function AdoptionStage() {
                 />
             ) : coworkView ? (
                 <div className="grid gap-300 md:grid-cols-3">
-                    <SurfaceCard surface={coworkSurface} row={summaryRow} emphasis coworkTasks={false} />
-                    <KpiCard
-                        label="AI tasks"
-                        value={readNumber(summaryRow, "[Cowork Tasks]")}
-                        emptyValue="No activity"
-                        detail="Cowork tasks in the selected dates."
-                    />
+                    <SurfaceCard surface={coworkSurface} row={summaryRow} emphasis coworkHours={false} />
+                    <CoworkHoursCard hours={coworkHours} />
                     <OutcomeCard
                         label="Top Cowork task"
                         outcome={readText(summaryRow, "[Cowork Top Outcome]")}
-                        note="The Cowork task category with the most estimated value."
+                        note="The Cowork task category returning the most expert-equivalent hours."
                     />
                 </div>
             ) : (
@@ -247,16 +264,17 @@ export function AdoptionStage() {
                                 surface={surface}
                                 row={summaryRow}
                                 emphasis={surface.id === highlighted.id}
-                                coworkTasks
+                                coworkHours
                             />
                         ))}
                     </div>
 
                     <div className="grid gap-300 md:grid-cols-3">
                         <KpiCard
-                            label="AI tasks"
-                            value={readNumber(summaryRow, "[Overall Tasks]")}
-                            detail="AI actions across everyone active in the selected dates."
+                            label="Hours per week"
+                            value={readNumber(summaryRow, "[Overall Hours Wk]")}
+                            format="hours"
+                            detail="Expert-equivalent time returned across the whole population"
                         />
                         <OutcomeCard
                             label="Top value outcome"
@@ -265,7 +283,7 @@ export function AdoptionStage() {
                             note={
                                 coworkUsers === undefined
                                     ? "Cowork is not reporting any activity in this tenant, so outcomes reflect the other products only."
-                                    : "The outcome category with the most estimated value."
+                                    : "The outcome category contributing the most expert-equivalent hours."
                             }
                         />
                     </div>

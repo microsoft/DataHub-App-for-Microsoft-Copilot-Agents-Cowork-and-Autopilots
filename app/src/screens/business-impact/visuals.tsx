@@ -280,6 +280,33 @@ export function PersonaAdoption() {
     );
 }
 
+export function PersonaHours() {
+    const colours = useHueColors(EVIDENCE_VARS) ?? EVIDENCE_FALLBACK;
+    const rows = useMemo(() => personas.map(p => ({
+        Persona: p.name, Hours: Math.round(p.people * p.estHoursPerPerson), Evidence: p.evidence,
+        Outcome: delta(attributableChange(p), p.unit) + (isConclusive(p) ? "" : " · not conclusive"),
+    })).sort((a, b) => b.Hours - a.Hours), []);
+    const total = rows.reduce((sum, r) => sum + r.Hours, 0);
+    const top = Math.max(...rows.map(r => r.Hours));
+    const y = { field: "Persona", type: "nominal", title: null, sort: null, axis: { labelLimit: 200 } };
+    const x = { field: "Hours", type: "quantitative", title: "Expert-equivalent hours a month", axis: { format: "," }, scale: { domain: [0, top * 1.55] } };
+    return (
+        <Chart
+            title={`${whole(total)} expert-equivalent hours a month`}
+            subtitle="An estimate, not a saving. Colour is evidence strength."
+            rows={rows}
+            height={400}
+            spec={{
+                layer: [
+                    { mark: { type: "bar", cornerRadiusEnd: 2 }, encoding: { y, x, color: { field: "Evidence", type: "nominal", title: null, sort: EVIDENCE_LEVELS, scale: { domain: EVIDENCE_LEVELS, range: colours }, legend: { orient: "top" } }, tooltip: [{ field: "Persona" }, { field: "Hours", type: "quantitative", format: "," }, { field: "Evidence" }, { field: "Outcome" }] } },
+                    { mark: { type: "text", align: "left", dx: 6, fontSize: 11 }, encoding: { y, x: { field: "Hours", type: "quantitative", scale: { domain: [0, top * 1.55] } }, text: { field: "Outcome" } } },
+                ],
+            }}
+        />
+    );
+}
+
+/** The A365 exports version: each persona's business outcome, with hours left to the Value page. */
 export function PersonaOutcomes() {
     const colours = useHueColors(EVIDENCE_VARS) ?? EVIDENCE_FALLBACK;
     const rows = useMemo(() => personas.map(p => ({

@@ -73,6 +73,7 @@ describe("withTaskTimes", () => {
 
     it("keeps the Agent 365 factors and meeting hours when the model reads the Viva Insights data", () => {
         const audit = withTaskTimes(value, [EMAIL]);
+        expect(audit).not.toContain("[Use Case Hours]");
         expect(audit).not.toContain("[AI Contribution]");
         expect(audit).not.toContain("[Meeting Recap Hours]");
         vi.spyOn(modules, "vivaUsageOn").mockReturnValue(true);
@@ -81,6 +82,8 @@ describe("withTaskTimes", () => {
         expect(viva).toContain(A365_FACTORS);
         expect(viva).toContain('"Email Drafting", SWITCH(');
         expect(taskHoursPerMinute().query).toContain(A365_FACTORS);
+        expect(taskHoursPerMinute().query).toContain(`[Agent Filter (Normalized)] <> "Cowork" || `);
+        expect(taskHoursPerMinute().query).toContain(`[Behavior_Enriched_Full] = "Cowork task"`);
     });
 
     it("falls back to the model's minutes for every other task", () => {
@@ -136,6 +139,9 @@ describe("withTaskTimes", () => {
                 "../value/value-by-task.dax",
                 "../value/cost-vs-value-by-source.dax",
                 "../adoption/adoption-summary.dax",
+                // The bottom line's hours and their range: at the same task times, so the three figures agree.
+                "../executive/executive-summary.dax",
+                "../executive/executive-hours-range.dax",
             ]),
         );
         expect(reading).not.toContain("../adoption/adoption-summary-spuw.dax");
@@ -150,8 +156,8 @@ describe("taskHoursPerMinute", () => {
         expect(connection).toBe("vl");
         expect(query).toMatch(/VAR _min =\s*1\s*\n\s*VAR _mult/);
         expect(query).toContain("'Behavior Value Map'[Behavior]");
-        expect(query).toContain(`[Agent Filter (Normalized)] <> "Cowork" || `);
-        expect(query).toContain(`[Behavior_Enriched_Full] = "Cowork task"`);
+        expect(query).toContain(`[Agent Filter (Normalized)] <> "Cowork"`);
+        expect(query).not.toContain("[Behavior_Enriched_Full]");
         expect(query).not.toContain("[AI Contribution]");
         expect(query).toContain(`"${HOURS_PER_MINUTE}"`);
     });

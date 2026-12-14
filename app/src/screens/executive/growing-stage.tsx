@@ -13,7 +13,7 @@ import { Section } from "@/components/section";
 import { formatKpi } from "@/lib/format-kpi";
 import { readNumber } from "@/lib/summary-row";
 import { CONSUMPTION_CONFIGURED } from "@/screens/value/cost-vs-value-data";
-import { CREDITS_HEADLINE, TASKS_HEADLINE } from "./headlines";
+import { CREDITS_HEADLINE, HOURS_HEADLINE } from "./headlines";
 import type { ExecutiveData } from "./use-executive-data";
 
 const CHART_HEIGHT = 340;
@@ -30,8 +30,8 @@ export function GrowingStage({ data }: { data: ExecutiveData }) {
             title="Is it growing?"
             description={
                 CONSUMPTION_CONFIGURED
-                    ? "AI tasks and credits consumed each month, on one timeline. Each colour is the same source in both charts."
-                    : "AI tasks each month, by where the work was done."
+                    ? "Expert-equivalent hours and credits consumed each month, on one timeline. Each colour is the same source in both charts."
+                    : "Expert-equivalent hours each month, by where the work was done."
             }
             actions={
                 <OpenDestinationLink destination="value" stage="task-breakdown">
@@ -46,8 +46,8 @@ export function GrowingStage({ data }: { data: ExecutiveData }) {
                         spec={monthsSource.vegaLiteSpec}
                         height={CHART_HEIGHT}
                         title="Work delivered by month"
-                        headline={TASKS_HEADLINE}
-                        subtitle={`AI tasks. ${TREND_SUBTITLE}`}
+                        headline={HOURS_HEADLINE}
+                        subtitle={`Expert-equivalent hours. ${TREND_SUBTITLE}`}
                         emptyTitle="No work in these months"
                         emptyDescription="There's no Copilot activity in the six months to the end of the date range."
                     />
@@ -70,7 +70,11 @@ export function GrowingStage({ data }: { data: ExecutiveData }) {
                         title="How this is worked out"
                         notes={[
                             {
-                                term: "AI tasks",
+                                term: "Expert-equivalent hours",
+                                text: "Each task counts the minutes an expert typically takes to do it without Copilot, from the Signal → Impact table. Typical effort; Conservative and Optimistic give the range.",
+                            },
+                            {
+                                term: "Tasks",
                                 text:
                                     kinds === undefined
                                         ? "Copilot interactions, each sorted into a kind of work."
@@ -85,7 +89,7 @@ export function GrowingStage({ data }: { data: ExecutiveData }) {
                         ]}
                     >
                         <OpenDestinationFooter destination="value" stage="cost-vs-value">
-                            Need hours or money? Open Value
+                            Need it in money? Open Cost vs value
                         </OpenDestinationFooter>
                     </NoteCard>
                 </div>

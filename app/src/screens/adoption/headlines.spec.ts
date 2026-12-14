@@ -15,11 +15,11 @@ function table(columns: string[], rows: unknown[][]): DataTable {
 }
 
 const WEEK = "Chat + Agent Interactions (Audit Logs)WeekStart";
-const trendColumns = [WEEK, "Copilot Chat", "Cowork", "Agents", "All Sessions", "Tasks"];
+const trendColumns = [WEEK, "Copilot Chat", "Cowork", "Agents", "All Sessions", "Hours"];
 const trend = table(trendColumns, [
-    ["2026-05-04T00:00:00", 3.0, 1.2, 2.0, 900, 4050],
-    ["2026-05-11T00:00:00", 3.4, 1.6, 2.2, 1240, 6225],
-    ["2026-05-18T00:00:00", 3.2, 1.4, 2.1, 1100, 5100],
+    ["2026-05-04T00:00:00", 3.0, 1.2, 2.0, 900, 40.5],
+    ["2026-05-11T00:00:00", 3.4, 1.6, 2.2, 1240, 62.25],
+    ["2026-05-18T00:00:00", 3.2, 1.4, 2.1, 1100, 51],
 ]);
 const plenty = { "Copilot Chat": 120, Cowork: 80, Agents: 40 };
 
@@ -53,21 +53,23 @@ describe("perUserHeadline", () => {
 describe("adoptionTrendHeadline", () => {
     it("follows the measure the chart is drawn in", () => {
         expect(adoptionTrendHeadline("sessions", plenty)(trend)).toBe("Sessions peaked in the week of 11 May 2026, at 1,240.");
-        expect(adoptionTrendHeadline("tasks", plenty)(trend)).toBe("AI tasks peaked in the week of 11 May 2026, at 6,225.");
+        expect(adoptionTrendHeadline("hours", plenty)(trend)).toBe(
+            "Expert-equivalent hours peaked in the week of 11 May 2026, at 62.3.",
+        );
         expect(adoptionTrendHeadline("sessionsPerUser", plenty)(trend)).toMatch(/^Sessions per user are highest for Copilot Chat/);
     });
 
     it("says nothing for an empty or single-week trend", () => {
         expect(adoptionTrendHeadline("sessions", plenty)(table(trendColumns, []))).toBeUndefined();
-        expect(adoptionTrendHeadline("tasks", plenty)(table(trendColumns, [trend.rows[0]]))).toBeUndefined();
+        expect(adoptionTrendHeadline("hours", plenty)(table(trendColumns, [trend.rows[0]]))).toBeUndefined();
     });
 
     it("follows Cowork's own series under Cowork", () => {
-        const coworkColumns = [WEEK, "Used Cowork", "Cowork", "All Sessions", "Tasks"];
+        const coworkColumns = [WEEK, "Used Cowork", "Cowork", "All Sessions", "Hours"];
         const cowork = table(coworkColumns, [
-            ["2026-05-04T00:00:00", 12, 2.5, 30, 65],
-            ["2026-05-11T00:00:00", 21, 2.2, 46, 99],
-            ["2026-05-18T00:00:00", 18, 2.8, 50, 81],
+            ["2026-05-04T00:00:00", 12, 2.5, 30, 6.5],
+            ["2026-05-11T00:00:00", 21, 2.2, 46, 9.9],
+            ["2026-05-18T00:00:00", 18, 2.8, 50, 8.1],
         ]);
 
         expect(adoptionTrendHeadline("users", plenty, true)(cowork)).toBe(
@@ -77,7 +79,6 @@ describe("adoptionTrendHeadline", () => {
             "Cowork sessions per user peaked in the week of 18 May 2026, at 2.8.",
         );
         expect(adoptionTrendHeadline("sessions", plenty, true)(cowork)).toBe("Sessions peaked in the week of 18 May 2026, at 50.");
-        expect(adoptionTrendHeadline("tasks", plenty, true)(cowork)).toBe("AI tasks peaked in the week of 11 May 2026, at 99.");
     });
 });
 

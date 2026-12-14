@@ -269,14 +269,15 @@ export function taskTimeKey(task: string): string {
 /**
  * How many expert-equivalent hours each minute of a task's time is worth in
  * the activity ValueLens holds: the root measure with every task timed at one
- * minute, Cowork left out as `[Expert Equivalent Hours]` leaves it out (A365
- * Cowork tasks stay in: they are valued on their task time). Hours
+ * minute, Cowork left out as `[Expert Equivalent Hours]` leaves it out (with
+ * the A365 exports, Cowork tasks stay in: they are valued on their task time). Hours
  * are linear in the minutes, so a task's hours at any time are this times
  * those minutes, which lets the page show what a change does before it is
  * saved.
  */
 export function taskHoursPerMinute() {
     const measure = `MEASURE ${quoteTable(MEASURE_TABLE)}[ValueLens ${HOURS_PER_MINUTE}] =\n${rootWithMinutes(() => " 1").replace(/^\n|\s+$/g, "")}`;
+    const coworkTasksKept = vivaUsageOn() ? ` || ${quoteTable(MEASURE_TABLE)}[Behavior_Enriched_Full] = ${daxString(A365_COWORK_TASK)}` : "";
     const query = addQueryDefinitions(
         [
             "EVALUATE",
@@ -285,7 +286,7 @@ export function taskHoursPerMinute() {
             `    ${daxString(HOURS_PER_MINUTE)},`,
             "        CALCULATE(",
             `            [ValueLens ${HOURS_PER_MINUTE}],`,
-            `            KEEPFILTERS(${quoteTable(MEASURE_TABLE)}[Agent Filter (Normalized)] <> "Cowork" || ${quoteTable(MEASURE_TABLE)}[Behavior_Enriched_Full] = ${daxString(A365_COWORK_TASK)})`,
+            `            KEEPFILTERS(${quoteTable(MEASURE_TABLE)}[Agent Filter (Normalized)] <> "Cowork"${coworkTasksKept})`,
             "        )",
             ")",
         ].join("\n"),

@@ -8,17 +8,18 @@
 import { wrapEvaluateBodies } from "@/lib/dax-filters";
 import { TREND_MONTHS } from "@/lib/month-over-month";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
-import { connection, FORMAT_PERCENT, FORMAT_WHOLE } from "../shared";
+import { connection, FORMAT_HOURS, FORMAT_PERCENT, FORMAT_WHOLE } from "../shared";
 import query from "./executive-months.dax?raw";
-import spec from "./executive-tasks.json";
+import spec from "./executive-hours.json";
 import { shapeMonthlyTrend, type MonthlyTrendParams } from "./monthly-trend";
 
 const columnMetadata: ColumnMetadataMap = {
     "[Month Start]": { name: "Month Start", displayName: "Month", format: "mmm yyyy" },
-    "[Copilot Tasks]": { name: "Copilot Tasks", displayName: "Copilot Chat and apps", format: FORMAT_WHOLE },
-    "[Agent Tasks]": { name: "Agent Tasks", displayName: "Agents", format: FORMAT_WHOLE },
-    "[Cowork Tasks]": { name: "Cowork Tasks", displayName: "Cowork", format: FORMAT_WHOLE },
-    "[Tasks]": { name: "Tasks", displayName: "AI tasks", format: FORMAT_WHOLE },
+    "[Copilot Hours]": { name: "Copilot Hours", displayName: "Copilot Chat and apps", format: FORMAT_HOURS },
+    "[Agent Hours]": { name: "Agent Hours", displayName: "Agents", format: FORMAT_HOURS },
+    "[Cowork Hours]": { name: "Cowork Hours", displayName: "Cowork", format: FORMAT_HOURS },
+    "[Hours]": { name: "Hours", displayName: "Expert-equivalent hours", format: FORMAT_HOURS },
+    "[Tasks]": { name: "Tasks", displayName: "Tasks delivered", format: FORMAT_WHOLE },
     "[Seats In Use Pct]": { name: "Seats In Use Pct", displayName: "Licensed seats in use", format: FORMAT_PERCENT },
     "[Habit Pct]": { name: "Habit Pct", displayName: "Habit rate", format: FORMAT_PERCENT },
     "[Satisfaction]": { name: "Satisfaction", displayName: "Satisfaction", format: FORMAT_PERCENT },
@@ -27,8 +28,8 @@ const columnMetadata: ColumnMetadataMap = {
 
 /**
  * Each month's work and the rates the bottom-line cards compare, for the
- * months the caller's date filter covers. The chart stacks AI tasks by where
- * the work happened: Copilot Chat and apps, agents, Cowork.
+ * months the caller's date filter covers. The chart stacks expert-equivalent
+ * hours by where the work happened: Copilot Chat and apps, agents, Cowork.
  *
  * A month's habit rate is blank until the month is over.
  */

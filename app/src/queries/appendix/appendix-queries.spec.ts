@@ -11,12 +11,9 @@ import { glossary, signalImpact, withAppGlossaryEntries, withTaskDescriptions } 
 import { liveColumns } from "./live-columns.fixture";
 import glossaryRows from "./__fixtures__/glossary.rows.json";
 import signalRows from "./__fixtures__/signal-impact.rows.json";
-import auditTaskDescriptions from "./task-descriptions.json";
-import a365TaskDescriptions from "./a365-task-descriptions.json";
+import taskDescriptions from "./task-descriptions.json";
 import appGlossary from "./app-glossary.json";
 import { toGlossaryPages } from "@/lib/glossary";
-
-const taskDescriptions: Record<string, string> = { ...auditTaskDescriptions, ...a365TaskDescriptions };
 
 const modules = [
     { name: "glossary", factory: glossary, columns: liveColumns.glossary, rows: glossaryRows },
@@ -69,18 +66,14 @@ describe("appendix query contract", () => {
 describe("signal impact fixture", () => {
     const rows = signalRows as Record<string, unknown>[];
 
-    it("gives every signal a positive human estimate, unless its description says how it is valued", () => {
-        const described = taskDescriptions;
+    it("gives every signal a positive human estimate", () => {
         for (const row of rows) {
-            const minutes = row["[Human Equivalent (Minutes)]"];
-            if (typeof minutes === "number" && minutes > 0) continue;
-            expect(described[String(row["[AI Tasks]"])]).toMatch(/valued at|no value|don't count/i);
+            expect(row["[Human Equivalent (Minutes)]"]).toBeGreaterThan(0);
         }
     });
 
     it("links every sourced estimate over https and marks the rest provisional", () => {
         for (const row of rows) {
-            if (row["[Human Equivalent (Minutes)]"] == null) continue;
             const url = String(row["[Source URL]"] ?? "");
             if (url) expect(url).toMatch(/^https:\/\//);
             else {

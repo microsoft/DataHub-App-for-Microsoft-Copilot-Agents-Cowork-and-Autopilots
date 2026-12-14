@@ -6,11 +6,12 @@
 //-----------------------------------------------------------------------
 
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
-import { connection, FORMAT_PERCENT, FORMAT_WHOLE } from "../shared";
+import { connection, FORMAT_HOURS, FORMAT_PERCENT, FORMAT_WHOLE } from "../shared";
 import query from "./executive-summary.dax?raw";
 
 const columnMetadata: ColumnMetadataMap = {
-    "[Tasks]": { name: "Tasks", displayName: "AI tasks", format: FORMAT_WHOLE },
+    "[Hours]": { name: "Hours", displayName: "Expert-equivalent hours", format: FORMAT_HOURS },
+    "[Tasks]": { name: "Tasks", displayName: "Tasks delivered", format: FORMAT_WHOLE },
     "[People]": { name: "People", displayName: "People with a task", format: FORMAT_WHOLE },
     "[Weeks]": { name: "Weeks", displayName: "Weeks", format: FORMAT_WHOLE },
     "[Skills Available]": { name: "Skills Available", displayName: "Kinds of work", format: FORMAT_WHOLE },
@@ -22,7 +23,7 @@ const columnMetadata: ColumnMetadataMap = {
     "[Habitual Pct]": { name: "Habitual Pct", displayName: "Habitual", format: FORMAT_PERCENT },
     "[Power Pct]": { name: "Power Pct", displayName: "Power", format: FORMAT_PERCENT },
     "[Agent Users]": { name: "Agent Users", displayName: "Agent users", format: FORMAT_WHOLE },
-    "[Agent Tasks]": { name: "Agent Tasks", displayName: "Agent tasks", format: FORMAT_WHOLE },
+    "[Agent Hours]": { name: "Agent Hours", displayName: "Agent hours", format: FORMAT_HOURS },
     "[Agents In Use]": { name: "Agents In Use", displayName: "Agents in use", format: FORMAT_WHOLE },
     "[Satisfaction]": { name: "Satisfaction", displayName: "Satisfaction", format: FORMAT_PERCENT },
     "[Feedback]": { name: "Feedback", displayName: "Ratings", format: FORMAT_WHOLE },
@@ -34,9 +35,10 @@ const columnMetadata: ColumnMetadataMap = {
 };
 
 /**
- * The executive summary's headline figures in one round trip: the AI tasks
- * done, how many people use Copilot, how far it has become habit, and how they
- * rate it. Modelled hours and value live in the Value section.
+ * The executive summary's headline figures in one round trip: the work done,
+ * how many people use Copilot, how far it has become habit, and how they
+ * rate it. Hours are at Typical effort; `executiveHoursRange` has the
+ * Conservative to Optimistic range, asked beside this.
  */
 export function executiveSummary() {
     return { connection, query, columnMetadata };

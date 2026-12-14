@@ -31,19 +31,18 @@ const listed = (refs) => daxReferences((refs ?? []).join(' '));
 // instructions and signature, so it is published again: change them only for what it should see.
 const BEFORE_REFERENCES = {
   bottom_line:
-    'Measures: [AI Tasks], [All Active Users], [Licensed Users (Filter-Aware)], ' +
+    'Measures: [Expert Equivalent Hours], [AI Tasks], [All Active Users], [Licensed Users (Filter-Aware)], ' +
     '[Active Licensed Users], [% Active Licensed Users], [Active Unlicensed Users], [Habitual Users %, Last Month], ' +
     '[Power Users %, Last Month], [Active Agent Users]. ' +
-    "Columns: 'Behavior Value Map'[Behavior], 'Behavior Value Map'[Signal], " +
-    "'Chat + Agent Interactions (Audit Logs)'[Behavior_Enriched_Full], 'Chat + Agent Interactions (Audit Logs)'[Cowork Task Category], " +
-    "'Chat + Agent Interactions (Audit Logs)'[AppHost], " +
+    "Columns: 'Behavior Value Map'[Behavior], 'Chat + Agent Interactions (Audit Logs)'[Cowork Task Category], " +
+    "'Chat + Agent Interactions (Audit Logs)'[AppHost], 'Effort Scenario'[Scenario], " +
     "'Chat + Agent Interactions (Audit Logs)'[WeekStart], 'Calendar'[Date], " +
     "'Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)], 'Chat + Agent Interactions (Audit Logs)'[AgentName], " +
     "'Chat + Agent Interactions (Audit Logs)'[Audit_UserId], 'Chat + Agent Org Data'[Organization].",
   monthly_trend:
-    'Measures: [AI Tasks], [% Active Licensed Users], [Habitual Users (Monthly)], ' +
+    'Measures: [Expert Equivalent Hours], [AI Tasks], [% Active Licensed Users], [Habitual Users (Monthly)], ' +
     '[Power Users (Monthly)], [Inactive Users (Monthly)], [All Active Users]. ' +
-    "Columns: 'Calendar'[Date], 'Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)].",
+    "Columns: 'Calendar'[Date], 'Effort Scenario'[Scenario], 'Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)].",
 };
 
 test('references name measures and columns the deployed main model shows, one per entry', () => {

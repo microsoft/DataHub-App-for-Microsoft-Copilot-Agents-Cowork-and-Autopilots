@@ -1,0 +1,8 @@
+EVALUATE
+ROW(
+    "Cowork Hours",
+        CALCULATE(
+            [Expert Equivalent Hours],
+            KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Cowork")
+        )
+)

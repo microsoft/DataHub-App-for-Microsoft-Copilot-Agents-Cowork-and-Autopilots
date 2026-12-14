@@ -10,6 +10,7 @@ import { defaultFilters, type FilterState } from "@/lib/filters";
 import {
     activationByOrg,
     activationSummary,
+    adoptionCoworkHours,
     adoptionSummary,
     adoptionSummarySpuw,
     adoptionTrend,
@@ -40,6 +41,7 @@ const modules = [
     },
     { name: "adoptionSummary", factory: adoptionSummary, columns: liveColumns.adoptionSummary },
     { name: "adoptionSummarySpuw", factory: adoptionSummarySpuw, columns: liveColumns.adoptionSummarySpuw },
+    { name: "adoptionCoworkHours", factory: adoptionCoworkHours, columns: liveColumns.adoptionCoworkHours },
     { name: "adoptionTrend", factory: adoptionTrend, columns: liveColumns.adoptionTrend },
     {
         name: "adoptionTrend (cowork)",
@@ -133,15 +135,16 @@ describe("adoption spec field references", () => {
             factory: () => activationByOrg({ cohort: "cowork", population: true }),
         },
         { name: "adoptionTrend", factory: () => adoptionTrend() },
-        { name: "adoptionTrend (tasks)", factory: () => adoptionTrend({ measure: "tasks" }) },
+        { name: "adoptionTrend (hours)", factory: () => adoptionTrend({ measure: "hours" }) },
         { name: "adoptionTrend (cowork users)", factory: () => adoptionTrend({ measure: "users", cowork: true }) },
         { name: "adoptionTrend (cowork per user)", factory: () => adoptionTrend({ cowork: true }) },
         { name: "adoptionTrend (cowork sessions)", factory: () => adoptionTrend({ measure: "sessions", cowork: true }) },
-        { name: "adoptionTrend (cowork tasks)", factory: () => adoptionTrend({ measure: "tasks", cowork: true }) },
+        { name: "adoptionTrend (cowork hours)", factory: () => adoptionTrend({ measure: "hours", cowork: true }) },
         { name: "habitTrend", factory: () => habitTrend() },
         { name: "habitTrend (count)", factory: () => habitTrend({ scale: "count" }) },
         { name: "trendHeatmap", factory: () => trendHeatmap() },
         { name: "trendHeatmap (active days)", factory: () => trendHeatmap({ metric: "activeDays" }) },
+        { name: "trendHeatmap (hours)", factory: () => trendHeatmap({ metric: "expertHours" }) },
         { name: "trendHeatmap (sessions)", factory: () => trendHeatmap({ metric: "sessions" }) },
     ];
 
@@ -240,7 +243,7 @@ describe("adoption spec field references", () => {
         expect(folded({ measure: "users", cowork: true })).toEqual(["Used Cowork"]);
         expect(folded({ measure: "users", cowork: true, population: true })).toEqual(["Used Cowork", POLICY_MEMBERS]);
         expect(folded({ measure: "sessions", cowork: true })).toEqual(["All Sessions"]);
-        expect(folded({ measure: "tasks", cowork: true })).toEqual(["Tasks"]);
+        expect(folded({ measure: "hours", cowork: true })).toEqual(["Hours"]);
         // Users is Cowork's alone; elsewhere it falls back to sessions per user.
         expect(folded({ measure: "users" })).toEqual(["Copilot Chat", "Agents", "Cowork", "Code", "Autopilot"]);
         expect(adoptionTrend({ cowork: true }).query).not.toBe(adoptionTrend().query);
@@ -298,7 +301,7 @@ describe("adoption spec field references", () => {
     });
 
     it("does not let one variant's spec changes leak into the next", () => {
-        adoptionTrend({ measure: "tasks" });
+        adoptionTrend({ measure: "hours" });
         adoptionTrend({ measure: "users", cowork: true, population: true });
         const followUp = adoptionTrend().vegaLiteSpec as {
             transform: { fold?: string[] }[];

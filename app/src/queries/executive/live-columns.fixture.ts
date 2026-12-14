@@ -9,13 +9,10 @@
  * Column names as returned by the live semantic models, captured with
  * `scripts/capture-query-fixture.mjs` against the `ValueLens - Fabric` model
  * and, for credits, `Consumption Central`. The rows sit in `__fixtures__`.
- * The task columns that replaced the modelled hours (`Agent Tasks`, the
- * monthly `Copilot/Agent/Cowork Tasks` and `Tasks Per Seat Month`) were
- * derived from the captured rows, not captured; recapture when a model is
- * to hand.
  */
 export const liveColumns = {
     executiveSummary: [
+        "[Hours]",
         "[Tasks]",
         "[People]",
         "[Weeks]",
@@ -28,17 +25,19 @@ export const liveColumns = {
         "[Habitual Pct]",
         "[Power Pct]",
         "[Agent Users]",
-        "[Agent Tasks]",
+        "[Agent Hours]",
         "[Agents In Use]",
         "[Satisfaction]",
         "[Feedback]",
         "[People With Organization]",
     ],
+    executiveHoursRange: ["[Hours Conservative]", "[Hours Optimistic]"],
     executiveMonths: [
         "[Month Start]",
-        "[Copilot Tasks]",
-        "[Agent Tasks]",
-        "[Cowork Tasks]",
+        "[Copilot Hours]",
+        "[Agent Hours]",
+        "[Cowork Hours]",
+        "[Hours]",
         "[Tasks]",
         "[Seats In Use Pct]",
         "[Habit Pct]",
@@ -50,12 +49,13 @@ export const liveColumns = {
         "[Licensed Seats]",
         "[Seats In Use Pct]",
         "[Habit Pct]",
-        "[Tasks]",
+        "[Hours]",
         "[People]",
-        "[Tasks Per Seat Month]",
+        "[Hours Per Seat Month]",
     ],
     executiveWorkKinds: [
         "Chat + Agent Interactions (Audit Logs)[Task Breakdown Category]",
+        "[Hours]",
         "[Tasks]",
         "[People]",
     ],

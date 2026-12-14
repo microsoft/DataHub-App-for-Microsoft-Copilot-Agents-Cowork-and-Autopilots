@@ -112,7 +112,7 @@ describe("published synthetic sample adapter", () => {
         const summary = objects(executiveSummary())[0];
         expect(summary.Tasks).toBe(13337);
         expect(summary.People).toBe(new Set(samples.activity.map(row => row.user)).size);
-        expect(hours(samples.activity, "", "Typical")).toBeCloseTo(2476.65, 8);
+        expect(summary.Hours).toBeCloseTo(2476.65, 8);
     });
 
     it("filters actual rows instead of hashing query text", () => {
@@ -268,13 +268,11 @@ describe("published synthetic sample adapter", () => {
     });
 
     it("applies saved task-time overrides without changing source task counts", () => {
-        const source = valueByTask();
+        const source = executiveSummary();
         const saved = samples.times.map(row => ({ task: row.Behavior, low: 0, typical: 0, high: 0 }));
-        const grand = (query: string) => objects({ ...source, query }).find(row => row["Is Grand Total"]);
-        const overridden = grand(withTaskTimes(source.query, saved));
-        expect(overridden?.["Activity Share"]).toBe(grand(source.query)?.["Activity Share"]);
-        expect(Number(overridden?.["Expert Equivalent Hours Per Week"]))
-            .toBeLessThan(Number(grand(source.query)?.["Expert Equivalent Hours Per Week"]));
+        const overridden = objects({ ...source, query: withTaskTimes(source.query, saved) })[0];
+        expect(overridden.Tasks).toBe(13337);
+        expect(Number(overridden.Hours)).toBeLessThan(Number(objects(source)[0].Hours));
     });
 
     it("keeps Appendix reference minutes independent of saved effort overrides", () => {

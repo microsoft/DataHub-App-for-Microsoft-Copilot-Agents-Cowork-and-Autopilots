@@ -18,6 +18,7 @@ import {
     executiveCreditParts,
     executiveCredits,
     executiveDepartments,
+    executiveHoursRange,
     executiveMonths,
     executiveRecentMonths,
     executiveSummary,
@@ -31,13 +32,15 @@ import { liveColumns } from "./live-columns.fixture";
 import creditDateRows from "./__fixtures__/executive-credit-dates.rows.json";
 import creditRows from "./__fixtures__/executive-credits.rows.json";
 import departmentRows from "./__fixtures__/executive-departments.rows.json";
+import rangeRows from "./__fixtures__/executive-hours-range.rows.json";
 import monthRows from "./__fixtures__/executive-months.rows.json";
 import summaryRows from "./__fixtures__/executive-summary.rows.json";
 import workKindRows from "./__fixtures__/executive-work-kinds.rows.json";
-import tasksSpec from "./executive-tasks.json";
+import hoursSpec from "./executive-hours.json";
 
 const modules = [
     { name: "executiveSummary", factory: executiveSummary, columns: liveColumns.executiveSummary, rows: summaryRows, connection: "vl" },
+    { name: "executiveHoursRange", factory: executiveHoursRange, columns: liveColumns.executiveHoursRange, rows: rangeRows, connection: "vl" },
     { name: "executiveMonths", factory: () => executiveMonths(), columns: liveColumns.executiveMonths, rows: monthRows, connection: "vl" },
     {
         name: "executiveRecentMonths",
@@ -252,10 +255,67 @@ describe("the summary's agents in use and people with an organization", () => {
     });
 });
 
-describe("modelled hours", () => {
-    // Hours are a modelled estimate, shown only in the Value section; the executive summary counts activity.
-    it.each(modules)("are not asked by $name", ({ factory }) => {
-        expect(factory().query).not.toMatch(/Expert Equivalent Hours|Effort Scenario/);
+describe("the hours range, asked beside the summary", () => {
+    // The Conservative to Optimistic range was a quarter of the summary's time on a large tenant, and
+    // every other figure in the summary waited for it, so it's a query of its own.
+    const lf = (query: string) => query.replace(/\r\n/g, "\n");
+    const summary = lf(executiveSummary().query);
+    const range = lf(executiveHoursRange().query);
+    /** Each one-line `"Name", <expression>` column a query asks, by name. */
+    const columnsOf = (query: string) =>
+        new Map([...query.matchAll(/^\s*"([^"]+)", (\S.*?),?$/gm)].map(([, name, expression]) => [name, expression]));
+
+    /** The summary's two range columns as 0.6.8-rc.1 asked them, byte for byte. */
+    const RANGE_BEFORE = {
+        "Hours Conservative": `CALCULATE([Expert Equivalent Hours], 'Effort Scenario'[Scenario] = "Conservative")`,
+        "Hours Optimistic": `CALCULATE([Expert Equivalent Hours], 'Effort Scenario'[Scenario] = "Optimistic")`,
+    };
+
+    /**
+     * SHA-256 of the summary with the range put back after its hours, as one query, with LF line ends.
+     * When the range moved out, this was the summary 0.6.8-rc.1 asked, byte for byte: the move changed
+     * no column. Since then, only the summary's comment on [Active Agent Users] has changed.
+     */
+    const SUMMARY_WITH_RANGE = "79af161d91f8ef8b7de5f3569e9dfbd70d98527ebfbd9a8f1f0f320d26fa9a6e";
+
+    it("asks the two columns the summary asked, byte for byte, and nothing else", () => {
+        expect(Object.fromEntries(columnsOf(range))).toEqual(RANGE_BEFORE);
+    });
+
+    it("works the range out as the summary works out its hours, at the other two scenarios", () => {
+        const hours = columnsOf(summary).get("Hours");
+        expect(hours).toContain(`'Effort Scenario'[Scenario] = "Typical"`);
+        expect(columnsOf(range).get("Hours Conservative")).toBe(hours?.replace(`"Typical"`, `"Conservative"`));
+        expect(columnsOf(range).get("Hours Optimistic")).toBe(hours?.replace(`"Typical"`, `"Optimistic"`));
+    });
+
+    it("is no longer asked by the summary", () => {
+        expect(summary).not.toMatch(/Conservative|Optimistic/);
+    });
+
+    it("puts back together with the summary, byte for byte, as the summary that asked it", async () => {
+        const lines = summary.split("\n");
+        const at = lines.findIndex((line) => line.trimStart().startsWith(`"Hours", `));
+        const indent = lines[at].slice(0, lines[at].length - lines[at].trimStart().length);
+        const moved = range
+            .split("\n")
+            .filter((line) => /^\s*"Hours (Conservative|Optimistic)", /.test(line))
+            .map((line) => `${indent}${line.trim().replace(/,?$/, ",")}`);
+        const whole = [...lines.slice(0, at + 1), ...moved, ...lines.slice(at + 1)].join("\n");
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(whole));
+        const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+        expect(
+            hex,
+            "executive-summary.dax or executive-hours-range.dax changed. If you meant it, check the range is still " +
+                `worked out as the summary works out its hours, then set SUMMARY_WITH_RANGE to "${hex}".`,
+        ).toBe(SUMMARY_WITH_RANGE);
+    });
+
+    it("takes the filter bar as the summary does", () => {
+        // Neither has a filter profile of its own, so both take the ValueLens model's default.
+        // executive-lead-queries.spec.tsx checks the filters each is sent with.
+        expect(Object.keys(executiveHoursRange()).sort()).toEqual(Object.keys(executiveSummary()).sort());
+        expect(executiveHoursRange().connection).toBe(executiveSummary().connection);
     });
 });
 
@@ -273,29 +333,29 @@ describe("shapeMonthlyTrend", () => {
 
     it("fixes the x axis to the months given", () => {
         const months = ["Feb 2026", "Mar 2026", "Apr 2026", "May 2026", "Jun 2026", "Jul 2026"];
-        expect(xDomain(shapeMonthlyTrend(tasksSpec, { months }))).toEqual(months);
-        expect(xDomain(shapeMonthlyTrend(tasksSpec))).toBeUndefined();
+        expect(xDomain(shapeMonthlyTrend(hoursSpec, { months }))).toEqual(months);
+        expect(xDomain(shapeMonthlyTrend(hoursSpec))).toBeUndefined();
     });
 
     it("fades the months before the date range", () => {
-        const emphasis = transformOf(shapeMonthlyTrend(tasksSpec, { rangeMonth: "2026-05-01" }));
+        const emphasis = transformOf(shapeMonthlyTrend(hoursSpec, { rangeMonth: "2026-05-01" }));
         expect(emphasis?.calculate).toBe(`datum['Month Start'] < '2026-05-01' ? ${FADED_OPACITY} : 1`);
     });
 
     it("ignores a range month that is not an ISO date", () => {
-        const emphasis = transformOf(shapeMonthlyTrend(tasksSpec, { rangeMonth: "May' ? 0 : 1 //" }));
+        const emphasis = transformOf(shapeMonthlyTrend(hoursSpec, { rangeMonth: "May' ? 0 : 1 //" }));
         expect(emphasis?.calculate).toBe("1");
     });
 
     it("applies theme colours only when there is one per series", () => {
         const colors = ["#111111", "#222222", "#333333"];
-        expect(colorRange(shapeMonthlyTrend(tasksSpec, { colors }))).toEqual(colors);
-        expect(colorRange(shapeMonthlyTrend(tasksSpec, { colors: ["#111111"] }))).toEqual(colorRange(tasksSpec));
+        expect(colorRange(shapeMonthlyTrend(hoursSpec, { colors }))).toEqual(colors);
+        expect(colorRange(shapeMonthlyTrend(hoursSpec, { colors: ["#111111"] }))).toEqual(colorRange(hoursSpec));
     });
 
     it("never mutates the shipped spec", () => {
-        const before = JSON.stringify(tasksSpec);
-        shapeMonthlyTrend(tasksSpec, { months: ["May 2026"], rangeMonth: "2026-05-01", colors: ["#1", "#2", "#3"] });
-        expect(JSON.stringify(tasksSpec)).toBe(before);
+        const before = JSON.stringify(hoursSpec);
+        shapeMonthlyTrend(hoursSpec, { months: ["May 2026"], rangeMonth: "2026-05-01", colors: ["#1", "#2", "#3"] });
+        expect(JSON.stringify(hoursSpec)).toBe(before);
     });
 });

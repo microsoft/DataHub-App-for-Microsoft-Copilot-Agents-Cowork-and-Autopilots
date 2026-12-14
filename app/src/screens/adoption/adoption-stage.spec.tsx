@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SummaryRow } from "@/lib/summary-row";
 import { defaultFilters, type FilterState } from "@/lib/filters";
 import { AdoptionStage } from "./adoption-stage";
+import type { CoworkHours } from "./use-cowork-hours";
 import type { TrendWeeks } from "./use-trend-weeks";
 
 interface QueryTable {
@@ -15,6 +16,7 @@ const state = vi.hoisted(() => ({
     filters: {} as FilterState,
     loaded: true,
     error: undefined as string | undefined,
+    hours: undefined as unknown as CoworkHours,
     weeks: undefined as unknown as TrendWeeks,
     /** Each query's answer, by a name only its DAX holds. */
     tables: [] as [string, QueryTable][],
@@ -27,6 +29,7 @@ vi.mock("@/hooks/theme.context", () => ({ useThemeContext: () => ({ theme: {} })
 vi.mock("./use-adoption-summary", () => ({
     useAdoptionSummary: () => ({ row: state.row, loaded: state.loaded, error: state.error }),
 }));
+vi.mock("./use-cowork-hours", () => ({ useCoworkHours: () => state.hours }));
 vi.mock("./use-trend-weeks", async (importOriginal) => ({
     ...(await importOriginal<typeof import("./use-trend-weeks")>()),
     useTrendWeeks: () => state.weeks,
@@ -61,13 +64,21 @@ beforeEach(() => {
     state.error = undefined;
     state.tables = [];
     state.row = {
-        "[Overall Users]": 30, "[Overall SPUW]": 4, "[Overall Tasks]": 318,
+        "[Overall Users]": 30, "[Overall SPUW]": 4, "[Overall Hours Wk]": 318,
         "[Chat Users]": 20, "[Chat SPUW]": 5,
         "[Agent Users]": 8, "[Agent SPUW]": 3,
         "[Code Users]": 10, "[Code SPUW]": 2,
         "[Autopilot Users]": null, "[Autopilot SPUW]": null,
-        "[Cowork Users]": 6, "[Cowork SPUW]": 1.25, "[Cowork Tasks]": 12,
+        "[Cowork Users]": 6, "[Cowork SPUW]": 1.25, "[Cowork Hours Wk]": 12,
         "[Overall Top Outcome]": "Faster drafting", "[Cowork Top Outcome]": "Email workflows",
+    };
+    state.hours = {
+        perWeek: 3.75,
+        weeks: { from: "2026-06-07", to: "2026-08-01" },
+        weekCount: 8,
+        loaded: true,
+        error: undefined,
+        refetch: () => undefined,
     };
     state.weeks = {
         weeks: { from: "2026-06-08", to: "2026-06-21" },
@@ -80,12 +91,8 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-/** The card a label heads; a button or a stat inside another card may share the label. */
 function card(label: string) {
-    const found = screen
-        .getAllByText(label)
-        .map((element) => element.parentElement)
-        .find((parent) => parent?.classList.contains("rounded-xl"));
+    const found = screen.getByText(label).parentElement;
     if (!found) throw new Error(`${label} card missing`);
     return found;
 }
@@ -101,28 +108,32 @@ describe("Cowork adoption card", () => {
         expect(screen.queryByText(/has no card of its own/)).not.toBeInTheDocument();
     });
 
-    it("shows only Cowork's own figures under Activity = Cowork, its AI tasks rather than hours", () => {
+    it("shows only Cowork's own figures under Activity = Cowork, its hours over the whole weeks Cost vs value counts", () => {
         render(<AdoptionStage />);
         for (const label of ["Overall", "Copilot Chat", "Agents", "Code", "Autopilot", "Top value outcome"]) {
             expect(screen.queryByText(label)).not.toBeInTheDocument();
         }
         expect(screen.queryByText("318")).not.toBeInTheDocument();
-        expect(within(card("AI tasks")).getByText("12")).toBeInTheDocument();
-        expect(screen.queryByText(/hours/i)).not.toBeInTheDocument();
+        expect(screen.queryByText("12")).not.toBeInTheDocument();
+
+        const hours = card("Hours per week");
+        expect(within(hours).getByText("3.8")).toBeInTheDocument();
+        expect(hours).toHaveTextContent("8 whole weeks");
+        expect(hours).toHaveTextContent("Same weeks as Cost vs value.");
         expect(within(card("Top Cowork task")).getByText("Email workflows")).toBeInTheDocument();
     });
 
-    it("says there's no activity rather than showing zero Cowork tasks", () => {
-        state.row = { ...state.row, "[Cowork Tasks]": null };
+    it("says when no whole week fits rather than showing a part week's hours", () => {
+        state.hours = { ...state.hours, perWeek: undefined, weeks: undefined, weekCount: undefined };
         render(<AdoptionStage />);
-        const tasks = card("AI tasks");
-        expect(within(tasks).getByText("No activity")).toBeInTheDocument();
-        expect(within(tasks).queryByText("0")).not.toBeInTheDocument();
+        const hours = card("Hours per week");
+        expect(within(hours).getByText("No whole week")).toBeInTheDocument();
+        expect(within(hours).queryByText("0")).not.toBeInTheDocument();
     });
 
     it("keeps the existing card metric when the weekly trend measure changes", () => {
         render(<AdoptionStage />);
-        for (const label of ["Sessions", "AI tasks", "Per user"]) {
+        for (const label of ["Sessions", "Hours", "Per user"]) {
             fireEvent.click(screen.getByRole("button", { name: label }));
             expect(within(coworkCard()).getByText("1.25")).toBeInTheDocument();
             expect(coworkCard()).toHaveClass("border-primary/40");
@@ -130,7 +141,7 @@ describe("Cowork adoption card", () => {
     });
 
     it("shows a named empty state for absent telemetry without fabricating a zero", () => {
-        state.row = { ...state.row, "[Cowork Users]": null, "[Cowork SPUW]": null, "[Cowork Tasks]": null };
+        state.row = { ...state.row, "[Cowork Users]": null, "[Cowork SPUW]": null, "[Cowork Hours Wk]": null };
         render(<AdoptionStage />);
         expect(within(coworkCard()).getByText("No activity")).toBeInTheDocument();
         expect(within(coworkCard()).getByText("No Cowork activity in the selected period.")).toBeInTheDocument();
@@ -144,7 +155,7 @@ describe("Cowork adoption card", () => {
         expect(within(coworkCard()).getByText("6")).toBeInTheDocument();
     });
 
-    it("keeps every product, and the Cowork card's own AI tasks, when Cowork is not selected", () => {
+    it("keeps every product, and the Cowork card's own hours, when Cowork is not selected", () => {
         state.filters = { ...defaultFilters, audience: "code" };
         render(<AdoptionStage />);
         expect(coworkCard()).not.toHaveClass("border-primary/40");
@@ -154,7 +165,6 @@ describe("Cowork adoption card", () => {
         expect(within(card("Autopilot")).getByText("No Autopilot activity in the selected period.")).toBeInTheDocument();
         expect(within(card("Top value outcome")).getByText("Faster drafting")).toBeInTheDocument();
         expect(screen.queryByText("Top Cowork task")).not.toBeInTheDocument();
-        expect(screen.queryByText(/hours/i)).not.toBeInTheDocument();
     });
 });
 
@@ -177,7 +187,7 @@ describe("Cowork weekly trend", () => {
             [
                 "Used Cowork",
                 {
-                    columns: [week, "[Used Cowork]", "[Cowork]", "[All Sessions]", "[Tasks]"].map((name) => ({ name })),
+                    columns: [week, "[Used Cowork]", "[Cowork]", "[All Sessions]", "[Hours]"].map((name) => ({ name })),
                     rows: [
                         // Part weeks at either end: the dates start mid-week, and the last week is still loading.
                         ["2026-06-01T00:00:00", 5, 2, 10, 1],
@@ -227,7 +237,7 @@ describe("Cowork weekly trend", () => {
             [
                 "Copilot Chat",
                 {
-                    columns: [week, "[Copilot Chat]", "[Agents]", "[Cowork]", "[Code]", "[Autopilot]", "[All Sessions]", "[Tasks]"].map((name) => ({ name })),
+                    columns: [week, "[Copilot Chat]", "[Agents]", "[Cowork]", "[Code]", "[Autopilot]", "[All Sessions]", "[Hours]"].map((name) => ({ name })),
                     rows: [
                         ["2026-06-01T00:00:00", 3, 2, 1, null, null, 10, 1],
                         ["2026-06-08T00:00:00", 4, 2, 2, null, null, 22, 3],

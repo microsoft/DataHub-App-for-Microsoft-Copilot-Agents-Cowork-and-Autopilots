@@ -60,6 +60,8 @@ The installer creates:
   the end of each run, then the Core and Full models refresh in turn.
 - `DataHub App A365 Full Report` is the only main report.
 - The app reads the main model and the A365 Core model, and labels its usage as Viva Insights data.
+  Overview, Adoption and Cowork fit count AI tasks instead of expert-equivalent hours; hours stay on
+  **Value**. The audit log version's app is unchanged.
 - Microsoft 365 activity, Defender, feedback, consumption and the other optional loads run as in the
   audit log version.
 
@@ -177,7 +179,8 @@ suppressed breakdowns may not sum to the visible total. This does not replace so
 People with limits are distinct people, not person-policy pairs. Daily exceedance is an
 observation, not a compliance or headroom claim: reset cadence and historical limits are unknown.
 Consumption Central remains optional for Studio tenant billing, Azure and commercial scenarios.
-Its totals are not added to A365 credits. Legacy installs without A365 keep their original views.
+Its totals are not added to A365 credits. On the audit log version, Consumption Central keeps its
+original views; A365 credits show as a separate **A365 credits** stage.
 
 The installer skips the overlapping Cowork refresh when A365 Core owns the Consumption Insights
 export. It retains saved legacy configuration; opting out of A365 restores the legacy route.

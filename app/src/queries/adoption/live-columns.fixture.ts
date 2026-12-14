@@ -75,12 +75,12 @@ export const liveColumns = {
     adoptionSummary: [
         "[Overall Users]",
         "[Overall Sessions]",
-        "[Overall Tasks]",
+        "[Overall Hours Wk]",
         "[Overall Top Outcome]",
         "[Chat Users]",
         "[Agent Users]",
         "[Cowork Users]",
-        "[Cowork Tasks]",
+        "[Cowork Hours Wk]",
         "[Cowork Top Outcome]",
         "[Code Users]",
         "[Autopilot Users]",
@@ -93,6 +93,7 @@ export const liveColumns = {
         "[Code SPUW]",
         "[Autopilot SPUW]",
     ],
+    adoptionCoworkHours: ["[Cowork Hours]"],
     adoptionTrend: [
         "Chat + Agent Interactions (Audit Logs)[WeekStart]",
         "[Copilot Chat]",
@@ -101,7 +102,7 @@ export const liveColumns = {
         "[Code]",
         "[Autopilot]",
         "[All Sessions]",
-        "[Tasks]",
+        "[Hours]",
     ],
     // Authored, not captured: SUMMARIZECOLUMNS and ROW name these columns
     // exactly as the query does, and 'Cowork Policy Members' is new to the model.
@@ -110,7 +111,7 @@ export const liveColumns = {
         "[Used Cowork]",
         "[Cowork]",
         "[All Sessions]",
-        "[Tasks]",
+        "[Hours]",
     ],
     adoptionTrendPopulation: [
         "Chat + Agent Interactions (Audit Logs)[WeekStart]",
@@ -140,11 +141,13 @@ export const liveColumns = {
         "Chat + Agent Interactions (Audit Logs)[WeekStart]",
         "[Active Users]",
         "[Active Days Per User]",
+        "[Expert Hours Per User]",
         "[Sessions Per User]",
     ],
     trendHeatmapHeadline: [
         "[Active Users Headline]",
         "[Active Days Headline]",
+        "[Expert Hours Headline]",
         "[Sessions Headline]",
     ],
 } as const;

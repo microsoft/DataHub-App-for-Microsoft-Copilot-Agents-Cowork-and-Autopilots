@@ -8,7 +8,7 @@
 import { useStageFilter } from "@/hooks/stage-filter.context";
 import { useMemo } from "react";
 import { CommercialTermsProvider } from "@/components/commercial-terms-provider";
-import { stageAnchor } from "@/components/destinations";
+import { consumptionCreditsLegacy, stageAnchor } from "@/components/destinations";
 import { QueryError } from "@/components/query-states";
 import { SourceEmpty, SourceError } from "@/components/source-states";
 import { isBusyMessage } from "@/lib/query-scheduler";
@@ -41,17 +41,16 @@ import { ChargebackStage } from "./chargeback-stage";
 const DETAIL_STAGES = ["budget-runway", "chargeback", "forecast", "studio-credits", "azure-spend"] as const;
 
 /**
- * A365 supplies the primary credits view. Optional Consumption Central
- * billing scenarios stay isolated, including their commercial-term overrides.
- * Existing CC-only installs retain their primary views until they select A365.
+ * The A365 exports version reads credits from A365. The audit log version
+ * keeps Consumption Central's views; A365 add-on credits follow as their own
+ * stage, or lead when Consumption Central isn't connected.
  */
 export function ConsumptionScreen() {
     const { show } = useStageFilter();
-    const config = runtimeConfig();
-    const models = config.semanticModels;
+    const models = runtimeConfig().semanticModels;
     const a365 = isConnectionConfigured(models, a365Connection);
     const cc = isConnectionConfigured(models, consumptionConnection);
-    const legacyCredits = cc && !a365 && config.modules?.vivaUsage !== true;
+    const legacyCredits = consumptionCreditsLegacy();
     const details = DETAIL_STAGES.find((stage) => show(stage));
     const legacyStage = legacyCredits
         ? show("consumption-overview") ? "consumption-overview" : show("cowork-credits") ? "cowork-credits" : undefined
@@ -76,6 +75,7 @@ export function ConsumptionScreen() {
                     title="Billing details unavailable"
                     description="The optional DataHub App consumption model (cc) is not configured. Connect it for Studio tenant billing, Azure and commercial-term scenarios. A365 credits are not tenant billing." />
             ))}
+            {legacyCredits && a365 && show("a365-credits") && <A365CreditsStage stage="a365-credits" />}
         </div>
     );
 }

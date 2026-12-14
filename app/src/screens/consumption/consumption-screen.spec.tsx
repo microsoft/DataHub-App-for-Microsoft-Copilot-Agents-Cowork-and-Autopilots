@@ -103,13 +103,33 @@ describe("Consumption source boundaries", () => {
         expect(useConsumptionSummary).not.toHaveBeenCalled();
     });
 
-    it.each(["consumption-overview", "cowork-credits"])("does not fetch CC options for %s when both models exist", (stage) => {
+    it.each(["consumption-overview", "cowork-credits"])("does not fetch CC options for %s on the A365 exports version with both models", (stage) => {
         state.models = { dh: MODEL, cc: MODEL };
+        state.modules.vivaUsage = true;
         state.stage = stage;
         render(<ConsumptionScreen />);
         expect(screen.getByRole("heading", { name: "A365 credits" })).toBeTruthy();
         expect(useConsumptionTable).not.toHaveBeenCalled();
         expect(useConsumptionSummary).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["consumption-overview", "Legacy consumption overview"],
+        ["cowork-credits", "Legacy Cowork credits"],
+    ])("keeps %s from CC on the audit log version with the A365 add-on", (stage, heading) => {
+        state.models = { dh: MODEL, cc: MODEL };
+        state.stage = stage;
+        render(<ConsumptionScreen />);
+        expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
+        expect(screen.queryByRole("heading", { name: "A365 credits" })).toBeNull();
+    });
+
+    it("shows the A365 add-on's credits as their own stage next to CC", () => {
+        state.models = { dh: MODEL, cc: MODEL };
+        state.stage = "a365-credits";
+        render(<ConsumptionScreen />);
+        expect(screen.getByRole("heading", { name: "A365 credits" })).toBeTruthy();
+        expect(useConsumptionTable).not.toHaveBeenCalled();
     });
 
     it.each([

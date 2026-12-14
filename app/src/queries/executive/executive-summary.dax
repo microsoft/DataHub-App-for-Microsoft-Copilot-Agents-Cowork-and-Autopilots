@@ -1,27 +1,13 @@
 DEFINE
     // The catalogue: every behaviour ValueLens recognises, and every Cowork
-    // task category seen. The model holds two behaviour catalogues, the audit
-    // log's and the Viva Insights export's (its Signal says so); only the one
-    // the data comes from counts, with any behaviour the data holds. General
-    // chat and general assistance say nothing about what Copilot was used for,
-    // so they never count (EXCLUDED_KINDS in executive/skills.ts lists the
-    // same names).
+    // task category seen. General chat and general assistance say nothing
+    // about what Copilot was used for, so they never count (EXCLUDED_KINDS in
+    // executive/skills.ts lists the same names).
     MEASURE 'Chat + Agent Interactions (Audit Logs)'[ValueLens Skills Available] =
-        VAR _seen =
-            CALCULATETABLE(VALUES('Chat + Agent Interactions (Audit Logs)'[Behavior_Enriched_Full]), REMOVEFILTERS())
-        VAR _catalogue =
-            ADDCOLUMNS(
-                ALL('Behavior Value Map'[Behavior], 'Behavior Value Map'[Signal]),
-                "@Viva", LEFT('Behavior Value Map'[Signal], 21) = "Viva Insights export:"
-            )
-        VAR _vivaData = NOT ISEMPTY(FILTER(_catalogue, [@Viva] && 'Behavior Value Map'[Behavior] IN _seen))
         VAR _kinds =
             DISTINCT(
                 UNION(
-                    SELECTCOLUMNS(
-                        FILTER(_catalogue, [@Viva] = _vivaData || 'Behavior Value Map'[Behavior] IN _seen),
-                        "Kind", 'Behavior Value Map'[Behavior]
-                    ),
+                    SELECTCOLUMNS(ALL('Behavior Value Map'[Behavior]), "Kind", 'Behavior Value Map'[Behavior]),
                     SELECTCOLUMNS(
                         CALCULATETABLE(VALUES('Chat + Agent Interactions (Audit Logs)'[Cowork Task Category]), REMOVEFILTERS()),
                         "Kind", 'Chat + Agent Interactions (Audit Logs)'[Cowork Task Category]
@@ -33,10 +19,7 @@ DEFINE
                 FILTER(
                     _kinds,
                     LEN(TRIM([Kind])) > 0
-                        && NOT [Kind] IN {
-                            "General Chat", "General Assistance", "General assistance / Other",
-                            "Chat: Other prompts", "Other Copilot actions", "Agent session (no use case)", "No use case attributed"
-                        }
+                        && NOT [Kind] IN { "General Chat", "General Assistance", "General assistance / Other" }
                 )
             )
 
@@ -117,6 +100,7 @@ VAR _activeIds =
         )
 RETURN
     ROW(
+        "Hours", CALCULATE([Expert Equivalent Hours], 'Effort Scenario'[Scenario] = "Typical"),
         "Tasks", [AI Tasks],
         "People", [All Active Users],
         "Weeks",
@@ -135,9 +119,10 @@ RETURN
         "Habitual Pct", [Habitual Users %, Last Month],
         "Power Pct", [Power Users %, Last Month],
         "Agent Users", CALCULATE([Active Agent Users], KEEPFILTERS(_noSecurityCopilot)),
-        "Agent Tasks",
+        "Agent Hours",
             CALCULATE(
-                [AI Tasks],
+                [Expert Equivalent Hours],
+                'Effort Scenario'[Scenario] = "Typical",
                 KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Agents")
             ),
         "Agents In Use", COUNTROWS(FILTER(_agents, [@Ids] > [@BlankIds])),

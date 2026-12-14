@@ -3,6 +3,7 @@ import { availableDestinations, destinations, hasOwnTab, openStage, type Destina
 import { pageStages } from "@/hooks/stage-filter.context";
 import { availableChapters, chapterFor, sectionStages } from "./narrative";
 import { cleanStages } from "./report-pack";
+import * as modules from "./optional-modules";
 import * as config from "./runtime-config";
 
 const available = (...ids: DestinationId[]) => destinations.filter((destination) => ids.includes(destination.id));
@@ -62,7 +63,6 @@ describe("question-led navigation", () => {
     });
 
     it("moves opportunities out of impact topics and removes retired heavy-users packs", () => {
-        vi.stubEnv("VITE_BUSINESS_IMPACT_DEMO", "true");
         const impact = availableChapters(available("business-impact"), "microsoft");
         expect(impact.map(({ id }) => id)).toEqual(["business-impact", "readiness"]);
         expect(sectionStages(impact[0].sections[0]).map(({ id }) => id)).not.toContain("impact-opportunities");
@@ -78,6 +78,7 @@ describe("question-led navigation", () => {
 
     it("shows a real setup path without exposing unconnected process or outcome metrics", () => {
         vi.stubEnv("VITE_BUSINESS_IMPACT_DEMO", "false");
+        vi.spyOn(modules, "vivaUsageOn").mockReturnValue(true);
         const result = availableChapters(available("business-impact"), "microsoft");
         expect(result.map(chapter => chapter.id)).toEqual(["business-impact"]);
         expect(result.flatMap(chapter => chapter.sections.flatMap(sectionStages)).map(stage => stage.id)).toEqual(["outcomes-setup"]);

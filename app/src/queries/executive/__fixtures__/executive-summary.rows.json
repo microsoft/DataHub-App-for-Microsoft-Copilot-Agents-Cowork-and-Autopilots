@@ -1,5 +1,6 @@
 [
   {
+    "[Hours]": 1541.5333333333333,
     "[Tasks]": 6300,
     "[People]": 180,
     "[Weeks]": 10,
@@ -12,7 +13,7 @@
     "[Habitual Pct]": 0.1220472440944882,
     "[Power Pct]": 0.09448818897637795,
     "[Agent Users]": 65,
-    "[Agent Tasks]": 4455,
+    "[Agent Hours]": 1090.8,
     "[Agents In Use]": 9,
     "[Satisfaction]": 0.6222222222222222,
     "[Feedback]": 360,

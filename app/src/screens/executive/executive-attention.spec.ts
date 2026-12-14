@@ -86,12 +86,12 @@ describe("attentionItems on the demo tenant", () => {
         });
     });
 
-    it("names the organizations in the bottom quarter for AI tasks per seat, fewest tasks first", () => {
+    it("names the organizations in the bottom quarter for expert hours per seat, fewest hours first", () => {
         const gap = item(items, "enablement-gap");
         expect(gap?.title).toBe("Focus enablement on HR and Finance");
-        expect(gap?.stake).toBe("+255 tasks a quarter");
+        expect(gap?.stake).toBe("+62 hours a quarter");
         expect(gap?.evidence).toContain("bottom quarter of organizations");
-        expect(gap?.evidence).toContain("average of 14.2 tasks per seat a month");
+        expect(gap?.evidence).toContain("average of 3.5 hours per seat a month");
         expect(gap?.link).toEqual({ destination: "adoption", label: "Open Adoption" });
     });
 

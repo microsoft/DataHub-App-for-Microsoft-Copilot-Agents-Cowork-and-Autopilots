@@ -12,6 +12,7 @@ import query from "./trend-heatmap-headline.dax?raw";
 const columnMetadata: ColumnMetadataMap = {
     "[Active Users Headline]": { name: "Active Users Headline", displayName: "Active users headline" },
     "[Active Days Headline]": { name: "Active Days Headline", displayName: "Active days headline" },
+    "[Expert Hours Headline]": { name: "Expert Hours Headline", displayName: "Expert hours headline" },
     "[Sessions Headline]": { name: "Sessions Headline", displayName: "Sessions headline" },
 };
 

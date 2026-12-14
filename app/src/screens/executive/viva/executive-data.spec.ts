@@ -1,0 +1,202 @@
+//-----------------------------------------------------------------------
+// <copyright company="Microsoft Corporation">
+//        Copyright (c) Microsoft Corporation.  All rights reserved.
+//        Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+//-----------------------------------------------------------------------
+
+import { describe, expect, it } from "vitest";
+import type { QueryTable } from "@microsoft/fabric-app-data";
+import type { SummaryRow } from "@/lib/summary-row";
+import { toDataTable } from "@/lib/to-data-table";
+import { executiveMonths } from "@/queries/executive/viva";
+import monthRows from "@/queries/executive/viva/__fixtures__/executive-months.rows.json";
+import summaryRows from "@/queries/executive/viva/__fixtures__/executive-summary.rows.json";
+import {
+    byMonth,
+    cardDelta,
+    cardTrend,
+    executiveRange,
+    formatDay,
+    formatMonth,
+    joinNames,
+    ratio,
+    sumPresent,
+    tableRecords,
+    workRates,
+} from "./executive-data";
+
+type Row = Record<string, string | number | boolean | null>;
+
+const summary = summaryRows[0] as SummaryRow;
+
+function monthRecords(): SummaryRow[] {
+    const rows = monthRows as Row[];
+    const names = Object.keys(rows[0]);
+    const table = {
+        columns: names.map((name) => ({ name, dataType: "string" })),
+        rows: rows.map((row) => names.map((name) => row[name])),
+    } as QueryTable;
+    return tableRecords(toDataTable(table, executiveMonths().columnMetadata));
+}
+
+describe("executiveRange", () => {
+    it("holds the range to the days with activity", () => {
+        const range = executiveRange("2026-01-01", "2026-12-31", "2026-05-08", "2026-07-06");
+        expect(range?.start).toBe("2026-05-08");
+        expect(range?.end).toBe("2026-07-06");
+        expect(range?.window.months).toHaveLength(6);
+        expect(range?.window.rangeMonth).toBe("2026-05-01");
+    });
+
+    it("keeps a narrower range as chosen", () => {
+        const range = executiveRange("2026-05-20", "2026-06-10", "2026-05-08", "2026-07-06");
+        expect([range?.start, range?.end]).toEqual(["2026-05-20", "2026-06-10"]);
+    });
+
+    it("hides the arrows on the demo range, which holds only one full month", () => {
+        expect(executiveRange(undefined, undefined, "2026-05-08", "2026-07-06")?.pair).toBeUndefined();
+    });
+
+    it("compares the last two full months once the range holds them", () => {
+        expect(executiveRange("2026-05-01", "2026-07-06", "2026-04-01", "2026-07-06")?.pair).toEqual({
+            current: "2026-06-01",
+            previous: "2026-05-01",
+        });
+    });
+
+    it("has nothing to show without activity dates or once the range misses them", () => {
+        expect(executiveRange("2026-05-01", "2026-06-30", undefined, "2026-07-06")).toBeUndefined();
+        expect(executiveRange("2026-05-01", "2026-06-30", "2026-05-08", undefined)).toBeUndefined();
+        expect(executiveRange("2026-08-01", "2026-08-31", "2026-05-08", "2026-07-06")).toBeUndefined();
+    });
+});
+
+describe("cardDelta on the demo months", () => {
+    const months = byMonth(monthRecords());
+    const pair = { current: "2026-06-01", previous: "2026-05-01" };
+    const read = (column: string) => (row: SummaryRow | undefined) => {
+        const value = row?.[column];
+        return typeof value === "number" ? value : undefined;
+    };
+
+    it("keys the months by their first day", () => {
+        expect([...months.keys()]).toEqual(["2026-05-01", "2026-06-01", "2026-07-01"]);
+    });
+
+    it("compares volumes per day, so June's 30 days aren't held against May's 31", () => {
+        expect(cardDelta("volume", pair, months, read("Tasks"))).toEqual({
+            direction: "up",
+            amount: "28%",
+            comparison: "Jun vs May, per day",
+        });
+    });
+
+    it("compares rates in percentage points and averages as a plain difference", () => {
+        expect(cardDelta("rate", pair, months, read("Habit Pct"))).toMatchObject({ direction: "up", amount: "6.4 pp" });
+        const averages = new Map<string, SummaryRow>([
+            ["2026-05-01", { Average: 6.2 }],
+            ["2026-06-01", { Average: 5.4 }],
+        ]);
+        expect(cardDelta("average", pair, averages, read("Average"))).toMatchObject({
+            direction: "down",
+            amount: "0.8",
+            comparison: "Jun vs May",
+        });
+    });
+
+    it("carries a neutral polarity through for credits", () => {
+        expect(cardDelta("volume", pair, months, read("Tasks"), "neutral")?.polarity).toBe("neutral");
+    });
+
+    it("draws no arrow without two full months or a figure for each", () => {
+        expect(cardDelta("volume", undefined, months, read("Tasks"))).toBeUndefined();
+        expect(cardDelta("volume", pair, months, read("Cowork Tasks"))).toBeUndefined();
+        expect(cardDelta("volume", { current: "2026-09-01", previous: "2026-08-01" }, months, read("Tasks"))).toBeUndefined();
+    });
+});
+
+describe("cardTrend", () => {
+    const read = (row: SummaryRow | undefined) => {
+        const value = row?.Tasks;
+        return typeof value === "number" ? value : undefined;
+    };
+    const months = new Map<string, SummaryRow>([
+        ["2026-03-01", { Tasks: 310 }],
+        ["2026-04-01", { Tasks: 300 }],
+        ["2026-05-01", { Tasks: 620 }],
+        ["2026-06-01", { Tasks: 900 }],
+    ]);
+
+    it("draws one point per full month, volumes per day", () => {
+        const range = executiveRange("2026-03-01", "2026-06-30", "2026-03-01", "2026-06-30");
+        const trend = cardTrend("volume", range, months, read);
+        expect(trend?.points).toEqual([
+            { label: "Mar", value: 10 },
+            { label: "Apr", value: 10 },
+            { label: "May", value: 20 },
+            { label: "Jun", value: 30 },
+        ]);
+        expect(trend?.description).toBe("Trend by full month, per day, Mar to Jun: higher at the end.");
+    });
+
+    it("keeps rates as they are and calls a flat run level", () => {
+        const flat = new Map<string, SummaryRow>(["2026-03-01", "2026-04-01", "2026-05-01"].map((month) => [month, { Tasks: 0.4 }]));
+        const range = executiveRange("2026-03-01", "2026-05-31", "2026-03-01", "2026-05-31");
+        const trend = cardTrend("rate", range, flat, read);
+        expect(trend?.points.map((point) => point.value)).toEqual([0.4, 0.4, 0.4]);
+        expect(trend?.description).toBe("Trend by full month, Mar to May: about level.");
+    });
+
+    it("leaves out part months and draws nothing below three points", () => {
+        const partial = executiveRange("2026-03-15", "2026-06-30", "2026-03-01", "2026-06-30");
+        expect(cardTrend("volume", partial, months, read)?.points.map((point) => point.label)).toEqual(["Apr", "May", "Jun"]);
+        const short = executiveRange("2026-04-15", "2026-06-30", "2026-03-01", "2026-06-30");
+        expect(cardTrend("volume", short, months, read)).toBeUndefined();
+        expect(cardTrend("volume", undefined, months, read)).toBeUndefined();
+    });
+});
+
+describe("workRates on the demo summary", () => {
+    it("works out the per-person and agent figures", () => {
+        const rates = workRates(summary);
+        expect(rates.tasksPerPersonWeek).toBeCloseTo(3.5, 5);
+        expect(rates.agentShare).toBeCloseTo(4455 / 6300, 5);
+        expect(rates.habitRate).toBeCloseTo(0.2165, 4);
+    });
+
+    it("leaves every figure blank without a summary", () => {
+        expect(workRates(undefined)).toEqual({
+            tasksPerPersonWeek: undefined,
+            agentShare: undefined,
+            habitRate: undefined,
+        });
+    });
+
+    it("never divides by zero people", () => {
+        expect(workRates({ ...summary, "[People]": 0 }).tasksPerPersonWeek).toBeUndefined();
+    });
+});
+
+describe("small helpers", () => {
+    it("divides and adds only what is there", () => {
+        expect(ratio(3, 4)).toBe(0.75);
+        expect(ratio(3, 0)).toBeUndefined();
+        expect(ratio(undefined, 4)).toBeUndefined();
+        expect(sumPresent(1, undefined, 2)).toBe(3);
+        expect(sumPresent(undefined, undefined)).toBeUndefined();
+    });
+
+    it("joins names the way the page writes them", () => {
+        expect(joinNames(["A", "B"])).toBe("A and B");
+        expect(joinNames(["A", "B", "C"])).toBe("A, B and C");
+    });
+
+    it("prints days and months the way the page does", () => {
+        expect(formatDay("2026-07-06T00:00:00")).toBe("6 Jul 2026");
+        expect(formatMonth(summary["[Habit Month]"])).toBe("June");
+        expect(formatDay(45000)).toBeUndefined();
+        expect(formatMonth("June")).toBeUndefined();
+    });
+});
+

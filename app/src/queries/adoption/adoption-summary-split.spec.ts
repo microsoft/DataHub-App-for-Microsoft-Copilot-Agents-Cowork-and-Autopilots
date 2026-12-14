@@ -127,7 +127,9 @@ describe("the Adoption summary's two parts", () => {
         expect(spuwMeasures).toHaveLength(6);
         expect(spuwMeasures.filter((name) => name && hours.has(name))).toEqual([]);
         expect(columns(core).map(measureOf).filter((name) => name && hours.has(name))).toEqual([
+            "Expert Equivalent Hours Per Week",
             "Top Value Outcome",
+            "Cowork Expert Equivalent Hours Per Week",
             "Cowork Top Value Outcome",
         ]);
     });

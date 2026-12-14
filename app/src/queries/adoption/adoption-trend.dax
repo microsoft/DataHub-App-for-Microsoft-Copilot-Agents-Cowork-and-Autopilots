@@ -7,6 +7,6 @@ SUMMARIZECOLUMNS(
     "Code", CALCULATE([Observed Sessions per User], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Code")),
     "Autopilot", CALCULATE([Observed Sessions per User], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Autopilot")),
     "All Sessions", [Observed Sessions],
-    "Tasks", [AI Tasks]
+    "Hours", [Expert Equivalent Hours]
 )
 ORDER BY 'Chat + Agent Interactions (Audit Logs)'[WeekStart]

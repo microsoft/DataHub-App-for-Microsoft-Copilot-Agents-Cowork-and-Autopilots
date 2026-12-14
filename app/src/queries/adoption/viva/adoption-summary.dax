@@ -1,0 +1,14 @@
+EVALUATE
+ROW(
+    "Overall Users", [All Active Users],
+    "Overall Sessions", [Observed Sessions],
+    "Overall Tasks", [AI Tasks],
+    "Overall Top Outcome", [Top Value Outcome],
+    "Chat Users", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Copilot")),
+    "Agent Users", [Active Agent Users],
+    "Cowork Users", [Cowork Users],
+    "Cowork Tasks", [Cowork AI Tasks],
+    "Cowork Top Outcome", [Cowork Top Value Outcome],
+    "Code Users", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Code")),
+    "Autopilot Users", CALCULATE([All Active Users], KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] = "Autopilot"))
+)
