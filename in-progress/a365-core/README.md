@@ -1,16 +1,21 @@
 # A365 Core (in progress)
 
-> **In progress. Preview, not released.** Off by default; the current release is unchanged.
+> **In progress. Preview, not released.** The audit log + APIs version is unchanged.
 
-The next DataHub App version: it loads the Agent 365 Business Analytics exports from Viva Insights in
-place of the Purview audit logs, and joins people to org data. Optional, Fabric only. On a new install it
-can replace the audit log as the usage source; an existing install keeps the audit log and adds A365
-alongside it. The Azure route is unchanged.
+DataHub App comes in two versions. Neither replaces the other:
+
+- **Audit log + APIs:** Copilot and agent usage from the Purview audit log.
+- **A365 exports + APIs** (preview, Fabric only): usage from the Agent 365 Business Analytics exports in
+  Viva Insights, with people joined to org data.
+
+Both read the same optional APIs (org data, Microsoft 365 activity, Defender, consumption and the others)
+and use the same report and app design. You choose the version once, on a new install. The audit log
+version can also add A365 Core alongside the audit log.
 
 | In this folder | What it is |
 |---|---|
 | [`DataHub A365 Full Template.pbit`](DataHub%20A365%20Full%20Template.pbit) | The main DataHub template, with A365 data in place of the audit data. |
-| [`DataHub A365 App Model.pbit`](DataHub%20A365%20App%20Model.pbit) | The DataHub App's model, with A365 data in place of the audit data. Built by `scripts/Build-A365-App-Model.py`. The installer deploys it as the main model when A365 is the usage source. |
+| [`DataHub A365 App Model.pbit`](DataHub%20A365%20App%20Model.pbit) | The DataHub App's model, with A365 data in place of the audit data. Built by `scripts/Build-A365-App-Model.py`. The A365 exports version deploys it as the main model. |
 
 The installer deploys the Full template's report, with the rest of A365 Core, behind the **A365 Core (preview)** option. Your
 only manual step is one Dataflow sign-in.
@@ -31,14 +36,13 @@ only manual step is one Dataflow sign-in.
 
 ## 2. Run the installer
 
-1. On **Data sources**, choose **A365 Core (preview, Fabric only)**.
-2. Enter the partition ID and the query IDs. Leave the partition blank to skip A365 Core.
+1. New installs: under **DataHub App version**, choose **A365 exports + APIs**. To add A365 to the audit
+   log version instead, keep **Audit log + APIs** and choose **A365 Core** on **Data sources**.
+2. Enter the partition ID and the query IDs.
 3. Say whether identifiable export is on.
 4. Set the **minimum group size**. People-level measures are blank for groups smaller than this; 0
    turns it off. The Viva connector doesn't apply it, so the model does.
 5. Set the **hourly rate** for time-saved value, or 0 to leave value out.
-6. New installs only: choose whether A365 replaces the audit log (default **Yes**). See
-   [A365 as the usage source](#a365-as-the-usage-source).
 
 The installer creates:
 
@@ -48,9 +52,7 @@ The installer creates:
 - the `DataHub App A365 Full Report` (with **Power BI reports** on), the main DataHub report on A365 data;
 - a pipeline step that runs after org data: Dataflow, notebook, then each model in turn.
 
-### A365 as the usage source
-
-When A365 replaces the audit log:
+### The A365 exports version
 
 - The audit log, licensed users, audit processor and data check notebooks aren't deployed. The app
   registration doesn't need `AuditLogsQuery.Read.All` or `ActivityFeed.Read`.
@@ -58,13 +60,13 @@ When A365 replaces the audit log:
   the end of each run, then the Core and Full models refresh in turn.
 - `DataHub App A365 Full Report` is the only main report.
 - The app reads the main model and the A365 Core model, and labels its usage as Viva Insights data.
-- Microsoft 365 activity, Defender, feedback, consumption and the other optional loads still run.
+- Microsoft 365 activity, Defender, feedback, consumption and the other optional loads run as in the
+  audit log version.
 
 Limits:
 
-- New installs only. An existing install keeps the audit log, so an update never switches its model,
-  report or app. To move an install, set A365 up in a new workspace.
-- M365 Usage Analytics reads the audit log, so it can't be used in this mode.
+- The version is fixed once installed. To change it, install into a new workspace.
+- M365 Usage Analytics reads the audit log, so it isn't available in this version.
 
 ## 3. Sign in to the Dataflow
 

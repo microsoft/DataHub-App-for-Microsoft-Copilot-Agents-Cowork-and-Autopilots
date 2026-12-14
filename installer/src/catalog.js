@@ -40,8 +40,8 @@ export const auditSource = (config) => {
 export const readsFeed = (/** @type {AuditSource} */ source) => source === 'feed' || source === 'auto';
 
 /**
- * A365 is the usage source instead of the audit log (Fabric only, chosen on a new install): the audit
- * loads aren't deployed, and the main model, report and app read the A365 tables.
+ * The A365 exports version (Fabric only, chosen on a new install): the audit loads aren't deployed, and
+ * the main model, report and app read the A365 tables. Otherwise it's the audit log + APIs version.
  * @param {{ target?: string, modules?: { a365Core?: boolean }, a365?: { replaceAudit?: boolean } }} config
  */
 export const a365UsageOn = (config) => config.target !== 'azure' && !!config.modules?.a365Core && config.a365?.replaceAudit === true;

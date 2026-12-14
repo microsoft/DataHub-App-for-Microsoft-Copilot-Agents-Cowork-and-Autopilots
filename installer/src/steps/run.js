@@ -498,7 +498,7 @@ export async function runDataCheck(ctx) {
  */
 export async function checkData(ctx) {
   const f = ctx.config.fabric;
-  if (a365UsageOn(ctx.config)) throw new Error('The data check reads the audit tables, and this install uses A365 instead. See a365_load_status in the Lakehouse for the A365 load.');
+  if (a365UsageOn(ctx.config)) throw new Error('The data check reads the audit tables, which the A365 exports version doesn\'t load. See a365_load_status in the Lakehouse for the A365 load.');
   if (!f.workspaceId || !f.lakehouseId || !f.notebooks.dataCheck) throw new Error('There is no data check notebook yet. Run the installer first.');
   ctx.ui.note('It reads each table in the Lakehouse and usually takes a few minutes.');
   return runDataCheck(ctx);

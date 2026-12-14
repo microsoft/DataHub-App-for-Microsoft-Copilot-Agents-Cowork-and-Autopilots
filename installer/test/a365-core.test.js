@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { defaultModules, needsManagementFeed, normaliseModules, notebooksFor, permissionsFor } from '../src/catalog.js';
 import { emptyConfig } from '../src/config.js';
 import { preview } from '../src/install.js';
-import { a365CoreModelWanted, a365FullModelWanted, planA365Core, validateA365CoreTarget } from '../src/steps/a365-core.js';
+import { a365CoreModelWanted, a365FullModelWanted, planA365Core, planVersion, settleVersion, validateA365CoreTarget } from '../src/steps/a365-core.js';
 import { appModels, fabricConfigFile } from '../src/steps/app.js';
 import { reportsWanted } from '../src/steps/report.js';
 import { loadedBy } from '../src/steps/run.js';
@@ -212,26 +212,47 @@ test('with A365 Core on, the installer ships and publishes only the A365 full re
   assert.deepEqual(fullOnly.at(-1).dependsOn, [{ activity: A365_ACTIVITY, dependencyConditions: ['Succeeded'] }]);
 });
 
-test('A365 as the usage source is offered on new installs only, never with M365 Usage Analytics', async () => {
-  const answers = [G(3), G(4), G(5), '', '', '', false, '0', '0'];
-  const plan = async (/** @type {(c: any) => void} */ edit, /** @type {any[]} */ extra = []) => {
+test('the version is chosen once, on a new Fabric install; the audit log version is the default', async () => {
+  const choose = async (/** @type {(c: any) => void} */ edit, /** @type {any[]} */ answers = []) => {
     const config = emptyConfig();
-    config.dataSources.a365Core = 'api';
-    config.modules.a365Core = true;
     edit(config);
-    const ui = fakeUi({ answers: [...answers, ...extra] });
-    await planA365Core(fakeCtx({ config, ui: ui.ui }).ctx);
-    return { config, asked: ui.asked.some((q) => /instead of the audit log/.test(q)) };
+    const ui = fakeUi({ answers });
+    await planVersion(fakeCtx({ config, ui: ui.ui }).ctx);
+    return { config, asked: ui.asked.includes('Which version?') };
   };
-  const fresh = await plan(() => {});
+  const fresh = await choose(() => {});
   assert.equal(fresh.asked, true);
-  assert.equal(fresh.config.a365.replaceAudit, true, 'new installs default to A365');
-  assert.equal((await plan(() => {}, [false])).config.a365.replaceAudit, false);
-  const existing = await plan((c) => { c.semanticModel.id = 'model-main'; });
+  assert.equal(fresh.config.a365.replaceAudit, false);
+  const a365 = await choose(() => {}, ['a365']);
+  assert.equal(a365.config.a365.replaceAudit, true);
+  assert.equal(a365.config.dataSources.a365Core, 'api');
+  assert.equal(a365.config.dataSources.m365Usage, 'skip');
+  const existing = await choose((c) => { c.semanticModel.id = 'model-main'; });
   assert.equal(existing.asked, false);
-  assert.equal(existing.config.a365.replaceAudit, undefined, 'an existing install keeps the audit log');
-  const withUsage = await plan((c) => { c.modules.m365Usage = true; });
-  assert.equal(withUsage.asked, false);
+  assert.equal(existing.config.a365.replaceAudit, undefined, 'an update never switches the version');
+  assert.equal((await choose((c) => { c.target = 'azure'; })).asked, false);
+
+  const ui = fakeUi().ui;
+  const version = (/** @type {(c: any) => void} */ edit) => {
+    const config = emptyConfig();
+    config.a365.replaceAudit = true;
+    config.dataSources.a365Core = 'api';
+    edit(config);
+    return config;
+  };
+  const off = version((c) => { c.dataSources.a365Core = 'skip'; });
+  settleVersion({ ui, config: off });
+  assert.equal(off.a365.replaceAudit, false, 'a new install without A365 Core is the audit log version');
+  assert.throws(() => settleVersion({ ui, config: version((c) => { c.dataSources.a365Core = 'skip'; c.semanticModel.id = 'model-main'; }) }), /can't be changed/);
+  const usage = version((c) => { c.dataSources.m365Usage = 'api'; });
+  settleVersion({ ui, config: usage });
+  assert.equal(usage.dataSources.m365Usage, 'skip');
+
+  const blank = version((c) => { c.modules.a365Core = true; });
+  await planA365Core(fakeCtx({ config: blank, ui: fakeUi({ answers: [''] }).ui }).ctx);
+  assert.equal(blank.a365.replaceAudit, false);
+  const installed = version((c) => { c.modules.a365Core = true; c.fabric.pipelineId = 'pipe'; });
+  await assert.rejects(planA365Core(fakeCtx({ config: installed, ui: fakeUi({ answers: [''] }).ui }).ctx), /can't be changed/);
 
   const config = onConfig();
   config.a365.replaceAudit = true;

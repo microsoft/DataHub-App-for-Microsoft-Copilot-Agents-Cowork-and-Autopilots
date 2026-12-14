@@ -38,25 +38,54 @@ export function validateA365CoreTarget(config) {
   if (config.target === 'azure') throw new Error('A365 Core is Fabric only. Set its data source to Skip before using the Azure target.');
   if (rlsOn(config)) throw new Error('A365 Core doesn\'t support org-scoped access yet. Turn org-scoped access off, or set A365 Core to Skip.');
   if (config.modules.orgData === false) throw new Error('A365 Core needs org data (Entra ID) to map people. Turn org data on, or set A365 Core to Skip.');
-  if (a365UsageOn(config) && config.modules.m365Usage) throw new Error('M365 Usage Analytics reads the audit log, and this install uses A365 instead. Set M365 Usage Analytics to Skip.');
+  if (a365UsageOn(config) && config.modules.m365Usage) throw new Error('M365 Usage Analytics reads the audit log, which the A365 exports version doesn\'t load. Set M365 Usage Analytics to Skip.');
+}
+
+/** Nothing is deployed yet, so the version can still be chosen. @param {InstallConfig} config */
+export const isNewInstall = (config) => !config.semanticModel.id && !config.fabric.pipelineId;
+
+const VERSION_FIXED = 'This install uses the A365 exports version, which needs A365 Core. The version can\'t be changed on an existing install; install into a new workspace instead.';
+
+/**
+ * The DataHub App version: Copilot and agent usage from the audit log, or from the A365 exports. Both
+ * read the same optional APIs. Chosen once, on a new Fabric install; an update never switches it.
+ * @param {Ctx} ctx
+ */
+export async function planVersion(ctx) {
+  const { ui, config } = ctx;
+  if (config.target === 'azure' || !isNewInstall(config)) return;
+  ui.heading('DataHub App version');
+  ui.note('Audit log + APIs: Copilot and agent usage from the Purview audit log. Needs Purview auditing.');
+  ui.note('A365 exports + APIs (preview, Fabric only): usage from the Agent 365 Business Analytics exports in Viva Insights. Needs an Insights Analyst to create the export queries, and one Dataflow sign-in.');
+  ui.note('Both read the same optional APIs, such as org data, Microsoft 365 activity, Defender and consumption. The version can\'t be changed later.');
+  const version = await ui.select('Which version?', [
+    { name: 'Audit log + APIs', value: 'audit' },
+    { name: 'A365 exports + APIs', value: 'a365' },
+  ], config.a365.replaceAudit === true ? 'a365' : 'audit');
+  config.a365.replaceAudit = version === 'a365';
+  if (config.a365.replaceAudit) {
+    config.dataSources.a365Core = 'api';
+    config.dataSources.m365Usage = 'skip';
+  }
 }
 
 /**
- * Whether A365 replaces the audit log as the usage source. Asked on a new install only: an existing
- * install keeps the audit log, so its model, report and app are never switched by an update.
- * @param {Ctx} ctx
+ * Keeps the data sources in line with the version. On a new install, turning A365 Core off picks the
+ * audit log version; on an existing A365 install it's refused, because the version is fixed.
+ * @param {Pick<Ctx, 'ui' | 'config'>} ctx
  */
-export async function planA365Usage(ctx) {
-  const { ui, config } = ctx;
-  const a = config.a365;
-  const isNew = !config.semanticModel.id && !config.fabric.pipelineId;
-  if (!isNew && a.replaceAudit !== true) return;
-  if (config.modules.m365Usage) {
-    ui.note('The audit log stays the usage source, because M365 Usage Analytics reads it.');
+export function settleVersion({ ui, config }) {
+  if (config.a365?.replaceAudit !== true || config.target === 'azure') return;
+  if (config.dataSources.a365Core !== 'api') {
+    if (!isNewInstall(config)) throw new Error(VERSION_FIXED);
+    config.a365.replaceAudit = false;
+    ui.note('A365 Core is set to Skip, so this install uses the audit log + APIs version.');
     return;
   }
-  ui.note('A365 can replace the audit log as the usage source. The audit log isn\'t loaded then: the main model, the DataHub App A365 Full Report and the app read the A365 tables. Microsoft 365 activity and the other optional loads still run.');
-  a.replaceAudit = await ui.confirm('Use A365 instead of the audit log for Copilot and agent usage?', a.replaceAudit ?? true);
+  if (config.dataSources.m365Usage && config.dataSources.m365Usage !== 'skip' && isNewInstall(config)) {
+    config.dataSources.m365Usage = 'skip';
+    ui.note('M365 Usage Analytics reads the audit log, so the A365 exports version leaves it out.');
+  }
 }
 
 /** The A365 Dataflow in Fabric, to open and sign in. @param {InstallConfig} config */
@@ -129,6 +158,7 @@ export async function planA365Core(ctx) {
     config.dataSources.a365Core = 'skip';
     config.modules.a365Core = false;
     ui.note('A365 Core is set to Skip. Run the installer again to add it later.');
+    settleVersion(ctx);
   };
   const guid = 'It looks like 00000000-0000-0000-0000-000000000000.';
   const tenant = config.tenantId ?? ctx.user?.tenantId;
@@ -160,7 +190,6 @@ export async function planA365Core(ctx) {
     validate: (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? true : 'Enter a number, 0 or more.'),
   }));
   a.hourlyRate = Number.isFinite(rate) && rate > 0 ? rate : 0;
-  await planA365Usage(ctx);
 }
 
 /** @param {InstallConfig} config @returns {import('../transform/a365-dataflow.js').A365DataflowOptions} */
@@ -304,7 +333,7 @@ export function a365CoreSummary({ config, ui }) {
   const exports = Object.keys(config.a365.queries ?? {}).map((id) => A365_EXPORTS[/** @type {import('../transform/a365-dataflow.js').A365ExportId} */ (id)]?.label).filter(Boolean);
   ui.info(`Exports: ${exports.length ? exports.join(', ') : 'none yet'}. People are ${config.a365.identified ? 'identified (UPN)' : 'de-identified'}; minimum group size ${config.a365.minGroupSize || 'off'}.`);
   ui.info('Tables: a365_* in the Lakehouse; person mapping: a365_person_map; load outcome: a365_load_status.');
-  if (a365UsageOn(config)) ui.info('Usage source: the A365 exports. The audit log isn\'t loaded; the main model and the app read the A365 tables.');
+  if (a365UsageOn(config)) ui.info('Version: A365 exports + APIs. The main model and the app read the A365 tables; the audit log isn\'t loaded.');
   const report = config.a365.fullModel?.report?.name;
   if (report) ui.info(`Report: ${report}.`);
   if (a365DataflowOn(config)) ui.note(`If the A365 exports load fails with a sign-in error: ${a365SignInSteps(config).join(' ')}`);

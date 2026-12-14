@@ -20,7 +20,7 @@ import { MIN_NODE, nodeVersionOk } from './app.js';
 import { agentEvaluatorModelWanted, fabricReadRoleReview, planAgentEvaluator } from './agent-evaluator.js';
 import { AZURE_AI_ROLES, consumptionModelWanted, COWORK_DATAFLOW_NAME, planConsumption, planCowork, planCoworkGroups } from './consumption.js';
 import { m365UsageModelWanted, validateM365UsageTarget } from './m365-usage.js';
-import { a365CoreModelWanted, a365FullModelWanted, planA365Core, validateA365CoreTarget } from './a365-core.js';
+import { a365CoreModelWanted, a365FullModelWanted, planA365Core, planVersion, validateA365CoreTarget } from './a365-core.js';
 import { FLOW_NAMES, flowsSkipped, flowsWanted, planFlows } from './flows.js';
 import { adminPack, canWriteSecrets, checkExistingApp, MAX_SECRET_DAYS, NOTEBOOK_SECRET_DAYS, notebookSecretDays, reportAppCheck, ResumeLater, writeAdminPack } from './identity.js';
 import { planResourceGraph, resourceGraphGrants, resourceGraphKinds, resourceGraphOn, scopeName } from './resource-graph.js';
@@ -569,6 +569,7 @@ export async function plan(ctx, pre, section) {
   const editing = (/** @type {string} */ id) => !section || section === id;
 
   if (editing('data')) {
+    await planVersion(ctx);
     await planDataSources(ctx);
     if (!section) await askAdvanced(
       ctx,
@@ -1512,7 +1513,7 @@ export async function confirmPlan(ctx, pre) {
   }
   if (resourceGraphOn(config)) ui.info(`Governance:  ${resourceGraphKinds(config)} from Azure Resource Graph, in ${scopeName(config)}`);
   if (config.businessOutcomes?.enabled) ui.info(`Outcomes:    ${businessOutcomesReview(config.businessOutcomes)}`);
-  if (config.target !== 'azure') ui.info(`Audit:       ${a365UsageOn(config) ? `not loaded ${c.dim('(A365 is the usage source)')}` : AUDIT_SOURCE_LINES[auditSource(config)]}`);
+  if (config.target !== 'azure') ui.info(a365UsageOn(config) ? `Version:     A365 exports + APIs ${c.dim('(no audit log load)')}` : `Audit:       ${AUDIT_SOURCE_LINES[auditSource(config)]}`);
   if (graphHistoryOn(config) && !a365UsageOn(config)) ui.info(`             ${c.dim('History loads read the days older than 7 from Microsoft Graph audit search')}`);
   if (ctx.runFirstLoad && a365UsageOn(config)) ui.info('First load:  the A365 exports, straight after setup');
   else if (ctx.runFirstLoad) {

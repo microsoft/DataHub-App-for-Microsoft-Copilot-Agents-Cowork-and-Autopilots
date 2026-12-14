@@ -69,9 +69,11 @@ flowchart LR
 - **M365 Usage Analytics** is a separate optional Fabric report, off by default. It collects
   operation-level audit metadata, not the existing Microsoft 365 usage reports.
   [Setup and coverage limits](M365-USAGE.md).
-- **A365 Core (preview)** is optional, Fabric only and off by default. It loads the Agent 365 Business
-  Analytics exports from Viva Insights and needs one Dataflow sign-in. On a new install it can replace
-  the audit log as the usage source; an existing install keeps the audit log. [Setup](../in-progress/a365-core/README.md).
+- **Two versions.** On a new Fabric install, choose **Audit log + APIs** (Copilot and agent usage from
+  the Purview audit log) or **A365 exports + APIs** (preview: usage from the Agent 365 Business Analytics
+  exports in Viva Insights, with one Dataflow sign-in). Both read the same optional APIs and use the same
+  report and app design. The version is fixed once installed. The audit log version can also add
+  **A365 Core (preview)** alongside. [Setup](../in-progress/a365-core/README.md).
 - **Names.** A new workspace is named `Analytics Hub` and its Lakehouse `Analytics_Hub`, or the
   next free name. Items retain legacy names for compatibility, such as `Analytics Hub Model`,
   `AnalyticsHub_Pipeline`, the `Analytics Hub SQL …` connection and the `Analytics Hub Data Collector` app registration. An install from
