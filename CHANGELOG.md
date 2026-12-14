@@ -24,6 +24,10 @@ Deployment instructions do **not** live here. They live in the READMEs:
 Cost Management's data no longer hides the API's earlier weeks. The API now fills every week
 the export lacks, as the DataHub PowerBI report already did.
 
+**Fixed:** in DataHub PowerBI, Registry lists every registered agent, not just those with recent
+activity, and the CITY slicer filters by city. "Agents with observed activity" no longer counts
+sessions that matched no registered agent, in DataHub PowerBI and ValueLens (Fabric).
+
 ## 2026-12-14 — DataHub App installer 0.7.7
 
 **What changed since 0.7.6:** new names. The app is now **DataHub App**, and the Power BI report
