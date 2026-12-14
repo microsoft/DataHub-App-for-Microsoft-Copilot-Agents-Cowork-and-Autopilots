@@ -805,7 +805,7 @@ access to the environment can see the flows.
 
 | Flow | When | What it does | Sign in to |
 |---|---|---|---|
-| `Analytics Hub - Copilot Studio credits` | Copilot Studio credits set to **Connected** (the default) | Each day, an hour before the pipeline, reads credits by agent, by user and the tenant's entitlement from the Power Platform licensing API. The first run loads about six months; later runs restate the last ten days | Power Platform API and OneLake |
+| `Analytics Hub - Copilot Studio credits` | Copilot Studio credits set to **Connected** (the default) | Each day, an hour before the pipeline, saves the tenant's Copilot Studio entitlement and each environment's allocation from the Power Platform licensing API. It doesn't read credits by agent or user: Microsoft deprecated those routes | Power Platform API and OneLake |
 | `Analytics Hub - Product feedback` | Product feedback set to **Power Automate (emailed export)**, on Fabric only for now | Saves product feedback exports emailed with the subject `Copilot Product Feedback` | Office 365 Outlook and OneLake |
 | `Analytics Hub - Agent inventory` | Agent configuration and Foundry set to **Connected**, with agents | Each day, an hour before the pipeline, saves the Power Platform inventory of Copilot Studio agents, environments and agent flows to `Files/arg_inventory`, for when Resource Graph won't give the app the agents | Power Platform API and OneLake |
 
@@ -854,12 +854,11 @@ To finish a flow by hand:
    `Copilot Product Feedback`, in the
    [Microsoft 365 admin center > Health > Product feedback](https://admin.microsoft.com/Adminportal/Home#/tenantfeedback).
 
-**Load the Studio credits now.** The Studio flow loads its first six months on its first run,
+**Save the Studio entitlement now.** The Studio flow saves its first snapshot on its first run,
 which is otherwise the next day, an hour before the pipeline. Once it's on, click **Run** in
-Power Automate to load them now. Or use `run`, or **Repair or change**: when the flow is on and
-hasn't loaded them yet (there's no `Files/analytics_hub_flows/studio_backfill_done` in the
-Lakehouse, or on Azure no successful run), the installer offers to run it as you, and to wait for it
-so the pipeline that follows picks up its files. `--yes` never runs it. If the flow is off, or
+Power Automate to save it now. Or use `run`, or **Repair or change**: when the flow is on and has
+never run successfully, the installer offers to run it as you, and to wait for it so the pipeline
+that follows picks up its file. `--yes` never runs it. If the flow is off, or
 Power Automate turns the run down, the installer shows these steps instead.
 
 The flows write to the drop folder as the person who signed in to the OneLake connection, so
@@ -887,10 +886,14 @@ sign in to. Dataverse won't update a flow that still has a connection to sign in
 whose connections were never signed in to is replaced with the new version instead, and so is one
 Dataverse refuses to update. Its connections are still there to pick when you sign in again.
 
-The Studio flow only sees environments that have Copilot Studio credits allocated, and its
-per-user figures come from an undocumented API route, so they're best effort. Exports are still
-accepted: for a month an export covers, its figures are used, and they add users' email
-addresses, the M365 Copilot licence flag and the exact prepaid split.
+The Studio flow only sees environments that have Copilot Studio credits allocated. It no longer
+reads credits by agent or by user: Microsoft deprecated those licensing routes
+(`/licensing/entitlements/MCSMessages/resources` and `/users`), and they refuse even a Global
+administrator. For credits by agent and environment, use the usage reports preview
+(`studioCredits=reports`). Per-user credits come only from the Power Platform admin center
+**Users** export. Files earlier versions of the flow saved (`StudioApiAgentDaily_*.csv`,
+`StudioApiUserDaily_*.csv`) stay loaded. For a month an export covers, its figures are used, and
+they add users' email addresses, the M365 Copilot licence flag and the exact prepaid split.
 
 The new credit APIs are opt-in previews. The Graph Cost Management source collects and displays
 tenant-wide credit aggregates separately from person-level Cowork data. Its service, funding and

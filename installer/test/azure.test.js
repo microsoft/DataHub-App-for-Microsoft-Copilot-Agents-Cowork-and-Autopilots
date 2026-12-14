@@ -124,7 +124,7 @@ test('Azure Studio flow: signed in as the user, it writes to the landing contain
   assert.deepEqual(connectorsUsed(pub.definition), [CONNECTORS.entra.name, CONNECTORS.storage.name].sort());
   const text = JSON.stringify(pub.definition);
   assert.match(text, /https:\/\/vlensst\.dfs\.core\.windows\.net\/landing\/studio\//);
-  assert.match(text, /https:\/\/vlensst\.dfs\.core\.windows\.net\/landing\/flows\//, 'the backfill marker stays out of the folder the jobs read');
+  assert.doesNotMatch(text, /landing\/flows\//, 'no state file beside the folder the jobs read');
   assert.doesNotMatch(text, /keyvault|onelake/i);
   assert.match(pub.description, /vlensst > landing\/studio/);
   assert.match(connectionSteps(config, 'studio')[1], /for Azure Storage: Base Resource URL https:\/\/vlensst\.dfs\.core\.windows\.net, .*Storage Blob Data Contributor on vlensst/);
@@ -135,7 +135,7 @@ test('Azure Studio flow: signed in as the user, it writes to the landing contain
   const ptext = JSON.stringify(priv.definition);
   assert.match(ptext, /"dataset":"https:\/\/contoso\.sharepoint\.com\/sites\/Analytics"/);
   assert.match(ptext, /"folderPath":"\/Shared Documents\/ValueLens\/studio"/);
-  assert.match(ptext, /"path":"\/Shared Documents\/ValueLens\/flows\//);
+  assert.doesNotMatch(ptext, /ValueLens\/flows\//);
   assert.doesNotMatch(ptext, /dfs\.core\.windows\.net/);
   assert.match(priv.description, /ValueLens\/studio/);
   assert.match(connectionSteps(config, 'studio')[1], /^SharePoint: .*https:\/\/contoso\.sharepoint\.com\/sites\/Analytics\/Shared Documents\/ValueLens/);

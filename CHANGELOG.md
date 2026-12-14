@@ -20,6 +20,15 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+## 2026-12-14 — DataHub App installer 0.7.8
+
+**What changed since 0.7.7:** report fixes found in testing, and the Copilot Studio credits flow
+stops calling deprecated licensing routes.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.8/install.ps1 | iex`,
+or open installer 0.7.8, and choose **Update**.
+
 **Fixed:** in Consumption Central, a Viva Insights Cowork export that starts later than Copilot
 Cost Management's data no longer hides the API's earlier weeks. The API now fills every week
 the export lacks, as the DataHub PowerBI report already did.
@@ -27,6 +36,13 @@ the export lacks, as the DataHub PowerBI report already did.
 **Fixed:** in DataHub PowerBI, Registry lists every registered agent, not just those with recent
 activity, and the CITY slicer filters by city. "Agents with observed activity" no longer counts
 sessions that matched no registered agent, in DataHub PowerBI and ValueLens (Fabric).
+
+**Changed:** the Copilot Studio credits flow no longer calls Microsoft's deprecated licensing
+routes for credits by agent and user, which refuse even a Global administrator. It saves the
+entitlement and each environment's allocation, and reads the allocations list whether or not it's
+wrapped. Credits by agent come from the usage reports preview (`--data studioCredits=reports`) or
+a Power Platform admin center export; credits by user need the admin center's Users export.
+Files earlier versions saved stay loaded.
 
 ## 2026-12-14 — DataHub App installer 0.7.7
 

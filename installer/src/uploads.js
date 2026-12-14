@@ -133,7 +133,7 @@ export const DATA_SOURCES = [
   {
     id: 'studioCredits',
     label: 'Copilot Studio credits',
-    description: 'Copilot Studio credits by day, environment, agent and user, from the Power Platform licensing API.',
+    description: 'Copilot Studio credits: the entitlement and environment allocations from the Power Platform licensing API, or credits by agent and environment from the reports preview. Per-user credits come only from the admin center Users export.',
     modes: ['reports', 'api', 'csv', 'skip'],
     defaultMode: 'skip',
     optInMode: 'reports',
@@ -141,8 +141,8 @@ export const DATA_SOURCES = [
     group: CREDIT_GROUP,
     modeLabels: { api: 'Existing licensing API (Power Automate)', reports: 'New API: Power Platform reports (preview)', csv: 'Upload CSV only' },
     hints: {
-      api: 'A daily Power Automate flow reads the licensing API. Needs Power Automate Premium for whoever signs in to the flow; you sign in to its connections once. Exports are optional and win for the months they cover.',
-      reports: 'Preview; requires Power Automate Premium and a Global, Power Platform or Dynamics 365 administrator to sign in to Power Platform for Admins V2. It replaces the licensing flow; exports take precedence.',
+      api: 'A daily Power Automate flow reads the tenant entitlement and each environment\'s allocation from the licensing API: no per-agent or per-user credits. Needs Power Automate Premium for whoever signs in to the flow; you sign in to its connections once. Upload the exports for agent and user detail; they win for the months they cover.',
+      reports: 'Preview; requires Power Automate Premium and a Global, Power Platform or Dynamics 365 administrator to sign in to Power Platform for Admins V2. It replaces the licensing flow and gives credits by agent and environment, with no per-user rows: those come only from the Users export. Exports take precedence.',
       csv: 'Upload the exports each month. No flow.',
     },
     export: {

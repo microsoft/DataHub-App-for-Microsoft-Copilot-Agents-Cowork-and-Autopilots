@@ -769,7 +769,7 @@ export async function planAzureConsumption(ctx, subs) {
     }
     ds.studioCredits = await ui.select('Where should Copilot Studio credits come from?', [
       { name: 'New API: Power Platform reports (preview)', value: 'reports', description: 'Needs Power Automate Premium and a Global, Power Platform or Dynamics 365 administrator signed in to Power Platform for Admins V2. Replaces the licensing flow.' },
-      { name: 'Existing Power Platform licensing API', value: 'api', description: 'A daily Power Automate flow, signed in as you, saves them for the jobs. The first run loads about six months.' },
+      { name: 'Existing Power Platform licensing API', value: 'api', description: 'A daily Power Automate flow, signed in as you, saves the entitlement and environment allocations for the jobs. Credits by agent and user need the exports.' },
       { name: 'CSV exports', value: 'csv', description: `Drop the Power Platform admin center's Copilot Studio exports in the ${AZURE_LANDING_DIRS.studio} folder yourself.` },
       { name: 'Leave Copilot Studio out', value: 'skip' },
     ], studioDefault);
