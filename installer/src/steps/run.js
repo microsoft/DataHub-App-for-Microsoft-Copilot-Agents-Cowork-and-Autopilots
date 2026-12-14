@@ -636,6 +636,8 @@ export async function status(ctx) {
   if (sm?.id) ui.info(`Model:     ${sm.name}${sm.bound ? '' : ' (not connected to the Lakehouse yet)'}`);
   if (cm?.id) ui.info(`Model:     ${cm.name}${cm.bound ? '' : ' (not connected to the Lakehouse yet)'}`);
   if (am?.id) ui.info(`Model:     ${am.name}${am.bound ? '' : ' (not connected to the Lakehouse yet)'}`);
+  const dm = config.dataHub?.model;
+  if (dm?.id) ui.info(`Model:     ${dm.name}${dm.bound ? '' : ' (not connected to the Lakehouse yet)'}`);
   if (config.modules.agentEvaluator && config.agentEvaluator.environments.length) {
     const envs = config.agentEvaluator.environments;
     const waiting = envs.filter((e) => !e.access || !e.readAll).length;

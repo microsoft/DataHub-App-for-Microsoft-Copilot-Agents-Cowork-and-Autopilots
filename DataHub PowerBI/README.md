@@ -4,9 +4,10 @@ A concise Power BI version of the DataHub App for Microsoft Copilot, Agents,
 Cowork and Autopilots: adoption, tasks and value, readiness, governance,
 credits, cost and spending-policy recommendations.
 
-**Manual setup for now.** This report connects to an existing curated DataHub
-Fabric lakehouse, including one the installer built; the installer does not
-deploy this version.
+**Installed for you from installer 0.7.6.** On Fabric with **Power BI reports** on, the installer
+publishes this report as **DataHub App**, on its own model **DataHub App Model**, and refreshes it
+after each load. It isn't deployed while org-scoped access is on, as the model has no access
+roles yet. To connect it by hand to an existing curated lakehouse instead, follow the steps below.
 
 **Template:** download
 [`DataHub PowerBI Template.pbit`](DataHub%20PowerBI%20Template.pbit) from this

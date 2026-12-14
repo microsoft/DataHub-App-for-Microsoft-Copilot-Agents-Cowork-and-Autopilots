@@ -8,6 +8,7 @@ import {
   A365_ACTIVITY,
   A365_DATAFLOW_ACTIVITY,
   A365_FULL_REFRESH_ACTIVITY,
+  DATAHUB_REFRESH_ACTIVITY,
   A365_REFRESH_ACTIVITY,
   ACCESS_ACTIVITY,
   AGENT365_FALLBACK,
@@ -56,6 +57,7 @@ export const LOAD_LABELS = /** @type {Record<string, string>} */ ({
   [A365_ACTIVITY]: 'A365 Core tables',
   [A365_REFRESH_ACTIVITY]: 'A365 Core model refresh',
   [A365_FULL_REFRESH_ACTIVITY]: 'A365 dashboard model refresh',
+  [DATAHUB_REFRESH_ACTIVITY]: 'DataHub App model refresh',
   Run_Defender_Ingester: 'Shadow AI and agent risk (Defender)',
   [STATUS_ACTIVITY]: 'Load status record',
 });

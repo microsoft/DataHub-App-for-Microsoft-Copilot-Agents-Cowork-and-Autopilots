@@ -27,7 +27,7 @@ function setup(o = {}) {
   return { ...made, fabric, ui, model };
 }
 
-for (const key of /** @type {const} */ (['modelFile', 'consumptionModelFile', 'agentEvaluatorModelFile'])) {
+for (const key of /** @type {const} */ (['modelFile', 'consumptionModelFile', 'agentEvaluatorModelFile', 'dataHubModelFile'])) {
   test(`the ${key} template's report is PBIR, without Desktop's copy of the AppSource visuals`, () => {
     const file = realSources()[key];
     assert.ok(file, `the checkout has ${key}`);
@@ -64,13 +64,21 @@ test('a template without a PBIR report is an error', () => {
 
 test('reportsWanted: off unless chosen with the model; the module reports come with their models', () => {
   const t = setup();
-  assert.deepEqual(reportsWanted(t.ctx).map((w) => w.name), ['ValueLens']);
+  assert.deepEqual(reportsWanted(t.ctx).map((w) => w.name), ['ValueLens', 'DataHub App']);
+  assert.equal(reportsWanted(t.ctx)[1].model, t.config.dataHub.model);
 
   t.config.modules.consumption = true;
   t.config.modules.agentEvaluator = true;
   t.config.agentEvaluator.environments = [{ url: 'https://org.crm.dynamics.com' }];
-  assert.deepEqual(reportsWanted(t.ctx).map((w) => w.name), ['ValueLens', 'Consumption Central', 'Agent Evaluator']);
-  assert.equal(reportsWanted(t.ctx)[1].model, t.config.consumption.model);
+  assert.deepEqual(reportsWanted(t.ctx).map((w) => w.name), ['ValueLens', 'DataHub App', 'Consumption Central', 'Agent Evaluator']);
+  assert.equal(reportsWanted(t.ctx)[2].model, t.config.consumption.model);
+
+  t.config.access = { rls: { enabled: true } };
+  assert.ok(!reportsWanted(t.ctx).some((w) => w.name === 'DataHub App'), 'no org-scoped access roles yet');
+  t.config.access = undefined;
+  t.config.target = 'azure';
+  assert.ok(!reportsWanted(t.ctx).some((w) => w.name === 'DataHub App'), 'Fabric only');
+  t.config.target = 'fabric';
 
   t.config.semanticModel.reports = undefined;
   assert.equal(reportsOn(t.config), false, 'records from before the choice publish nothing');
@@ -179,7 +187,7 @@ test('plan: report names are reserved and listed for review', async () => {
   const review = planReview(t.ctx);
   assert.deepEqual(
     review.creates.filter((i) => i.kind === 'Report').map((i) => [i.name, i.isNew]),
-    [['ValueLens_2', true]],
+    [['ValueLens_2', true], ['DataHub App', true]],
   );
   assert.match(review.runsOn[0].what, /reports/);
 });
