@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NOTEBOOKS, NOTEBOOKS_DIR, SETUP_DIR } from './catalog.js';
 import { loadAsk } from './transform/data-agent.js';
-import { A365_CORE_MODEL, A365_CORE_TEMPLATE, A365_FULL_TEMPLATE, AGENT_EVALUATOR_TEMPLATE, CONSUMPTION_TEMPLATE, M365_USAGE_TEMPLATE, MODEL_TEMPLATE } from './transform/model.js';
+import { A365_CORE_MODEL, A365_CORE_TEMPLATE, A365_FULL_TEMPLATE, AGENT_EVALUATOR_TEMPLATE, CONSUMPTION_TEMPLATE, DATAHUB_TEMPLATE, M365_USAGE_TEMPLATE, MODEL_TEMPLATE } from './transform/model.js';
 
 /** The source folder: the repo root when the installer runs from a checkout, `f` in the exe. */
 export const DEFAULT_SOURCE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -25,6 +25,7 @@ export const APP_DIR = 'app';
  * @property {string} [a365CoreModelFile] The generated A365 Core model.bim (preview).
  * @property {string} [a365CoreReportFile] The A365 Core report's template (preview).
  * @property {string} [a365FullModelFile] The main DataHub App template on the A365 Core tables (preview).
+ * @property {string} [dataHubModelFile] The DataHub App report's template.
  * @property {string} [appDir]  The web app's source, when this checkout has it.
  * @property {import('./transform/data-agent.js').Ask} [ask]  The app's Ask catalogue and its queries, for the Fabric data agent.
  */
@@ -53,6 +54,7 @@ export function loadSources(dir = DEFAULT_SOURCE_DIR) {
   const a365CoreModelFile = join(root, A365_CORE_MODEL);
   const a365CoreReportFile = join(root, A365_CORE_TEMPLATE);
   const a365FullModelFile = join(root, A365_FULL_TEMPLATE);
+  const dataHubModelFile = join(root, DATAHUB_TEMPLATE);
   const appDir = resolve(root, APP_DIR);
   return {
     dir: root,
@@ -65,6 +67,7 @@ export function loadSources(dir = DEFAULT_SOURCE_DIR) {
     a365CoreModelFile: existsSync(a365CoreModelFile) ? a365CoreModelFile : undefined,
     a365CoreReportFile: existsSync(a365CoreReportFile) ? a365CoreReportFile : undefined,
     a365FullModelFile: existsSync(a365FullModelFile) ? a365FullModelFile : undefined,
+    dataHubModelFile: existsSync(dataHubModelFile) ? dataHubModelFile : undefined,
     appDir: existsSync(join(appDir, 'rayfin', 'rayfin.yml')) ? appDir : undefined,
     ask: loadAsk(root),
   };

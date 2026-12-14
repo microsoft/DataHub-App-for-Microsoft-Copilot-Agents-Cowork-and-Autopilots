@@ -196,7 +196,7 @@ Something failed? Choose **Rerun failed loads** (`rerun-failed`), or see
      the group and choose **Grant**. (Or in the workspace, choose **…** next to the
      **Analytics Hub** app, then **Share**.) Choose **I've shared it** and it isn't asked again.
      Choose **Later** and it's a card on the Done page, and Repair asks again. Do the same for the
-     **ValueLens** report.
+     **ValueLens** report, and the **DataHub App** report if it's there.
   2. **To give someone access:** add them to the group in
      [My Groups](https://myaccount.microsoft.com/groups). You can also run `access`
      (**Manage access** in the browser) or use **Share** in the app.

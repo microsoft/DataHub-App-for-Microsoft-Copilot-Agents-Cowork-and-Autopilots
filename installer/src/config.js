@@ -38,6 +38,7 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
  * @property {AgentEvaluatorConfig} agentEvaluator
  * @property {{ graphHistory: boolean, model: ModelConfig, lastRun?: { jobId: string, mode: string, days: number, graphHistory: boolean }, repairedInputs?: { jobId: string, activities: string[] } }} m365Usage
  * @property {A365Config} a365  A365 Core (preview): the Viva Insights exports, their Dataflow and model.
+ * @property {{ model: ModelConfig }} dataHub  The DataHub App report's own model, on the same Lakehouse tables as ValueLens and Consumption Central.
  * @property {ResourceGraphConfig} resourceGraph
  * @property {DataAgentConfig} dataAgent
  * @property {{ completed: string[], runFirstLoad?: boolean, reloadHistoryDays?: number, baseRevision?: string, approved?: boolean, uploads?: { token?: string, name: string }[] }} [setup] Browser setup draft progress; never contains secrets. runFirstLoad and reloadHistoryDays are kept only in the draft, never in the install record.
@@ -410,6 +411,8 @@ export const A365_CORE_REPORT_NAME = 'DataHub App A365 Core Report';
 export const A365_FULL_MODEL_NAME = 'DataHub App A365 Full Model';
 export const A365_FULL_REPORT_NAME = 'DataHub App A365 Full Report';
 export const A365_DATAFLOW_NAME = 'DataHub_A365_Exports';
+export const DATAHUB_MODEL_NAME = 'DataHub App Model';
+export const DATAHUB_REPORT_NAME = 'DataHub App';
 export const REPORT_NAME = 'ValueLens';
 export const CONSUMPTION_REPORT_NAME = 'Consumption Central';
 export const AGENT_EVALUATOR_REPORT_NAME = 'Agent Evaluator';
@@ -436,6 +439,7 @@ export function emptyConfig() {
     agentEvaluator: { environments: [], model: { name: AGENT_EVALUATOR_MODEL_NAME } },
     m365Usage: { graphHistory: false, model: { name: M365_USAGE_MODEL_NAME } },
     a365: { queries: {}, identified: false, minGroupSize: 0, hourlyRate: 0, model: { name: A365_CORE_MODEL_NAME }, fullModel: { name: A365_FULL_MODEL_NAME } },
+        dataHub: { model: { name: DATAHUB_MODEL_NAME } },
     resourceGraph: { managementGroup: '', agents: true, foundry: true },
     dataAgent: { name: DATA_AGENT_NAME },
   };
@@ -531,6 +535,7 @@ function normaliseConfig(raw, file) {
       model: { ...base.a365.model, ...(raw.a365?.model ?? {}) },
       fullModel: { ...base.a365.fullModel, ...(raw.a365?.fullModel ?? {}) },
     },
+    dataHub: { ...(raw.dataHub ?? {}), model: { ...base.dataHub.model, ...(raw.dataHub?.model ?? {}) } },
     agentEvaluator: {
       ...(raw.agentEvaluator ?? {}),
       environments: [...(raw.agentEvaluator?.environments ?? [])],

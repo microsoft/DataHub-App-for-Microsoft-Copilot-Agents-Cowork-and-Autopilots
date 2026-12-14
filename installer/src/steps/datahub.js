@@ -1,0 +1,43 @@
+// @ts-check
+/**
+ * The DataHub App report's own model: ValueLens and Consumption Central in one report, reading the
+ * same Lakehouse tables. It has no org-scoped access roles yet, so it isn't deployed when that's on.
+ */
+import { semanticModelDefinition } from '../clients/fabric.js';
+import { rlsOn } from '../transform/access.js';
+import { buildDataHubModel, loadTemplateModel, PBISM } from '../transform/model.js';
+import { bindModel, deployModel, waitForSqlEndpoint } from './model.js';
+
+/** @typedef {import('../install.js').Ctx} Ctx */
+
+/**
+ * The model is only for its report, so it follows the reports.
+ * @param {import('../config.js').InstallConfig} config
+ */
+const dataHubTarget = (config) => config.target !== 'azure' && !!(config.semanticModel.enabled && config.semanticModel.reports);
+
+/** @param {Pick<Ctx, 'config' | 'sources'>} ctx */
+export const dataHubModelWanted = ({ config, sources }) => dataHubTarget(config) && !!sources.dataHubModelFile && !rlsOn(config);
+
+/** @param {Ctx} ctx @param {{ force?: boolean }} [opts] */
+export async function ensureDataHubModel(ctx, opts = {}) {
+  const { config, sources, ui } = ctx;
+  const m = config.dataHub.model;
+  if (!dataHubModelWanted(ctx)) {
+    if (dataHubTarget(config) && rlsOn(config)) {
+      ui.note(m.id
+        ? `${m.name} has no org-scoped access yet, so the installer no longer updates or refreshes it. Delete it, or limit who can open it, in the workspace.`
+        : "The DataHub App report isn't deployed with org-scoped access yet.");
+    }
+    return;
+  }
+  const file = /** @type {string} */ (sources.dataHubModelFile);
+  const { server, database } = await waitForSqlEndpoint(ctx);
+  const currency = config.reporting?.currency;
+  await deployModel(ctx, m, {
+    signature: `datahub;${server.toLowerCase()};${database}`,
+    definition: () => semanticModelDefinition(buildDataHubModel(loadTemplateModel(file), { server, database, modules: config.modules, currency }), PBISM),
+    force: opts.force,
+  });
+  if (!m.bound && config.semanticModel.connectionId) await bindModel(ctx, m);
+}

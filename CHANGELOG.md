@@ -20,6 +20,32 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+## 2026-12-14 — DataHub App installer 0.7.6
+
+**What changed since 0.7.5:** the installer now publishes the **DataHub App** Power BI report,
+which brings ValueLens and Consumption Central together in one report.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.6/install.ps1 | iex`,
+or open installer 0.7.6, and choose **Update**. The report appears after the next run.
+
+**Installer**
+
+- **DataHub App report.** On Fabric with **Power BI reports** on, the installer deploys the
+  [DataHub PowerBI template](DataHub%20PowerBI/README.md) as its own model, **DataHub App Model**,
+  and publishes the **DataHub App** report on it. New installs and **Update** both add it. The
+  ValueLens, Consumption Central and other reports are unchanged.
+- **Refreshed after each load.** The pipeline refreshes the new model once the ValueLens model
+  and the other loads have finished, so the two don't compete for the SQL endpoint. Load status,
+  **Rerun failed loads** and **Check status** include it.
+- **Shared like the other models.** The viewers group gets **Build** on it, and the model uses the
+  install's SQL connection and currency.
+- **Not with org-scoped access.** The model has no access roles yet, so it isn't deployed while
+  org-scoped access is on. An install that turns it on later keeps the model but stops updating and
+  refreshing it, and says so.
+- **Manual setup still works.** You can still connect the template by hand to an existing
+  lakehouse.
+
 ## 2026-12-13 — DataHub App installer 0.7.5
 
 **What changed since 0.7.4:** fixes found while checking every app page on a fresh API-only install.
