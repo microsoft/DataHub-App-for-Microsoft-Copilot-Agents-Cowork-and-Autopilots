@@ -3,8 +3,8 @@
 The Cost Management API collector writes cowork_credits_api_weekly (Viva's weekly shape),
 copilot_cost_policy (policies) and cowork_policy_members (people on Cowork-enabled policies).
 
-  * VivaCreditMetrics keeps Viva's weeks and adds the API's later weeks, or every week when
-    there is no export. API rows take Viva's person key where the UPN or Entra ID matches; a
+  * VivaCreditMetrics keeps Viva's weeks and adds the API's for every week Viva lacks, before
+    or after the export, or every week when there is no export. API rows take Viva's person key where the UPN or Entra ID matches; a
     de-identified export can't be matched, so the API is left out. New columns IsEstimate (the
     API's split by service is estimated) and CreditsSource reach CreditsWeekly and are kept out
     of the org attributes (NotOrg).
@@ -51,10 +51,10 @@ METRICS_SHAPE = (
     '            Result =\n                if Tbl = null then Empty',
     '            Shape = (Tbl as nullable table) as table =>\n                if Tbl = null then Empty',
 )
-METRICS_COMBINE = (
-    "                        Typed\n        in\n            Result\n    ),",
-    """                        Typed,
-            // Viva's export is exact, so its weeks stand. The Cost Management API fills the weeks
+# Viva's weeks, then the API's. 0.7.7 and earlier kept only the API's weeks after the export, so
+# an export that started later than the API dropped the API's earlier weeks; METRICS_GAPS upgrades
+# a template patched that way.
+_API_LATER = """            // Viva's export is exact, so its weeks stand. The Cost Management API fills the weeks
             // after it, or every week when there is no export.
             Viva = Shape(GetTable("viva_credits_weekly")),
             ApiTbl = GetTable("cowork_credits_api_weekly"),
@@ -70,7 +70,27 @@ METRICS_COMBINE = (
                 if VivaLast = null then Api
                 else if not VivaIdentified then Table.FirstN(Api, 0)
                 else Table.SelectRows(Api, each [MetricDate] > VivaLast),
-            // API rows take Viva's person key where the UPN or Entra ID matches.
+"""
+_API_GAPS = """            // Viva's export is exact, so its weeks stand. The Cost Management API fills every week
+            // Viva lacks, before or after the export, or every week when there is no export.
+            Viva = Shape(GetTable("viva_credits_weekly")),
+            ApiTbl = GetTable("cowork_credits_api_weekly"),
+            Api = Shape(if ApiTbl = null then null
+                else Table.RemoveColumns(ApiTbl, {"days_covered", "_loaded_at"}, MissingField.Ignore)),
+            VivaWeeks = List.Buffer(List.Distinct(Viva[MetricDate])),
+            VivaPeople = Table.Buffer(Table.Distinct(
+                Table.SelectColumns(Viva, {"PersonId", "UserPrincipalName", "EntraId"}))),
+            VivaIdentified = Table.MatchesAnyRows(VivaPeople, each [UserPrincipalName] <> null or [EntraId] <> null),
+            // A de-identified export can't be matched to the API's people, so the API is left out
+            // rather than counting anyone twice.
+            ApiGaps =
+                if List.IsEmpty(VivaWeeks) then Api
+                else if not VivaIdentified then Table.FirstN(Api, 0)
+                else Table.SelectRows(Api, each not List.Contains(VivaWeeks, [MetricDate])),
+"""
+_MATCHED_LATER = 'Matched = Lookup(Lookup(ApiLater, "UserPrincipalName", "__ByUpn"), "EntraId", "__ByEntra"),'
+_MATCHED_GAPS = 'Matched = Lookup(Lookup(ApiGaps, "UserPrincipalName", "__ByUpn"), "EntraId", "__ByEntra"),'
+_API_MIDDLE = """            // API rows take Viva's person key where the UPN or Entra ID matches.
             VivaIds = Table.Buffer(Table.Distinct(Table.SelectRows(Table.Combine({
                 Table.RenameColumns(Table.SelectColumns(VivaPeople, {"UserPrincipalName", "PersonId"}),
                     {{"UserPrincipalName", "Alias"}}),
@@ -81,7 +101,11 @@ METRICS_COMBINE = (
                 Table.ExpandTableColumn(
                     Table.NestedJoin(tbl, {col}, VivaIds, {"Alias"}, "__Match", JoinKind.LeftOuter),
                     "__Match", {"PersonId"}, {out}),
-            Matched = Lookup(Lookup(ApiLater, "UserPrincipalName", "__ByUpn"), "EntraId", "__ByEntra"),
+            """
+METRICS_GAPS = (_API_LATER + _API_MIDDLE + _MATCHED_LATER, _API_GAPS + _API_MIDDLE + _MATCHED_GAPS)
+METRICS_COMBINE = (
+    "                        Typed\n        in\n            Result\n    ),",
+    "                        Typed,\n" + _API_GAPS + _API_MIDDLE + _MATCHED_GAPS + """
             Rekeyed = Table.RenameColumns(Table.RemoveColumns(
                 Table.AddColumn(Matched, "__PersonId",
                     each List.First(List.RemoveNulls({[__ByUpn], [__ByEntra], [PersonId]}), null), type text),
@@ -320,10 +344,12 @@ NEW_COLUMNS = (
     },
 )
 
-SNIPPET, WHOLE = "snippet", "whole"
+SNIPPET, WHOLE, UPGRADE = "snippet", "whole", "upgrade"
 # Shared expressions, then table partitions: {name: ((kind, old, new), ...)}
 EXPRESSIONS = {
-    "VivaCreditMetrics": ((SNIPPET, *METRICS_READ), (SNIPPET, *METRICS_SHAPE), (SNIPPET, *METRICS_COMBINE)),
+    "VivaCreditMetrics": (
+        (SNIPPET, *METRICS_READ), (SNIPPET, *METRICS_SHAPE), (UPGRADE, *METRICS_GAPS), (SNIPPET, *METRICS_COMBINE),
+    ),
     "OrgNormalised": ((SNIPPET, *NOT_ORG),),
     "VivaOrgFromMetrics": ((SNIPPET, *NOT_ORG),),
     "VivaPolicyLookup": ((WHOLE, POLICY_LOOKUP_OLD, POLICY_LOOKUP),),
@@ -344,8 +370,16 @@ QUERIES = {**EXPRESSIONS, **PARTITIONS}
 
 
 def update(label, text, edits):
-    """Apply each edit once: the original text becomes the update, and an applied update is kept."""
+    """Apply each edit once: the original text becomes the update, and an applied update is kept.
+
+    An UPGRADE edit rewrites an earlier version of a later edit's update, and is skipped when that
+    earlier version is absent.
+    """
     for kind, old, new in edits:
+        if kind == UPGRADE:
+            if text.count(old) == 1:
+                text = text.replace(old, new)
+            continue
         if kind == WHOLE:
             if text == new:
                 continue

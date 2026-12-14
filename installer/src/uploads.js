@@ -168,7 +168,7 @@ export const DATA_SOURCES = [
   {
     id: 'coworkCredits',
     label: 'Copilot Cowork credits',
-    description: 'Cowork credits by person, from Viva Insights. Optional with Copilot Cost Management: Viva covers its weeks and the API covers later weeks.',
+    description: 'Cowork credits by person, from Viva Insights. Optional with Copilot Cost Management: Viva covers its weeks and the API covers the rest.',
     modes: ['api', 'csv', 'skip'],
     defaultMode: 'skip',
     page: 'Consumption Central',

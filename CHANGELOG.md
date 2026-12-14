@@ -20,6 +20,10 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+**Fixed:** in Consumption Central, a Viva Insights Cowork export that starts later than Copilot
+Cost Management's data no longer hides the API's earlier weeks. The API now fills every week
+the export lacks, as the DataHub PowerBI report already did.
+
 ## 2026-12-14 — DataHub App installer 0.7.7
 
 **What changed since 0.7.6:** new names. The app is now **DataHub App**, and the Power BI report
