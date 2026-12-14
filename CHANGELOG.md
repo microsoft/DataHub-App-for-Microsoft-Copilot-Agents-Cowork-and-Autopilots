@@ -45,6 +45,35 @@ export, so those show blank or Not available.
 longer listed with the default data sources. They work as before; the installer never used them. If you
 run them from a copy you imported earlier, nothing changes.
 
+## 2026-12-13 — DataHub App installer 0.7.5
+
+**What changed since 0.7.4:** fixes found while checking every app page on a fresh API-only install.
+The load-status banner shows the latest run, organization groups no longer split on stray spaces, and
+several figures in the app now read correctly.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.5/install.ps1 | iex`,
+or open installer 0.7.5, and choose **Update**, then run the pipeline.
+
+**Notebooks and pipeline**
+
+- **Load-status banner is current.** The Load Status notebook now refreshes the model's `Load Log`
+  table after it writes the run's status, so the app no longer shows the previous run. The pipeline
+  passes the model's ID to the notebook (pipeline version 10).
+- **Organization values are trimmed.** The Entra organization ingester strips leading and trailing
+  spaces from department, job title, office and the other text fields, and treats blank values as
+  empty, so one department no longer shows as two groups.
+
+**App**
+
+- **Cowork "Active each week"** is the average number of people active each week over the Cowork
+  period. Before, it counted everyone active at any point in the date range.
+- **Cost vs value** shows a spend under one unit in cents (for example `$0.38`), not `$0`, so
+  credits no longer read as free next to a credit return figure.
+- **Model fit headline** ignores rows where no model was logged.
+- **Trend heatmap** legend no longer repeats ticks on small ranges, and shows "Nothing to plot"
+  when every cell is empty, not a broken legend.
+
 ## 2026-12-13 — DataHub App installer 0.7.4
 
 **What changed since 0.7.3:** Copilot Studio usage reports now load. In 0.7.3 the flow saved the

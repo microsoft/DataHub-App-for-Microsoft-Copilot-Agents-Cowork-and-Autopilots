@@ -8,11 +8,25 @@ DEFINE
             KEEPFILTERS('CoworkBilling'[SpendingPolicyId] <> "00000000-0000-0000-0000-000000000000"),
             KEEPFILTERS('CoworkBilling'[SpendingPolicyId] <> "")
         )
+    // The model's [Weekly Active Users] counts everyone across the date filter,
+    // so on All dates it is every user ever active. Average each week's count
+    // over the same weeks [Consuming Users] covers.
+    MEASURE 'CreditsWeekly'[ValueLens Avg Weekly Active Users] =
+        VAR Wks = [Cowork Period Weeks]
+        RETURN
+            CALCULATE(
+                AVERAGEX(VALUES('CreditsWeekly'[Weeks Ago]), [Weekly Active Users]),
+                FILTER(ALL('CreditsWeekly'[Weeks Ago]), 'CreditsWeekly'[Weeks Ago] < Wks),
+                REMOVEFILTERS('CreditsWeekly'[MetricDate]),
+                REMOVEFILTERS('CreditsWeekly'[Week Index]),
+                REMOVEFILTERS('CreditsWeekly'[Week Label]),
+                REMOVEFILTERS('Date')
+            )
 EVALUATE
 ROW(
     "Credits Used", [Cowork Total Credits Used],
     "Consuming Users", [Consuming Users],
-    "Weekly Active Users", [Weekly Active Users],
+    "Weekly Active Users", [ValueLens Avg Weekly Active Users],
     "Avg Credits Per User", DIVIDE([Cowork Total Credits Used], [Consuming Users]),
     "Allowance Used", [Person Allowance Used %],
     "Users Over Limit", [% Users Over Limit],

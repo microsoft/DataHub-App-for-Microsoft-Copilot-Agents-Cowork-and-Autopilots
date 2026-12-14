@@ -210,10 +210,10 @@ export const SKIP_A365_PARAMETER = 'SkipA365';
 export const AUDIT_ACTIVITIES = ['Run_Audit_Log_Ingester', 'Run_Licensed_Users_Ingester', 'Run_Audit_Log_Processor'];
 
 /** Bump when the pipeline's layout changes, so re-running the installer updates a pipeline an older version built. */
-export const PIPELINE_VERSION = 9;
+export const PIPELINE_VERSION = 10;
 /** What this version changed, for people whose pipeline an older version built. */
 export const PIPELINE_CHANGE =
-  'This version adds the optional Fabric-only A365 Core (preview) lane: it refreshes the Viva Insights exports Dataflow, builds the A365 tables joined to org data, then refreshes their model. It stays off unless selected; existing loads are unchanged.';
+  "This version refreshes the model's Load Log table after the last step records each load's outcome, so the app shows the latest run straight away. Existing loads are unchanged.";
 
 /** Notebooks with the same tag share one high-concurrency Spark session (letters, digits and underscores only). */
 export const SESSION_TAG = 'analytics_hub';
@@ -324,6 +324,8 @@ function statusActivity(activities, settings) {
       parameters: {
         PIPELINE_RUN_ID: { value: { value: '@pipeline().RunId', type: 'Expression' }, type: 'string' },
         PIPELINE_TRIGGER_TIME: { value: { value: '@string(pipeline().TriggerTime)', type: 'Expression' }, type: 'string' },
+        // The model refresh runs earlier, so the notebook refreshes the Load Log table again after writing.
+        ...(settings.semanticModelId ? { SEMANTIC_MODEL_ID: { value: settings.semanticModelId, type: 'string' } } : {}),
       },
     },
   };
@@ -835,7 +837,7 @@ export function buildPipeline(template, settings) {
     `${transcripts ? `The Agent Evaluator reads Copilot Studio transcripts at the end of lane 2${settings.agentEvaluatorModelId ? ', then refreshes its model' : ''}. ` : ''}` +
     `${settings.modules.m365Usage ? 'M365 Usage Analytics runs after lane 1 finishes, without overlapping the core audit collector. Its independent Graph history is off on schedules; only explicitly chosen backfills enable it. ' : ''}` +
     `${a365 ? `A365 Core (preview) runs in lane 2 after org data: ${settings.a365CoreDataflowId ? 'it refreshes the Viva Insights exports Dataflow, ' : ''}builds the A365 tables${settings.a365CoreModelId ? ', then refreshes its model' : ''}${settings.a365FullModelId ? ' and the A365 dashboard model' : ''}. The installer's first load sets ${SKIP_A365_PARAMETER}=true only when the Dataflow isn't signed in yet. ` : ''}` +
-    `${status ? `${STATUS_ACTIVITY} runs last: it writes each load's outcome to dbo.load_log and fails the run if any load failed. ` : ''}` +
+    `${status ? `${STATUS_ACTIVITY} runs last: it writes each load's outcome to dbo.load_log${settings.semanticModelId ? ", refreshes the model's Load Log table" : ''} and fails the run if any load failed. ` : ''}` +
     `Each load retries up to 3 times, ${RETRY_INTERVAL_SECONDS / 60} minutes apart. ` +
     'Scheduled runs use the parameter defaults (incremental audit load, merge into the curated table). ' +
     'The first run overrides them with AuditMode=backfill and ProcessorWriteMode=overwrite. ' +

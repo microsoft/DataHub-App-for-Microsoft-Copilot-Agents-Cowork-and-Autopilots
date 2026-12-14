@@ -44,6 +44,19 @@ describe("efficiency headlines", () => {
         expect(MODEL_USAGE_HEADLINE(models)).toBe("Model A is the largest, at 75% of sessions with a logged model.");
     });
 
+    it("ranks logged models only, never the no-model-logged row", () => {
+        const models = table(
+            ["Model", "Cost Tier", "Sessions"],
+            [
+                ["Embedded App (no model logged)", "Not attributed", 25],
+                ["Model not logged", "Not attributed", 5],
+                ["Model A", "Workhorse", 8],
+                ["Model B", "Workhorse", 1],
+            ],
+        );
+        expect(MODEL_USAGE_HEADLINE(models)).toBe("Model A is the largest, at 89% of sessions with a logged model.");
+    });
+
     it("compares the tools' good-match shares as a comparison, not a cause", () => {
         const match = table(MATCH, [
             ["Agents", "Good match", 66],

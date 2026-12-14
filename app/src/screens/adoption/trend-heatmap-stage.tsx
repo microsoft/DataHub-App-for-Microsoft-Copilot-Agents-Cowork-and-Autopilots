@@ -37,6 +37,11 @@ function distinctValueCount(table: DataTable | undefined, columnName: string): n
     return new Set(table.rows.map((row) => row[index]).filter((value) => value !== null && value !== undefined)).size;
 }
 
+function hasValue(table: DataTable, columnName: string): boolean {
+    const index = table.columns.findIndex((column) => column.name === columnName);
+    return index !== -1 && table.rows.some((row) => row[index] !== null && row[index] !== undefined);
+}
+
 /**
  * Where adoption is concentrating or fading, week by week.
  *
@@ -137,6 +142,13 @@ export function TrendHeatmapStage() {
                         className="h-full"
                         title="No weekly history"
                         description="There are no dated interactions in the current selection, so there are no weeks to plot."
+                    />
+                ) : !hasValue(heatmapTable, selected.field) ? (
+                    // Rows can come back with every value blank, e.g. when the filtered people have no group.
+                    <QueryEmpty
+                        className="h-full"
+                        title="Nothing to plot"
+                        description={`No ${org.noun} has ${selected.label.toLowerCase()} in the current selection.`}
                     />
                 ) : (
                     <div className="flex h-full flex-col gap-300">
