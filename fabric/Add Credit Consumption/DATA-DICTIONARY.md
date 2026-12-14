@@ -74,7 +74,7 @@ writes the same tables. Every read comes before any write. Where a permission is
 that need it are left as they were, and the run says which permission to grant. Any other failed Cowork read
 leaves all three as they were, with a warning; the other cost tables are still written.
 
-**In the template.** Cowork credits use Viva's weeks, then the API's later weeks, or every week when there's
+**In the template.** Cowork credits use Viva's weeks, then the API's for any week Viva lacks, or every week when there's
 no export. A de-identified export can't be matched to the API's people, so the API's rows are left out.
 `CreditsWeekly` gains `IsEstimate` and `CreditsSource` (`Viva` or `Cost Management API`).
 `SpendingPolicy` reads Viva's policies, then the API's. Current policy members with no usage count as seats.
