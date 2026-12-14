@@ -387,7 +387,7 @@ export async function install(ctx, opts) {
     ...(withConsumption ? ['Credit consumption'] : []),
     ...(config.modules.m365Usage ? ['M365 Usage Analytics'] : []),
     ...(withA365 && withModel ? ['A365 Core models'] : []),
-    ...(withModel && dataHubModelWanted(ctx) ? ['DataHub App model'] : []),
+    ...(withModel && dataHubModelWanted(ctx) ? ['DataHub PowerBI model'] : []),
     ...(withAgentEvaluator ? ['Copilot Studio transcripts'] : []),
     ...(withResourceGraph ? ['Resource Graph access'] : []),
     ...(withReports ? ['Power BI reports'] : []),
@@ -443,7 +443,7 @@ export async function install(ctx, opts) {
     await ensureA365FullModel(ctx);
   }
   if (withModel && dataHubModelWanted(ctx)) {
-    step('DataHub App model');
+    step('DataHub PowerBI model');
     await ensureDataHubModel(ctx);
   }
   if (withAgentEvaluator) {

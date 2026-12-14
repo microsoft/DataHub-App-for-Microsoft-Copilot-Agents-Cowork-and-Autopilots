@@ -4,14 +4,14 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { defaultModules } from '../src/catalog.js';
-import { emptyConfig } from '../src/config.js';
+import { DATAHUB_MODEL_NAME, emptyConfig, FORMER_DATAHUB_MODEL_NAME } from '../src/config.js';
 import { preview } from '../src/install.js';
 import { sourceFiles } from '../packaging/payload.js';
 import { dataHubModelWanted } from '../src/steps/datahub.js';
-import { pipelineSettings, pipelineSignature } from '../src/steps/fabric.js';
+import { pipelineSettings, pipelineSignature, renameFormer } from '../src/steps/fabric.js';
 import { buildDataHubModel, DATAHUB_TEMPLATE, loadTemplateModel } from '../src/transform/model.js';
 import { buildPipeline, DATAHUB_REFRESH_ACTIVITY, findActivity, REFRESH_ACTIVITY } from '../src/transform/pipeline.js';
-import { fakeCtx, fakeUi, realSources } from './fakes.js';
+import { fakeCtx, fakeFabric, fakeUi, realSources } from './fakes.js';
 
 const ids = { auditIngester: 'nb-audit', processor: 'nb-processor', licensedUsers: 'nb-licences', orgData: 'nb-org', refreshModel: 'nb-refresh', loadStatus: 'nb-status' };
 
@@ -24,7 +24,7 @@ function onConfig() {
   return config;
 }
 
-test('the DataHub App model ships, follows the reports, and is skipped with org-scoped access or on Azure', () => {
+test('the DataHub PowerBI model ships, follows the reports, and is skipped with org-scoped access or on Azure', () => {
   assert.ok(sourceFiles().includes(DATAHUB_TEMPLATE));
   const config = onConfig();
   const ctx = () => fakeCtx({ config, ui: fakeUi().ui }).ctx;
@@ -40,7 +40,7 @@ test('the DataHub App model ships, follows the reports, and is skipped with org-
   assert.equal(dataHubModelWanted(ctx()), false);
 });
 
-test('offline preview writes the DataHub App model and its refresh', () => {
+test('offline preview writes the DataHub PowerBI model and its refresh', () => {
   const config = onConfig();
   delete config.dataHub.model.id;
   const dir = mkdtempSync(join(process.cwd(), '.datahub-test-'));
@@ -66,7 +66,7 @@ test('buildDataHubModel points the model at the install and sets its switches an
   assert.notEqual(JSON.stringify(bim), JSON.stringify(buildDataHubModel(template, { server: 'example.datawarehouse.fabric.microsoft.com', database: 'ExampleLake', modules: { ...defaultModules(), productFeedback: false } })), 'currency changes the definition');
 });
 
-test('the pipeline refreshes the DataHub App model after the ValueLens model, and only when it is deployed', () => {
+test('the pipeline refreshes the DataHub PowerBI model after the ValueLens model, and only when it is deployed', () => {
   const config = onConfig();
   const settings = pipelineSettings(config);
   assert.equal(settings.dataHubModelId, 'model-datahub');
@@ -78,4 +78,21 @@ test('the pipeline refreshes the DataHub App model after the ValueLens model, an
 
   config.dataHub.model.bound = false;
   assert.ok(!findActivity(buildPipeline(realSources().pipeline, pipelineSettings(config)).properties.activities, DATAHUB_REFRESH_ACTIVITY));
+});
+
+test('the DataHub App Model 0.7.6 deployed becomes DataHub PowerBI Model; a name the customer chose stays', async () => {
+  const fabric = fakeFabric();
+  const config = onConfig();
+  const item = fabric.add('SemanticModel', FORMER_DATAHUB_MODEL_NAME, null);
+  const m = Object.assign(config.dataHub.model, { id: item.id, name: FORMER_DATAHUB_MODEL_NAME });
+  const { ctx } = fakeCtx({ config, fabric: fabric.api, ui: fakeUi().ui });
+  await renameFormer(ctx, m, fabric.items, FORMER_DATAHUB_MODEL_NAME, DATAHUB_MODEL_NAME);
+  assert.deepEqual(fabric.calls, ['renameItem DataHub App Model -> DataHub PowerBI Model']);
+  assert.equal(m.name, 'DataHub PowerBI Model');
+
+  item.displayName = 'Our model';
+  m.name = FORMER_DATAHUB_MODEL_NAME;
+  await renameFormer(ctx, m, fabric.items, FORMER_DATAHUB_MODEL_NAME, DATAHUB_MODEL_NAME);
+  assert.equal(item.displayName, 'Our model');
+  assert.equal(fabric.calls.length, 1);
 });

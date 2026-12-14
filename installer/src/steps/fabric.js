@@ -243,6 +243,30 @@ export async function createItem(ctx, key, type, wanted, items, create) {
 }
 
 /**
+ * Gives an item this install made the new name when it still has a name the installer used
+ * before. A name the customer chose is left alone.
+ * @param {Ctx} ctx
+ * @param {{ id?: string, name: string }} rec  The item's record.
+ * @param {any[]} items  The workspace's items of its type.
+ * @param {string} former
+ * @param {string} wanted
+ */
+export async function renameFormer(ctx, rec, items, former, wanted) {
+  const item = rec.id && rec.name === former ? items.find((i) => i.id === rec.id) : null;
+  if (!item || item.displayName !== former || former === wanted) return;
+  try {
+    await ctx.api.fabric.renameItem(/** @type {string} */ (ctx.config.fabric.workspaceId), item.id, wanted);
+  } catch (err) {
+    ctx.ui.warn(`Couldn't rename ${former} to ${wanted}: ${err instanceof Error ? err.message : err}`);
+    return;
+  }
+  item.displayName = wanted;
+  rec.name = wanted;
+  ctx.ui.ok(`Renamed ${former} to ${wanted}`);
+  ctx.save();
+}
+
+/**
  * @param {import('../config.js').InstallConfig['fabric']} f
  * @param {string} key
  */
@@ -1050,7 +1074,7 @@ export const m365UsageModelDeployed = (config) =>
   config.target !== 'azure' && !!(config.modules.m365Usage && modelDeployed(config) && config.m365Usage?.model?.id && config.m365Usage.model.bound);
 
 /**
- * The DataHub App model exists and reads the Lakehouse. It has no org-scoped access roles, so the
+ * The DataHub PowerBI model exists and reads the Lakehouse. It has no org-scoped access roles, so the
  * pipeline doesn't refresh it while that's on.
  * @param {import('../config.js').InstallConfig} config
  */

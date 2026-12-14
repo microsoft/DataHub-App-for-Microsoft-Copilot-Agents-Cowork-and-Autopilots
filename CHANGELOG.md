@@ -20,6 +20,24 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+## 2026-12-14 — DataHub App installer 0.7.7
+
+**What changed since 0.7.6:** new names. The app is now **DataHub App**, and the Power BI report
+that brings ValueLens and Consumption Central together is **DataHub PowerBI**.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.7/install.ps1 | iex`,
+or open installer 0.7.7, and choose **Update**.
+
+**Installer**
+
+- **The app is DataHub App.** The app item in the workspace was **Analytics Hub**. **Update**
+  renames it in place: same item, link and sharing.
+- **The report is DataHub PowerBI.** The report 0.7.6 published as **DataHub App**, and its model
+  **DataHub App Model**, become **DataHub PowerBI** and **DataHub PowerBI Model**, renamed in place.
+- **Your names stay.** An item you renamed yourself keeps your name. The workspace, Lakehouse,
+  other models and reports keep their names.
+
 ## 2026-12-14 — DataHub App installer 0.7.6
 
 **What changed since 0.7.5:** the installer now publishes the **DataHub App** Power BI report,

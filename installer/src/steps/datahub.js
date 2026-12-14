@@ -1,11 +1,13 @@
 // @ts-check
 /**
- * The DataHub App report's own model: ValueLens and Consumption Central in one report, reading the
+ * The DataHub PowerBI report's own model: ValueLens and Consumption Central in one report, reading the
  * same Lakehouse tables. It has no org-scoped access roles yet, so it isn't deployed when that's on.
  */
 import { semanticModelDefinition } from '../clients/fabric.js';
+import { DATAHUB_MODEL_NAME, FORMER_DATAHUB_MODEL_NAME } from '../config.js';
 import { rlsOn } from '../transform/access.js';
 import { buildDataHubModel, loadTemplateModel, PBISM } from '../transform/model.js';
+import { renameFormer } from './fabric.js';
 import { bindModel, deployModel, waitForSqlEndpoint } from './model.js';
 
 /** @typedef {import('../install.js').Ctx} Ctx */
@@ -27,13 +29,14 @@ export async function ensureDataHubModel(ctx, opts = {}) {
     if (dataHubTarget(config) && rlsOn(config)) {
       ui.note(m.id
         ? `${m.name} has no org-scoped access yet, so the installer no longer updates or refreshes it. Delete it, or limit who can open it, in the workspace.`
-        : "The DataHub App report isn't deployed with org-scoped access yet.");
+        : "The DataHub PowerBI report isn't deployed with org-scoped access yet.");
     }
     return;
   }
   const file = /** @type {string} */ (sources.dataHubModelFile);
   const { server, database } = await waitForSqlEndpoint(ctx);
   const currency = config.reporting?.currency;
+  if (m.id && m.name === FORMER_DATAHUB_MODEL_NAME) await renameFormer(ctx, m, await ctx.api.fabric.listItems(/** @type {string} */ (config.fabric.workspaceId), 'SemanticModel'), FORMER_DATAHUB_MODEL_NAME, DATAHUB_MODEL_NAME);
   await deployModel(ctx, m, {
     signature: `datahub;${server.toLowerCase()};${database}`,
     definition: () => semanticModelDefinition(buildDataHubModel(loadTemplateModel(file), { server, database, modules: config.modules, currency }), PBISM),

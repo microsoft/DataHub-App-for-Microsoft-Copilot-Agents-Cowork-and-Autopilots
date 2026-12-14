@@ -25,7 +25,7 @@ export const APP_DIR = 'app';
  * @property {string} [a365CoreModelFile] The generated A365 Core model.bim (preview).
  * @property {string} [a365CoreReportFile] The A365 Core report's template (preview).
  * @property {string} [a365FullModelFile] The main DataHub App template on the A365 Core tables (preview).
- * @property {string} [dataHubModelFile] The DataHub App report's template.
+ * @property {string} [dataHubModelFile] The DataHub PowerBI report's template.
  * @property {string} [appDir]  The web app's source, when this checkout has it.
  * @property {import('./transform/data-agent.js').Ask} [ask]  The app's Ask catalogue and its queries, for the Fabric data agent.
  */

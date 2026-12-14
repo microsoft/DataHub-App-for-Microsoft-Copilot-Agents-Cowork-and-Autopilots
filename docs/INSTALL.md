@@ -112,7 +112,8 @@ flowchart LR
 
 The product is **DataHub App**. Installed resources and download paths still use some **Analytics Hub**
 names so existing setup, repair, update and uninstall operations keep working. In the Fabric
-workspace, open the **Analytics Hub** app item; its browser title and navigation show **DataHub App**.
+workspace, open the **DataHub App** app item. Installs from before 0.7.7 called it **Analytics Hub**;
+**Update** renames it unless you renamed it yourself.
 Use the actual names shown in your install record if you chose custom names.
 
 These names deliberately stay unchanged:
@@ -194,9 +195,9 @@ Something failed? Choose **Rerun failed loads** (`rerun-failed`), or see
   1. **Once:** share the app with the group. Straight after the app is deployed, before the first
      load, the installer asks you to, with a link to the app item in Fabric: choose **Share**, add
      the group and choose **Grant**. (Or in the workspace, choose **…** next to the
-     **Analytics Hub** app, then **Share**.) Choose **I've shared it** and it isn't asked again.
+     **DataHub App** app, then **Share**.) Choose **I've shared it** and it isn't asked again.
      Choose **Later** and it's a card on the Done page, and Repair asks again. Do the same for the
-     **ValueLens** report, and the **DataHub App** report if it's there.
+     **ValueLens** report, and the **DataHub PowerBI** report if it's there.
   2. **To give someone access:** add them to the group in
      [My Groups](https://myaccount.microsoft.com/groups). You can also run `access`
      (**Manage access** in the browser) or use **Share** in the app.

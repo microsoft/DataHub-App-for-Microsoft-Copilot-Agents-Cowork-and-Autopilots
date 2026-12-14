@@ -100,12 +100,12 @@ Two Fabric features could remove the trade-off. Neither is built yet:
 
 ## Use it
 
-- **Open the app:** in your Fabric workspace, open the **Analytics Hub** item. The app itself
-  shows DataHub App. See [Names and compatibility](../docs/INSTALL.md#names-and-compatibility).
+- **Open the app:** in your Fabric workspace, open the **DataHub App** item (**Analytics Hub** in
+  installs from before 0.7.7). See [Names and compatibility](../docs/INSTALL.md#names-and-compatibility).
 - **Share it.** The installer creates the **Analytics Hub Viewers** group, with you as owner, and
   gives it access to the data. Then:
   1. **Once:** share the app with the group. In the workspace, choose **…** next to the
-     **Analytics Hub** app, then **Share**, add **Analytics Hub Viewers** and choose **Grant**. Do
+     **DataHub App** app, then **Share**, add **Analytics Hub Viewers** and choose **Grant**. Do
      the same for the **ValueLens** report if you use the Power BI reports.
   2. **To give someone access:** add them to the group in
      [My Groups](https://myaccount.microsoft.com/groups).

@@ -114,8 +114,9 @@ def test_installer_branding_and_deployment_identity_are_separate():
     ):
         assert copy in wizard
     assert "'DataHub App is set up'" in wizard
-    assert "name: Analytics Hub" in text("app/rayfin/rayfin.yml")
-    assert "?? 'Analytics Hub'" in text("installer/src/steps/app.js")
+    assert "name: DataHub App" in text("app/rayfin/rayfin.yml")
+    assert "?? 'DataHub App'" in text("installer/src/steps/app.js")
+    assert "FORMER_APP_NAMES = ['AI in One 2.0', 'Analytics Hub']" in text("installer/src/steps/app.js")
     assert "DEFAULT_WORKSPACE_NAME = 'Analytics Hub'" in text("installer/src/steps/plan.js")
     assert "MODEL_NAME = 'Analytics Hub Model'" in text("installer/src/config.js")
     assert "DATA_AGENT_NAME = 'Analytics Hub Ask'" in text("installer/src/config.js")
@@ -158,7 +159,7 @@ def test_release_history_and_compatibility_are_explained():
     changelog = text("CHANGELOG.md")
     unreleased, *releases = changelog.split("\n## 2026-")
     assert "## Unreleased" in unreleased
-    assert releases[0].startswith("12-14 — DataHub App installer 0.7.6")
+    assert releases[0].startswith("12-14 — DataHub App installer 0.7.7")
     release_070 = next(r for r in releases if r.startswith("12-08 — DataHub App installer 0.7.0"))
     assert "**DataHub App naming.**" in release_070
     assert "## 2026-10-26 — Analytics Hub installer 0.6.8" in changelog
@@ -166,7 +167,7 @@ def test_release_history_and_compatibility_are_explained():
     assert "## Names and compatibility" in guide
     assert "Resource-display-name and site-path migrations are separate work" in guide
     assert "validated template rebuild or upstream re-pin" in guide
-    assert "**Analytics Hub** app, then **Share**" in guide
+    assert "**DataHub App** app, then **Share**" in guide
     assert not re.search(r"\bAH\b", text("scripts/Check-SharePoint-Queries.py"))
     assert "// feedback, plus Microsoft 365 activity where the Analytics Hub installer adds" in text(
         "scripts/Update-Template-Dax.py"
