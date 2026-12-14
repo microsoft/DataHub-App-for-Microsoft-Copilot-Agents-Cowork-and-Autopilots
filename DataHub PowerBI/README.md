@@ -5,7 +5,7 @@ Cowork and Autopilots: adoption, tasks and value, readiness, governance,
 credits, cost and spending-policy recommendations.
 
 **Installed for you from installer 0.7.6.** On Fabric with **Power BI reports** on, the installer
-publishes this report as **DataHub App**, on its own model **DataHub App Model**, and refreshes it
+publishes this report as **DataHub PowerBI**, on its own model **DataHub PowerBI Model**, and refreshes it
 after each load. It isn't deployed while org-scoped access is on, as the model has no access
 roles yet. To connect it by hand to an existing curated lakehouse instead, follow the steps below.
 
