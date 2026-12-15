@@ -12,3 +12,16 @@ The supplied template was imported with SHA-256
 `74a836c72e8487e18a549afd3cd10baa8d3f49b40e79db36b6260fe3b4ee0818`.
 Its original external SQL generators were unavailable; the embedded SQL was extracted instead.
 Maintainers must confirm redistribution rights and custom-visual policy before release.
+
+## Sample data
+
+```
+pip install pandas deltalake requests
+az login --tenant <your-tenant>
+python seed_sample_data.py --workspace <workspace-guid> --lakehouse <lakehouse-guid>
+```
+
+Writes synthetic audit rollups, AI app interactions and source status for the users in
+[`samples/copilot_users_sample.csv`](../../samples/copilot_users_sample.csv).
+Pages joined to Copilot interactions and Entra users also need the DataHub sample tables.
+Add `--schema=` if the Lakehouse has no schemas.
