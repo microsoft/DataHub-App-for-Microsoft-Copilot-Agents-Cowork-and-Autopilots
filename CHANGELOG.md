@@ -36,7 +36,7 @@ consumption reads A365 credits. With A365 Core on the audit log version, its cre
 Core page to an **A365 credits** stage on Cost & consumption; Consumption Central keeps its views. Business
 outcomes is a new optional setup on both versions, off by default.
 
-**A365 Core (preview): one report design.** With A365 Core on, the installer now publishes only the
+**A365 Core (preview): one A365 report.** With A365 Core on, the installer now publishes one A365 report,
 `DataHub App A365 Full Report`: the DataHub PowerBI report, same pages and design, on A365 data. The
 separately designed `DataHub App A365 Core Report` and its template are gone; the app still reads the
 A365 Core model. Update leaves an existing Core report in place but no longer updates it; delete it if
