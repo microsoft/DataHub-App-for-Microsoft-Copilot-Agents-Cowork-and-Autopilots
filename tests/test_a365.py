@@ -1,5 +1,5 @@
 from datetime import date
-
+import json
 import pytest
 
 from valuelens_core.a365 import (
@@ -370,8 +370,26 @@ def test_full_template_builder_routes_a365_tables_and_is_current():
     partitions = [builder.text_of(p['source'].get('expression', '')) for t in model['tables'] for p in t['partitions']]
     assert sum(text.count('(A365Enabled or List.Contains') for text in partitions) >= 4
     with zipfile.ZipFile(builder.io.BytesIO(base)) as old, zipfile.ZipFile(builder.io.BytesIO(rebuilt)) as new:
-        assert old.namelist() == new.namelist()
-        assert all(old.read(n) == new.read(n) for n in old.namelist() if n != 'DataModelSchema')
+        page = f'{builder.PAGES}{builder.PAGE}/'
+        assert new.namelist()[:len(old.namelist())] == old.namelist()
+        assert new.namelist()[len(old.namelist()):] and all(n.startswith(page) for n in new.namelist()[len(old.namelist()):])
+        changed = {'DataModelSchema', f'{builder.PAGES}pages.json'}
+        assert all(old.read(n) == new.read(n) for n in old.namelist() if n not in changed)
+        order = json.loads(new.read(f'{builder.PAGES}pages.json'))['pageOrder']
+        assert order[order.index('credits') + 1] == builder.PAGE
+        fields = {p['queryRef'] for n in new.namelist() if n.startswith(page) and n.endswith('visual.json')
+                  for s in json.loads(new.read(n))['visual'].get('query', {}).get('queryState', {}).values()
+                  for p in s['projections']}
+    # Every field the page shows is in the model, and nothing on it still points at the prototype's fields.
+    columns = {f"{t['name']}.{c['name']}" for t in model['tables'] for c in t['columns']}
+    measure_refs = {f"{t['name']}.{m['name']}" for t in model['tables'] for m in t.get('measures', [])}
+    assert fields and fields <= columns | measure_refs
+    assert not any(f.split('.')[0] in ('CoworkBilling', 'CreditsWeekly', 'Group By', 'Org') for f in fields)
+    tables = {t['name'] for t in model['tables']}
+    assert {builder.SESSION_TABLE, builder.DAILY_TABLE, builder.SERVICE_TABLE, builder.CAP_TABLE, builder.SHARE_TABLE} <= tables
+    assert 'a365_session_cost_day' in names['A365Source'] and 'a365_session_cost_day' not in builder.a365_source()
+    date = next(t for t in model['tables'] if t['name'] == 'Date')
+    assert builder.text_of(date['partitions'][0]['source']['expression']).count(f"'{builder.SESSION_TABLE}'[MetricDate]") == 2
     with pytest.raises(ValueError):
         builder.build(rebuilt)
     assert builder.main(['--check']) == 0

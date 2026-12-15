@@ -149,7 +149,14 @@ A365 Lakehouse. The rest still read the main Lakehouse.
    with lower parallelism (in the service: the REST refresh with `"maxParallelism": 2`). The installer's
    model already refreshes two tables at a time.
 
-Leave **A365 Lakehouse Name** blank to load the main Lakehouse as before. Known gaps:
+Leave **A365 Lakehouse Name** blank to load the main Lakehouse as before.
+
+An **A365 insights** page, after Credits, shows daily credit cost, run rate and month projection, the
+7-day change, session cost by service and agent, a monthly spending-cap what-if and the top people's share
+of cost. Its tables (`A365 Session Cost`, `A365 Credits Daily`) stay empty without A365 data, and the
+session-level ones need the session-level export.
+
+Known gaps:
 
 - Azure and feedback still read the main Lakehouse, so their people don't join to A365 org data.
 - GitHub Copilot comes only from the GitHub Copilot export; the

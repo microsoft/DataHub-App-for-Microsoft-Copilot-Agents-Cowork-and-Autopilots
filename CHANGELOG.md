@@ -53,7 +53,8 @@ export, so those show blank or Not available.
 by day into `a365_session_cost_day`. The A365 Core model adds combined AI cost (credits plus GitHub
 Copilot) and reach, a credit run rate and month projection, a 7-day cost change, a monthly spending-cap
 what-if, concentration (the top 10, 25 or 50% of people), Cowork behaviour and session cost. The app's
-A365 stages show them: Highlights, Concentration, Cowork, Run rate, Session cost and Spending caps. Set
+A365 stages show them: Highlights, Concentration, Cowork, Run rate, Session cost and Spending caps. The
+A365 Full Report adds an **A365 insights** page with the same figures, filtered by service. Set
 each export to Group by **Daily**, a rolling time period and Auto-refresh.
 
 **Fix: large A365 exports no longer fail the refresh.** Optional exports were buffered whole to check

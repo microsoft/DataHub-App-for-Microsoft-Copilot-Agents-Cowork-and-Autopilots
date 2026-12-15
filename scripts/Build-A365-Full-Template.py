@@ -6,13 +6,15 @@ instead. Every page, measure and other optional module table is unchanged.
 
     python scripts/Build-A365-Full-Template.py [--check]
 
-Only the model changes. A new `A365 Lakehouse Name` parameter names the A365 Core Lakehouse;
+Only the model changes, plus one page. A new `A365 Lakehouse Name` parameter names the A365 Core Lakehouse;
 `FabricTable` and `GetTable` route the tables in ROUTES there with cross-database SQL on the main
 Lakehouse's SQL endpoint, so both Lakehouses must be in the same workspace. GitHub always comes from A365;
 Copilot Studio credits come from the optional Copilot Studio ingest when Lakehouse Name has them
 (LAKEHOUSE_FIRST). Leave the parameter blank to read everything from `Lakehouse Name`, as the main template
 does. The complete-week measures in MEASURES switch to Viva Insights weeks (Sunday to Saturday), and
-`value_method` values A365 activity as Microsoft does.
+`value_method` values A365 activity as Microsoft does. `insights` adds A365-only tables (session-level cost,
+daily credits) with run-rate, spending-cap and concentration measures, shown on an A365 insights page built
+from the Credits page's visuals.
 """
 from __future__ import annotations
 
@@ -193,6 +195,53 @@ ROUTES = {
 }
 # Routed tables read from Lakehouse Name when it has rows there: the optional Copilot Studio ingest wins.
 LAKEHOUSE_FIRST = ('studio_tenant_daily', 'studio_agent', 'studio_user')
+
+# A365 insights: tables only the A365 exports have, read straight from the A365 Lakehouse (not through
+# FabricTable or GetTable), with the measures and report page built on them. People are keyed by PersonId,
+# as Org is on A365 data.
+SESSION_TABLE, DAILY_TABLE = 'A365 Session Cost', 'A365 Credits Daily'
+SERVICE_TABLE, SERVICE_COLUMN = 'A365 Service', 'Service'
+CAP_TABLE, CAP_COLUMN, CAP_VALUES = 'Spend Cap', 'Monthly Cap (USD)', (10, 25, 50, 100, 250, 500, 1000)
+SHARE_TABLE, SHARE_COLUMN, SHARE_VALUES = 'Top People', 'Top %', (10, 25, 50)
+SESSION_COST = (
+    "SELECT s.[PersonId] AS [UserPrincipalName], CAST(s.[MetricDate] AS date) AS [MetricDate], "
+    "COALESCE(NULLIF(s.[ServiceName], ''), 'Other') AS [ServiceName], "
+    "s.[SpendingPolicyId], s.[AgentId], CASE WHEN COALESCE(s.[AgentId], '') = '' THEN 'No agent' "
+    "ELSE COALESCE(NULLIF(d.[AgentName], ''), COALESCE(s.[ServiceName], 'Other') + ' (not in registry)') END AS [AgentName], "
+    'CAST(s.[Sessions] AS float) AS [Sessions], s.[TotalCreditsConsumed] AS [Credits], '
+    's.[BillableCreditsConsumed] AS [BillableCredits], s.[NonBillableCreditsConsumed] AS [IncludedCredits], '
+    's.[OverageCreditsConsumed] AS [OverageCredits], s.[CostInUSD] AS [CostUSD] '
+    'FROM {t}.[a365_session_cost_day] s '
+    'LEFT JOIN (SELECT [AgentId], MAX([AgentName]) AS [AgentName] FROM {t}.[a365_agent_dim] GROUP BY [AgentId]) d '
+    'ON d.[AgentId] = s.[AgentId]')
+CREDITS_DAILY = (
+    "SELECT [PersonId] AS [UserPrincipalName], CAST([MetricDate] AS date) AS [MetricDate], "
+    "COALESCE(NULLIF([ServiceName], ''), 'Other') AS [ServiceName], "
+    '[SpendingPolicyId], [Total_Copilot_Credits_used] AS [Credits], [Cost_in_USD] AS [CostUSD] '
+    'FROM {t}.[a365_consumption_person_day]')
+INSIGHT_ROUTES = {
+    'a365_session_cost': (['a365_session_cost_day', 'a365_agent_dim'], SESSION_COST),
+    'a365_credits_daily': (['a365_consumption_person_day'], CREDITS_DAILY),
+}
+# Table -> (route, [(column, dataType, M type, format)]).
+INSIGHT_TABLES = {
+    SESSION_TABLE: ('a365_session_cost', [
+        ('UserPrincipalName', 'string', 'type text', None), ('MetricDate', 'dateTime', 'type date', 'd mmm yyyy'),
+        ('ServiceName', 'string', 'type text', None), ('SpendingPolicyId', 'string', 'type text', None),
+        ('AgentId', 'string', 'type text', None), ('AgentName', 'string', 'type text', None),
+        ('Sessions', 'double', 'type number', '#,0'), ('Credits', 'double', 'type number', '#,0'),
+        ('BillableCredits', 'double', 'type number', '#,0'), ('IncludedCredits', 'double', 'type number', '#,0'),
+        ('OverageCredits', 'double', 'type number', '#,0'), ('CostUSD', 'double', 'type number', '#,0.00')]),
+    DAILY_TABLE: ('a365_credits_daily', [
+        ('UserPrincipalName', 'string', 'type text', None), ('MetricDate', 'dateTime', 'type date', 'd mmm yyyy'),
+        ('ServiceName', 'string', 'type text', None), ('SpendingPolicyId', 'string', 'type text', None),
+        ('Credits', 'double', 'type number', '#,0'), ('CostUSD', 'double', 'type number', '#,0.00')]),
+}
+INSIGHT_LINKS = [(t, c, to, to_c) for t in INSIGHT_TABLES for c, to, to_c in (
+    ('UserPrincipalName', 'Org', 'UserPrincipalName'), ('MetricDate', 'Date', 'Date'),
+    ('SpendingPolicyId', 'SpendingPolicy', 'SpendingPolicyId'), ('ServiceName', SERVICE_TABLE, SERVICE_COLUMN))]
+DATE_ANCHOR = """SELECTCOLUMNS('AzureAiTokens', "D", 'AzureAiTokens'[Date])"""
+MONEY, WHOLE, PERCENT = '\\$#,0;(\\$#,0);\\$#,0', '#,0', '0.0%'
 
 AUDIT = "'Chat + Agent Interactions (Audit Logs)'"
 # A week counts once every A365 feed (Copilot, agents, Cowork) covers it in full, so a week holding only one
@@ -388,9 +437,10 @@ def indent(text, tabs):
     return '\n'.join(('\t' * tabs + line) if line else line for line in text.split('\n'))
 
 
-def a365_source():
+def a365_source(extra=None):
     rows = ',\n'.join(
-        f'\t\t\t{{{m_text(name)}, {m_list(needs)}, {m_text(sql)}}}' for name, (needs, sql) in ROUTES.items())
+        f'\t\t\t{{{m_text(name)}, {m_list(needs)}, {m_text(sql)}}}'
+        for name, (needs, sql) in {**ROUTES, **(extra or {})}.items())
     return f'''(name as text) as nullable table =>
 \tlet
 \t\tDb = Sql.Database(#"Fabric SQL Endpoint", #"Lakehouse Name"),
@@ -471,7 +521,7 @@ def apply(model):
         expression('LakehouseFirst', m_list(LAKEHOUSE_FIRST),
                    'Routed tables read from Lakehouse Name when it has rows there (the optional Copilot Studio '
                    'ingest), and from the A365 Lakehouse otherwise.', 'List'),
-        expression('A365Source', a365_source(),
+        expression('A365Source', a365_source(INSIGHT_ROUTES),
                    'Helper: a main-template table rebuilt from A365 Core tables, or null when they are missing.',
                    'Function'),
     ]
@@ -481,6 +531,7 @@ def apply(model):
     patch_measures(model)
     patch_columns(model)
     value_method(model)
+    insights(model)
     return True
 
 
@@ -532,6 +583,282 @@ def open_guards(model):
         raise ValueError('the base template has no optional-source guards for the routed tables')
 
 
+def insight_measures():
+    """(table, name, format, expression, description). Credit measures use Consumption Insights cost, the export
+    that covers every service; session measures use the session-level export."""
+    d, s = f"'{DAILY_TABLE}'", f"'{SESSION_TABLE}'"
+    window = "KEEPFILTERS('Date'[Date] >= last - 6 && 'Date'[Date] <= last)"
+    prior = "KEEPFILTERS('Date'[Date] >= last - 13 && 'Date'[Date] <= last - 7)"
+    daily = lambda w: (f"DIVIDE(CALCULATE([Credit Cost (USD)], {w}), "
+                       f"CALCULATE(COUNTROWS(FILTER(VALUES('Date'[Date]), NOT ISBLANK([Credit Cost (USD)]))), {w}))")
+    monthly = (f"FILTER(ADDCOLUMNS(SUMMARIZE({d}, {d}[UserPrincipalName], 'Date'[Month Year Sort]),\n"
+               f"    \"@c\", CALCULATE(SUM({d}[CostUSD]))), NOT ISBLANK({d}[UserPrincipalName]))")
+    cap = f"VAR cap = SELECTEDVALUE('{CAP_TABLE}'[{CAP_COLUMN}])\nVAR monthly = {monthly}\n"
+    people = (f"VAR pct = SELECTEDVALUE('{SHARE_TABLE}'[{SHARE_COLUMN}], 10) / 100\n"
+              f"VAR people = FILTER(ADDCOLUMNS(VALUES({d}[UserPrincipalName]), \"@v\", CALCULATE(SUM({d}[CostUSD]))),\n"
+              f"    NOT ISBLANK({d}[UserPrincipalName]) && [@v] > 0)\n"
+              "VAR k = MAX(1, ROUNDUP(COUNTROWS(people) * pct, 0))\n"
+              "RETURN DIVIDE(SUMX(TOPN(k, people, [@v], DESC), [@v]), SUMX(people, [@v]))")
+    return [
+        (DAILY_TABLE, 'Credit Cost (USD)', MONEY, f'SUM({d}[CostUSD])', 'Consumption Insights cost.'),
+        (DAILY_TABLE, 'Credit Users', WHOLE,
+         f'CALCULATE(DISTINCTCOUNTNOBLANK({d}[UserPrincipalName]), {d}[Credits] > 0)', 'People using credits.'),
+        (DAILY_TABLE, 'Credits Data Through', 'd mmm yyyy',
+         f'CALCULATE(MAX({d}[MetricDate]), NOT ISBLANK({d}[CostUSD]))',
+         'The latest day with Consumption Insights cost in the selection. The exports run about three days behind.'),
+        (DAILY_TABLE, 'Daily Credit Run Rate', MONEY, f'VAR last = [Credits Data Through]\nRETURN {daily(window)}',
+         'Average daily cost over the last seven days, counting only days with data.'),
+        (DAILY_TABLE, 'Projected Month Credit Cost', MONEY,
+         "VAR last = [Credits Data Through]\nVAR monthStart = EOMONTH(last, -1) + 1\n"
+         "VAR remaining = INT(EOMONTH(last, 0) - last)\n"
+         "VAR mtd = CALCULATE([Credit Cost (USD)], REMOVEFILTERS('Date'), 'Date'[Date] >= monthStart, 'Date'[Date] <= last)\n"
+         "RETURN IF(ISBLANK(last) || ISBLANK(mtd), BLANK(), mtd + [Daily Credit Run Rate] * remaining)",
+         "Month-to-date cost plus the daily run rate for the month's remaining days."),
+        (DAILY_TABLE, 'Credit Cost Change (7 Days)', PERCENT,
+         f"VAR last = [Credits Data Through]\nVAR thisWeek = {daily(window)}\nVAR lastWeek = {daily(prior)}\n"
+         "RETURN IF(ISBLANK(thisWeek) || ISBLANK(lastWeek), BLANK(), DIVIDE(thisWeek - lastWeek, lastWeek))",
+         'Average daily cost over the last seven days against the seven before, counting only days with data.'),
+        (DAILY_TABLE, 'Cost Above Cap', MONEY, cap + "RETURN IF(NOT ISBLANK(cap), SUMX(monthly, MAX(0, [@c] - cap)))",
+         f'Cost above a monthly per-person cap ({CAP_TABLE}): what the cap would have saved, before any change in '
+         'behaviour.'),
+        (DAILY_TABLE, 'People Above Cap', WHOLE,
+         cap + f"RETURN IF(NOT ISBLANK(cap), COUNTROWS(DISTINCT(SELECTCOLUMNS(FILTER(monthly, [@c] > cap), "
+               f"\"@p\", {d}[UserPrincipalName]))))",
+         'People whose monthly cost passes the cap in at least one month.'),
+        (DAILY_TABLE, 'Cost Above Cap Share', PERCENT, 'DIVIDE([Cost Above Cap], [Credit Cost (USD)])',
+         'Cost above the cap as a share of all credit cost.'),
+        (DAILY_TABLE, 'Top People Share of Credit Cost', PERCENT, people,
+         f'The share of credit cost from the top {SHARE_COLUMN} of people by cost (10% unless one is chosen).'),
+        (SESSION_TABLE, 'Session Cost (USD)', MONEY, f'SUM({s}[CostUSD])', 'Cost from the session-level export.'),
+        (SESSION_TABLE, 'Session Credits', WHOLE, f'SUM({s}[Credits])', 'Credits from the session-level export.'),
+        (SESSION_TABLE, 'Included Credits', WHOLE, f'SUM({s}[IncludedCredits])',
+         'Credits a licence or plan already covers.'),
+        (SESSION_TABLE, 'Overage Credits', WHOLE, f'SUM({s}[OverageCredits])', 'Credits above a spending limit.'),
+        (SESSION_TABLE, 'Costed Sessions', WHOLE, f'SUM({s}[Sessions])', 'Sessions with credits.'),
+        (SESSION_TABLE, 'Costed Session Users', WHOLE, f'DISTINCTCOUNTNOBLANK({s}[UserPrincipalName])',
+         'People with costed sessions.'),
+        (SESSION_TABLE, 'Agent Instances', WHOLE, f'DISTINCTCOUNTNOBLANK({s}[AgentId])',
+         'Agent instances with costed sessions. Per-person agents count once per person.'),
+        (SESSION_TABLE, 'Included Credit Share', PERCENT, 'DIVIDE([Included Credits], [Session Credits])',
+         'The share of session credits a licence or plan already covers.'),
+    ]
+
+
+def insight_table(name, route, columns):
+    empty = ', '.join(f'{c} = {m.removeprefix("type ")}' for c, _, m, _ in columns)
+    types = ', '.join(f'{{"{c}", {m}}}' for c, _, m, _ in columns)
+    text = (f'let\n    Source = if A365Enabled then A365Source("{route}") else null,\n'
+            f'    Empty = #table(type table [{empty}], {{}}),\n'
+            f'    Result = if Source = null then Empty else Table.SelectColumns(Source, List.Transform({{{types}}}, '
+            'each _{0})),\n'
+            f'    Typed = Table.TransformColumnTypes(Result, {{{types}}})\nin\n    Typed')
+    return {'name': name, 'lineageTag': tag(name, ''),
+            'description': f'A365 exports only: {route.replace("_", " ")} from the A365 Lakehouse.',
+            'columns': [{'name': c, 'dataType': kind, 'sourceColumn': c, 'lineageTag': tag(name, c),
+                         'summarizeBy': 'none', **({'formatString': f} if f else {})} for c, kind, _, f in columns],
+            'partitions': [{'name': name, 'mode': 'import', 'source': {'type': 'm', 'expression': lines(text)}}],
+            'measures': []}
+
+
+def what_if_table(name, column, values):
+    return calculated_table(name, column, 'int64', '#,0',
+                            'SELECTCOLUMNS({' + ', '.join(map(str, values)) + f'}}, "{column}", [Value])')
+
+
+def calculated_table(name, column, kind, fmt, expression):
+    return {'name': name, 'lineageTag': tag(name, ''),
+            'columns': [{'type': 'calculatedTableColumn', 'name': column, 'dataType': kind, 'isNameInferred': True,
+                         'isDataTypeInferred': True, 'sourceColumn': f'[{column}]',
+                         **({'formatString': fmt} if fmt else {}),
+                         'lineageTag': tag(name, column), 'summarizeBy': 'none'}],
+            'partitions': [{'name': name, 'mode': 'import', 'source': {'type': 'calculated', 'expression': expression}}]}
+
+
+def service_table():
+    """Services from both A365 tables, so one Service slicer filters the whole page."""
+    parts = ', '.join(f"SELECTCOLUMNS('{t}', \"{SERVICE_COLUMN}\", '{t}'[ServiceName])" for t in INSIGHT_TABLES)
+    return calculated_table(SERVICE_TABLE, SERVICE_COLUMN, 'string', None,
+                            f'FILTER(DISTINCT(UNION({parts})), NOT ISBLANK([{SERVICE_COLUMN}]))')
+
+
+def insights(model):
+    """The A365-only tables, links and measures the A365 insights page reads."""
+    tables = {t['name']: t for t in model['tables']}
+    taken = {m['name'] for t in model['tables'] for m in t.get('measures', [])}
+    for name in (*INSIGHT_TABLES, SERVICE_TABLE, CAP_TABLE, SHARE_TABLE):
+        if name in tables:
+            raise ValueError(f'the base template already has a {name!r} table')
+    for name, (route, columns) in INSIGHT_TABLES.items():
+        model['tables'].append(insight_table(name, route, columns))
+    model['tables'] += [service_table(), what_if_table(CAP_TABLE, CAP_COLUMN, CAP_VALUES),
+                        what_if_table(SHARE_TABLE, SHARE_COLUMN, SHARE_VALUES)]
+    tables = {t['name']: t for t in model['tables']}
+    for table, name, fmt, text, description in insight_measures():
+        if name in taken:
+            raise ValueError(f'the base template already has a measure {name!r}')
+        tables[table]['measures'].append({'name': name, 'expression': lines(text) if '\n' in text else text,
+                                          'formatString': fmt, 'displayFolder': 'A365 insights',
+                                          'description': description, 'lineageTag': tag(table, name)})
+    for table, column, to, to_column in INSIGHT_LINKS:
+        model['relationships'].append({'name': tag(f'{table}.{column}', f'{to}.{to_column}'), 'fromTable': table,
+                                       'fromColumn': column, 'toTable': to, 'toColumn': to_column})
+    # The credits Date table spans the A365 days too.
+    date = tables['Date']['partitions'][0]['source']
+    text = text_of(date['expression'])
+    if text.count(DATE_ANCHOR) != 2:
+        raise ValueError('the Date table no longer lists its date sources as expected')
+    extra = ''.join(f",\n        SELECTCOLUMNS('{t}', \"D\", '{t}'[MetricDate])" for t in INSIGHT_TABLES)
+    date['expression'] = lines(text.replace(DATE_ANCHOR, DATE_ANCHOR + extra))
+
+
+# The A365 insights report page, built from the Credits page's visuals so it keeps the report's design.
+PAGE = 'a365insights'
+PAGES = 'Report/definition/pages/'
+PROTO_PAGE = 'credits'
+PROTOS = {'bar': '30379a22c8', 'title': 'e5b1583bc2', 'cards': '0bfb529356', 'line': 'b9aecd6727',
+          'columns': 'ee917aab78', 'pivot': 'c67206d5fd', 'panel': 'ddd17fa302', 'filters': 'c3c5be6a1c',
+          'slicer': '55ecb2a9ef'}
+
+
+def literal(text):
+    return {'expr': {'Literal': {'Value': "'" + text.replace("'", "''") + "'"}}}
+
+
+def field(table, name, label, kind='Measure'):
+    entry = {'field': {kind: {'Expression': {'SourceRef': {'Entity': table}}, 'Property': name}},
+             'queryRef': f'{table}.{name}', 'nativeQueryRef': name, 'displayName': label}
+    if kind == 'Column':
+        entry['active'] = True
+    return entry
+
+
+def visual(prototype, key, box, z, state=None, sort=None, title=None, subtitle=None):
+    """A copy of a prototype visual on new fields. Formatting tied to the prototype's fields is dropped."""
+    v = copy.deepcopy(prototype)
+    x, y, w, h = box
+    v['name'] = uuid.uuid5(TAG, f'{PAGE}/{key}').hex[:20]
+    v['position'] = {'x': x, 'y': y, 'z': z, 'height': h, 'width': w, 'tabOrder': z}
+    v.pop('filterConfig', None)
+    body = v['visual']
+    body.pop('expansionStates', None)
+    body.pop('syncGroup', None)
+    if state is not None:
+        query = {'queryState': state}
+        if sort:
+            query['sortDefinition'] = {'sort': [{'field': sort['field'], 'direction': 'Descending'}],
+                                       'isDefaultSort': False}
+        body['query'] = query
+    objects = body.get('objects', {})
+    for group in list(objects):
+        objects[group] = [e for e in objects[group]
+                          if 'metadata' not in e.get('selector', {}) and 'SourceRef' not in json.dumps(e)]
+        if not objects[group]:
+            del objects[group]
+    container = body.setdefault('visualContainerObjects', {})
+    if title is not None:
+        container['title'] = [{'properties': {
+            **container.get('title', [{}])[0].get('properties', {}), 'show': literal_bool(True), 'text': literal(title)}}]
+    if 'subTitle' in container or subtitle:
+        if subtitle:
+            props = container.get('subTitle', [{}])[0].get('properties', {})
+            container['subTitle'] = [{'properties': {**props, 'show': literal_bool(True), 'text': literal(subtitle)}}]
+        else:
+            del container['subTitle']
+    return v
+
+
+def literal_bool(value):
+    return {'expr': {'Literal': {'Value': 'true' if value else 'false'}}}
+
+
+def text_box(prototype, key, box, z, runs):
+    v = visual(prototype, key, box, z)
+    paragraphs = v['visual']['objects']['general'][0]['properties']['paragraphs']
+    styles = [p['textRuns'][0]['textStyle'] for p in paragraphs]
+    v['visual']['objects']['general'][0]['properties']['paragraphs'] = [
+        {'textRuns': [{'value': text, 'textStyle': styles[min(i, len(styles) - 1)]}]} for i, text in enumerate(runs)]
+    return v
+
+
+def slicer(prototype, key, box, z, column, header, single=False):
+    v = visual(prototype, key, box, z, {'Values': {'projections': [field(*column, header.capitalize(), kind='Column')]}})
+    objects = v['visual']['objects']
+    objects['header'][0]['properties']['text'] = literal(header)
+    if single:
+        objects['selection'][0]['properties']['singleSelect'] = literal_bool(True)
+    return v
+
+
+def insight_visuals(protos):
+    d, s = DAILY_TABLE, SESSION_TABLE
+    cards = [field(d, 'Credit Cost (USD)', 'Credit cost'), field(d, 'Daily Credit Run Rate', 'Daily run rate'),
+             field(d, 'Projected Month Credit Cost', 'Projected month'),
+             field(d, 'Credit Cost Change (7 Days)', 'Change, last 7 days'),
+             field(d, 'Top People Share of Credit Cost', 'Top people share of cost'),
+             field(s, 'Included Credit Share', 'Covered by licences')]
+    return [
+        visual(protos['bar'], 'bar', (0, 0, 1280, 4), 1000),
+        text_box(protos['title'], 'title', (16, 12, 620, 46), 2000,
+                 ['A365 insights', 'Where credit cost is heading, who drives it and what a cap would save']),
+        visual(protos['cards'], 'cards', (16, 69, 1084, 72), 3000, {'Data': {'projections': cards}}),
+        visual(protos['line'], 'daily', (16, 149, 540, 254), 4000,
+               {'Category': {'projections': [field('Date', 'Date', 'Day', 'Column')]},
+                'Y': {'projections': [field(d, 'Credit Cost (USD)', 'Credit cost')]},
+                'Tooltips': {'projections': [field(d, 'Credit Users', 'People using credits')]}},
+               title='DAILY CREDIT COST',
+               subtitle="Consumption Insights cost per day. Gaps are days the exports don't cover."),
+        visual(protos['columns'], 'services', (564, 149, 536, 254), 5000,
+               {'Category': {'projections': [field(SERVICE_TABLE, SERVICE_COLUMN, 'Service', 'Column')]},
+                'Y': {'projections': [field(s, 'Session Cost (USD)', 'Cost')]}},
+               sort=field(s, 'Session Cost (USD)', 'Cost'), title='SESSION COST BY SERVICE'),
+        visual(protos['pivot'], 'caps', (16, 411, 540, 301), 6000,
+               {'Rows': {'projections': [field(CAP_TABLE, CAP_COLUMN, 'Monthly cap (USD)', 'Column')]},
+                'Values': {'projections': [field(d, 'Cost Above Cap', 'Cost above cap'),
+                                           field(d, 'People Above Cap', 'People above cap'),
+                                           field(d, 'Cost Above Cap Share', 'Share of cost')]}},
+               title='SPENDING CAP WHAT-IF'),
+        visual(protos['pivot'], 'agents', (564, 411, 536, 301), 7000,
+               {'Rows': {'projections': [field(s, 'AgentName', 'Agent', 'Column')]},
+                'Values': {'projections': [field(s, 'Agent Instances', 'Instances'),
+                                           field(s, 'Costed Sessions', 'Sessions'),
+                                           field(s, 'Costed Session Users', 'People'),
+                                           field(s, 'Session Cost (USD)', 'Cost')]}},
+               sort=field(s, 'Session Cost (USD)', 'Cost'), title='AGENT COST (SESSION LEVEL)'),
+        visual(protos['panel'], 'panel', (1108, 12, 164, 700), 8000),
+        text_box(protos['filters'], 'filters', (1116, 20, 148, 20), 9000, ['FILTERS (Editable)']),
+        slicer(protos['slicer'], 'top', (1116, 48, 148, 110), 10000, (SHARE_TABLE, SHARE_COLUMN), 'TOP % OF PEOPLE',
+               single=True),
+        slicer(protos['slicer'], 'service', (1116, 166, 148, 240), 11000, (SERVICE_TABLE, SERVICE_COLUMN), 'SERVICE'),
+    ]
+
+
+def report_page(payloads):
+    """New report files for the A365 insights page, and the page order with it after Credits."""
+    def load(name):
+        return json.loads(payloads[name].decode('utf-8-sig'))
+
+    def save(document):
+        return json.dumps(document, ensure_ascii=False, indent=2).encode('utf-8')
+    prefix = f'{PAGES}{PROTO_PAGE}/visuals/'
+    protos = {}
+    for key, start in PROTOS.items():
+        found = [n for n in payloads if n.startswith(prefix + start) and n.endswith('/visual.json')]
+        if len(found) != 1:
+            raise ValueError(f'the {PROTO_PAGE} page no longer has its {key} visual')
+        protos[key] = load(found[0])
+    page = {**load(f'{PAGES}{PROTO_PAGE}/page.json'), 'name': PAGE, 'displayName': 'A365 insights'}
+    files = {f'{PAGES}{PAGE}/page.json': save(page)}
+    for v in insight_visuals(protos):
+        files[f'{PAGES}{PAGE}/visuals/{v["name"]}/visual.json'] = save(v)
+    order = load(f'{PAGES}pages.json')
+    if PAGE in order['pageOrder']:
+        raise ValueError('the base template already has the A365 insights page')
+    at = order['pageOrder'].index(PROTO_PAGE) + 1
+    order['pageOrder'] = order['pageOrder'][:at] + [PAGE] + order['pageOrder'][at:]
+    files[f'{PAGES}pages.json'] = save(order)
+    return files
+
+
 def read_archive(data):
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         infos = archive.infolist()
@@ -553,11 +880,22 @@ def build(base):
     if not apply(document['model']):
         raise ValueError('the base template already routes A365 tables')
     payloads['DataModelSchema'] = dump(document, newline)
+    added = []
+    # The insights page reads tables only this template's apply() adds.
+    if any(t['name'] == SESSION_TABLE for t in document['model']['tables']):
+        for name, data in report_page(payloads).items():
+            if name not in payloads:
+                added.append(name)
+            payloads[name] = data
     output = io.BytesIO()
     with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
         archive.comment = comment
         for info in infos:
             archive.writestr(copy.copy(info), payloads[info.filename])
+        for name in added:
+            info = zipfile.ZipInfo(name, date_time=infos[0].date_time)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, payloads[name])
     return output.getvalue()
 
 
@@ -566,13 +904,19 @@ def model_of(pbit):
     return json.loads(payloads['DataModelSchema'].decode('utf-16-le').lstrip('\ufeff'))['model']
 
 
+def report_of(pbit):
+    _, payloads, _ = read_archive(pbit)
+    return {name: data for name, data in payloads.items() if name.startswith('Report/')}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--check', action='store_true', help='fail when the committed template is stale')
     args = parser.parse_args(argv)
     rebuilt = build(BASE.read_bytes())
     if args.check:
-        if not OUT.exists() or model_of(OUT.read_bytes()) != model_of(rebuilt):
+        current = OUT.read_bytes() if OUT.exists() else None
+        if current is None or model_of(current) != model_of(rebuilt) or report_of(current) != report_of(rebuilt):
             print(f'stale    {OUT.relative_to(ROOT)}', file=sys.stderr)
             return 1
         print(f'current  {OUT.relative_to(ROOT)}')
