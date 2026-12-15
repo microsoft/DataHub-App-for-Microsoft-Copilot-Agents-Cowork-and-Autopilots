@@ -138,9 +138,11 @@ It writes to the `dbo` schema; add `--schema=` if your Lakehouse was created wit
 The upstream `Ingest_Studio_Consumption` notebook isn't included. It needs a delegated sign-in, so it
 can't run on a Fabric schedule. Instead, the installer creates a Power Automate flow,
 `Analytics Hub - Copilot Studio credits`, that calls the same Power Platform licensing API each day
-as an admin and saves `StudioApiAgentDaily_*.csv`, `StudioApiUserDaily_*.csv` and
-`StudioApiEntitlement_*.csv` for `Ingest_Studio`. It's the default source for Studio credits; the
-PPAC exports are optional and win for the months they cover. Each run replaces the API rows for
+as an admin and saves `StudioApiEntitlement_*.csv` for `Ingest_Studio`. Microsoft deprecated the
+licensing routes for credits by agent and user, so the flow no longer saves
+`StudioApiAgentDaily_*.csv` or `StudioApiUserDaily_*.csv`; files earlier versions saved are still
+read. Per-agent credits come from the usage reports preview or the PPAC exports, per-user credits
+only from the PPAC Users export. The exports win for the months they cover. Each run replaces the API rows for
 the days and months the flow's files cover, in one Delta commit per table: a failed write leaves
 the table as it was, and days and months the files don't cover keep their rows. See the
 [installer's flows](../../installer/README.md#power-automate-flows).

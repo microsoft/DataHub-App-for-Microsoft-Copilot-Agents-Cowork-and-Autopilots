@@ -27,7 +27,7 @@ function setup(o = {}) {
   return { ...made, fabric, ui, model };
 }
 
-for (const key of /** @type {const} */ (['modelFile', 'consumptionModelFile', 'agentEvaluatorModelFile'])) {
+for (const key of /** @type {const} */ (['modelFile', 'consumptionModelFile', 'agentEvaluatorModelFile', 'dataHubModelFile'])) {
   test(`the ${key} template's report is PBIR, without Desktop's copy of the AppSource visuals`, () => {
     const file = realSources()[key];
     assert.ok(file, `the checkout has ${key}`);
@@ -64,13 +64,21 @@ test('a template without a PBIR report is an error', () => {
 
 test('reportsWanted: off unless chosen with the model; the module reports come with their models', () => {
   const t = setup();
-  assert.deepEqual(reportsWanted(t.ctx).map((w) => w.name), ['ValueLens']);
+  assert.deepEqual(reportsWanted(t.ctx).map((w) => w.name), ['ValueLens', 'DataHub PowerBI']);
+  assert.equal(reportsWanted(t.ctx)[1].model, t.config.dataHub.model);
 
   t.config.modules.consumption = true;
   t.config.modules.agentEvaluator = true;
   t.config.agentEvaluator.environments = [{ url: 'https://org.crm.dynamics.com' }];
-  assert.deepEqual(reportsWanted(t.ctx).map((w) => w.name), ['ValueLens', 'Consumption Central', 'Agent Evaluator']);
-  assert.equal(reportsWanted(t.ctx)[1].model, t.config.consumption.model);
+  assert.deepEqual(reportsWanted(t.ctx).map((w) => w.name), ['ValueLens', 'DataHub PowerBI', 'Consumption Central', 'Agent Evaluator']);
+  assert.equal(reportsWanted(t.ctx)[2].model, t.config.consumption.model);
+
+  t.config.access = { rls: { enabled: true } };
+  assert.ok(!reportsWanted(t.ctx).some((w) => w.name === 'DataHub PowerBI'), 'no org-scoped access roles yet');
+  t.config.access = undefined;
+  t.config.target = 'azure';
+  assert.ok(!reportsWanted(t.ctx).some((w) => w.name === 'DataHub PowerBI'), 'Fabric only');
+  t.config.target = 'fabric';
 
   t.config.semanticModel.reports = undefined;
   assert.equal(reportsOn(t.config), false, 'records from before the choice publish nothing');
@@ -99,6 +107,30 @@ test('deployReport: publishes on the model, then leaves it alone', async () => {
   assert.deepEqual(t.fabric.calls, ['createReport ValueLens']);
   assert.match(t.ui.text(), /The ValueLens report is in place/);
   assert.equal(reportUrl('ws-1', 'r-1'), 'https://app.powerbi.com/groups/ws-1/reports/r-1');
+});
+
+test('deployReport: the DataHub App report 0.7.6 published becomes DataHub PowerBI; a name the customer chose stays', async () => {
+  const t = setup();
+  t.config.dataHub.model.id = t.fabric.add('SemanticModel', 'DataHub PowerBI Model', null).id;
+  const w = /** @type {import('../src/steps/report.js').WantedReport} */ (reportsWanted(t.ctx).find((r) => r.model === t.config.dataHub.model));
+  await deployReport(t.ctx, w);
+  const r = /** @type {import('../src/config.js').ReportConfig} */ (t.config.dataHub.model.report);
+  const item = t.fabric.items.find((i) => i.id === r.id);
+  assert.ok(item);
+  item.displayName = 'DataHub App';
+  r.name = 'DataHub App';
+
+  await deployReport(t.ctx, w);
+  assert.ok(t.fabric.calls.includes('renameItem DataHub App -> DataHub PowerBI'));
+  assert.equal(item.displayName, 'DataHub PowerBI');
+  assert.equal(r.name, 'DataHub PowerBI');
+  assert.match(t.ui.text(), /The DataHub PowerBI report is in place/);
+
+  item.displayName = 'Our Copilot report';
+  r.name = 'DataHub App';
+  await deployReport(t.ctx, w);
+  assert.equal(item.displayName, 'Our Copilot report');
+  assert.equal(t.fabric.calls.filter((c) => c.startsWith('renameItem')).length, 1);
 });
 
 test('deployReport: a same-name report that is not ours is left alone', async () => {
@@ -179,7 +211,7 @@ test('plan: report names are reserved and listed for review', async () => {
   const review = planReview(t.ctx);
   assert.deepEqual(
     review.creates.filter((i) => i.kind === 'Report').map((i) => [i.name, i.isNew]),
-    [['ValueLens_2', true]],
+    [['ValueLens_2', true], ['DataHub PowerBI', true]],
   );
   assert.match(review.runsOn[0].what, /reports/);
 });

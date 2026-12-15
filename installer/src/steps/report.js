@@ -3,7 +3,7 @@
  * The Power BI reports from the templates, published to the workspace and bound to the
  * installer's semantic models, so nobody has to open Power BI Desktop.
  */
-import { A365_FULL_REPORT_NAME, AGENT_EVALUATOR_REPORT_NAME, CONSUMPTION_REPORT_NAME, M365_USAGE_REPORT_NAME, REPORT_NAME } from '../config.js';
+import { A365_FULL_REPORT_NAME, AGENT_EVALUATOR_REPORT_NAME, CONSUMPTION_REPORT_NAME, DATAHUB_REPORT_NAME, FORMER_DATAHUB_REPORT_NAME, M365_USAGE_REPORT_NAME, REPORT_NAME } from '../config.js';
 import { a365UsageOn } from '../catalog.js';
 import { commandLine } from '../launch.js';
 import { loadTemplateReport, reportDefinition, reportSignature } from '../transform/report.js';
@@ -11,8 +11,9 @@ import { c } from '../ui.js';
 import { a365FullModelWanted } from './a365-core.js';
 import { agentEvaluatorModelWanted } from './agent-evaluator.js';
 import { consumptionModelWanted } from './consumption.js';
+import { dataHubModelWanted } from './datahub.js';
 import { m365UsageModelWanted } from './m365-usage.js';
-import { createItem, modelKey } from './fabric.js';
+import { createItem, modelKey, renameFormer } from './fabric.js';
 
 /** @typedef {import('../install.js').Ctx} Ctx */
 /** @typedef {import('../config.js').ModelConfig} ModelConfig */
@@ -31,21 +32,23 @@ export const reportsOn = (config) => !!(config.semanticModel.enabled && config.s
  * @property {ModelConfig} model  The model it reads, where its record is kept.
  * @property {string} file  The template.
  * @property {string} name  Its name in a new install.
+ * @property {string} [former]  A name it had before, which an update changes to `name`.
  */
 
 /**
- * The reports to publish: ValueLens, and the credit consumption, Agent Evaluator, M365 Usage and A365 full ones with their models.
+ * The reports to publish: ValueLens, DataHub PowerBI, and the credit consumption, Agent Evaluator, M365 Usage and A365 full ones with their models.
  * The A365 Core model has no report of its own; the app reads it. With A365 as the usage source, the A365 full report
- * replaces ValueLens's, which would read the same tables.
+ * replaces ValueLens's and DataHub PowerBI's, which would read the audit log tables.
  * @param {Ctx} ctx
  * @returns {WantedReport[]}
  */
 export function reportsWanted(ctx) {
   const { config, sources } = ctx;
   if (!reportsOn(config)) return [];
-  /** @type {{ model: ModelConfig, file?: string, name: string }[]} */
+  /** @type {{ model: ModelConfig, file?: string, name: string, former?: string }[]} */
   const all = [
     ...(a365UsageOn(config) ? [] : [{ model: config.semanticModel, file: sources.modelFile, name: REPORT_NAME }]),
+    ...(dataHubModelWanted(ctx) ? [{ model: config.dataHub.model, file: sources.dataHubModelFile, name: DATAHUB_REPORT_NAME, former: FORMER_DATAHUB_REPORT_NAME }] : []),
     ...(consumptionModelWanted(ctx) ? [{ model: config.consumption.model, file: sources.consumptionModelFile, name: CONSUMPTION_REPORT_NAME }] : []),
     ...(agentEvaluatorModelWanted(ctx) ? [{ model: config.agentEvaluator.model, file: sources.agentEvaluatorModelFile, name: AGENT_EVALUATOR_REPORT_NAME }] : []),
     ...(m365UsageModelWanted(ctx) ? [{ model: config.m365Usage.model, file: sources.m365UsageModelFile, name: M365_USAGE_REPORT_NAME }] : []),
@@ -77,6 +80,7 @@ export async function deployReport(ctx, w) {
     ui.warn(`The ${r.name} report was deleted. Publishing it again.`);
     delete r.id;
   }
+  if (w.former) await renameFormer(ctx, r, items, w.former, w.name);
   if (!r.id) {
     const definition = reportDefinition(parts, m.id);
     const made = await createItem(ctx, `Report:${modelKey(ctx.config, m)}`, 'Report', r.name, items, (name, ref) => api.fabric.createReport(ws, name, definition, ref));

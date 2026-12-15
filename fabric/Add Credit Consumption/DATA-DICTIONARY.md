@@ -74,7 +74,7 @@ writes the same tables. Every read comes before any write. Where a permission is
 that need it are left as they were, and the run says which permission to grant. Any other failed Cowork read
 leaves all three as they were, with a warning; the other cost tables are still written.
 
-**In the template.** Cowork credits use Viva's weeks, then the API's later weeks, or every week when there's
+**In the template.** Cowork credits use Viva's weeks, then the API's for any week Viva lacks, or every week when there's
 no export. A de-identified export can't be matched to the API's people, so the API's rows are left out.
 `CreditsWeekly` gains `IsEstimate` and `CreditsSource` (`Viva` or `Cost Management API`).
 `SpendingPolicy` reads Viva's policies, then the API's. Current policy members with no usage count as seats.
@@ -230,8 +230,9 @@ this table. An export for the month replaces them.
 
 ## `studio_user_daily`
 
-Per-user consumption by day, from the same flow's `StudioApiUserDaily_*.csv` files. The flow reads
-an undocumented licensing API route, so this is best effort: empty if the route returns nothing.
+Per-user consumption by day, from `StudioApiUserDaily_*.csv` files earlier versions of the flow
+saved. Microsoft deprecated that licensing route, so current flows don't add rows here; per-user
+credits come from the PPAC Users export.
 
 | Column | Type | Notes |
 |---|---|---|

@@ -29,7 +29,7 @@ export function PpacExportHowTo({ what }: { what: "model" | "feature" }) {
     return (
         <>
             <p>
-                The {what} behind each credit comes from per-agent detail: the Copilot Studio credits flow's per-agent file
+                The {what} behind each credit comes from per-agent detail: the Copilot Studio usage reports (preview)
                 or a Power Platform admin center export. Neither has loaded for this period. Per-user credits don't name a{" "}
                 {what}, so they can't fill this chart.
             </p>

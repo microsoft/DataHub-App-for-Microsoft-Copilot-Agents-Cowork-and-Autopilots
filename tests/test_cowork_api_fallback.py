@@ -26,6 +26,9 @@ class CoworkApiFallback(unittest.TestCase):
             with self.subTest(member=member):
                 self.assertIn('GetTable("cowork_credits_api_weekly")', queries["VivaCreditMetrics"])
                 self.assertIn('"Cost Management API"', queries["VivaCreditMetrics"])
+                # The API fills every week the export lacks, not just the weeks after it.
+                self.assertIn("not List.Contains(VivaWeeks, [MetricDate])", queries["VivaCreditMetrics"])
+                self.assertNotIn("VivaLast", queries["VivaCreditMetrics"])
                 self.assertIn('Read("copilot_cost_policy")', queries["VivaPolicyLookup"])
                 self.assertIn("VivaPolicyLookup", queries["SpendingPolicy"])
                 self.assertIn('GetTable("cowork_policy_members")', queries["VivaSeatRosterFromMetrics"])

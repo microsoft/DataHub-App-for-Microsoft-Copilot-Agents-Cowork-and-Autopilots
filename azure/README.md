@@ -74,7 +74,8 @@ Tick **Credit consumption** to get the Consumption Central pages, from a second 
 
 - **Copilot Studio credits** come from the Power Platform licensing API by default, as on Fabric. The
   installer creates a daily Power Automate flow, signed in as you through **HTTP with Microsoft Entra ID**.
-  Its first run loads about six months, then it reads the last ten days. Per-user credits are best effort.
+  It saves the tenant entitlement and each environment's allocation. Credits by agent and user need the
+  PPAC exports: Microsoft deprecated those licensing routes.
   You can choose the PPAC CSV exports instead.
 - **Cowork credits**: drop the Consumption Dashboard's Viva Insights export in the `viva` folder. The
   Viva Insights Dataflow is Fabric only for now: see [Parity with Fabric](#parity-with-fabric).

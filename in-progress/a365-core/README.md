@@ -49,7 +49,7 @@ The installer creates:
 - the `DataHub_A365_Exports` Dataflow Gen2, which reads the exports;
 - the `DataHub_A365_Core_Processor` notebook;
 - the `DataHub App A365 Core Model` and `DataHub App A365 Full Model` semantic models;
-- the `DataHub App A365 Full Report` (with **Power BI reports** on), the main DataHub report on A365 data;
+- the `DataHub App A365 Full Report` (with **Power BI reports** on): the DataHub PowerBI report on A365 data;
 - a pipeline step that runs after org data: Dataflow, notebook, then each model in turn.
 
 ### The A365 exports version
@@ -58,7 +58,8 @@ The installer creates:
   registration doesn't need `AuditLogsQuery.Read.All` or `ActivityFeed.Read`.
 - The main model is built from `DataHub A365 App Model.pbit`. It refreshes after the A365 notebook, at
   the end of each run, then the Core and Full models refresh in turn.
-- `DataHub App A365 Full Report` is the only main report.
+- `DataHub App A365 Full Report` is the only main report. The ValueLens and DataHub PowerBI reports read
+  the audit log, so they aren't deployed.
 - The app reads the main model and the A365 Core model, and labels its usage as Viva Insights data.
   Overview, Adoption and Cowork fit count AI tasks instead of expert-equivalent hours; hours stay on
   **Value**. The audit log version's app is unchanged.
@@ -127,7 +128,7 @@ app model's `Assumptions` table. All figures are estimates, not realised savings
 
 ## Report
 
-The installer publishes one report: the main DataHub report, with the same pages and design, on A365
+The installer publishes one A365 report: DataHub PowerBI, with the same pages and design, on A365
 data. Use the template below only to open it in Power BI Desktop. The A365 Core model has no report of
 its own; the app reads it.
 

@@ -24,8 +24,9 @@ Deployment instructions do **not** live here. They live in the READMEs:
 version to use: **Audit log + APIs** (the default, unchanged) or **A365 exports + APIs**. The A365 exports
 version reads Copilot and agent usage from the Agent 365 Business Analytics exports. It doesn't deploy the
 audit log, licensed users, audit processor or data check notebooks or their permissions. Its main model is
-built on the A365 tables and refreshes after the A365 notebook, `DataHub App A365 Full Report` is its main
-report, and the app also reads the A365 Core model. Both versions read the same optional APIs. The version
+built on the A365 tables and refreshes after the A365 notebook, `DataHub App A365 Full Report` (DataHub
+PowerBI on A365 data) replaces the ValueLens and DataHub PowerBI reports, and the app also reads the A365
+Core model. Both versions read the same optional APIs. The version
 is fixed once installed, so an update never switches it. M365 Usage Analytics reads the audit log, so it
 isn't available in the A365 exports version.
 
@@ -36,7 +37,7 @@ Core page to an **A365 credits** stage on Cost & consumption; Consumption Centra
 outcomes is a new optional setup on both versions, off by default.
 
 **A365 Core (preview): one report design.** With A365 Core on, the installer now publishes only the
-`DataHub App A365 Full Report`: the main DataHub report, same pages and design, on A365 data. The
+`DataHub App A365 Full Report`: the DataHub PowerBI report, same pages and design, on A365 data. The
 separately designed `DataHub App A365 Core Report` and its template are gone; the app still reads the
 A365 Core model. Update leaves an existing Core report in place but no longer updates it; delete it if
 you don't need it.
@@ -51,6 +52,94 @@ export, so those show blank or Not available.
 `fabric/notebooks/credit-consumption/` to their own folder, `fabric/Legacy GitHub Ingest/`. They are no
 longer listed with the default data sources. They work as before; the installer never used them. If you
 run them from a copy you imported earlier, nothing changes.
+
+## 2026-12-14 — DataHub App installer 0.7.9
+
+**What changed since 0.7.8:** fixes found testing 0.7.8 in a new workspace.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.9/install.ps1 | iex`,
+or open installer 0.7.9, and choose **Update**.
+
+**Fixed:** M365 Usage Analytics loads on a new install. Its notebook now tells Fabric it's Python,
+and it finds the `dbo` schema, which Fabric lists as `workspace.lakehouse.dbo`. Before, the
+pipeline's M365 usage step always failed.
+
+**Fixed:** the M365 Usage Analytics model refresh no longer fails. `CE App Activity %` used `MAX`
+on a measure, which Power BI flags as a refresh warning. `Overall M365 Raw Score LL V2` now sums
+Outlook activity, not its tier label. Until there's enough M365 coverage, the Overview banner says so,
+instead of showing "0".
+
+**Fixed:** the installer no longer asks you to request Global Reader for the data collector app
+after it has assigned the role itself.
+
+## 2026-12-14 — DataHub App installer 0.7.8
+
+**What changed since 0.7.7:** report fixes found in testing, and the Copilot Studio credits flow
+stops calling deprecated licensing routes.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.8/install.ps1 | iex`,
+or open installer 0.7.8, and choose **Update**.
+
+**Fixed:** in Consumption Central, a Viva Insights Cowork export that starts later than Copilot
+Cost Management's data no longer hides the API's earlier weeks. The API now fills every week
+the export lacks, as the DataHub PowerBI report already did.
+
+**Fixed:** in DataHub PowerBI, Registry lists every registered agent, not just those with recent
+activity, and the CITY slicer filters by city. "Agents with observed activity" no longer counts
+sessions that matched no registered agent, in DataHub PowerBI and ValueLens (Fabric).
+
+**Changed:** the Copilot Studio credits flow no longer calls Microsoft's deprecated licensing
+routes for credits by agent and user, which refuse even a Global administrator. It saves the
+entitlement and each environment's allocation, and reads the allocations list whether or not it's
+wrapped. Credits by agent come from the usage reports preview (`--data studioCredits=reports`) or
+a Power Platform admin center export; credits by user need the admin center's Users export.
+Files earlier versions saved stay loaded.
+
+## 2026-12-14 — DataHub App installer 0.7.7
+
+**What changed since 0.7.6:** new names. The app is now **DataHub App**, and the Power BI report
+that brings ValueLens and Consumption Central together is **DataHub PowerBI**.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.7/install.ps1 | iex`,
+or open installer 0.7.7, and choose **Update**.
+
+**Installer**
+
+- **The app is DataHub App.** The app item in the workspace was **Analytics Hub**. **Update**
+  renames it in place: same item, link and sharing.
+- **The report is DataHub PowerBI.** The report 0.7.6 published as **DataHub App**, and its model
+  **DataHub App Model**, become **DataHub PowerBI** and **DataHub PowerBI Model**, renamed in place.
+- **Your names stay.** An item you renamed yourself keeps your name. The workspace, Lakehouse,
+  other models and reports keep their names.
+
+## 2026-12-14 — DataHub App installer 0.7.6
+
+**What changed since 0.7.5:** the installer now publishes the **DataHub App** Power BI report,
+which brings ValueLens and Consumption Central together in one report.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.6/install.ps1 | iex`,
+or open installer 0.7.6, and choose **Update**. The report appears after the next run.
+
+**Installer**
+
+- **DataHub App report.** On Fabric with **Power BI reports** on, the installer deploys the
+  [DataHub PowerBI template](DataHub%20PowerBI/README.md) as its own model, **DataHub App Model**,
+  and publishes the **DataHub App** report on it. New installs and **Update** both add it. The
+  ValueLens, Consumption Central and other reports are unchanged.
+- **Refreshed after each load.** The pipeline refreshes the new model once the ValueLens model
+  and the other loads have finished, so the two don't compete for the SQL endpoint. Load status,
+  **Rerun failed loads** and **Check status** include it.
+- **Shared like the other models.** The viewers group gets **Build** on it, and the model uses the
+  install's SQL connection and currency.
+- **Not with org-scoped access.** The model has no access roles yet, so it isn't deployed while
+  org-scoped access is on. An install that turns it on later keeps the model but stops updating and
+  refreshing it, and says so.
+- **Manual setup still works.** You can still connect the template by hand to an existing
+  lakehouse.
 
 ## 2026-12-13 — DataHub App installer 0.7.5
 

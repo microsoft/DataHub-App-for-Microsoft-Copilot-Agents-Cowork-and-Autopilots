@@ -128,10 +128,11 @@ Blocked by IT policy? Don't work around it. See [other ways to run it](docs/INST
 
 ## DataHub Power BI
 
-Already have a DataHub Fabric lakehouse? Download the
+The installer (0.7.6 and later) publishes it as **DataHub App** on Fabric when **Power BI reports**
+is on, except with org-scoped access. Already have a DataHub Fabric lakehouse? Download the
 [DataHub PowerBI template](DataHub%20PowerBI/README.md) and connect it to your lakehouse
 manually. The [instruction guide](docs/POWER-BI-GUIDE.md) covers parameters, pages,
-organisation filtering and sharing. The installer does not deploy this version.
+organisation filtering and sharing.
 
 ## After setup
 

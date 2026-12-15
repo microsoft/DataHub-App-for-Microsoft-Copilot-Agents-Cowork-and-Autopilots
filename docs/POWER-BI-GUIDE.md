@@ -1,8 +1,9 @@
 # DataHub Power BI guide
 
 Use one report to explore adoption and estimated value alongside source-specific
-credits, cost and policy recommendations. This is a separate, manually connected
-Power BI version, not a replacement for every feature of the DataHub App.
+credits, cost and policy recommendations. It's not a replacement for every feature of the
+DataHub App. On Fabric with **Power BI reports** on, installer 0.7.6 and later publish it as
+**DataHub App** (not with org-scoped access); otherwise connect it by hand.
 
 Start with the [Power BI setup instructions](../DataHub%20PowerBI/README.md), and
 download the template from that folder.

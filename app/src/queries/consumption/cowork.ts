@@ -115,7 +115,7 @@ const creditSourcesColumns: ColumnMetadataMap = {
 
 /**
  * The weeks of Cowork-service credits each source supplies, as week starts:
- * Viva Insights' export, and the Cost Management API's weeks after it. An
+ * Viva Insights' export, and the Cost Management API's weeks it lacks. An
  * older template, without CreditsWeekly[CreditsSource], reads Viva alone.
  */
 export function coworkCreditSources() {

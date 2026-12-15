@@ -297,6 +297,7 @@ test('with A365 as the usage source the main model, report, app and permissions 
   Object.assign(config.a365.fullModel, { id: 'model-full', bound: true });
   const addOn = fakeCtx({ config: structuredClone(config), ui: fakeUi().ui }).ctx;
   assert.ok(reportsWanted(addOn).some((r) => r.name === 'ValueLens'));
+  assert.ok(reportsWanted(addOn).some((r) => r.name === 'DataHub PowerBI'));
   assert.deepEqual(appModels(addOn.config), ['vl']);
   assert.equal(fabricConfigFile(addOn.config, G(1), ['vl']).modules?.vivaUsage, undefined);
   assert.equal(needsManagementFeed(addOn.config), true);
@@ -317,6 +318,7 @@ test('with A365 as the usage source the main model, report, app and permissions 
     const lakehouse = bim.model.expressions.find((/** @type {any} */ e) => e.name === 'A365 Lakehouse Name');
     assert.match([lakehouse.expression].flat().join('\n'), /^"ExampleLake"/);
     assert.ok(!existsSync(join(dir, 'notebooks', 'Copilot_Audit_Log_Direct_Ingester.ipynb')));
+    assert.ok(!existsSync(join(dir, 'datahub-model.bim')), 'DataHub PowerBI reads the audit log tables, so the A365 exports version leaves it out');
     assert.doesNotMatch(readFileSync(join(dir, 'graph-permissions.txt'), 'utf8'), /AuditLogsQuery|ActivityFeed/);
   } finally {
     rmSync(dir, { recursive: true, force: true });

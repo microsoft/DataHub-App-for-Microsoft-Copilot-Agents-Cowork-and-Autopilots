@@ -9,7 +9,7 @@ import { servicePrincipalCredentials, semanticModelDefinition, sqlConnectionBody
 import { HttpError } from '../http.js';
 import { commandLine } from '../launch.js';
 import { mainModelFile } from '../sources.js';
-import { rlsSettings } from '../transform/access.js';
+import { rlsOn, rlsSettings } from '../transform/access.js';
 import { buildModel, datasourcePath, loadTemplateModel, PBISM } from '../transform/model.js';
 import { formatDuration } from '../ui.js';
 import { createItem, modelKey } from './fabric.js';
@@ -94,6 +94,7 @@ export function pendingReloads(config) {
     !azure && config.modules?.m365Usage && config.m365Usage?.model,
     !azure && config.modules?.a365Core && config.a365?.model,
     !azure && config.modules?.a365Core && config.a365?.fullModel,
+    !azure && !rlsOn(config) && config.dataHub?.model,
   ].filter((m) => !!m && !!m.id && !!m.reload).map((m) => /** @type {import('../config.js').ModelConfig} */ (m));
 }
 
@@ -445,6 +446,7 @@ export async function ensureModelConnection(ctx) {
     if (config.m365Usage?.model) config.m365Usage.model.bound = false;
     if (config.a365?.model) config.a365.model.bound = false;
     if (config.a365?.fullModel) config.a365.fullModel.bound = false;
+    if (config.dataHub?.model) config.dataHub.model.bound = false;
     // Saved with the record above; the secrets it replaces are then removed from the app.
     await promoteSecret(ctx, sm, objectId, secret.keyId);
   }

@@ -135,6 +135,7 @@ export const scaleProfile = (scale) => (scale === 'large' || scale === 'standard
  * @property {string} [a365FullModelId]  A365 Core: refreshes the main DataHub App dashboard's model on the A365 tables, after the Core model.
  * @property {boolean} [a365Usage]  A365 is the usage source: the audit loads are left out, and the main model refreshes in the
  *   A365 lane after its processor. The lane runs last, so the other loads land first.
+ * @property {string} [dataHubModelId]  Refreshes the DataHub PowerBI report's model once both lanes have finished.
  */
 
 export const REFRESH_ACTIVITY = 'Refresh_Semantic_Model';
@@ -146,6 +147,8 @@ export const AGENT_EVALUATOR_REFRESH_ACTIVITY = 'Refresh_Agent_Evaluator_Model';
 export const M365_USAGE_ACTIVITY = 'Run_M365_Usage_Ingester';
 export const M365_USAGE_WRAPPER = 'Conditionally_Run_M365_Usage';
 export const M365_USAGE_REFRESH_ACTIVITY = 'Refresh_M365_Usage_Model';
+/** Refreshes the DataHub PowerBI report's model after the ValueLens model and the rest of lane 2. */
+export const DATAHUB_REFRESH_ACTIVITY = 'Refresh_DataHub_Model';
 
 /** Days of transcripts each scheduled run re-reads. Merge keeps the overlap from duplicating. */
 export const TRANSCRIPT_LOOKBACK_DAYS = 14;
@@ -515,6 +518,26 @@ function agentEvaluatorRefreshActivity(activities, settings) {
 }
 
 /**
+ * Refreshes the DataHub PowerBI model once the ValueLens model and the last lane 2 step have finished,
+ * so it reads the same tables and doesn't refresh alongside them on the SQL endpoint.
+ * @param {any[]} activities  Top-level activities, with the lanes already chained.
+ * @param {PipelineSettings} settings
+ */
+function dataHubRefreshActivity(activities, settings) {
+  const has = (/** @type {string} */ name) => activities.some((a) => a.name === name);
+  const dependsOn = [{ activity: has(REFRESH_ACTIVITY) ? REFRESH_ACTIVITY : 'Run_Audit_Log_Processor', dependencyConditions: ['Completed'] }];
+  const last = [...LANE_ORDER].reverse().find(has);
+  if (last) dependsOn.push({ activity: last, dependencyConditions: OWN_CONDITIONS.has(last) ? ['Completed', 'Skipped'] : ['Completed'] });
+  return refreshStep(settings, {
+    name: DATAHUB_REFRESH_ACTIVITY,
+    description: 'Refreshes the DataHub PowerBI report model once the ValueLens model and the other loads have finished.',
+    modelId: /** @type {string} */ (settings.dataHubModelId),
+    dependsOn,
+    writeMode: 'merge',
+  });
+}
+
+/**
  * The second audit collector stays in lane 1, after the existing main refresh, so it neither
  * competes with the core audit API queries nor blocks a valid main-model refresh.
  * @param {any[]} activities
@@ -823,6 +846,7 @@ export function buildPipeline(template, settings) {
   }
   // With A365 as the usage source, its lane refreshes the main model, so it runs after every other load.
   chainLanes(filled.properties.activities, a365Usage ? [...LANE_ORDER.filter((n) => n !== A365_WRAPPER_ACTIVITY), A365_WRAPPER_ACTIVITY] : LANE_ORDER);
+  if (settings.dataHubModelId) filled.properties.activities.push(dataHubRefreshActivity(filled.properties.activities, settings));
   const status = !!settings.notebookIds.loadStatus;
   if (status) filled.properties.activities.push(statusActivity(filled.properties.activities, settings));
   applySessionTag(filled.properties.activities);
@@ -838,6 +862,7 @@ export function buildPipeline(template, settings) {
     `${settings.modules.m365Usage ? 'M365 Usage Analytics runs after lane 1 finishes, without overlapping the core audit collector. Its independent Graph history is off on schedules; only explicitly chosen backfills enable it. ' : ''}` +
     `${a365 ? `A365 Core (preview) runs in lane 2 after org data: ${settings.a365CoreDataflowId ? 'it refreshes the Viva Insights exports Dataflow, ' : ''}builds the A365 tables${settings.a365CoreModelId ? ', then refreshes its model' : ''}${settings.a365FullModelId ? ' and the A365 dashboard model' : ''}. The installer's first load sets ${SKIP_A365_PARAMETER}=true only when the Dataflow isn't signed in yet. ` : ''}` +
     `${status ? `${STATUS_ACTIVITY} runs last: it writes each load's outcome to dbo.load_log${settings.semanticModelId ? ", refreshes the model's Load Log table" : ''} and fails the run if any load failed. ` : ''}` +
+    `${settings.dataHubModelId ? 'The DataHub PowerBI model refreshes once the semantic model and lane 2 have finished. ' : ''}` +
     `Each load retries up to 3 times, ${RETRY_INTERVAL_SECONDS / 60} minutes apart. ` +
     'Scheduled runs use the parameter defaults (incremental audit load, merge into the curated table). ' +
     'The first run overrides them with AuditMode=backfill and ProcessorWriteMode=overwrite. ' +

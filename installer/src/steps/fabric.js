@@ -185,7 +185,7 @@ export const itemRef = (ref) => `(ref ${ref})`;
  * @param {import('../config.js').InstallConfig} config
  * @param {import('../config.js').ModelConfig} m
  */
-export const modelKey = (config, m) => (m === config.m365Usage?.model ? 'm365Usage' : m === config.a365?.model ? 'a365Core' : m === config.a365?.fullModel ? 'a365Full' : m === config.consumption?.model ? 'consumption' : m === config.agentEvaluator?.model ? 'agentEvaluator' : 'main');
+export const modelKey = (config, m) => (m === config.m365Usage?.model ? 'm365Usage' : m === config.a365?.model ? 'a365Core' : m === config.a365?.fullModel ? 'a365Full' : m === config.dataHub?.model ? 'dataHub' : m === config.consumption?.model ? 'consumption' : m === config.agentEvaluator?.model ? 'agentEvaluator' : 'main');
 
 /**
  * Creates a workspace item so that a run stopped part-way through doesn't leave a stray copy. The
@@ -240,6 +240,30 @@ export async function createItem(ctx, key, type, wanted, items, create) {
   const id = await createdId(ctx, created, type, name, ref);
   clearPending(f, key);
   return { id, name, resumed: false };
+}
+
+/**
+ * Gives an item this install made the new name when it still has a name the installer used
+ * before. A name the customer chose is left alone.
+ * @param {Ctx} ctx
+ * @param {{ id?: string, name: string }} rec  The item's record.
+ * @param {any[]} items  The workspace's items of its type.
+ * @param {string} former
+ * @param {string} wanted
+ */
+export async function renameFormer(ctx, rec, items, former, wanted) {
+  const item = rec.id && rec.name === former ? items.find((i) => i.id === rec.id) : null;
+  if (!item || item.displayName !== former || former === wanted) return;
+  try {
+    await ctx.api.fabric.renameItem(/** @type {string} */ (ctx.config.fabric.workspaceId), item.id, wanted);
+  } catch (err) {
+    ctx.ui.warn(`Couldn't rename ${former} to ${wanted}: ${err instanceof Error ? err.message : err}`);
+    return;
+  }
+  item.displayName = wanted;
+  rec.name = wanted;
+  ctx.ui.ok(`Renamed ${former} to ${wanted}`);
+  ctx.save();
 }
 
 /**
@@ -969,6 +993,7 @@ export function pipelineSignature(config) {
   if (a365CoreModelDeployed(config)) parts.push(`a365Model=${config.a365.model.id}`);
   if (a365FullModelDeployed(config)) parts.push(`a365Full=${config.a365.fullModel.id}`);
   if (a365UsageOn(config)) parts.push('a365Usage');
+  if (dataHubModelDeployed(config)) parts.push(`dataHub=${config.dataHub.model.id}`);
   if (resourceGraphNotebookOn(config)) parts.push('resourceGraph');
   if (rlsOn(config)) parts.push('access');
   if (config.scale) parts.push(`scale=${config.scale}`);
@@ -1057,6 +1082,14 @@ export const m365UsageModelDeployed = (config) =>
   config.target !== 'azure' && !!(config.modules.m365Usage && modelDeployed(config) && config.m365Usage?.model?.id && config.m365Usage.model.bound);
 
 /**
+ * The DataHub PowerBI model exists and reads the Lakehouse. It has no org-scoped access roles, so the
+ * pipeline doesn't refresh it while that's on.
+ * @param {import('../config.js').InstallConfig} config
+ */
+export const dataHubModelDeployed = (config) =>
+  config.target !== 'azure' && !rlsOn(config) && !!(modelDeployed(config) && config.dataHub?.model?.id && config.dataHub.model.bound);
+
+/**
  * What the pipeline is built from, for this install.
  * @param {import('../config.js').InstallConfig} config
  * @returns {import('../transform/pipeline.js').PipelineSettings}
@@ -1086,6 +1119,7 @@ export function pipelineSettings(config) {
     a365CoreModelId: a365CoreModelDeployed(config) ? config.a365.model.id : undefined,
     a365FullModelId: a365FullModelDeployed(config) ? config.a365.fullModel.id : undefined,
     ...(a365UsageOn(config) ? { a365Usage: true } : {}),
+    dataHubModelId: dataHubModelDeployed(config) ? config.dataHub.model.id : undefined,
   };
 }
 
