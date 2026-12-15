@@ -39,6 +39,7 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
  * @property {{ graphHistory: boolean, model: ModelConfig, lastRun?: { jobId: string, mode: string, days: number, graphHistory: boolean }, repairedInputs?: { jobId: string, activities: string[] } }} m365Usage
  * @property {A365Config} a365  A365 Core (preview): the Viva Insights exports, their Dataflow and model.
  * @property {{ model: ModelConfig }} dataHub  The DataHub PowerBI report's own model, on the same Lakehouse tables as ValueLens and Consumption Central.
+ * @property {{ model: ModelConfig }} agentMonitor  The optional Agent Monitor report's model, on the Resource Graph and Defender tables.
  * @property {ResourceGraphConfig} resourceGraph
  * @property {DataAgentConfig} dataAgent
  * @property {{ completed: string[], runFirstLoad?: boolean, reloadHistoryDays?: number, baseRevision?: string, approved?: boolean, uploads?: { token?: string, name: string }[] }} [setup] Browser setup draft progress; never contains secrets. runFirstLoad and reloadHistoryDays are kept only in the draft, never in the install record.
@@ -413,6 +414,8 @@ export const A365_FULL_REPORT_NAME = 'DataHub App A365 Full Report';
 export const A365_DATAFLOW_NAME = 'DataHub_A365_Exports';
 export const DATAHUB_MODEL_NAME = 'DataHub PowerBI Model';
 export const DATAHUB_REPORT_NAME = 'DataHub PowerBI';
+export const AGENT_MONITOR_MODEL_NAME = 'Agent Monitor Model';
+export const AGENT_MONITOR_REPORT_NAME = 'Agent Monitor';
 /** What 0.7.6 called them. Update renames them unless the customer has. */
 export const FORMER_DATAHUB_MODEL_NAME = 'DataHub App Model';
 export const FORMER_DATAHUB_REPORT_NAME = 'DataHub App';
@@ -443,6 +446,7 @@ export function emptyConfig() {
     m365Usage: { graphHistory: false, model: { name: M365_USAGE_MODEL_NAME } },
     a365: { queries: {}, identified: false, minGroupSize: 0, hourlyRate: 0, model: { name: A365_CORE_MODEL_NAME }, fullModel: { name: A365_FULL_MODEL_NAME } },
         dataHub: { model: { name: DATAHUB_MODEL_NAME } },
+    agentMonitor: { model: { name: AGENT_MONITOR_MODEL_NAME } },
     resourceGraph: { managementGroup: '', agents: true, foundry: true },
     dataAgent: { name: DATA_AGENT_NAME },
   };
@@ -539,6 +543,7 @@ function normaliseConfig(raw, file) {
       fullModel: { ...base.a365.fullModel, ...(raw.a365?.fullModel ?? {}) },
     },
     dataHub: { ...(raw.dataHub ?? {}), model: { ...base.dataHub.model, ...(raw.dataHub?.model ?? {}) } },
+    agentMonitor: { ...(raw.agentMonitor ?? {}), model: { ...base.agentMonitor.model, ...(raw.agentMonitor?.model ?? {}) } },
     agentEvaluator: {
       ...(raw.agentEvaluator ?? {}),
       environments: [...(raw.agentEvaluator?.environments ?? [])],

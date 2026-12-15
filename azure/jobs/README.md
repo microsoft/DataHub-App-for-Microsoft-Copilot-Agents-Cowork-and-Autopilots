@@ -212,7 +212,7 @@ state is ignored. Where the folder lives depends on the networking mode:
 | `arg_agent_config`, `arg_agent_detail`, `arg_environments`, `arg_agent_flows`, `arg_foundry_resources`, `arg_status` | resource_graph | snapshot |
 
 `azure/sql/migrations/V002__consumption.sql`, `V004__resource_graph.sql`, `V011__arg_agent_detail.sql`,
-`V012__copilot_cost_management.sql` and `V013__cowork_policy_members.sql` create every table up front, so a refresh before
+`V012__copilot_cost_management.sql`, `V013__cowork_policy_members.sql` and `V014__arg_agent_detail_columns.sql` create every table up front, so a refresh before
 the first collection finds empty tables. A table whose source has never run is skipped at
 publish. The consumption tables never trigger the full refresh of the incremental Copilot model.
 

@@ -23,6 +23,7 @@ from valuelens_jobs.storage import LocalStore
 ROOT = notebook_source.ROOT
 V004 = ROOT / "azure" / "sql" / "migrations" / "V004__resource_graph.sql"
 V011 = ROOT / "azure" / "sql" / "migrations" / "V011__arg_agent_detail.sql"
+V014 = ROOT / "azure" / "sql" / "migrations" / "V014__arg_agent_detail_columns.sql"
 COLLECTOR = ROOT / "azure" / "jobs" / "valuelens_jobs" / "collect" / "resource_graph.py"
 NOTEBOOK = "Copilot_Resource_Graph_Ingester.ipynb"
 SHARED_START = "# --- Shared with the Fabric notebook Copilot_Resource_Graph_Ingester.ipynb (section 2); keep identical. ---\n"
@@ -397,10 +398,13 @@ def test_collect_wiring_and_publish_targets(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- V004
 def _v004_tables(*paths) -> dict:
-    sql = "\n".join(p.read_text(encoding="utf-8") for p in (paths or (V004, V011)))
+    sql = "\n".join(p.read_text(encoding="utf-8") for p in (paths or (V004, V011, V014)))
     out = {}
     for name, body in re.findall(r"CREATE TABLE dbo\.(\w+) \((.*?)\n\);", sql, re.S):
         out[name] = [tuple(m) for m in re.findall(r"\[(\w+)\] ([A-Z]+(?:\(\d+\))?) NULL", body)]
+    for name, col, sql_t in re.findall(r"ALTER TABLE dbo\.(\w+) ADD \[(\w+)\] ([A-Z]+(?:\(\d+\))?) NULL", sql):
+        if name in out:
+            out[name].append((col, sql_t))
     return out
 
 
@@ -442,6 +446,30 @@ def test_v011_creates_the_detail_table():
     sql = V011.read_text(encoding="utf-8")
     assert sql_mod.batches(sql) and dict(sql_mod.migrations(V011.parent))[11] == V011
     assert "WHERE version = 11)" in sql and "VALUES (11," in sql
+    v014 = V014.read_text(encoding="utf-8")
+    assert sql_mod.batches(v014) and dict(sql_mod.migrations(V014.parent))[14] == V014
+    assert "WHERE version = 14)" in v014 and "VALUES (14," in v014
+
+
+def test_detail_row_reads_agent_monitor_columns():
+    record = agent_record(
+        schemaName="cr123_helpdesk", createdAt="2026-08-01T09:00:00Z", isGithubCopilotAgent="false", isCLIAgent=True,
+        capabilitiesCounts={"distinctPowerPlatformConnectorsOperations": "5", "distinctFlows": 2},
+        componentsCounts={"knowledgeByType": {"sharepointSites": 2, "files": 1}},
+        powerPlatformConnectors=[
+            {"connectorId": "shared_b", "operations": [{"type": "MCP"}, {"usedAs": "Tool"}]},
+            {"connectorId": "shared_a", "operations": [{"usedAs": "Knowledge"}, "junk"]},
+            {"connectorId": "shared_a", "operations": None}, {"connectorId": ""}, "junk"])
+    row = rg.detail_row(record, TODAY)
+    assert row["AgentId"] == BOT.lower() and row["SchemaName"] == "cr123_helpdesk" and row["Region"] == "europe"
+    assert row["CreatedAt"] == "2026-08-01T09:00:00Z" and row["LastUsedAt"] is None
+    assert (row["ConnectorOpsCount"], row["FlowCount"]) == (5, 2)
+    assert row["IsGithubCopilotAgent"] is False and row["IsCLIAgent"] is True
+    assert row["KnowledgeByType"] == "sharepointSites=2; files=1"
+    assert row["ConnectorOperations"] == "shared_a=1; shared_b=2" and row["McpConnectors"] == "shared_b"
+    bare = rg.detail_row({"id": "/X"}, TODAY)
+    assert (bare["AgentId"], bare["KnowledgeByType"], bare["ConnectorOperations"], bare["McpConnectors"]) == ("", "", "", "")
+    assert bare["IsCLIAgent"] is None and bare["FlowCount"] == 0
 
 
 def test_detail_row_reads_components_knowledge_and_editors():
