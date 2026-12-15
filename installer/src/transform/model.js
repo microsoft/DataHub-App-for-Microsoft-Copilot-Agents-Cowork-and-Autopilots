@@ -435,15 +435,24 @@ export function buildAgentMonitorModel(template, settings) {
 
   const user = model.tables.find((t) => t.name === 'User');
   if (!user?.partitions?.[0]?.source) throw new Error('The Agent Monitor model has no "User" table.');
+  // copilot_org_data has no Entra object id, so owners come from the Resource Graph tables
+  // (OwnerId to OwnerUpn) and names from copilot_org_data by UPN.
   user.partitions[0].source.expression = [
     'let',
-    '    Src = Table.SelectColumns(FnLakehouseTable("copilot_org_data", {"id", "displayName", "PersonId"}), {"id", "displayName", "PersonId"}, MissingField.UseNull),',
-    '    Keyed = Table.AddColumn(Src, "UserKey", each if [id] = null then null else Text.Lower(Text.From([id])), type text),',
-    '    Real = Table.SelectRows(Keyed, each [UserKey] <> null and [UserKey] <> ""),',
-    '    Ren = Table.RenameColumns(Real, {{"displayName", "DisplayName"}, {"PersonId", "UserPrincipalName"}}),',
+    '    Lower = (v) => if v = null then null else Text.Lower(Text.Trim(Text.From(v))),',
+    '    Cfg = Table.SelectColumns(FnLakehouseTable("arg_agent_config", {"AgentResourceId", "OwnerId"}), {"AgentResourceId", "OwnerId"}, MissingField.UseNull),',
+    '    Det = Table.SelectColumns(FnLakehouseTable("arg_agent_detail", {"AgentResourceId", "OwnerUpn"}), {"AgentResourceId", "OwnerUpn"}, MissingField.UseNull),',
+    '    Joined = Table.ExpandTableColumn(Table.NestedJoin(Cfg, {"AgentResourceId"}, Det, {"AgentResourceId"}, "D", JoinKind.Inner), "D", {"OwnerUpn"}),',
+    '    Keyed = Table.AddColumn(Table.AddColumn(Joined, "UserKey", each Lower([OwnerId]), type text), "UpnKey", each Lower([OwnerUpn]), type text),',
+    '    Real = Table.SelectRows(Keyed, each [UserKey] <> null and [UserKey] <> "" and [UpnKey] <> null and [UpnKey] <> ""),',
+    '    Pairs = FnDistinctKey(Table.SelectColumns(Real, {"UserKey", "UpnKey", "OwnerUpn"}), "UserKey"),',
+    '    Org0 = Table.SelectColumns(FnLakehouseTable("copilot_org_data", {"PersonId", "displayName"}), {"PersonId", "displayName"}, MissingField.UseNull),',
+    '    Org = Table.Distinct(Table.AddColumn(Org0, "UpnKey", each Lower([PersonId]), type text), {"UpnKey"}),',
+    '    Named = Table.ExpandTableColumn(Table.NestedJoin(Pairs, {"UpnKey"}, Org, {"UpnKey"}, "O", JoinKind.LeftOuter), "O", {"displayName"}, {"OrgName"}),',
+    '    WithName = Table.AddColumn(Named, "DisplayName", each if [OrgName] = null or [OrgName] = "" then [OwnerUpn] else [OrgName], type text),',
+    '    Ren = Table.RenameColumns(WithName, {{"OwnerUpn", "UserPrincipalName"}}),',
     '    Typed0 = Table.AddColumn(Ren, "PrincipalType", each "user", type text),',
-    '    Uniq = FnDistinctKey(Typed0, "UserKey"),',
-    '    Kept = Table.SelectColumns(Uniq, {"UserKey", "DisplayName", "UserPrincipalName", "PrincipalType"}),',
+    '    Kept = Table.SelectColumns(Typed0, {"UserKey", "DisplayName", "UserPrincipalName", "PrincipalType"}),',
     '    Typed = Table.TransformColumnTypes(Kept, {{"UserKey", type text}, {"DisplayName", type text}, {"UserPrincipalName", type text}})',
     'in',
     '    Typed',

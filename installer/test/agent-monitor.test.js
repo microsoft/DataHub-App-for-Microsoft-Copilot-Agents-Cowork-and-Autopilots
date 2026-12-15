@@ -104,7 +104,11 @@ test('buildAgentMonitorModel reads only the Lakehouse, with no Sql.Database the 
   assert.match(query(bim, 'arg_agent_config'), /FnLakehouseTable\("arg_agent_config"/);
   assert.match(query(bim, 'SrcKnowledgeSource'), /#table\(/);
   const user = bim.model.tables.find((t) => t.name === 'User');
-  assert.match(user.partitions[0].source.expression, /FnLakehouseTable\("copilot_org_data"/);
+  assert.match(user.partitions[0].source.expression, /FnLakehouseTable\("copilot_org_data", \{"PersonId", "displayName"\}\)/);
+  // copilot_org_data has no Entra object id: owners are keyed on the Resource Graph OwnerId.
+  assert.match(user.partitions[0].source.expression, /FnLakehouseTable\("arg_agent_config", \{"AgentResourceId", "OwnerId"\}\)/);
+  assert.match(user.partitions[0].source.expression, /FnLakehouseTable\("arg_agent_detail", \{"AgentResourceId", "OwnerUpn"\}\)/);
+  assert.doesNotMatch(user.partitions[0].source.expression, /"id"/);
   assert.doesNotMatch(user.partitions[0].source.expression, /FnDataverse/);
 });
 
