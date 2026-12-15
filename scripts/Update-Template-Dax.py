@@ -1,8 +1,9 @@
 """Apply the shared DAX fixes to every shipped ValueLens and Consumption Central PBIT.
 
 The two Fabric ValueLens templates and the Fabric Consumption Central add-on carry the same
-model, so a DAX fix has to land in all of them byte-for-byte. (The Power BI template paths
-in ValueLens keep their own copy of this script.) This script owns those objects: it sets
+model, so a DAX fix has to land in all of them byte-for-byte. The DataHub template gets only
+the Studio Snapshot Note, which its Studio pages share with Consumption Central. (The Power BI
+template paths in ValueLens keep their own copy of this script.) This script owns those objects: it sets
 each one's expression (adding the object when a template lacks it),
 leaves every other model field and ZIP member untouched, and is idempotent.
 
@@ -353,6 +354,24 @@ VALUELENS_OBJECTS = (
 
 CB = "'CoworkBilling'"
 NO_LIMIT = "A blank or zero limit means no limit is set, so this returns BLANK."
+# Studio agent detail comes from the credits flow (usage reports API) or a PPAC export. The
+# reports API has no user dimension, so user detail needs a PPAC user export. Shared with the
+# DataHub template, whose Studio pages show the same note.
+STUDIO_SNAPSHOT_NOTE = {
+    "kind": "measure", "table": "Settings", "name": "Studio Snapshot Note",
+    "expression": "\n".join((
+        "VAR AgentRows = COUNTROWS('Credit Consumption (Agent)')",
+        "VAR UserRows = COUNTROWS('Credit Consumption (User)')",
+        "RETURN \"Date controls affect tenant totals only. Agent and user detail is a snapshot from the "
+        "Copilot Studio credits flow or a PPAC export. Costs are PAYG-rate estimates, not your bill. \"",
+        "& IF(AgentRows = 0, \"No agent detail yet: turn on the Copilot Studio credits flow or upload "
+        "a PPAC export. \", \"\")",
+        "& IF(UserRows = 0, \"No user detail: upload a PPAC user export (the usage reports API has no "
+        "per-user data). \", \"\")",
+    )),
+}
+DATAHUB = (Path("DataHub PowerBI") / "DataHub PowerBI Template.pbit",)
+DATAHUB_OBJECTS = (STUDIO_SNAPSHOT_NOTE,)
 CONSUMPTION_OBJECTS = (
     {
         "kind": "measure", "table": "CoworkBilling", "name": "Person Allowance",
@@ -413,25 +432,12 @@ CONSUMPTION_OBJECTS = (
             "limits. Shown as \"Credits left\". " + NO_LIMIT,
         ]},
     },
-    {
-        # Fabric installs fill Studio user and agent detail from the licensing API for
-        # months no PPAC export covers, so the note no longer says "export" only.
-        "kind": "measure", "table": "Settings", "name": "Studio Snapshot Note",
-        "expression": "\n".join((
-            "VAR AgentRows = COUNTROWS('Credit Consumption (Agent)')",
-            "VAR UserRows = COUNTROWS('Credit Consumption (User)')",
-            "RETURN \"Date controls affect tenant totals only. User and agent detail is a month-to-date "
-            "snapshot, from a PPAC export or, where your install collects it, the Power Platform "
-            "licensing API. Costs are rate estimates, not an allocation of the selected-period PAYG bill. \"",
-            "& IF(AgentRows = 0, \"No matching agent-detail rows: model/feature breakdown is unavailable. \", \"\")",
-            "& IF(UserRows = 0, \"No matching user-detail rows: upload a PPAC user export, or turn on the "
-            "Copilot Studio credits flow if your install has one. \", \"\")",
-        )),
-    },
+    STUDIO_SNAPSHOT_NOTE,
 )
 
 TARGETS = tuple((path, VALUELENS_OBJECTS) for path in VALUELENS) + tuple(
-    (path, CONSUMPTION_OBJECTS) for path in CONSUMPTION)
+    (path, CONSUMPTION_OBJECTS) for path in CONSUMPTION) + tuple(
+    (path, DATAHUB_OBJECTS) for path in DATAHUB)
 
 
 def model_text(expression):

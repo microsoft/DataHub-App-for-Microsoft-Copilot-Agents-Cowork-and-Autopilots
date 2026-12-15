@@ -293,17 +293,17 @@ class CoworkNoLimit(unittest.TestCase):
 
 
 class StudioSnapshotNote(unittest.TestCase):
-    """Studio user and agent detail can come from the licensing API, not only an export."""
+    """The note names the flow and PPAC sources and says user detail needs a PPAC export."""
 
-    def test_every_consumption_template_names_both_sources(self):
+    def test_consumption_and_datahub_templates_share_the_note(self):
         baseline = None
-        for relative in PATCHER.CONSUMPTION:
+        for relative in PATCHER.CONSUMPTION + PATCHER.DATAHUB:
             _, measures, _ = objects(load(relative), "Settings")
             expression = text(measures["Studio Snapshot Note"]["expression"])
             self.assertIn("PPAC export", expression, relative)
-            self.assertIn("licensing API", expression, relative)
             self.assertIn("Copilot Studio credits flow", expression, relative)
-            self.assertNotIn("undated export snapshot", expression, relative)
+            self.assertIn("upload a PPAC user export", expression, relative)
+            self.assertNotIn("licensing API", expression, relative)
             baseline = baseline or expression
             self.assertEqual(expression, baseline, relative)
 
