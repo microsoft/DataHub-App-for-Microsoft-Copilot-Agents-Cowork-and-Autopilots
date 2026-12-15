@@ -66,6 +66,29 @@ def test_apply_plan_types_values_dedupes_and_drops_undated_rows():
                     'Cowork_tasks_completed': 4.0, 'Phase': 'Novice', 'Flag': 0.0}]
 
 
+def test_session_export_rolls_up_sessions_and_keeps_declared_columns_only():
+    raw = ['PersonId', 'SessionId', 'MetricDate', 'ServiceId', 'ServiceName', 'SpendingPolicyId', 'TenantCurrencyCode',
+           'ResourceId', 'AgentEntraId', 'AgentBlueprintId', 'EnvironmentId', 'UserGroupId', 'UserLimit',
+           'TotalCreditsConsumed', 'BillableCreditsConsumed', 'NonBillableCreditsConsumed', 'OverageCreditsConsumed',
+           'CostInUSD']
+    base = {'PersonId': 'p1', 'MetricDate': '2026-12-01', 'ServiceId': 's1', 'ServiceName': 'Cowork',
+            'SpendingPolicyId': 'pol', 'TenantCurrencyCode': 'USD', 'AgentEntraId': 'a1', 'EnvironmentId': None,
+            'ResourceId': None, 'TotalCreditsConsumed': '10', 'BillableCreditsConsumed': '8',
+            'NonBillableCreditsConsumed': '2', 'OverageCreditsConsumed': '0', 'CostInUSD': '0.08'}
+    rows = [dict(base, SessionId='x1'), dict(base, SessionId='x1', CostInUSD='0.02'), dict(base, SessionId='x2'),
+            dict(base, SessionId='x3', AgentEntraId='a2'), dict(base, SessionId='x4', MetricDate='')]
+    plan = column_plan('a365_session_cost_day', raw)
+    assert {p['name']: p['source'] for p in plan}['AgentId'] == 'AgentEntraId'
+    assert 'TenantCurrencyCode' not in {p['name'] for p in plan}
+    _, out = apply_plan('a365_session_cost_day', plan, rows)
+    names = [c['name'] for c in OUTPUTS['a365_session_cost_day']['columns']]
+    assert all(list(r) == names for r in out)
+    by_agent = {r['AgentId']: r for r in out}
+    assert (by_agent['a1']['Sessions'], by_agent['a1']['TotalCreditsConsumed']) == (2.0, 30.0)
+    assert round(by_agent['a1']['CostInUSD'], 2) == 0.18 and by_agent['a1']['ServiceName'] == 'Cowork'
+    assert by_agent['a2']['Sessions'] == 1.0 and len(out) == 2
+
+
 def test_numbers_accept_flags_and_reject_text():
     assert to_number(' 2.5 ') == 2.5 and to_number('TRUE') == 1.0 and to_number('') is None
     with pytest.raises(ValueError):

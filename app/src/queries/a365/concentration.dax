@@ -1,0 +1,18 @@
+// How concentrated use and cost are: the share from the top 10%, 25% and 50%
+// of people, for each export.
+EVALUATE
+SELECTCOLUMNS (
+    SUMMARIZECOLUMNS (
+        'Top People'[Top %],
+        "@Cost", [Top People Share of Credit Cost],
+        "@Actions", [Top People Share of Copilot Actions],
+        "@Sessions", [Top People Share of Agent Sessions],
+        "@Tasks", [Top People Share of Cowork Tasks]
+    ),
+    "Top", 'Top People'[Top %],
+    "Credit cost", [@Cost],
+    "Copilot actions", [@Actions],
+    "Agent sessions", [@Sessions],
+    "Cowork tasks", [@Tasks]
+)
+ORDER BY [Top] ASC

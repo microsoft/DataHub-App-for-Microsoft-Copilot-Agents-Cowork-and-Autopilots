@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { isVivaId } from './dataflow.js';
 
-/** @typedef {'m365' | 'agent365' | 'cowork' | 'consumption' | 'github'} A365ExportId */
+/** @typedef {'m365' | 'agent365' | 'cowork' | 'consumption' | 'github' | 'sessions'} A365ExportId */
 
 /** @type {Record<A365ExportId, { label: string, required: boolean, tables: [string, string | null][] }>} */
 export const A365_EXPORTS = {
@@ -40,6 +40,12 @@ export const A365_EXPORTS = {
     label: 'GitHub Copilot', required: false, tables: [
       ['a365_raw_github_activity', 'GitHubCopilotDailyExportData_GitHubCopilotActivity'],
       ['a365_raw_github_people', 'GitHubCopilotDailyExportData_HR'],
+    ],
+  },
+  // One row per person, session and day; the notebook rolls it up.
+  sessions: {
+    label: 'Consumption Insights (session level)', required: false, tables: [
+      ['a365_raw_sessions', 'PersonSessionCreditsMetrics'],
     ],
   },
 };
@@ -100,11 +106,14 @@ export function a365Mashup(o) {
     for (const [table, connectorTable] of A365_EXPORTS[id].tables) {
       const options = connectorTable ? `[SchemaType = "Pivoted", TableName = ${m(connectorTable)}]` : '[SchemaType = "Pivoted"]';
       const read = (/** @type {string} */ opts) => `VivaInsights.Data(${m(o.partitionId.trim())}, null, ${m(/** @type {string} */ (o.queries[id]).trim())}, ${opts})`;
-      // Table.Buffer makes a bad table name or a service error surface inside the try.
+      // Buffer only the first row to test the read: a bad table name or service error surfaces inside the
+      // try, and the full read still streams (buffering a multi-million-row export runs out of memory).
+      const readable = (/** @type {string} */ r) => `not (try Table.Buffer(Table.FirstN(${r}, 1)))[HasError]`;
+      const plain = read('[SchemaType = "Pivoted"]');
       const source = A365_STRICT_TABLES.has(table)
         ? read(options)
-        : `try Table.Buffer(${read(options)}) otherwise ${A365_SINGLE_TABLE_FALLBACK.has(table)
-          ? `try Table.Buffer(${read('[SchemaType = "Pivoted"]')}) otherwise ${UNAVAILABLE}`
+        : `if ${readable(read(options))} then ${read(options)} else ${A365_SINGLE_TABLE_FALLBACK.has(table)
+          ? `if ${readable(plain)} then ${plain} else ${UNAVAILABLE}`
           : UNAVAILABLE}`;
       const destination = `${table}_DataDestination`;
       // Column names keep letters, digits and _ (runs of anything else become one _), as the

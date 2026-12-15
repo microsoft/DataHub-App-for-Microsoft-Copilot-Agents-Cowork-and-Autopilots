@@ -19,14 +19,14 @@ interface ChapterDefinition {
 export const chapters: readonly ChapterDefinition[] = [
     { id: "executive", label: "Overview", question: "How is our AI investment performing?", sections: [
         { destination: "executive", label: "Microsoft overview" },
-        { destination: "a365", label: "Export overview", stages: ["a365-overview", "a365-trend"] },
+        { destination: "a365", label: "Export overview", stages: ["a365-overview", "a365-highlights", "a365-trend"] },
         { destination: "github-copilot", label: "GitHub Copilot", stages: ["ghcp-summary"] },
         { destination: "cross-vendor", label: "Vendor portfolio", stages: ["vendor-portfolio"] },
         { destination: "finops", label: "Cloud & AI spend", stages: ["fin-summary"] },
     ] },
     { id: "adoption", label: "Adoption", question: "Are people adopting and engaging?", sections: [
         { destination: "adoption", label: "Engagement" },
-        { destination: "a365", label: "Product adoption", stages: ["a365-adoption", "a365-orgs"] },
+        { destination: "a365", label: "Product adoption", stages: ["a365-adoption", "a365-concentration", "a365-cowork", "a365-orgs"] },
         { destination: "leaderboards", label: "Leaderboards" },
         { destination: "feedback", label: "Feedback" },
         { destination: "github-copilot", label: "GitHub Copilot", stages: ["ghcp-reach", "ghcp-depth"] },
@@ -34,6 +34,7 @@ export const chapters: readonly ChapterDefinition[] = [
     ] },
     { id: "consumption", label: "Cost & consumption", question: "What is it costing us?", sections: [
         { destination: "consumption", label: "Microsoft services" },
+        { destination: "a365", label: "A365 credits", stages: ["a365-cost", "a365-session-cost"] },
         { destination: "github-copilot", label: "GitHub Copilot", stages: ["ghcp-cost"] },
         { destination: "cross-vendor", label: "Vendor costs", stages: ["vendor-spend", "vendor-cost"] },
         { destination: "finops", label: "Cloud & AI spend", stages: ["fin-portfolio", "fin-explorer", "fin-models"] },
@@ -52,6 +53,7 @@ export const chapters: readonly ChapterDefinition[] = [
     { id: "efficiency", label: "Optimise", question: "How do we optimise our costs and tool choices?", sections: [
         { destination: "efficiency", label: "Licences & tool fit" },
         { destination: "optimization", label: "Cowork right-sizing" },
+        { destination: "a365", label: "Spending caps", stages: ["a365-spend-cap"] },
         { destination: "github-copilot", label: "GitHub Copilot", stages: ["ghcp-optimise"] },
         { destination: "finops", label: "Rates & commitments", stages: ["fin-rates"] },
     ] },

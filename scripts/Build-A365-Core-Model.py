@@ -68,6 +68,11 @@ OPTIONAL_UNIQUE = {'agent_catalogue': 'agent_schema'}
 FACTS = [name for name, spec in OUTPUTS.items() if spec['kind'] == 'fact']
 DIM_LINKS = {'AgentId': 'a365_agent_dim', 'UseCaseId': 'a365_usecase_dim', 'SpendingPolicyId': 'a365_spending_policy_dim'}
 USECASES = 'a365_usecase_dim'
+SESSIONS = 'a365_session_cost_day'
+CREDITS = 'a365_consumption_person_day'
+# What-if tables: a monthly per-person spending cap, and the top share of people.
+CAP_TABLE, CAP_COLUMN, CAPS = 'Spend Cap', 'Monthly Cap (USD)', (10, 25, 50, 100, 250, 500, 1000)
+SHARE_TABLE, SHARE_COLUMN, SHARES = 'Top People', 'Top %', (10, 25, 50)
 # 'Other' and unclassifiable use cases carry no value in Agent 365.
 _OTHER = '{' + ', '.join(f'"{n}"' for n in sorted(UNCLASSIFIED_NAMES)) + '}'
 IS_CLASSIFIED = (f"NOT ISBLANK('{USECASES}'[UseCaseId])\n"
@@ -185,6 +190,107 @@ def stage_table():
             'partitions': [{'name': STAGE_TABLE, 'mode': 'import', 'source': {'type': 'calculated', 'expression': expression}}]}
 
 
+def value_table(name, column_name, values):
+    """A disconnected one-column table of what-if values, for a slicer or a query axis."""
+    expression = 'SELECTCOLUMNS({' + ', '.join(str(v) for v in values) + f'}}, "{column_name}", [Value])'
+    return {'name': name, 'lineageTag': tag(name),
+            'columns': [{'type': 'calculatedTableColumn', 'name': column_name, 'dataType': 'int64', 'isNameInferred': True,
+                         'isDataTypeInferred': True, 'sourceColumn': f'[{column_name}]', 'formatString': '#,0',
+                         'lineageTag': tag(name, column_name), 'summarizeBy': 'none'}],
+            'partitions': [{'name': name, 'mode': 'import', 'source': {'type': 'calculated', 'expression': expression}}]}
+
+
+def latest_credit_date(s=CREDITS):
+    return f"CALCULATE(MAX('{s}'[MetricDate]), NOT ISBLANK('{s}'[Cost_in_USD]))"
+
+
+def top_share(fact, value):
+    """The share of `value` from the top Top % of people (10% unless one is chosen). Blank when that top
+    group is smaller than the minimum group size."""
+    return (f"VAR pct = SELECTEDVALUE('{SHARE_TABLE}'[{SHARE_COLUMN}], 10) / 100\n"
+            f"VAR people = FILTER(ADDCOLUMNS(VALUES('{fact}'[PersonId]), \"@v\", CALCULATE({value})),\n"
+            f"    NOT ISBLANK('{fact}'[PersonId]) && [@v] > 0)\n"
+            "VAR total = SUMX(people, [@v])\nVAR k = MAX(1, ROUNDUP(COUNTROWS(people) * pct, 0))\n"
+            "VAR n = [Min Group Size Value]\n"
+            "RETURN IF(ISBLANK(total) || (n > 0 && k < n), BLANK(), DIVIDE(SUMX(TOPN(k, people, [@v], DESC), [@v]), total))")
+
+
+def insight_measures():
+    """Measures only the A365 exports support: combined cost and reach, run rate, a spending-cap what-if and
+    concentration. Run rate and caps use Consumption Insights cost, the export that covers every service."""
+    m, a, c, s, g = ('a365_m365_person_week', 'a365_agent_person_day', 'a365_cowork_person_day', CREDITS,
+                     'a365_github_person_day')
+    window = "KEEPFILTERS('Calendar'[Date] >= last - 6 && 'Calendar'[Date] <= last)"
+    prior = "KEEPFILTERS('Calendar'[Date] >= last - 13 && 'Calendar'[Date] <= last - 7)"
+    # Average daily cost over the days in a window that have cost (the exports can leave gaps).
+    daily_average = lambda w: (f"DIVIDE(CALCULATE([Credits Cost (USD)], {w}), CALCULATE(COUNTROWS(FILTER(VALUES('Calendar'[Date]), "
+                               f"NOT ISBLANK([Credits Cost (USD)]))), {w}))")
+    people = lambda t, cond=None: (f"SELECTCOLUMNS(CALCULATETABLE(VALUES('{t}'[PersonId]){', ' + cond if cond else ''}), "
+                                   f"\"@p\", '{t}'[PersonId])")
+    monthly = (f"FILTER(ADDCOLUMNS(SUMMARIZE('{s}', '{s}'[PersonId], 'Calendar'[Month]),\n"
+               f"    \"@c\", CALCULATE(SUM('{s}'[Cost_in_USD]))), NOT ISBLANK('{s}'[PersonId]))")
+    above = (f"VAR cap = SELECTEDVALUE('{CAP_TABLE}'[{CAP_COLUMN}])\nVAR monthly = {monthly}\n"
+             "VAR over = FILTER(monthly, NOT ISBLANK(cap) && [@c] > cap)\n"
+             f"VAR people = COUNTROWS(DISTINCT(SELECTCOLUMNS(over, \"@p\", '{s}'[PersonId])))\n"
+             "VAR n = [Min Group Size Value]\n")
+    specs = [
+        ('Combined', 'AI Cost (USD)', '#,0.00',
+         "VAR credits = COALESCE([Credits Cost (USD)], [Session Cost (USD)])\nVAR github = [GitHub Copilot Cost]\n"
+         "RETURN IF(ISBLANK(credits) && ISBLANK(github), BLANK(), credits + github)",
+         'Copilot credits from Consumption Insights (or the session-level export) plus GitHub Copilot cost from '
+         'its own export. The two never overlap.'),
+        ('Combined', 'AI Users', '#,0',
+         'VAR everyone = DISTINCT(UNION(\n    '
+         + ',\n    '.join([people(m, f"'{m}'[Total_Copilot_active_days] > 0"), people(a),
+                           people(c, f"'{c}'[Is_active_in_Microsoft_365_Copilot_Cowork] > 0"),
+                           people(s, f"'{s}'[Total_Copilot_Credits_used] > 0"), people(g)])
+         + '))\nVAR v = COUNTROWS(FILTER(everyone, NOT ISBLANK([@p])))\nVAR n = [Min Group Size Value]\n'
+         'RETURN IF(n > 0 && v > 0 && v < n, BLANK(), v)',
+         'Distinct people active in Microsoft 365 Copilot, agents or Cowork, using credits, or in the GitHub Copilot export.'),
+        ('Data quality', 'Credits Data Through', 'd mmm yyyy', latest_credit_date(),
+         'The latest day with Consumption Insights cost in the selection. The exports run about three days behind.'),
+        ('Run rate', 'Daily Credit Cost Run Rate', '#,0.00',
+         f"VAR last = [Credits Data Through]\nVAR n = [Min Group Size Value]\n"
+         f"VAR people = CALCULATE(DISTINCTCOUNTNOBLANK('{s}'[PersonId]), {window})\n"
+         f"VAR days = CALCULATE(DISTINCTCOUNT('{s}'[MetricDate]), {window})\n"
+         f"RETURN IF(n > 0 && people > 0 && people < n, BLANK(), DIVIDE(CALCULATE([Credits Cost (USD)], {window}), days))",
+         'Average daily Consumption Insights cost over the last seven days with data.'),
+        ('Run rate', 'Projected Month Credit Cost', '#,0.00',
+         "VAR last = [Credits Data Through]\nVAR monthStart = EOMONTH(last, -1) + 1\nVAR remaining = INT(EOMONTH(last, 0) - last)\n"
+         "VAR mtd = CALCULATE([Credits Cost (USD)], REMOVEFILTERS('Calendar'), 'Calendar'[Date] >= monthStart, "
+         "'Calendar'[Date] <= last)\nRETURN IF(ISBLANK(last) || ISBLANK(mtd), BLANK(), mtd + [Daily Credit Cost Run Rate] * remaining)",
+         "Month-to-date cost plus the daily run rate for the month's remaining days, from the latest day with data."),
+        ('Run rate', 'Credit Cost Change (7 Days)', '0.0%',
+         f"VAR last = [Credits Data Through]\n"
+         f"VAR thisWeek = {daily_average(window)}\n"
+         f"VAR lastWeek = {daily_average(prior)}\n"
+         "RETURN IF(ISBLANK(thisWeek) || ISBLANK(lastWeek), BLANK(), DIVIDE(thisWeek - lastWeek, lastWeek))",
+         'Average daily cost over the last seven days against the seven before, counting only days with data. '
+         'Blank until both weeks have data.'),
+        ('Spend cap', 'Cost Above Cap', '#,0.00',
+         above + "VAR v = IF(NOT ISBLANK(cap), SUMX(monthly, MAX(0, [@c] - cap)))\n"
+         "RETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+         f"Consumption Insights cost above a monthly per-person cap ({CAP_TABLE}), in the months loaded. What a cap "
+         'would have saved, before any change in behaviour.'),
+        ('Spend cap', 'People Above Cap', '#,0',
+         above + "RETURN IF(n > 0 && people > 0 && people < n, BLANK(), IF(NOT ISBLANK(cap), people))",
+         'People whose monthly Consumption Insights cost passes the cap in at least one month loaded.'),
+        ('Spend cap', 'Cost Above Cap Share', '0.0%', 'DIVIDE([Cost Above Cap], [Credits Cost (USD)])',
+         'Cost above the cap as a share of all Consumption Insights cost.'),
+        ('Concentration', 'Top People Share of Credit Cost', '0.0%', top_share(s, f"SUM('{s}'[Cost_in_USD])"),
+         f'The share of Consumption Insights cost from the top {SHARE_COLUMN} of people by cost.'),
+        ('Concentration', 'Top People Share of Copilot Actions', '0.0%', top_share(m, f"SUM('{m}'[Total_Copilot_actions_taken])"),
+         f'The share of Microsoft 365 Copilot actions from the top {SHARE_COLUMN} of people by actions.'),
+        ('Concentration', 'Top People Share of Agent Sessions', '0.0%',
+         top_share(a, f"SUM('{a}'[Conversational_agent_sessions])"),
+         f'The share of agent sessions from the top {SHARE_COLUMN} of people by sessions.'),
+        ('Concentration', 'Top People Share of Cowork Tasks', '0.0%', top_share(c, f"SUM('{c}'[Cowork_tasks_completed])"),
+         f'The share of completed Cowork tasks from the top {SHARE_COLUMN} of people by tasks.'),
+    ]
+    return [{'name': name, 'expression': value, 'formatString': fmt, 'displayFolder': folder, 'description': text}
+            for folder, name, fmt, value, text in specs]
+
+
 def settings_table():
     expression = ('let\n    Settings = #table(type table [MinGroupSize = Int64.Type, HourlyRate = number],\n'
                   '        {{Number.RoundDown(try Number.From(#"Min Group Size") otherwise 0),\n'
@@ -240,6 +346,7 @@ def assisted_hours(u, wage=False):
 def measure_specs():
     m, a, b, u = 'a365_m365_person_week', 'a365_agent_person_day', 'a365_agent_billed_day', 'a365_agent_usecase_person_day'
     c, s, g = 'a365_cowork_person_day', 'a365_consumption_person_day', 'a365_github_person_day'
+    x = SESSIONS
     rows = [
         ('Copilot', 'Copilot Active Users', m, f"CALCULATE(DISTINCTCOUNT('{m}'[PersonId]), '{m}'[Total_Copilot_active_days] > 0)", '#,0'),
         ('Copilot', 'Copilot Enabled Users', m, f"CALCULATE(DISTINCTCOUNT('{m}'[PersonId]), '{m}'[Total_Copilot_enabled_days] > 0)", '#,0'),
@@ -285,6 +392,23 @@ def measure_specs():
         ('Copilot', 'Copilot Active Days per User per Week', m,
          f"DIVIDE(SUM('{m}'[Total_Copilot_active_days]), COUNTROWS(FILTER(SUMMARIZE('{m}', '{m}'[PersonId], '{m}'[MetricDate]),\n"
          f"    CALCULATE(SUM('{m}'[Total_Copilot_active_days])) > 0)))", '0.0'),
+        ('Cowork', 'Cowork Output Rate', c,
+         f"DIVIDE(SUM('{c}'[Cowork_tasks_with_output]), SUM('{c}'[Cowork_tasks_completed]))", '0.0%'),
+        ('Cowork', 'Cowork Scheduled Share', c,
+         f"DIVIDE(SUM('{c}'[Cowork_scheduled_tasks]), SUM('{c}'[Cowork_scheduled_tasks]) + SUM('{c}'[Cowork_user_initiated_tasks]))",
+         '0.0%'),
+        ('Cowork', 'Cowork Plugin Task Share', c,
+         f"DIVIDE(SUM('{c}'[Cowork_tasks_with_plugin_usage]), SUM('{c}'[Cowork_tasks_completed]))", '0.0%'),
+        ('Cowork', 'Cowork Skill Task Share', c,
+         f"DIVIDE(SUM('{c}'[Cowork_tasks_with_skill_usage]), SUM('{c}'[Cowork_tasks_completed]))", '0.0%'),
+        ('Session cost', 'Session Cost (USD)', x, f"SUM('{x}'[CostInUSD])", '#,0.00'),
+        ('Session cost', 'Session Credits', x, f"SUM('{x}'[TotalCreditsConsumed])", '#,0'),
+        ('Session cost', 'Billable Credits', x, f"SUM('{x}'[BillableCreditsConsumed])", '#,0'),
+        ('Session cost', 'Included Credits', x, f"SUM('{x}'[NonBillableCreditsConsumed])", '#,0'),
+        ('Session cost', 'Overage Credits', x, f"SUM('{x}'[OverageCreditsConsumed])", '#,0'),
+        ('Session cost', 'Costed Sessions', x, f"SUM('{x}'[Sessions])", '#,0'),
+        ('Session cost', 'Costed Session Users', x, f"DISTINCTCOUNTNOBLANK('{x}'[PersonId])", '#,0'),
+        ('Session cost', 'Costed Agents', x, f"DISTINCTCOUNTNOBLANK('{x}'[AgentId])", '#,0'),
     ]
     return rows
 
@@ -303,6 +427,8 @@ def ratio_specs():
         ('Consumption', 'Cost per Credit User', 'DIVIDE([Credits Cost (USD)], [Credit Users])', '#,0.00'),
         ('Consumption', 'Blended Credit Rate', 'DIVIDE([Credits Cost (USD)], [Credits Used])', '#,0.0000'),
         ('GitHub', 'GitHub Cost per User', 'DIVIDE([GitHub Copilot Cost], [GitHub Copilot Users])', '#,0.00'),
+        ('Session cost', 'Included Credit Share', 'DIVIDE([Included Credits], [Session Credits])', '0.0%'),
+        ('Session cost', 'Cost per Costed Session', 'DIVIDE([Session Cost (USD)], [Costed Sessions])', '#,0.000'),
     ]
 
 
@@ -373,6 +499,7 @@ def measures_table():
     measures += [{'name': name, 'expression': value, 'formatString': fmt, 'displayFolder': folder}
                  for folder, name, value, fmt in ratio_specs()]
     measures += stage_measures()
+    measures += insight_measures()
     measures += [
         {'name': 'People Linked to Org Data', 'displayFolder': 'Data quality', 'formatString': '0.0%',
          'expression': f"DIVIDE(CALCULATE(COUNTROWS('{PERSON_MAP}'), NOT ISBLANK('{PERSON_MAP}'[UPN_Normalized])), COUNTROWS('{PERSON_MAP}'))"},
@@ -426,7 +553,8 @@ def build_model():
             'dataAccessOptions': {'legacyRedirects': True, 'returnErrorValuesAsNull': True},
             'defaultPowerBIDataSourceVersion': 'powerBI_V3',
             'sourceQueryCulture': 'en-US',
-            'tables': [*output_tables(), calendar_table(), stage_table(), settings_table(), measures_table()],
+            'tables': [*output_tables(), calendar_table(), stage_table(), value_table(CAP_TABLE, CAP_COLUMN, CAPS),
+                       value_table(SHARE_TABLE, SHARE_COLUMN, SHARES), settings_table(), measures_table()],
             'relationships': relationships(),
             'expressions': expressions,
             'annotations': [{'name': '__PBI_TimeIntelligenceEnabled', 'value': '0'},

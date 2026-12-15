@@ -66,4 +66,11 @@ describe("A365Screen", () => {
         expect(screen.queryByText("Assisted hours")).toBeNull();
         expect(screen.getByText("Actions")).toBeTruthy();
     });
+
+    it("says how far the credits run in Highlights", () => {
+        stage.id = "a365-highlights";
+        useSummaryQuery.mockReturnValue(summary({ "[AI Cost]": 1000, "[Data Through]": "2026-12-03T00:00:00" }));
+        render(<A365Screen />);
+        expect(screen.getByText(/Credits run to 3 Dec 2026; the exports run about three days behind/)).toBeTruthy();
+    });
 });

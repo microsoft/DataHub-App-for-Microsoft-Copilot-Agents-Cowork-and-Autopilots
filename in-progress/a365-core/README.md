@@ -29,10 +29,12 @@ only manual step is one Dataflow sign-in.
 ## 1. Create the Viva Insights queries
 
 1. In Viva Insights, create a query for each export you want. Required: **Microsoft 365 Copilot** and
-   **Agent 365**. Optional: **Copilot Cowork**, **Consumption Insights** and **GitHub Copilot**.
-2. Turn on **Auto-refresh** for each query. Without it, the data is a one-off snapshot.
-3. Optional: turn on identifiable export (UPN). This gives the most direct match to org data.
-4. From **Analysis results**, copy the partition ID and each query ID.
+   **Agent 365**. Optional: **Copilot Cowork**, **Consumption Insights**, **Consumption Insights
+   (session level)** and **GitHub Copilot**.
+2. Set **Group by** to **Daily** and **Time period** to a rolling period (month or quarter to date).
+3. Turn on **Auto-refresh** for each query. Without it, the data is a one-off snapshot.
+4. Optional: turn on identifiable export (UPN). This gives the most direct match to org data.
+5. From **Analysis results**, copy the partition ID and each query ID.
 
 ## 2. Run the installer
 
@@ -94,6 +96,7 @@ If you skip this step, the first load leaves A365 Core out and its report stays 
 |---|---|
 | `a365_raw_*` | The exports as the Dataflow loads them. Each refresh replaces them. |
 | `a365_m365_person_week`, `a365_agent_person_day`, `a365_agent_billed_day`, `a365_agent_usecase_person_day`, `a365_cowork_person_day`, `a365_consumption_person_day`, `a365_github_person_day` | Typed history, merged on each load, so older weeks are kept after Viva drops them. |
+| `a365_session_cost_day` | The session-level export rolled up per person, day, service, policy and agent: sessions, credits (billable, included, overage) and cost. |
 | `a365_agent_dim`, `a365_usecase_dim`, `a365_spending_policy_dim` | Agent, use case and spending policy details. |
 | `a365_person_map` | One row per export `PersonId`, with `PeopleHistoricalId`, `UPN_Normalized` and `MatchMethod` (`identified` or `export_attributes`). The model joins it to `copilot_org_data` by UPN. |
 | `a365_copilot_interactions` | Audit-shaped rows modelled from the M365, agent and Cowork exports, for the full template. Counts match the exports; sessions, hosts and timings within a day are modelled, not observed. |

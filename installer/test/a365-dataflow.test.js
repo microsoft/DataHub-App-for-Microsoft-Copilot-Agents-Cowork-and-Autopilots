@@ -24,10 +24,13 @@ test('A365 only the core activity tables can fail the refresh; the rest land emp
   const source = (table) => pq.split(`shared ${table} = let`)[1].split('\n')[1];
   assert.doesNotMatch(source('a365_raw_m365_person'), /try/);
   assert.doesNotMatch(source('a365_raw_agent_activity'), /try/);
-  assert.match(source('a365_raw_agent_resource_billed'), /try Table\.Buffer\(.*TableName = "AgentResourceBilledMetrics"\]\)\) otherwise #table/);
-  assert.match(source('a365_raw_github_activity'), /otherwise #table\(type table \[DataHub_export_unavailable = text\], \{\}\)/);
+  assert.match(source('a365_raw_agent_resource_billed'), /if not \(try Table\.Buffer\(Table\.FirstN\(.*TableName = "AgentResourceBilledMetrics"\]\), 1\)\)\)\[HasError\] then VivaInsights\.Data\(.*TableName = "AgentResourceBilledMetrics"\]\) else #table/);
+  assert.match(source('a365_raw_github_activity'), /else #table\(type table \[DataHub_export_unavailable = text\], \{\}\)/);
+  // Only the first row is buffered, so a large export still streams.
+  assert.doesNotMatch(pq, /Table\.Buffer\(VivaInsights/);
   // Single-table Cowork exports have no table name: try that next.
-  assert.match(source('a365_raw_cowork_activity'), new RegExp(`otherwise try Table\\.Buffer\\(VivaInsights\\.Data\\("${G(1)}", null, "${G(6)}", \\[SchemaType = "Pivoted"\\]\\)\\) otherwise #table`));
+  const plain = `VivaInsights\\.Data\\("${G(1)}", null, "${G(6)}", \\[SchemaType = "Pivoted"\\]\\)`;
+  assert.match(source('a365_raw_cowork_activity'), new RegExp(`else if not \\(try Table\\.Buffer\\(Table\\.FirstN\\(${plain}, 1\\)\\)\\)\\[HasError\\] then ${plain} else #table`));
 });
 
 test('A365 definition keeps the connections it was saved with', () => {

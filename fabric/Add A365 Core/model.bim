@@ -582,6 +582,139 @@
         ]
       },
       {
+        "name": "a365_session_cost_day",
+        "lineageTag": "bf7b040d-9f07-563a-846c-8df5af2ee97a",
+        "columns": [
+          {
+            "name": "PersonId",
+            "dataType": "string",
+            "sourceColumn": "PersonId",
+            "lineageTag": "cc07ff11-d309-565b-aea9-52dd2328f64f",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "PeopleHistoricalId",
+            "dataType": "string",
+            "sourceColumn": "PeopleHistoricalId",
+            "lineageTag": "21bd292e-c264-539d-abdc-ec81f4c653f6",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "MetricDate",
+            "dataType": "dateTime",
+            "sourceColumn": "MetricDate",
+            "lineageTag": "fb5bcce4-d10d-59f9-b405-90a3decbfbb5",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "ServiceId",
+            "dataType": "string",
+            "sourceColumn": "ServiceId",
+            "lineageTag": "38ce93a1-c6c5-5bc7-bdf8-8558627f38ff",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "ServiceName",
+            "dataType": "string",
+            "sourceColumn": "ServiceName",
+            "lineageTag": "29455c53-881e-5179-8cb0-008dfb3aeed6",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "SpendingPolicyId",
+            "dataType": "string",
+            "sourceColumn": "SpendingPolicyId",
+            "lineageTag": "74054ce9-5fed-54b8-a08a-884113ac902a",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "AgentId",
+            "dataType": "string",
+            "sourceColumn": "AgentId",
+            "lineageTag": "9f6cf1b1-3c57-5677-b5bf-b234cee2abed",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "AgentBlueprintId",
+            "dataType": "string",
+            "sourceColumn": "AgentBlueprintId",
+            "lineageTag": "28a76648-779e-5331-ba07-06eb36c11d90",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "EnvironmentId",
+            "dataType": "string",
+            "sourceColumn": "EnvironmentId",
+            "lineageTag": "b21483d8-a3e7-5327-a40a-37b91cf8b3dc",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "ResourceId",
+            "dataType": "string",
+            "sourceColumn": "ResourceId",
+            "lineageTag": "169cc3cb-5af3-5938-a3d8-40ab56e24113",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Sessions",
+            "dataType": "double",
+            "sourceColumn": "Sessions",
+            "lineageTag": "e60e82ec-17cb-5786-b81d-9a81d6f2744a",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "TotalCreditsConsumed",
+            "dataType": "double",
+            "sourceColumn": "TotalCreditsConsumed",
+            "lineageTag": "6f69a9bf-60e2-51a2-8f26-bcee6c50de9e",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "BillableCreditsConsumed",
+            "dataType": "double",
+            "sourceColumn": "BillableCreditsConsumed",
+            "lineageTag": "eb926274-5e43-5aea-9d23-9424e7f40829",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "NonBillableCreditsConsumed",
+            "dataType": "double",
+            "sourceColumn": "NonBillableCreditsConsumed",
+            "lineageTag": "39d3fc1e-fce5-5764-973a-f62d1ec884e9",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "OverageCreditsConsumed",
+            "dataType": "double",
+            "sourceColumn": "OverageCreditsConsumed",
+            "lineageTag": "e5357737-dfef-5b85-bd55-348ce4feeae9",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "CostInUSD",
+            "dataType": "double",
+            "sourceColumn": "CostInUSD",
+            "lineageTag": "1ae03ab1-40ac-5e0f-a928-78e9122e3d64",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_session_cost_day",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_session_cost_day\"]}[Data] otherwise #table(type table [#\"PersonId\" = text, #\"PeopleHistoricalId\" = text, #\"MetricDate\" = date, #\"ServiceId\" = text, #\"ServiceName\" = text, #\"SpendingPolicyId\" = text, #\"AgentId\" = text, #\"AgentBlueprintId\" = text, #\"EnvironmentId\" = text, #\"ResourceId\" = text, #\"Sessions\" = number, #\"TotalCreditsConsumed\" = number, #\"BillableCreditsConsumed\" = number, #\"NonBillableCreditsConsumed\" = number, #\"OverageCreditsConsumed\" = number, #\"CostInUSD\" = number], {}),\n    Selected = Table.SelectColumns(Data, {\"PersonId\", \"PeopleHistoricalId\", \"MetricDate\", \"ServiceId\", \"ServiceName\", \"SpendingPolicyId\", \"AgentId\", \"AgentBlueprintId\", \"EnvironmentId\", \"ResourceId\", \"Sessions\", \"TotalCreditsConsumed\", \"BillableCreditsConsumed\", \"NonBillableCreditsConsumed\", \"OverageCreditsConsumed\", \"CostInUSD\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"PersonId\", type text}, {\"PeopleHistoricalId\", type text}, {\"MetricDate\", type date}, {\"ServiceId\", type text}, {\"ServiceName\", type text}, {\"SpendingPolicyId\", type text}, {\"AgentId\", type text}, {\"AgentBlueprintId\", type text}, {\"EnvironmentId\", type text}, {\"ResourceId\", type text}, {\"Sessions\", type number}, {\"TotalCreditsConsumed\", type number}, {\"BillableCreditsConsumed\", type number}, {\"NonBillableCreditsConsumed\", type number}, {\"OverageCreditsConsumed\", type number}, {\"CostInUSD\", type number}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
         "name": "a365_agent_dim",
         "lineageTag": "5143049c-1749-5045-8c6b-b699ff411ab5",
         "columns": [
@@ -1963,7 +2096,7 @@
             "mode": "import",
             "source": {
               "type": "calculated",
-              "expression": "VAR lo = MINX({MIN('a365_m365_person_week'[MetricDate]), MIN('a365_agent_person_day'[MetricDate]), MIN('a365_agent_billed_day'[MetricDate]), MIN('a365_agent_usecase_person_day'[MetricDate]), MIN('a365_cowork_person_day'[MetricDate]), MIN('a365_consumption_person_day'[MetricDate]), MIN('a365_github_person_day'[MetricDate])}, [Value])\nVAR hi = MAXX({MAX('a365_m365_person_week'[MetricDate]), MAX('a365_agent_person_day'[MetricDate]), MAX('a365_agent_billed_day'[MetricDate]), MAX('a365_agent_usecase_person_day'[MetricDate]), MAX('a365_cowork_person_day'[MetricDate]), MAX('a365_consumption_person_day'[MetricDate]), MAX('a365_github_person_day'[MetricDate])}, [Value])\nVAR first = COALESCE(lo, TODAY() - 365)\nVAR last = MAX(COALESCE(hi, TODAY()), first)\nRETURN ADDCOLUMNS(CALENDAR(first, last), \"Week Start\", [Date] - WEEKDAY([Date], 2) + 1,\n    \"Month\", FORMAT([Date], \"yyyy-mm\"), \"Year\", YEAR([Date]))"
+              "expression": "VAR lo = MINX({MIN('a365_m365_person_week'[MetricDate]), MIN('a365_agent_person_day'[MetricDate]), MIN('a365_agent_billed_day'[MetricDate]), MIN('a365_agent_usecase_person_day'[MetricDate]), MIN('a365_cowork_person_day'[MetricDate]), MIN('a365_consumption_person_day'[MetricDate]), MIN('a365_github_person_day'[MetricDate]), MIN('a365_session_cost_day'[MetricDate])}, [Value])\nVAR hi = MAXX({MAX('a365_m365_person_week'[MetricDate]), MAX('a365_agent_person_day'[MetricDate]), MAX('a365_agent_billed_day'[MetricDate]), MAX('a365_agent_usecase_person_day'[MetricDate]), MAX('a365_cowork_person_day'[MetricDate]), MAX('a365_consumption_person_day'[MetricDate]), MAX('a365_github_person_day'[MetricDate]), MAX('a365_session_cost_day'[MetricDate])}, [Value])\nVAR first = COALESCE(lo, TODAY() - 365)\nVAR last = MAX(COALESCE(hi, TODAY()), first)\nRETURN ADDCOLUMNS(CALENDAR(first, last), \"Week Start\", [Date] - WEEKDAY([Date], 2) + 1,\n    \"Month\", FORMAT([Date], \"yyyy-mm\"), \"Year\", YEAR([Date]))"
             }
           }
         ]
@@ -2024,6 +2157,60 @@
             "source": {
               "type": "calculated",
               "expression": "SELECTCOLUMNS({\n    (\"Inactive\", 0, 0, 0),\n    (\"Beginner\", 1, 1, 5),\n    (\"Developing\", 2, 6, 10),\n    (\"Habitual\", 3, 11, 15),\n    (\"Power\", 4, 16, 999)\n}, \"Stage\", [Value1], \"Sort Order\", [Value2], \"Min Days\", [Value3], \"Max Days\", [Value4])"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Spend Cap",
+        "lineageTag": "599e39f9-c2d1-5c34-8d24-a60d5d0d5fd2",
+        "columns": [
+          {
+            "type": "calculatedTableColumn",
+            "name": "Monthly Cap (USD)",
+            "dataType": "int64",
+            "isNameInferred": true,
+            "isDataTypeInferred": true,
+            "sourceColumn": "[Monthly Cap (USD)]",
+            "formatString": "#,0",
+            "lineageTag": "6858dd6f-4088-5b07-945c-4470d8e07bef",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Spend Cap",
+            "mode": "import",
+            "source": {
+              "type": "calculated",
+              "expression": "SELECTCOLUMNS({10, 25, 50, 100, 250, 500, 1000}, \"Monthly Cap (USD)\", [Value])"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Top People",
+        "lineageTag": "ec56fd9e-8b54-5719-a292-82a5b13e84ff",
+        "columns": [
+          {
+            "type": "calculatedTableColumn",
+            "name": "Top %",
+            "dataType": "int64",
+            "isNameInferred": true,
+            "isDataTypeInferred": true,
+            "sourceColumn": "[Top %]",
+            "formatString": "#,0",
+            "lineageTag": "79e88d39-5d55-5cdb-8bc8-d0f143ef74f0",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Top People",
+            "mode": "import",
+            "source": {
+              "type": "calculated",
+              "expression": "SELECTCOLUMNS({10, 25, 50}, \"Top %\", [Value])"
             }
           }
         ]
@@ -2342,6 +2529,90 @@
             "lineageTag": "c6e4aea6-27be-5cd8-9a46-555ada2ce073"
           },
           {
+            "name": "Cowork Output Rate",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = DIVIDE(SUM('a365_cowork_person_day'[Cowork_tasks_with_output]), SUM('a365_cowork_person_day'[Cowork_tasks_completed]))\nVAR people = DISTINCTCOUNTNOBLANK('a365_cowork_person_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "0.0%",
+            "displayFolder": "Cowork",
+            "lineageTag": "565b6b54-2239-52dc-b2b5-63d416a58741"
+          },
+          {
+            "name": "Cowork Scheduled Share",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = DIVIDE(SUM('a365_cowork_person_day'[Cowork_scheduled_tasks]), SUM('a365_cowork_person_day'[Cowork_scheduled_tasks]) + SUM('a365_cowork_person_day'[Cowork_user_initiated_tasks]))\nVAR people = DISTINCTCOUNTNOBLANK('a365_cowork_person_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "0.0%",
+            "displayFolder": "Cowork",
+            "lineageTag": "e367733f-3e6e-509f-b5a1-0c5743a12143"
+          },
+          {
+            "name": "Cowork Plugin Task Share",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = DIVIDE(SUM('a365_cowork_person_day'[Cowork_tasks_with_plugin_usage]), SUM('a365_cowork_person_day'[Cowork_tasks_completed]))\nVAR people = DISTINCTCOUNTNOBLANK('a365_cowork_person_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "0.0%",
+            "displayFolder": "Cowork",
+            "lineageTag": "a9f8d892-601e-550f-b0c4-03e7d8fec601"
+          },
+          {
+            "name": "Cowork Skill Task Share",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = DIVIDE(SUM('a365_cowork_person_day'[Cowork_tasks_with_skill_usage]), SUM('a365_cowork_person_day'[Cowork_tasks_completed]))\nVAR people = DISTINCTCOUNTNOBLANK('a365_cowork_person_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "0.0%",
+            "displayFolder": "Cowork",
+            "lineageTag": "09d234da-2012-5c2f-a72c-2c5660a70559"
+          },
+          {
+            "name": "Session Cost (USD)",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_session_cost_day'[CostInUSD])\nVAR people = DISTINCTCOUNTNOBLANK('a365_session_cost_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0.00",
+            "displayFolder": "Session cost",
+            "lineageTag": "c74794f4-f1bd-512a-b673-f7a4b7c67e44"
+          },
+          {
+            "name": "Session Credits",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_session_cost_day'[TotalCreditsConsumed])\nVAR people = DISTINCTCOUNTNOBLANK('a365_session_cost_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Session cost",
+            "lineageTag": "3bac53d6-8d0d-5523-a6f3-1fd5b99685c7"
+          },
+          {
+            "name": "Billable Credits",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_session_cost_day'[BillableCreditsConsumed])\nVAR people = DISTINCTCOUNTNOBLANK('a365_session_cost_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Session cost",
+            "lineageTag": "abfa951b-ce43-5af7-bab0-f9586e45e942"
+          },
+          {
+            "name": "Included Credits",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_session_cost_day'[NonBillableCreditsConsumed])\nVAR people = DISTINCTCOUNTNOBLANK('a365_session_cost_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Session cost",
+            "lineageTag": "c79496b3-0363-5ca2-a142-1fe8def84374"
+          },
+          {
+            "name": "Overage Credits",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_session_cost_day'[OverageCreditsConsumed])\nVAR people = DISTINCTCOUNTNOBLANK('a365_session_cost_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Session cost",
+            "lineageTag": "e84a473b-caf9-5b16-a808-f2aa18520bef"
+          },
+          {
+            "name": "Costed Sessions",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_session_cost_day'[Sessions])\nVAR people = DISTINCTCOUNTNOBLANK('a365_session_cost_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Session cost",
+            "lineageTag": "3a6a55fa-f6a6-533f-8ad0-a4e523a919c1"
+          },
+          {
+            "name": "Costed Session Users",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = DISTINCTCOUNTNOBLANK('a365_session_cost_day'[PersonId])\nVAR people = DISTINCTCOUNTNOBLANK('a365_session_cost_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Session cost",
+            "lineageTag": "7b6c2719-adc9-58d1-9302-2b14349c2f1e"
+          },
+          {
+            "name": "Costed Agents",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = DISTINCTCOUNTNOBLANK('a365_session_cost_day'[AgentId])\nVAR people = DISTINCTCOUNTNOBLANK('a365_session_cost_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Session cost",
+            "lineageTag": "89adf0ee-3ab2-5859-b93d-519ac9c9405b"
+          },
+          {
             "name": "Copilot Usage Rate",
             "expression": "DIVIDE([Copilot Active Users], [Copilot Enabled Users])",
             "formatString": "0.0%",
@@ -2420,6 +2691,20 @@
             "lineageTag": "99586622-cc7c-509a-851a-be69dbf9fdfc"
           },
           {
+            "name": "Included Credit Share",
+            "expression": "DIVIDE([Included Credits], [Session Credits])",
+            "formatString": "0.0%",
+            "displayFolder": "Session cost",
+            "lineageTag": "946942d4-cb96-5b42-adb5-f88906c515f1"
+          },
+          {
+            "name": "Cost per Costed Session",
+            "expression": "DIVIDE([Session Cost (USD)], [Costed Sessions])",
+            "formatString": "#,0.000",
+            "displayFolder": "Session cost",
+            "lineageTag": "2ba45648-509c-5c24-9790-a26481d72302"
+          },
+          {
             "name": "Copilot Stage Users (Context)",
             "expression": "VAR lo = MIN('Adoption Stage'[Min Days])\nVAR hi = MAX('Adoption Stage'[Max Days])\nVAR people = ADDCOLUMNS(VALUES('a365_m365_person_week'[PersonId]),\n    \"@days\", CALCULATE(SUM('a365_m365_person_week'[Total_Copilot_active_days])),\n    \"@enabled\", CALCULATE(SUM('a365_m365_person_week'[Total_Copilot_enabled_days])))\nRETURN COUNTROWS(FILTER(people, [@enabled] > 0 && [@days] >= lo && [@days] <= hi))",
             "formatString": "#,0",
@@ -2440,6 +2725,110 @@
             "formatString": "0.0%",
             "displayFolder": "Copilot",
             "lineageTag": "b4b78768-912f-5c0a-8d1d-00fe91740afe"
+          },
+          {
+            "name": "AI Cost (USD)",
+            "expression": "VAR credits = COALESCE([Credits Cost (USD)], [Session Cost (USD)])\nVAR github = [GitHub Copilot Cost]\nRETURN IF(ISBLANK(credits) && ISBLANK(github), BLANK(), credits + github)",
+            "formatString": "#,0.00",
+            "displayFolder": "Combined",
+            "description": "Copilot credits from Consumption Insights (or the session-level export) plus GitHub Copilot cost from its own export. The two never overlap.",
+            "lineageTag": "9393f416-f4da-5ee6-aec0-87c8e0cd5d29"
+          },
+          {
+            "name": "AI Users",
+            "expression": "VAR everyone = DISTINCT(UNION(\n    SELECTCOLUMNS(CALCULATETABLE(VALUES('a365_m365_person_week'[PersonId]), 'a365_m365_person_week'[Total_Copilot_active_days] > 0), \"@p\", 'a365_m365_person_week'[PersonId]),\n    SELECTCOLUMNS(CALCULATETABLE(VALUES('a365_agent_person_day'[PersonId])), \"@p\", 'a365_agent_person_day'[PersonId]),\n    SELECTCOLUMNS(CALCULATETABLE(VALUES('a365_cowork_person_day'[PersonId]), 'a365_cowork_person_day'[Is_active_in_Microsoft_365_Copilot_Cowork] > 0), \"@p\", 'a365_cowork_person_day'[PersonId]),\n    SELECTCOLUMNS(CALCULATETABLE(VALUES('a365_consumption_person_day'[PersonId]), 'a365_consumption_person_day'[Total_Copilot_Credits_used] > 0), \"@p\", 'a365_consumption_person_day'[PersonId]),\n    SELECTCOLUMNS(CALCULATETABLE(VALUES('a365_github_person_day'[PersonId])), \"@p\", 'a365_github_person_day'[PersonId])))\nVAR v = COUNTROWS(FILTER(everyone, NOT ISBLANK([@p])))\nVAR n = [Min Group Size Value]\nRETURN IF(n > 0 && v > 0 && v < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Combined",
+            "description": "Distinct people active in Microsoft 365 Copilot, agents or Cowork, using credits, or in the GitHub Copilot export.",
+            "lineageTag": "f1c8a2e5-0f5b-5873-ad1c-1b6de11a8405"
+          },
+          {
+            "name": "Credits Data Through",
+            "expression": "CALCULATE(MAX('a365_consumption_person_day'[MetricDate]), NOT ISBLANK('a365_consumption_person_day'[Cost_in_USD]))",
+            "formatString": "d mmm yyyy",
+            "displayFolder": "Data quality",
+            "description": "The latest day with Consumption Insights cost in the selection. The exports run about three days behind.",
+            "lineageTag": "9fe17614-ebce-5786-b3e7-ce8842cd87ab"
+          },
+          {
+            "name": "Daily Credit Cost Run Rate",
+            "expression": "VAR last = [Credits Data Through]\nVAR n = [Min Group Size Value]\nVAR people = CALCULATE(DISTINCTCOUNTNOBLANK('a365_consumption_person_day'[PersonId]), KEEPFILTERS('Calendar'[Date] >= last - 6 && 'Calendar'[Date] <= last))\nVAR days = CALCULATE(DISTINCTCOUNT('a365_consumption_person_day'[MetricDate]), KEEPFILTERS('Calendar'[Date] >= last - 6 && 'Calendar'[Date] <= last))\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), DIVIDE(CALCULATE([Credits Cost (USD)], KEEPFILTERS('Calendar'[Date] >= last - 6 && 'Calendar'[Date] <= last)), days))",
+            "formatString": "#,0.00",
+            "displayFolder": "Run rate",
+            "description": "Average daily Consumption Insights cost over the last seven days with data.",
+            "lineageTag": "0484ec2e-42a3-5f09-8609-71c656a430f8"
+          },
+          {
+            "name": "Projected Month Credit Cost",
+            "expression": "VAR last = [Credits Data Through]\nVAR monthStart = EOMONTH(last, -1) + 1\nVAR remaining = INT(EOMONTH(last, 0) - last)\nVAR mtd = CALCULATE([Credits Cost (USD)], REMOVEFILTERS('Calendar'), 'Calendar'[Date] >= monthStart, 'Calendar'[Date] <= last)\nRETURN IF(ISBLANK(last) || ISBLANK(mtd), BLANK(), mtd + [Daily Credit Cost Run Rate] * remaining)",
+            "formatString": "#,0.00",
+            "displayFolder": "Run rate",
+            "description": "Month-to-date cost plus the daily run rate for the month's remaining days, from the latest day with data.",
+            "lineageTag": "3e438a96-e48a-5f79-a15a-4359e20bdd11"
+          },
+          {
+            "name": "Credit Cost Change (7 Days)",
+            "expression": "VAR last = [Credits Data Through]\nVAR thisWeek = DIVIDE(CALCULATE([Credits Cost (USD)], KEEPFILTERS('Calendar'[Date] >= last - 6 && 'Calendar'[Date] <= last)), CALCULATE(COUNTROWS(FILTER(VALUES('Calendar'[Date]), NOT ISBLANK([Credits Cost (USD)]))), KEEPFILTERS('Calendar'[Date] >= last - 6 && 'Calendar'[Date] <= last)))\nVAR lastWeek = DIVIDE(CALCULATE([Credits Cost (USD)], KEEPFILTERS('Calendar'[Date] >= last - 13 && 'Calendar'[Date] <= last - 7)), CALCULATE(COUNTROWS(FILTER(VALUES('Calendar'[Date]), NOT ISBLANK([Credits Cost (USD)]))), KEEPFILTERS('Calendar'[Date] >= last - 13 && 'Calendar'[Date] <= last - 7)))\nRETURN IF(ISBLANK(thisWeek) || ISBLANK(lastWeek), BLANK(), DIVIDE(thisWeek - lastWeek, lastWeek))",
+            "formatString": "0.0%",
+            "displayFolder": "Run rate",
+            "description": "Average daily cost over the last seven days against the seven before, counting only days with data. Blank until both weeks have data.",
+            "lineageTag": "d1ec4679-1a31-51d0-8bba-4558a51f1f23"
+          },
+          {
+            "name": "Cost Above Cap",
+            "expression": "VAR cap = SELECTEDVALUE('Spend Cap'[Monthly Cap (USD)])\nVAR monthly = FILTER(ADDCOLUMNS(SUMMARIZE('a365_consumption_person_day', 'a365_consumption_person_day'[PersonId], 'Calendar'[Month]),\n    \"@c\", CALCULATE(SUM('a365_consumption_person_day'[Cost_in_USD]))), NOT ISBLANK('a365_consumption_person_day'[PersonId]))\nVAR over = FILTER(monthly, NOT ISBLANK(cap) && [@c] > cap)\nVAR people = COUNTROWS(DISTINCT(SELECTCOLUMNS(over, \"@p\", 'a365_consumption_person_day'[PersonId])))\nVAR n = [Min Group Size Value]\nVAR v = IF(NOT ISBLANK(cap), SUMX(monthly, MAX(0, [@c] - cap)))\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0.00",
+            "displayFolder": "Spend cap",
+            "description": "Consumption Insights cost above a monthly per-person cap (Spend Cap), in the months loaded. What a cap would have saved, before any change in behaviour.",
+            "lineageTag": "64ab391c-89a3-5d9a-8338-f2ba31df5738"
+          },
+          {
+            "name": "People Above Cap",
+            "expression": "VAR cap = SELECTEDVALUE('Spend Cap'[Monthly Cap (USD)])\nVAR monthly = FILTER(ADDCOLUMNS(SUMMARIZE('a365_consumption_person_day', 'a365_consumption_person_day'[PersonId], 'Calendar'[Month]),\n    \"@c\", CALCULATE(SUM('a365_consumption_person_day'[Cost_in_USD]))), NOT ISBLANK('a365_consumption_person_day'[PersonId]))\nVAR over = FILTER(monthly, NOT ISBLANK(cap) && [@c] > cap)\nVAR people = COUNTROWS(DISTINCT(SELECTCOLUMNS(over, \"@p\", 'a365_consumption_person_day'[PersonId])))\nVAR n = [Min Group Size Value]\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), IF(NOT ISBLANK(cap), people))",
+            "formatString": "#,0",
+            "displayFolder": "Spend cap",
+            "description": "People whose monthly Consumption Insights cost passes the cap in at least one month loaded.",
+            "lineageTag": "832bd9f7-1d39-5b47-9c78-ab57f15c5a53"
+          },
+          {
+            "name": "Cost Above Cap Share",
+            "expression": "DIVIDE([Cost Above Cap], [Credits Cost (USD)])",
+            "formatString": "0.0%",
+            "displayFolder": "Spend cap",
+            "description": "Cost above the cap as a share of all Consumption Insights cost.",
+            "lineageTag": "fb16c70b-6a13-56b2-a968-936a2bf573c5"
+          },
+          {
+            "name": "Top People Share of Credit Cost",
+            "expression": "VAR pct = SELECTEDVALUE('Top People'[Top %], 10) / 100\nVAR people = FILTER(ADDCOLUMNS(VALUES('a365_consumption_person_day'[PersonId]), \"@v\", CALCULATE(SUM('a365_consumption_person_day'[Cost_in_USD]))),\n    NOT ISBLANK('a365_consumption_person_day'[PersonId]) && [@v] > 0)\nVAR total = SUMX(people, [@v])\nVAR k = MAX(1, ROUNDUP(COUNTROWS(people) * pct, 0))\nVAR n = [Min Group Size Value]\nRETURN IF(ISBLANK(total) || (n > 0 && k < n), BLANK(), DIVIDE(SUMX(TOPN(k, people, [@v], DESC), [@v]), total))",
+            "formatString": "0.0%",
+            "displayFolder": "Concentration",
+            "description": "The share of Consumption Insights cost from the top Top % of people by cost.",
+            "lineageTag": "698ab7db-d2da-5783-9929-3b13fdf47335"
+          },
+          {
+            "name": "Top People Share of Copilot Actions",
+            "expression": "VAR pct = SELECTEDVALUE('Top People'[Top %], 10) / 100\nVAR people = FILTER(ADDCOLUMNS(VALUES('a365_m365_person_week'[PersonId]), \"@v\", CALCULATE(SUM('a365_m365_person_week'[Total_Copilot_actions_taken]))),\n    NOT ISBLANK('a365_m365_person_week'[PersonId]) && [@v] > 0)\nVAR total = SUMX(people, [@v])\nVAR k = MAX(1, ROUNDUP(COUNTROWS(people) * pct, 0))\nVAR n = [Min Group Size Value]\nRETURN IF(ISBLANK(total) || (n > 0 && k < n), BLANK(), DIVIDE(SUMX(TOPN(k, people, [@v], DESC), [@v]), total))",
+            "formatString": "0.0%",
+            "displayFolder": "Concentration",
+            "description": "The share of Microsoft 365 Copilot actions from the top Top % of people by actions.",
+            "lineageTag": "4e958711-bd43-5a9b-8299-d4b9d2a78543"
+          },
+          {
+            "name": "Top People Share of Agent Sessions",
+            "expression": "VAR pct = SELECTEDVALUE('Top People'[Top %], 10) / 100\nVAR people = FILTER(ADDCOLUMNS(VALUES('a365_agent_person_day'[PersonId]), \"@v\", CALCULATE(SUM('a365_agent_person_day'[Conversational_agent_sessions]))),\n    NOT ISBLANK('a365_agent_person_day'[PersonId]) && [@v] > 0)\nVAR total = SUMX(people, [@v])\nVAR k = MAX(1, ROUNDUP(COUNTROWS(people) * pct, 0))\nVAR n = [Min Group Size Value]\nRETURN IF(ISBLANK(total) || (n > 0 && k < n), BLANK(), DIVIDE(SUMX(TOPN(k, people, [@v], DESC), [@v]), total))",
+            "formatString": "0.0%",
+            "displayFolder": "Concentration",
+            "description": "The share of agent sessions from the top Top % of people by sessions.",
+            "lineageTag": "b5bc4897-bdf4-576b-9c13-3a5ed8ff13b8"
+          },
+          {
+            "name": "Top People Share of Cowork Tasks",
+            "expression": "VAR pct = SELECTEDVALUE('Top People'[Top %], 10) / 100\nVAR people = FILTER(ADDCOLUMNS(VALUES('a365_cowork_person_day'[PersonId]), \"@v\", CALCULATE(SUM('a365_cowork_person_day'[Cowork_tasks_completed]))),\n    NOT ISBLANK('a365_cowork_person_day'[PersonId]) && [@v] > 0)\nVAR total = SUMX(people, [@v])\nVAR k = MAX(1, ROUNDUP(COUNTROWS(people) * pct, 0))\nVAR n = [Min Group Size Value]\nRETURN IF(ISBLANK(total) || (n > 0 && k < n), BLANK(), DIVIDE(SUMX(TOPN(k, people, [@v], DESC), [@v]), total))",
+            "formatString": "0.0%",
+            "displayFolder": "Concentration",
+            "description": "The share of completed Cowork tasks from the top Top % of people by tasks.",
+            "lineageTag": "5ddf29d4-4a62-5e4d-972d-9f4576349422"
           },
           {
             "name": "People Linked to Org Data",
@@ -2702,6 +3091,34 @@
         "fromColumn": "MetricDate",
         "toTable": "Calendar",
         "toColumn": "Date"
+      },
+      {
+        "name": "33404c1c-9ff7-525b-a1ea-34510fc3be24",
+        "fromTable": "a365_session_cost_day",
+        "fromColumn": "PersonId",
+        "toTable": "a365_person_map",
+        "toColumn": "PersonId"
+      },
+      {
+        "name": "818c06f1-8a76-5ec7-85b1-a92209375937",
+        "fromTable": "a365_session_cost_day",
+        "fromColumn": "MetricDate",
+        "toTable": "Calendar",
+        "toColumn": "Date"
+      },
+      {
+        "name": "6880eccb-6057-55e4-a8e4-c926c9f1bcf5",
+        "fromTable": "a365_session_cost_day",
+        "fromColumn": "AgentId",
+        "toTable": "a365_agent_dim",
+        "toColumn": "AgentId"
+      },
+      {
+        "name": "3ecf31bf-e51b-5b61-9510-54e900f401ba",
+        "fromTable": "a365_session_cost_day",
+        "fromColumn": "SpendingPolicyId",
+        "toTable": "a365_spending_policy_dim",
+        "toColumn": "SpendingPolicyId"
       },
       {
         "name": "35407b11-d9af-50bc-a91e-5a0bec4388da",

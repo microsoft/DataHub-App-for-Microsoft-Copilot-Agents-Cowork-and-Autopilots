@@ -49,7 +49,8 @@ def build(output, frame):
     plan = reconcile_kinds(column_plan(output, frame.columns if frame is not None else [], identified),
                            existing_kinds(output))
     if frame is None:
-        schema = T.StructType([T.StructField(p['name'], SPARK_TYPES[p['kind']], True) for p in plan])
+        cols = [(c['name'], c['kind']) for c in spec['columns']] if 'aggregate' in spec else [(p['name'], p['kind']) for p in plan]
+        schema = T.StructType([T.StructField(n, SPARK_TYPES[k], True) for n, k in cols])
         return plan, spark.createDataFrame([], schema)
     infer = [p for p in plan if p['kind'] == 'infer']
     if infer:
@@ -63,7 +64,16 @@ def build(output, frame):
     columns = [(F.expr(SQL[p['kind']](p['source'])) if p['source'] else F.lit(None))
                .cast(SPARK_TYPES[p['kind']]).alias(p['name']) for p in plan]
     required = [spec['keys'][0]] + (['MetricDate'] if spec['kind'] == 'fact' else [])
-    return plan, frame.select(*columns).dropna(subset=required).dropDuplicates(spec['keys'])
+    df = frame.select(*columns).dropna(subset=required)
+    if 'aggregate' not in spec:
+        return plan, df.dropDuplicates(spec['keys'])
+    # Session-level rows: roll up to the output's keys before writing.
+    agg, keys = spec['aggregate'], spec['keys']
+    counts, sums = agg.get('count', {}), agg.get('sum', [])
+    names = [c['name'] for c in spec['columns']]
+    exprs = [F.sum(n).alias(n) if n in sums else F.countDistinct(counts[n]).cast('double').alias(n) if n in counts
+             else F.max(n).alias(n) for n in names if n not in keys]
+    return plan, df.groupBy(*keys).agg(*exprs).select(*names)
 
 
 def write(output, df, fresh):

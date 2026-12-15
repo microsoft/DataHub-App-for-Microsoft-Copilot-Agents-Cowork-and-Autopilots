@@ -1,0 +1,25 @@
+// Figures only the A365 exports support: combined cost and reach, the credit
+// run rate, concentration, Cowork behaviour and session-level cost. Every
+// person-level measure blanks itself below the model's minimum group size.
+EVALUATE
+ROW (
+    "AI Cost", [AI Cost (USD)],
+    "Credits Cost", [Credits Cost (USD)],
+    "GitHub Copilot Cost", [GitHub Copilot Cost],
+    "AI Users", [AI Users],
+    "Run Rate", [Daily Credit Cost Run Rate],
+    "Projected Month", [Projected Month Credit Cost],
+    "Change 7 Days", [Credit Cost Change (7 Days)],
+    "Data Through", [Credits Data Through],
+    "Top Cost Share", [Top People Share of Credit Cost],
+    "Top Actions Share", [Top People Share of Copilot Actions],
+    "Cowork Output Rate", [Cowork Output Rate],
+    "Cowork Scheduled Share", [Cowork Scheduled Share],
+    "Cowork Plugin Share", [Cowork Plugin Task Share],
+    "Cowork Skill Share", [Cowork Skill Task Share],
+    "Cowork Tasks per User", [Cowork Tasks per User],
+    "Session Cost", [Session Cost (USD)],
+    "Included Share", [Included Credit Share],
+    "Overage Credits", [Overage Credits],
+    "Costed Agents", [Costed Agents]
+)

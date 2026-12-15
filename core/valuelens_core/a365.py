@@ -35,6 +35,10 @@ EXPORTS = {
         ('a365_raw_github_activity', 'GitHubCopilotDailyExportData_GitHubCopilotActivity'),
         ('a365_raw_github_people', 'GitHubCopilotDailyExportData_HR'),
     ]},
+    # One row per person, session and day: millions of rows. The notebook rolls them up (a365_session_cost_day).
+    'sessions': {'label': 'Consumption Insights (session level)', 'required': False, 'tables': [
+        ('a365_raw_sessions', 'PersonSessionCreditsMetrics'),
+    ]},
 }
 
 PEOPLE_TABLES = ['a365_raw_agent_people', 'a365_raw_cowork_people', 'a365_raw_credits_people', 'a365_raw_github_people']
@@ -57,7 +61,8 @@ def _col(name, kind, *aliases):
 _PERSON = [_col('PersonId', 'text', 'EntraId', 'EntraObjectId'), _col('PeopleHistoricalId', 'text')]
 
 # Declared columns always exist in the output (null when the export lacks them), so the model can
-# rely on them. Other columns pass through: numeric when every value is, otherwise text.
+# rely on them. Other columns pass through, numeric when every value is, otherwise text; outputs with an
+# 'aggregate' spec keep only their declared columns, rolled up to their keys.
 OUTPUTS = {
     'a365_m365_person_week': {
         'source': 'a365_raw_m365_person', 'kind': 'fact', 'keys': ['PersonId', 'MetricDate'],
@@ -100,6 +105,20 @@ OUTPUTS = {
                     _col('Code_completions_accepted', 'number'), _col('User_initiated_chat_requests', 'number'),
                     _col('Agent_adoption', 'number'), _col('Total_GitHub_AI_Credits_used', 'number'),
                     _col('Cost', 'number'), _col('AI_adoption_phase', 'text')]},
+    # The session-level export rolled up to person, day, service, policy, agent, environment and resource.
+    # AgentEntraId is the Agent 365 AgentId. Non-billable credits are included in a licence or plan.
+    'a365_session_cost_day': {
+        'source': 'a365_raw_sessions', 'kind': 'fact',
+        'keys': ['PersonId', 'MetricDate', 'ServiceId', 'SpendingPolicyId', 'AgentId', 'EnvironmentId', 'ResourceId'],
+        'aggregate': {'count': {'Sessions': 'SessionId'},
+                      'sum': ['TotalCreditsConsumed', 'BillableCreditsConsumed', 'NonBillableCreditsConsumed',
+                              'OverageCreditsConsumed', 'CostInUSD']},
+        'columns': [*_PERSON, _col('MetricDate', 'date'), _col('ServiceId', 'text'), _col('ServiceName', 'text'),
+                    _col('SpendingPolicyId', 'text'), _col('AgentId', 'text', 'AgentEntraId'),
+                    _col('AgentBlueprintId', 'text'), _col('EnvironmentId', 'text'), _col('ResourceId', 'text'),
+                    _col('Sessions', 'number'), _col('TotalCreditsConsumed', 'number'),
+                    _col('BillableCreditsConsumed', 'number'), _col('NonBillableCreditsConsumed', 'number'),
+                    _col('OverageCreditsConsumed', 'number'), _col('CostInUSD', 'number', 'Cost_in_USD')]},
     'a365_agent_dim': {
         'source': 'a365_raw_agent_meta', 'kind': 'dim', 'keys': ['AgentId'],
         'columns': [_col('AgentId', 'text'), _col('AgentName', 'text', 'Name'), _col('CreatorType', 'text'),
@@ -141,22 +160,32 @@ def raw_tables(exports=None):
             if exports is None or key in exports for raw, connector in spec['tables']]
 
 
+def plan_columns(output):
+    """The declared columns a plan reads: an aggregated output reads each counted column's source instead."""
+    spec = OUTPUTS[output]
+    counts = spec.get('aggregate', {}).get('count', {})
+    return [c for c in spec['columns'] if c['name'] not in counts] + [_col(src, 'text') for src in counts.values()]
+
+
 def column_plan(output, raw_columns, identified=False):
     """How to build an output table from its raw table's columns.
 
     Returns a list of {name, source, kind}; source is None when the raw table lacks a declared
-    column, and kind 'infer' means numeric when every value casts, otherwise text.
+    column, and kind 'infer' means numeric when every value casts, otherwise text. Aggregated
+    outputs keep only their declared columns.
     """
     spec = OUTPUTS[output]
     by_norm = {}
     for raw in raw_columns:
         by_norm.setdefault(norm(raw), raw)
     used, plan = set(), []
-    for col in spec['columns']:
+    for col in plan_columns(output):
         source = next((by_norm[norm(a)] for a in [col['name'], *col['aliases']] if norm(a) in by_norm), None)
         if source is not None:
             used.add(source)
         plan.append({'name': col['name'], 'source': source, 'kind': col['kind']})
+    if 'aggregate' in spec:
+        return plan
     names = {p['name'].lower() for p in plan}
     for raw in raw_columns:
         if raw in used or (not identified and norm(raw) in IDENTITY_COLUMNS):
@@ -235,13 +264,44 @@ def apply_plan(output, plan, rows):
         resolved.append(dict(p, kind=kind))
     convert = {'text': _text, 'number': to_number, 'date': to_date}
     out = {}
+    records = []
     for row in rows:
         record = {p['name']: convert[p['kind']](row.get(p['source'])) if p['source'] else None for p in resolved}
         key = tuple(record[k] for k in spec['keys'])
         if record[spec['keys'][0]] is None or (spec['kind'] == 'fact' and record['MetricDate'] is None):
             continue
         out[key] = record
+        records.append(record)
+    if 'aggregate' in spec:
+        return resolved, aggregate_rows(output, records)
     return resolved, list(out.values())
+
+
+def aggregate_rows(output, records):
+    """Roll typed rows up to the output's keys: sums, distinct counts, and the largest value of other columns."""
+    spec = OUTPUTS[output]
+    agg = spec['aggregate']
+    counts, sums, keys = agg.get('count', {}), set(agg.get('sum', [])), spec['keys']
+    names = [c['name'] for c in spec['columns']]
+    groups = {}
+    for r in records:
+        g = groups.setdefault(tuple(r.get(k) for k in keys),
+                              ({n: r.get(n) if n in keys else None for n in names}, {n: set() for n in counts}))
+        row, seen = g
+        for n in names:
+            v = r.get(n)
+            if n in keys or n in counts or v is None:
+                continue
+            row[n] = (row[n] or 0.0) + v if n in sums else (v if row[n] is None or v > row[n] else row[n])
+        for n, src in counts.items():
+            if r.get(src) is not None:
+                seen[n].add(r[src])
+    result = []
+    for row, seen in groups.values():
+        for n, values in seen.items():
+            row[n] = float(len(values))
+        result.append(row)
+    return result
 
 
 def merge_history(existing, snapshot, date_column='MetricDate'):

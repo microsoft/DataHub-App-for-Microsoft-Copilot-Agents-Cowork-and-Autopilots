@@ -152,7 +152,7 @@ export async function planA365Core(ctx) {
   if (config.dataSources.a365Core !== 'api') return;
   validateA365CoreTarget(config);
   const a = config.a365;
-  ui.note('A365 Core reads the Agent 365 Business Analytics exports from Viva Insights. An Insights Analyst creates each export query in Viva Insights (with Auto-refresh on) and copies its partition and query IDs from Analysis results.');
+  ui.note('A365 Core reads the Agent 365 Business Analytics exports from Viva Insights. An Insights Analyst creates each export query in Viva Insights with Group by Daily, a rolling Time period (MTD or QTD) and Auto-refresh on, then copies its partition and query IDs from Connect data.');
   ui.note(`Guide: ${DATAFLOW_GUIDE}`);
   const skip = () => {
     config.dataSources.a365Core = 'skip';

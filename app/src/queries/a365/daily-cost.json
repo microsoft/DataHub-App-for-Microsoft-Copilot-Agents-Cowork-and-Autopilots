@@ -1,0 +1,26 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+  "width": "container",
+  "height": "container",
+  "mark": { "type": "bar" },
+  "transform": [
+    { "calculate": "toDate(datum['Date'])", "as": "Day Date" },
+    { "calculate": "time(datum['Day Date'])", "as": "Day Order" },
+    { "calculate": "timeFormat(datum['Day Date'], '%-d %b')", "as": "Day" }
+  ],
+  "encoding": {
+    "x": {
+      "field": "Day",
+      "type": "ordinal",
+      "title": null,
+      "sort": { "field": "Day Order", "op": "min", "order": "ascending" },
+      "axis": { "labelAngle": 0, "labelOverlap": "greedy" }
+    },
+    "y": { "field": "Cost", "type": "quantitative", "title": "Cost (USD)" },
+    "tooltip": [
+      { "field": "Day Date", "type": "temporal", "title": "Day", "format": "%d %b %Y" },
+      { "field": "Cost", "type": "quantitative", "title": "Cost (USD)", "format": "$,.0f" },
+      { "field": "Users", "type": "quantitative", "title": "People", "format": ",.0f" }
+    ]
+  }
+}

@@ -71,9 +71,11 @@ describe("question-led navigation", () => {
 
     it("integrates exports into the narrative instead of adding a competing A365 chapter", () => {
         const result = availableChapters(available("a365"), "microsoft");
-        expect(result.map(chapter => chapter.id)).toEqual(["executive", "adoption", "value", "governance"]);
+        expect(result.map(chapter => chapter.id)).toEqual(["executive", "adoption", "consumption", "value", "efficiency", "governance"]);
         expect(chapterFor("a365", "a365-value")?.id).toBe("value");
         expect(chapterFor("a365", "a365-sources")?.id).toBe("governance");
+        expect(chapterFor("a365", "a365-session-cost")?.id).toBe("consumption");
+        expect(chapterFor("a365", "a365-spend-cap")?.id).toBe("efficiency");
     });
 
     it("shows a real setup path without exposing unconnected process or outcome metrics", () => {

@@ -48,6 +48,18 @@ Insights and Agent 365 billing. The Copilot Studio ingest stays optional and off
 data, it replaces A365 for the Studio pages. Model, cost centre, plan and allowance aren't in the GitHub
 export, so those show blank or Not available.
 
+**A365 exports version: session-level cost and new insights.** An optional **Consumption Insights
+(session level)** export adds cost and credits per session, service and agent; the notebook rolls it up
+by day into `a365_session_cost_day`. The A365 Core model adds combined AI cost (credits plus GitHub
+Copilot) and reach, a credit run rate and month projection, a 7-day cost change, a monthly spending-cap
+what-if, concentration (the top 10, 25 or 50% of people), Cowork behaviour and session cost. The app's
+A365 stages show them: Highlights, Concentration, Cowork, Run rate, Session cost and Spending caps. Set
+each export to Group by **Daily**, a rolling time period and Auto-refresh.
+
+**Fix: large A365 exports no longer fail the refresh.** Optional exports were buffered whole to check
+they could be read, which ran out of memory on a multi-million-row export. The Dataflow now checks only
+the first row, then streams the rest.
+
 **Old GitHub ingest kept apart.** `Ingest_GitHub` and `Ingest_GitHub_API` moved from
 `fabric/notebooks/credit-consumption/` to their own folder, `fabric/Legacy GitHub Ingest/`. They are no
 longer listed with the default data sources. They work as before; the installer never used them. If you
