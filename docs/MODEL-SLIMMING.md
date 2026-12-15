@@ -251,10 +251,12 @@ python scripts/Update-Model-Slimming.py            # ValueLens: slim the fact ta
 python scripts/Update-Template-Dax.py              # ValueLens: Calendar and usage measures
 python scripts/Update-Model-Refresh-Fixes.py       # Agent Evaluator and Consumption Central
 python scripts/Update-Reconciliation-Text.py       # Consumption Central: reconciliation page text
+python scripts/Update-Studio-Labels.py             # Consumption Central and DataHub: Studio labels
 python scripts/Update-Model-Slimming.py --check    # each --check exits 1 if a template is stale
 python scripts/Update-Template-Dax.py --check
 python scripts/Update-Model-Refresh-Fixes.py --check
 python scripts/Update-Reconciliation-Text.py --check
+python scripts/Update-Studio-Labels.py --check
 python scripts/Update-Glossary-Sort-Order.py --check
 python -m pytest tests                             # includes the model and oracle tests
 ```

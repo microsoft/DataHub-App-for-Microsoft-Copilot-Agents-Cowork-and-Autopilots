@@ -80,7 +80,7 @@ interface StudioStageProps {
 /**
  * The report's two Copilot Studio pages as one stage. Tenant totals follow
  * the period; the per-agent and per-user tables are a month-to-date snapshot
- * (a PPAC export, or the licensing API flow's rollup), as the report's own note says.
+ * (a PPAC export, or the Copilot Studio credits flow's rollup), as the report's own note says.
  */
 export function StudioStage({ options, rates }: StudioStageProps) {
     const { theme } = useThemeContext();

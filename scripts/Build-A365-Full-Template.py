@@ -243,9 +243,9 @@ MEASURES = {
     (AUDIT_TABLE, 'Observed Sessions per User per Week'): (WEEKS, COMPLETE_WEEKS),
     (AUDIT_TABLE, 'Observed Unlicensed Sessions per User per Week'): (WEEKS, COMPLETE_WEEKS),
     ('Settings', 'Studio Snapshot Note'): (
-        'from a PPAC export or, where your install collects it, the Power Platform licensing API.',
-        'from A365 Consumption Insights or, where your install adds the Copilot Studio ingest, a PPAC export '
-        'or the Power Platform licensing API.'),
+        'from the Copilot Studio credits flow or a PPAC export.',
+        'from A365 Consumption Insights or, where your install adds the Copilot Studio ingest, the Copilot '
+        'Studio credits flow or a PPAC export.'),
     ('GitHub Usage', 'GHCP Cost Headline'): GHCP_HEADLINE,
 }
 # (table, calculated column) -> (old text, new text). The A365 GitHub export has no model, so a blank model

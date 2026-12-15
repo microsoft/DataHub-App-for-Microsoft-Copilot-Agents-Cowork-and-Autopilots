@@ -53,6 +53,26 @@ export, so those show blank or Not available.
 longer listed with the default data sources. They work as before; the installer never used them. If you
 run them from a copy you imported earlier, nothing changes.
 
+## 2026-12-15 — DataHub App installer 0.7.10
+
+**What changed since 0.7.9:** clearer Copilot Studio text in Consumption Central and the
+DataHub report.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.10/install.ps1 | iex`,
+or open installer 0.7.10, and choose **Update**.
+
+**Fixed:** the Studio note no longer mentions the retired licensing API, or asks you to turn on
+a credits flow that's already on. It now says agent detail comes from the Copilot Studio credits
+flow or a PPAC export, and that user detail needs a PPAC user export, because the usage reports
+API has no per-user data. The note is shorter, so it fits Consumption Central's banner.
+
+**Fixed:** Studio labels. On Consumption Central's Studio: Optimisation page, the "Agents by
+recommended action" axis says Agents, not Users. On Studio: Cost, the by-agent table is titled
+"Agents in user snapshot - estimated value", so it no longer shares a title with the by-user
+table. On the DataHub report's Policies · Studio page, the card that counts environments with an
+entitlement is labelled "With entitlement", not "Environments".
+
 ## 2026-12-14 — DataHub App installer 0.7.9
 
 **What changed since 0.7.8:** fixes found testing 0.7.8 in a new workspace.
