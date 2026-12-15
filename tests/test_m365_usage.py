@@ -342,3 +342,32 @@ def test_generated_notebook_matches_source_and_compiles():
     for cell in notebook["cells"]:
         if cell["cell_type"] == "code":
             compile("".join(cell["source"]), "<notebook>", "exec")
+
+
+def test_sample_seeder_matches_ingester_contract():
+    import importlib.util
+    from datetime import date
+    from pathlib import Path
+    from valuelens_core import m365_usage
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("m365_seed", root / "fabric" / "Add M365 Usage" / "seed_sample_data.py")
+    seed = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(seed)
+    assert (seed.STREAMS, seed.EVENT_FIELDS, seed.COUNT_FIELDS, seed.ROLLUP_KEYS) == (
+        m365_usage.STREAMS, m365_usage.EVENT_FIELDS, m365_usage.COUNT_FIELDS, m365_usage.ROLLUP_KEYS)
+
+    users = seed.read_users(seed.USERS)
+    tables = seed.build(users, date(2026, 3, 31), days=60, copilot_days=45)
+    assert set(tables) == set(seed.OURS)
+    rollup = tables["m365_usage_rollup"]
+    assert set(rollup["Operation"]) <= set(m365_usage.OPERATIONS) - set(AI_OPERATIONS)
+    assert not rollup.duplicated(list(m365_usage.ROLLUP_KEYS)).any()
+    assert rollup["CreationDate"].min() == "2026-01-31T00:00:00.000Z"
+    assert rollup["CreationDate"].max() == "2026-03-31T00:00:00.000Z"
+    assert rollup["UserId"].nunique() > len(users) * 0.9
+    for name, op in zip(("ai_app_interactions", "connected_ai_app_interactions"), AI_OPERATIONS):
+        assert len(tables[name]) and set(tables[name]["Operation"]) == {op}
+    status = tables["m365_usage_source_status"].to_dict("records")
+    assert m365_usage.coverage_days(status) == 60
+    assert {row["CopilotCoverageDays"] for row in status} == {45}
+    assert tables["m365_usage_rollup"].equals(seed.build(users, date(2026, 3, 31), days=60)["m365_usage_rollup"])
