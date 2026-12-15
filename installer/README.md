@@ -427,6 +427,7 @@ connected to its semantic models, so nobody has to open Power BI Desktop:
 | `Consumption Central` | `Analytics Hub Consumption Model` | Credit consumption is on |
 | `Agent Evaluator` | `Analytics Hub Agent Evaluator Model` | Agent Evaluator is on, with an environment |
 | `M365 Usage Analytics` | `Analytics Hub M365 Usage Model` | M365 Usage Analytics is on (Fabric only) |
+| `Agent Monitor` | `Agent Monitor Model` | [Agent Monitor](#agent-monitor-fabric-only) is on (Fabric only) |
 
 Pages for sources you skip stay empty rather than failing. To leave the reports out, choose
 **Semantic model and the DataHub App** or **Semantic model only** for Power BI. An install
@@ -1173,6 +1174,29 @@ export doesn't have, so with only the export (on Azure, for now) they stay blank
 
 On Azure the installer adds `resourceGraph` to the jobs' modules and passes the management group
 and what to read (`argManagementGroup`, `argAgents`, `argFoundry`). Demo mode leaves it out.
+
+## Agent Monitor (Fabric only)
+
+Optional and off by default. On **Data sources** set **Agent Monitor (Fabric only)** to **On**, or
+use `--data agentMonitor=api`. With models and reports selected, the installer publishes the
+`Agent Monitor` report and `Agent Monitor Model` from
+[`fabric/Add Agent Monitor/`](../fabric/Add%20Agent%20Monitor/), a copy of the MIT-licensed
+[Agent Monitor](https://github.com/ai-datalab/Agent-Monitor). The model reads only the Lakehouse
+(the `arg_*`, `defender_*` and `copilot_org_data` tables), and the pipeline refreshes it last.
+
+It needs:
+
+- [Agent configuration and Foundry](#agent-configuration-and-foundry) on, with agents, and its
+  roles (Reader on the management group; Global Reader, Power Platform Administrator or AI
+  Administrator). The installer stops with a message if it's off.
+- For the Shadow AI pages, [Defender](#defender-shadow-ai-and-agent-risk) on (Defender for Endpoint
+  P2 or Defender XDR).
+- The Fabric target, without org-scoped access.
+
+Empty on DataHub App data: knowledge source names, SharePoint agents, the Shadow AI device
+drill-down, the Shadow AI pages without Defender, and *last used* dates. Owner names show for
+owners in `copilot_org_data`. Some notes in the report still mention Dataverse: they describe the
+original source.
 
 ## Agent Evaluator
 

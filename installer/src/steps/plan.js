@@ -15,13 +15,14 @@ import { preflightChecks, reportPreflight } from '../prereqs.js';
 import { c } from '../ui.js';
 import { CURRENCIES, DEFAULT_CURRENCY, describeReporting, parseRate } from '../currency.js';
 import { estimateShort, FEED_DAYS } from '../estimate.js';
-import { A365_CORE_MODEL_NAME, A365_DATAFLOW_NAME, A365_FULL_MODEL_NAME, AGENT_EVALUATOR_MODEL_NAME, CONSUMPTION_MODEL_NAME, DATAHUB_MODEL_NAME, M365_USAGE_MODEL_NAME, DATA_AGENT_NAME, flowIdentity, MODEL_NAME, secretMode } from '../config.js';
+import { A365_CORE_MODEL_NAME, A365_DATAFLOW_NAME, A365_FULL_MODEL_NAME, AGENT_EVALUATOR_MODEL_NAME, CONSUMPTION_MODEL_NAME, DATAHUB_MODEL_NAME, AGENT_MONITOR_MODEL_NAME, M365_USAGE_MODEL_NAME, DATA_AGENT_NAME, flowIdentity, MODEL_NAME, secretMode } from '../config.js';
 import { MIN_NODE, nodeVersionOk } from './app.js';
 import { agentEvaluatorModelWanted, fabricReadRoleReview, planAgentEvaluator } from './agent-evaluator.js';
 import { AZURE_AI_ROLES, consumptionModelWanted, COWORK_DATAFLOW_NAME, planConsumption, planCowork, planCoworkGroups } from './consumption.js';
 import { m365UsageModelWanted, validateM365UsageTarget } from './m365-usage.js';
 import { a365CoreModelWanted, a365FullModelWanted, planA365Core, validateA365CoreTarget } from './a365-core.js';
 import { dataHubModelWanted } from './datahub.js';
+import { agentMonitorModelWanted, validateAgentMonitorTarget } from './agent-monitor.js';
 import { FLOW_NAMES, flowsSkipped, flowsWanted, planFlows } from './flows.js';
 import { adminPack, canWriteSecrets, checkExistingApp, MAX_SECRET_DAYS, NOTEBOOK_SECRET_DAYS, notebookSecretDays, reportAppCheck, ResumeLater, writeAdminPack } from './identity.js';
 import { planResourceGraph, resourceGraphGrants, resourceGraphKinds, resourceGraphOn, scopeName } from './resource-graph.js';
@@ -594,6 +595,7 @@ export async function plan(ctx, pre, section) {
     config.modules = modulesFromSources(config.dataSources);
     validateM365UsageTarget(config);
     validateA365CoreTarget(config);
+    validateAgentMonitorTarget(config);
     if (config.modules.a365Core) await planA365Core(ctx);
     config.modules = modulesFromSources(config.dataSources);
     if (config.modules.m365Usage) {
@@ -1172,6 +1174,7 @@ export async function reserveNames(ctx) {
   if (a365CoreModelWanted(ctx) && !config.a365.model.id) config.a365.model.name = model(config.a365.model, A365_CORE_MODEL_NAME);
   if (a365FullModelWanted(ctx) && !config.a365.fullModel.id) config.a365.fullModel.name = model(config.a365.fullModel, A365_FULL_MODEL_NAME);
   if (dataHubModelWanted(ctx) && !config.dataHub.model.id) config.dataHub.model.name = model(config.dataHub.model, DATAHUB_MODEL_NAME);
+  if (agentMonitorModelWanted(ctx) && !config.agentMonitor.model.id) config.agentMonitor.model.name = model(config.agentMonitor.model, AGENT_MONITOR_MODEL_NAME);
   for (const w of reportsWanted(ctx)) {
     if (!w.model.report?.id) w.model.report = { ...w.model.report, name: pick(`Report:${modelKey(config, w.model)}`, reportItems, startFrom(w.model.report?.name, w.name), reportNames) };
   }
@@ -1320,6 +1323,7 @@ export function planReview(ctx, pre) {
     if (a365CoreModelWanted(ctx)) creates.push(modelItem(config.a365.model));
     if (a365FullModelWanted(ctx)) creates.push(modelItem(config.a365.fullModel));
     if (dataHubModelWanted(ctx)) creates.push(modelItem(config.dataHub.model));
+    if (agentMonitorModelWanted(ctx)) creates.push(modelItem(config.agentMonitor.model));
     creates.push({
       kind: 'Connection',
       name: sm.connectionName ?? (f.workspaceId ? connectionName(f.workspaceId) : 'Analytics Hub SQL connection'),
@@ -1487,6 +1491,7 @@ export async function confirmPlan(ctx, pre) {
     if (a365FullModelWanted(ctx)) ui.info(`A365 board:  ${config.a365.fullModel.name} ${config.a365.fullModel.id ? '' : c.dim('(new, preview)')}`.trimEnd());
     if (dataHubModelWanted(ctx)) ui.info(`DataHub App: ${config.dataHub.model.name} ${config.dataHub.model.id ? '' : c.dim('(new)')}`.trimEnd());
     else if (rlsOn(config) && config.target !== 'azure' && reportsWanted(ctx).length) ui.info(`DataHub App: ${c.dim('not deployed with org-scoped access yet')}`);
+    if (agentMonitorModelWanted(ctx)) ui.info(`Agent Monitor: ${config.agentMonitor.model.name} ${config.agentMonitor.model.id ? '' : c.dim('(new)')}`.trimEnd());
     const reports = reportsWanted(ctx).map((w) => `${w.model.report?.name ?? w.name} ${w.model.report?.id ? '' : c.dim('(new)')}`.trimEnd());
     if (reports.length) ui.info(`Reports:     ${reports.join(', ')}`);
     if (dataAgentWanted(ctx)) ui.info(`Ask:         ${config.dataAgent.name} ${config.dataAgent.id ? '' : c.dim('(new data agent)')}`.trimEnd());

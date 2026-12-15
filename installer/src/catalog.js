@@ -50,7 +50,7 @@ export const needsManagementFeed = (config) => config.target !== 'azure' && (rea
  */
 export const graphHistoryOn = (config) => readsFeed(auditSource(config)) && config.audit?.graphHistory === true;
 
-/** @typedef {'core' | 'orgData' | 'm365Activity' | 'm365Usage' | 'a365Core' | 'agent365' | 'productFeedback' | 'consumption' | 'agentEvaluator' | 'defender'} ModuleId */
+/** @typedef {'core' | 'orgData' | 'm365Activity' | 'm365Usage' | 'a365Core' | 'agent365' | 'productFeedback' | 'consumption' | 'agentEvaluator' | 'defender' | 'agentMonitor'} ModuleId */
 
 /**
  * @typedef {object} ModuleInfo
@@ -166,6 +166,16 @@ export const MODULES = {
     azure: { supported: true, graphRoles: ['ThreatHunting.Read.All', 'CloudApp-Discovery.Read.All'] },
     pipelineParameter: 'EnableDefender',
   },
+  agentMonitor: {
+    id: 'agentMonitor',
+    label: 'Agent Monitor',
+    description: 'From the Azure Resource Graph tables, and Defender\'s when on. Shows agent inventory, risk, connectors and Foundry in a separate Fabric report (Agent Monitor). Needs Agent configuration and Foundry.',
+    required: false,
+    defaultOn: false,
+    permissions: [],
+    azure: { supported: false, graphRoles: [] },
+    pipelineParameter: null,
+  },
 };
 
 /** Modules that change the ValueLens semantic model. The others have their own model or none. */
@@ -175,7 +185,7 @@ export const MODEL_MODULES = /** @type {const} */ (['core', 'orgData', 'm365Acti
 export const ESSENTIAL_MODULES = /** @type {const} */ (['core', 'orgData']);
 
 /** Modules the Data sources screen can switch on, in order. */
-export const OPTIONAL_MODULES = /** @type {const} */ (['m365Activity', 'm365Usage', 'a365Core', 'agent365', 'productFeedback', 'consumption', 'agentEvaluator', 'defender']);
+export const OPTIONAL_MODULES = /** @type {const} */ (['m365Activity', 'm365Usage', 'a365Core', 'agent365', 'productFeedback', 'consumption', 'agentEvaluator', 'defender', 'agentMonitor']);
 
 /** @typedef {'auditIngester' | 'licensedUsers' | 'processor' | 'dataCheck' | 'orgData' | 'm365Activity' | 'm365Usage' | 'a365Core' | 'agent365Registry' | 'agent365Lander' | 'productFeedback' | 'refreshModel' | 'azureAi' | 'studioConsumption' | 'vivaConsumption' | 'agentTranscripts' | 'uploadRouter' | 'workdayLander' | 'loadStatus' | 'defender' | 'resourceGraph' | 'accessScope'} NotebookKey */
 
@@ -459,7 +469,7 @@ export const NOTEBOOKS = [
   },
 ];
 
-/** @typedef {{ orgData: boolean, m365Activity: boolean, m365Usage?: boolean, a365Core?: boolean, agent365: boolean, productFeedback: boolean, consumption: boolean, agentEvaluator: boolean, defender?: boolean }} ModuleChoice */
+/** @typedef {{ orgData: boolean, m365Activity: boolean, m365Usage?: boolean, a365Core?: boolean, agent365: boolean, productFeedback: boolean, consumption: boolean, agentEvaluator: boolean, defender?: boolean, agentMonitor?: boolean }} ModuleChoice */
 
 /** @returns {ModuleChoice} */
 export function defaultModules() {
@@ -473,6 +483,7 @@ export function defaultModules() {
     consumption: MODULES.consumption.defaultOn,
     agentEvaluator: MODULES.agentEvaluator.defaultOn,
     defender: MODULES.defender.defaultOn,
+    agentMonitor: MODULES.agentMonitor.defaultOn,
   };
 }
 
@@ -482,7 +493,7 @@ export function defaultModules() {
  * @returns {ModuleChoice}
  */
 export function normaliseModules(choice) {
-  return { ...defaultModules(), ...(choice ?? {}), orgData: true, m365Usage: choice?.m365Usage === true, a365Core: choice?.a365Core === true };
+  return { ...defaultModules(), ...(choice ?? {}), orgData: true, m365Usage: choice?.m365Usage === true, a365Core: choice?.a365Core === true, agentMonitor: choice?.agentMonitor === true };
 }
 
 /**
@@ -510,6 +521,7 @@ export function enabledModules(modules) {
   if (modules.consumption) out.push('consumption');
   if (modules.agentEvaluator) out.push('agentEvaluator');
   if (modules.defender) out.push('defender');
+  if (modules.agentMonitor) out.push('agentMonitor');
   return out;
 }
 

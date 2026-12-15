@@ -20,6 +20,15 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+**Added:** optional Agent Monitor add-on (Fabric only, off by default). It publishes the
+MIT-licensed [Agent Monitor](https://github.com/ai-datalab/Agent-Monitor) report, reading the
+Lakehouse's Resource Graph and Defender tables. It needs Agent configuration and Foundry on.
+See [Agent Monitor](installer/README.md#agent-monitor-fabric-only).
+
+**Added:** `arg_agent_detail` gets agent id, schema name, created date, region, flow and
+connector-operation counts, GitHub Copilot and CLI flags, knowledge by type, connector operations
+and MCP connectors. `LastUsedAt` is added but blank. Azure: migration `V014`.
+
 ## 2026-12-15 — DataHub App installer 0.7.10
 
 **What changed since 0.7.9:** clearer Copilot Studio text in Consumption Central and the

@@ -8,12 +8,13 @@
  *   f/app/                   the app, already built, with only the tools that deploy it
  * `f` stands in for the repo root, which keeps paths short when unpacked under the user's profile.
  */
-import { posix } from 'node:path';
+import { readdirSync, statSync } from 'node:fs';
+import { join, posix } from 'node:path';
 import { NOTEBOOKS, NOTEBOOKS_DIR } from '../src/catalog.js';
 import { APP_DIR, DEFAULT_SOURCE_DIR, PIPELINE_TEMPLATE } from '../src/sources.js';
 import { PREBUILT_STATIC } from '../src/steps/app.js';
 import { askFiles, loadAsk } from '../src/transform/data-agent.js';
-import { A365_CORE_MODEL, A365_CORE_TEMPLATE, A365_FULL_TEMPLATE, AGENT_EVALUATOR_TEMPLATE, CONSUMPTION_TEMPLATE, DATAHUB_TEMPLATE, M365_USAGE_TEMPLATE, MODEL_TEMPLATE } from '../src/transform/model.js';
+import { A365_CORE_MODEL, A365_CORE_TEMPLATE, A365_FULL_TEMPLATE, AGENT_EVALUATOR_TEMPLATE, AGENT_MONITOR_MODEL, AGENT_MONITOR_REPORT, CONSUMPTION_TEMPLATE, DATAHUB_TEMPLATE, M365_USAGE_TEMPLATE, MODEL_TEMPLATE } from '../src/transform/model.js';
 
 export const EXE_NAME = 'AnalyticsHubInstaller.exe';
 /** The source folder (the repo root) inside the payload. */
@@ -39,6 +40,16 @@ export { MIRROR_REGISTRY, PUBLIC_REGISTRY, publicRegistry } from './registry.js'
 const slash = (p) => p.replaceAll('\\', '/');
 
 /**
+ * A PBIR report folder's definition files, relative to the source folder.
+ * @param {string} dir
+ */
+function reportFolderFiles(dir) {
+  return ['definition', 'StaticResources'].flatMap((top) => /** @type {string[]} */ (readdirSync(join(DEFAULT_SOURCE_DIR, dir, top), { recursive: true }))
+    .filter((name) => statSync(join(DEFAULT_SOURCE_DIR, dir, top, name)).isFile())
+    .map((name) => posix.join(dir, top, slash(name))));
+}
+
+/**
  * The files under the source folder that `loadSources` reads, relative to it.
  * @returns {string[]}
  */
@@ -54,6 +65,8 @@ export function sourceFiles() {
     A365_CORE_TEMPLATE,
     A365_FULL_TEMPLATE,
     DATAHUB_TEMPLATE,
+    AGENT_MONITOR_MODEL,
+    ...reportFolderFiles(AGENT_MONITOR_REPORT),
     ...askFiles(/** @type {import('../src/transform/data-agent.js').Ask} */ (loadAsk(DEFAULT_SOURCE_DIR)).catalogue),
   ].map(slash);
 }

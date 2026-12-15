@@ -134,6 +134,7 @@ export const scaleProfile = (scale) => (scale === 'large' || scale === 'standard
  * @property {string} [a365CoreModelId]  A365 Core: refreshes this model after its processor.
  * @property {string} [a365FullModelId]  A365 Core: refreshes the main DataHub App dashboard's model on the A365 tables, after the Core model.
  * @property {string} [dataHubModelId]  Refreshes the DataHub PowerBI report's model once both lanes have finished.
+ * @property {string} [agentMonitorModelId]  Agent Monitor: refreshes its model last, after the DataHub PowerBI model.
  */
 
 export const REFRESH_ACTIVITY = 'Refresh_Semantic_Model';
@@ -147,6 +148,8 @@ export const M365_USAGE_WRAPPER = 'Conditionally_Run_M365_Usage';
 export const M365_USAGE_REFRESH_ACTIVITY = 'Refresh_M365_Usage_Model';
 /** Refreshes the DataHub PowerBI report's model after the ValueLens model and the rest of lane 2. */
 export const DATAHUB_REFRESH_ACTIVITY = 'Refresh_DataHub_Model';
+/** Refreshes the optional Agent Monitor model last, after the DataHub PowerBI model when that's there. */
+export const AGENT_MONITOR_REFRESH_ACTIVITY = 'Refresh_Agent_Monitor_Model';
 
 /** Days of transcripts each scheduled run re-reads. Merge keeps the overlap from duplicating. */
 export const TRANSCRIPT_LOOKBACK_DAYS = 14;
@@ -518,15 +521,40 @@ function agentEvaluatorRefreshActivity(activities, settings) {
  * @param {PipelineSettings} settings
  */
 function dataHubRefreshActivity(activities, settings) {
-  const has = (/** @type {string} */ name) => activities.some((a) => a.name === name);
-  const dependsOn = [{ activity: has(REFRESH_ACTIVITY) ? REFRESH_ACTIVITY : 'Run_Audit_Log_Processor', dependencyConditions: ['Completed'] }];
-  const last = [...LANE_ORDER].reverse().find(has);
-  if (last) dependsOn.push({ activity: last, dependencyConditions: OWN_CONDITIONS.has(last) ? ['Completed', 'Skipped'] : ['Completed'] });
   return refreshStep(settings, {
     name: DATAHUB_REFRESH_ACTIVITY,
     description: 'Refreshes the DataHub PowerBI report model once the ValueLens model and the other loads have finished.',
     modelId: /** @type {string} */ (settings.dataHubModelId),
-    dependsOn,
+    dependsOn: afterLanes(activities),
+    writeMode: 'merge',
+  });
+}
+
+/**
+ * Waits for the ValueLens model and the last lane 2 step.
+ * @param {any[]} activities
+ */
+function afterLanes(activities) {
+  const has = (/** @type {string} */ name) => activities.some((a) => a.name === name);
+  const dependsOn = [{ activity: has(REFRESH_ACTIVITY) ? REFRESH_ACTIVITY : 'Run_Audit_Log_Processor', dependencyConditions: ['Completed'] }];
+  const last = [...LANE_ORDER].reverse().find(has);
+  if (last) dependsOn.push({ activity: last, dependencyConditions: OWN_CONDITIONS.has(last) ? ['Completed', 'Skipped'] : ['Completed'] });
+  return dependsOn;
+}
+
+/**
+ * Refreshes the Agent Monitor model after the DataHub PowerBI model, or after the lanes when that
+ * isn't deployed, so no two models refresh at once on the SQL endpoint.
+ * @param {any[]} activities
+ * @param {PipelineSettings} settings
+ */
+function agentMonitorRefreshActivity(activities, settings) {
+  const dataHub = activities.some((a) => a.name === DATAHUB_REFRESH_ACTIVITY);
+  return refreshStep(settings, {
+    name: AGENT_MONITOR_REFRESH_ACTIVITY,
+    description: 'Refreshes the Agent Monitor model once the other models and loads have finished.',
+    modelId: /** @type {string} */ (settings.agentMonitorModelId),
+    dependsOn: dataHub ? [{ activity: DATAHUB_REFRESH_ACTIVITY, dependencyConditions: ['Completed'] }] : afterLanes(activities),
     writeMode: 'merge',
   });
 }
@@ -822,6 +850,7 @@ export function buildPipeline(template, settings) {
   }
   chainLanes(filled.properties.activities);
   if (settings.dataHubModelId) filled.properties.activities.push(dataHubRefreshActivity(filled.properties.activities, settings));
+  if (settings.agentMonitorModelId) filled.properties.activities.push(agentMonitorRefreshActivity(filled.properties.activities, settings));
   const status = !!settings.notebookIds.loadStatus;
   if (status) filled.properties.activities.push(statusActivity(filled.properties.activities, settings));
   applySessionTag(filled.properties.activities);
@@ -838,6 +867,7 @@ export function buildPipeline(template, settings) {
     `${a365 ? `A365 Core (preview) runs in lane 2 after org data: ${settings.a365CoreDataflowId ? 'it refreshes the Viva Insights exports Dataflow, ' : ''}builds the A365 tables${settings.a365CoreModelId ? ', then refreshes its model' : ''}${settings.a365FullModelId ? ' and the A365 dashboard model' : ''}. The installer's first load sets ${SKIP_A365_PARAMETER}=true only when the Dataflow isn't signed in yet. ` : ''}` +
     `${status ? `${STATUS_ACTIVITY} runs last: it writes each load's outcome to dbo.load_log${settings.semanticModelId ? ", refreshes the model's Load Log table" : ''} and fails the run if any load failed. ` : ''}` +
     `${settings.dataHubModelId ? 'The DataHub PowerBI model refreshes once the semantic model and lane 2 have finished. ' : ''}` +
+    `${settings.agentMonitorModelId ? 'The Agent Monitor model refreshes last. ' : ''}` +
     `Each load retries up to 3 times, ${RETRY_INTERVAL_SECONDS / 60} minutes apart. ` +
     'Scheduled runs use the parameter defaults (incremental audit load, merge into the curated table). ' +
     'The first run overrides them with AuditMode=backfill and ProcessorWriteMode=overwrite. ' +
