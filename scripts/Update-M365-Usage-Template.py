@@ -130,7 +130,9 @@ RETURN CALCULATE(MAX('M365CopilotSessions'[CreationDate]), VALUE('M365CopilotSes
             selector = name in ("RS Window", "RS Window Days", "RS Focus", "DR Selected Window",
                                 "BS Selected Signal", "BS Chart Title", "BS Table Title")
             if guarded and not selector and "// DataHub coverage guard" not in text:
-                text = "// DataHub coverage guard\nIF([M365 Coverage Ready], (\n" + text + "\n), BLANK())"
+                # The Overview banner explains why the page is empty instead of showing a blank card.
+                fallback = "[M365 Coverage Status]" if name == "RS Gate Message" else "BLANK()"
+                text = "// DataHub coverage guard\nIF([M365 Coverage Ready], (\n" + text + "\n), " + fallback + ")"
                 measure["description"] = "Exploratory signal; unavailable without fresh completed source coverage. Review with business context before acting."
             measure["expression"] = text
         for column in table.get("columns", []):

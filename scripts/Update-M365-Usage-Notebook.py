@@ -34,7 +34,8 @@ if not 1 <= int(BACKFILL_DAYS) <= 180 or not 1 <= int(TIME_BUDGET_MIN) <= 300:
     raise ValueError("History must be 1-180 days and the collection budget 1-300 minutes.")
 if not notebookutils.runtime.context.get('defaultLakehouseId'):
     raise ValueError("Attach the DataHub App lakehouse as the notebook's default lakehouse.")
-if 'dbo' not in [r[0] for r in spark.sql('SHOW SCHEMAS').collect()]:
+# Fabric lists schemas as `workspace.lakehouse.schema`.
+if 'dbo' not in [r[0].split('.')[-1].strip('`') for r in spark.sql('SHOW SCHEMAS').collect()]:
     raise ValueError("M365 Usage Analytics requires a schema-enabled lakehouse with dbo.")
 
 root = Path('/lakehouse/default/Files/_m365_usage')
@@ -181,7 +182,8 @@ def build_notebook():
     return {
         "nbformat": 4, "nbformat_minor": 5,
         "metadata": {"kernel_info": {"name": "synapse_pyspark"},
-                     "kernelspec": {"display_name": "Synapse PySpark", "language": "Python", "name": "synapse_pyspark"}},
+                     "kernelspec": {"display_name": "Synapse PySpark", "language": "Python", "name": "synapse_pyspark"},
+                     "language_info": {"name": "python"}},
         "cells": [
             cell("markdown", "# DataHub App: M365 Usage Analytics\n\nOptional Fabric-only metadata collection. "
                  "Requires unified audit logging and ActivityFeed.Read. New subscriptions can take 12 hours. "

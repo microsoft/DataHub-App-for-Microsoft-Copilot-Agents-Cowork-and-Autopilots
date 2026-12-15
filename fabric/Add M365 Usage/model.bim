@@ -1505,7 +1505,7 @@
           },
           {
             "name": "Overall M365 Raw Score LL V2",
-            "expression": "\n([Teams Activity Sum V2] * 0.2) +\n([Outlook Activity V2] * 0.2) +\n([Excel Activity Count V2] * 0.20) +\n([Word Activity Count v2] * 0.20)  +\n([PowerPoint Activity Count V2] * 0.20) ",
+            "expression": "\n([Teams Activity Sum V2] * 0.2) +\n([Outlook Activity Sum V2] * 0.2) +\n([Excel Activity Count V2] * 0.20) +\n([Word Activity Count v2] * 0.20)  +\n([PowerPoint Activity Count V2] * 0.20) ",
             "lineageTag": "9310b5d0-640f-4941-b2b2-8b77218a0665",
             "annotations": [
               {
@@ -2924,7 +2924,7 @@
           },
           {
             "name": "CE App Activity %",
-            "expression": "\n  VAR UserActivity = [App Actions Dynamic]\n  VAR MaxActivity = CALCULATE(MAX([App Actions Dynamic]), ALLSELECTED(M365Usage[UserId]))\n  RETURN DIVIDE(UserActivity, MaxActivity, 0)",
+            "expression": "\n  VAR UserActivity = [App Actions Dynamic]\n  VAR MaxActivity = MAXX(ALLSELECTED(M365Usage[UserId]), [App Actions Dynamic])\n  RETURN DIVIDE(UserActivity, MaxActivity, 0)",
             "lineageTag": "06976495-3e58-45e7-97b5-be970d0e228b"
           }
         ],

@@ -338,6 +338,7 @@ def test_generated_notebook_matches_source_and_compiles():
     spec.loader.exec_module(generator)
     notebook = json.loads(generator.NOTEBOOK.read_text(encoding="utf-8"))
     assert notebook == generator.build_notebook()
+    assert notebook["metadata"]["language_info"]["name"] == "python", "Fabric won't run a notebook without it"
     for cell in notebook["cells"]:
         if cell["cell_type"] == "code":
             compile("".join(cell["source"]), "<notebook>", "exec")
