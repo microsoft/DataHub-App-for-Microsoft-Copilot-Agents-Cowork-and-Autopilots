@@ -1,12 +1,12 @@
 Agent Monitor
 
 This folder contains the semantic model and report from Agent Monitor
-(https://github.com/ai-datalab/Agent-Monitor), commit e0871cee1964aafc920b0968d9317f47625c46b9,
+(https://github.com/ai-datalab/Agent-Monitor), commit 4140ba3019494f4a301ce39b72789d05888dc680,
 used under the MIT licence added in ai-datalab/Agent-Monitor#21.
 
-model.bim was converted from the pbip-cloud TMDL without changes. The report folder is unchanged,
-apart from the CY24SU10 base theme, which is copied from this repository's M365 Usage template.
-The installer rewrites the model's data sources at install time.
+model.bim was converted from the pbip-cloud TMDL without changes. The report is the full design
+from template/Agent-Monitor.pbit, without its four usage pages; five usage cards and three table
+columns are repointed or removed. The installer rewrites the model's data sources at install time.
 
 MIT License
 

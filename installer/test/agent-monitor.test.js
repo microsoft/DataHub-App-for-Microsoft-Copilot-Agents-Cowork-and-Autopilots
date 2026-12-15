@@ -83,7 +83,7 @@ test('the Agent Monitor report folder loads as a PBIR definition', () => {
   const paths = parts.map((p) => p.path);
   assert.ok(paths.includes('definition/report.json'));
   assert.ok(paths.some((p) => p.startsWith('definition/pages/')));
-  assert.ok(paths.includes('StaticResources/SharedResources/BaseThemes/CY24SU10.json'), 'the base theme the report names');
+  assert.ok(paths.includes('StaticResources/SharedResources/BaseThemes/Fluent2-CY26SU03.json'), 'the base theme the report names');
   assert.ok(paths.every((p) => !p.includes('\\')));
   const def = reportDefinition(parts, 'model-am');
   assert.ok(def.parts.some((p) => p.path === 'definition.pbir'));

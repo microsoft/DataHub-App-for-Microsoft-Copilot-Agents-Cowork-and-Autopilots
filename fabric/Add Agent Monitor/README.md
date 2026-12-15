@@ -11,8 +11,8 @@ Use the installer: turn on **Agent configuration and Foundry** (Azure Resource G
 
 | Item | Purpose |
 |---|---|
-| `model.bim` | The `pbip-cloud` semantic model. The installer fixes `SourceMode` to the Lakehouse, drops the Dataverse, Resource Graph and Defender live paths, and reads users from `copilot_org_data`. |
-| `Agent Monitor.Report/` | The PBIR report, unchanged. The `CY24SU10` base theme is copied from the M365 Usage template. |
+| `model.bim` | The `pbip-cloud` semantic model. The installer fixes `SourceMode` to the Lakehouse, drops the Dataverse, Resource Graph and Defender live paths, and builds users from Resource Graph owners, with names from `copilot_org_data`. |
+| `Agent Monitor.Report/` | The full report design from `template/Agent-Monitor.pbit`, without its four usage pages (Usage & popularity, Copilot interactions, Adoption & activity, Agent analytics). Five usage cards now show owners, agent flows and SharePoint sites, and the usage columns are dropped from three tables. |
 
 ### Blank on DataHub App data
 
@@ -22,5 +22,5 @@ Use the installer: turn on **Agent configuration and Foundry** (Azure Resource G
 - **Shadow AI** pages need the Defender source.
 - **Last used**: Resource Graph's agent resources don't carry it, so no agent is judged unused.
 
-Source: [ai-datalab/Agent-Monitor](https://github.com/ai-datalab/Agent-Monitor) at `e0871ce`, under
+Source: [ai-datalab/Agent-Monitor](https://github.com/ai-datalab/Agent-Monitor) at `4140ba3`, under
 the MIT licence. See [NOTICE](NOTICE).
