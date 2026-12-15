@@ -158,7 +158,7 @@ test('next steps: the Global Reader hand-off shows until the role is recorded as
   t.config.app.servicePrincipalId = undefined;
   assert.match(String(nextSteps(t.config, USER)[0].message), /\$\(az ad sp show --id app-1 --query id -o tsv\)/);
 
-  /** @type {any} */ (t.config.resourceGraph) = { ...t.config.resourceGraph, roleAssigned: true };
+  /** @type {any} */ (t.config.resourceGraph) = { ...t.config.resourceGraph, roleAssigned: 'Global Reader' };
   assert.deepEqual(nextSteps(t.config, USER), []);
 
   /** @type {any} */ (t.config.resourceGraph) = { ...t.config.resourceGraph, roleAssigned: undefined, agents: false };

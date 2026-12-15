@@ -74,6 +74,7 @@ def test_inactivity_and_readiness_cannot_treat_missing_coverage_as_zero(package)
     for name in ("DR Active Copilot Users", "DR Copilot Prompts"):
         assert "M365CopilotSessions[CreationDate] <= MaxSessionDate" in measures[name]
     assert "Unmatched M365 Audit Identities" in measures["M365 Coverage Status"]
+    assert measures["RS Gate Message"].endswith("), [M365 Coverage Status])")
     assert 'if [hasLicense] = null then "Unknown"' in generator.expression(tables["M365 ActiveDaysSummary"]["partitions"][0]["source"]["expression"])
     people = generator.expression(tables["EntraUsers"]["partitions"][0]["source"]["expression"])
     assert "CopilotSkus" not in people and "Json.Document" not in people
@@ -81,6 +82,24 @@ def test_inactivity_and_readiness_cannot_treat_missing_coverage_as_zero(package)
     accessors = {e["name"]: generator.expression(e["expression"]) for e in root["model"]["expressions"]}
     assert "DemoteHeaders" not in accessors["FabricTable"]
     assert 'if not Complete then error' in accessors["M365Table"]
+
+
+def test_aggregations_take_columns_not_measures(package):
+    # The service flags MAX([Measure]) as a refresh warning, which the refresh notebook fails on.
+    _, root = package
+    bad = [m["name"] for t in root["model"]["tables"] for m in t.get("measures", [])
+           if re.search(r"\b(MAX|MIN|SUM|AVERAGE|COUNT)\(\s*\[[^\]]+\]\s*\)", generator.expression(m["expression"]))]
+    assert bad == []
+
+
+def test_tier_label_measures_are_not_used_in_arithmetic(package):
+    _, root = package
+    measures = {m["name"]: generator.expression(m["expression"])
+                for t in root["model"]["tables"] for m in t.get("measures", [])}
+    labels = [name for name, text in measures.items() if '"Top 10%"' in text]
+    bad = [name for name, text in measures.items() for label in labels
+           if re.search(r"\[" + re.escape(label) + r"\]\s*[*+/-]", text)]
+    assert labels and bad == []
 
 
 def portable_sql(sql):

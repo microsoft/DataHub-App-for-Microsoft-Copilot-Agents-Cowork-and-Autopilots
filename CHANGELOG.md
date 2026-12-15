@@ -20,6 +20,26 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+## 2026-12-14 — DataHub App installer 0.7.9
+
+**What changed since 0.7.8:** fixes found testing 0.7.8 in a new workspace.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.7.9/install.ps1 | iex`,
+or open installer 0.7.9, and choose **Update**.
+
+**Fixed:** M365 Usage Analytics loads on a new install. Its notebook now tells Fabric it's Python,
+and it finds the `dbo` schema, which Fabric lists as `workspace.lakehouse.dbo`. Before, the
+pipeline's M365 usage step always failed.
+
+**Fixed:** the M365 Usage Analytics model refresh no longer fails. `CE App Activity %` used `MAX`
+on a measure, which Power BI flags as a refresh warning. `Overall M365 Raw Score LL V2` now sums
+Outlook activity, not its tier label. Until there's enough M365 coverage, the Overview banner says so,
+instead of showing "0".
+
+**Fixed:** the installer no longer asks you to request Global Reader for the data collector app
+after it has assigned the role itself.
+
 ## 2026-12-14 — DataHub App installer 0.7.8
 
 **What changed since 0.7.7:** report fixes found in testing, and the Copilot Studio credits flow
