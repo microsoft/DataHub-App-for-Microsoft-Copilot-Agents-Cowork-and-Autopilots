@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { a365UsageOn, NOTEBOOKS, NOTEBOOKS_DIR, SETUP_DIR } from './catalog.js';
 import { loadAsk } from './transform/data-agent.js';
-import { A365_APP_TEMPLATE, A365_CORE_MODEL, A365_FULL_TEMPLATE, AGENT_EVALUATOR_TEMPLATE, CONSUMPTION_TEMPLATE, DATAHUB_TEMPLATE, M365_USAGE_TEMPLATE, MODEL_TEMPLATE } from './transform/model.js';
+import { A365_APP_TEMPLATE, A365_CORE_MODEL, A365_FULL_TEMPLATE, AGENT_EVALUATOR_TEMPLATE, AGENT_MONITOR_MODEL, AGENT_MONITOR_REPORT, CONSUMPTION_TEMPLATE, DATAHUB_TEMPLATE, M365_USAGE_TEMPLATE, MODEL_TEMPLATE } from './transform/model.js';
 
 /** The source folder: the repo root when the installer runs from a checkout, `f` in the exe. */
 export const DEFAULT_SOURCE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -26,6 +26,8 @@ export const APP_DIR = 'app';
  * @property {string} [a365FullModelFile] The main DataHub App template on the A365 Core tables (preview).
  * @property {string} [a365AppModelFile] The main model on the A365 tables, used when A365 is the usage source.
  * @property {string} [dataHubModelFile] The DataHub PowerBI report's template.
+ * @property {string} [agentMonitorModelFile] The Agent Monitor model.bim.
+ * @property {string} [agentMonitorReportDir] The Agent Monitor PBIR report folder.
  * @property {string} [appDir]  The web app's source, when this checkout has it.
  * @property {import('./transform/data-agent.js').Ask} [ask]  The app's Ask catalogue and its queries, for the Fabric data agent.
  */
@@ -55,6 +57,8 @@ export function loadSources(dir = DEFAULT_SOURCE_DIR) {
   const a365FullModelFile = join(root, A365_FULL_TEMPLATE);
   const a365AppModelFile = join(root, A365_APP_TEMPLATE);
   const dataHubModelFile = join(root, DATAHUB_TEMPLATE);
+  const agentMonitorModelFile = join(root, AGENT_MONITOR_MODEL);
+  const agentMonitorReportDir = join(root, AGENT_MONITOR_REPORT);
   const appDir = resolve(root, APP_DIR);
   return {
     dir: root,
@@ -68,6 +72,8 @@ export function loadSources(dir = DEFAULT_SOURCE_DIR) {
     a365FullModelFile: existsSync(a365FullModelFile) ? a365FullModelFile : undefined,
     a365AppModelFile: existsSync(a365AppModelFile) ? a365AppModelFile : undefined,
     dataHubModelFile: existsSync(dataHubModelFile) ? dataHubModelFile : undefined,
+    agentMonitorModelFile: existsSync(agentMonitorModelFile) ? agentMonitorModelFile : undefined,
+    agentMonitorReportDir: existsSync(join(agentMonitorReportDir, 'definition', 'report.json')) ? agentMonitorReportDir : undefined,
     appDir: existsSync(join(appDir, 'rayfin', 'rayfin.yml')) ? appDir : undefined,
     ask: loadAsk(root),
   };

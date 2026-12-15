@@ -3,13 +3,14 @@
  * The Power BI reports from the templates, published to the workspace and bound to the
  * installer's semantic models, so nobody has to open Power BI Desktop.
  */
-import { A365_FULL_REPORT_NAME, AGENT_EVALUATOR_REPORT_NAME, CONSUMPTION_REPORT_NAME, DATAHUB_REPORT_NAME, FORMER_DATAHUB_REPORT_NAME, M365_USAGE_REPORT_NAME, REPORT_NAME } from '../config.js';
+import { A365_FULL_REPORT_NAME, AGENT_EVALUATOR_REPORT_NAME, AGENT_MONITOR_REPORT_NAME, CONSUMPTION_REPORT_NAME, DATAHUB_REPORT_NAME, FORMER_DATAHUB_REPORT_NAME, M365_USAGE_REPORT_NAME, REPORT_NAME } from '../config.js';
 import { a365UsageOn } from '../catalog.js';
 import { commandLine } from '../launch.js';
 import { loadTemplateReport, reportDefinition, reportSignature } from '../transform/report.js';
 import { c } from '../ui.js';
 import { a365FullModelWanted } from './a365-core.js';
 import { agentEvaluatorModelWanted } from './agent-evaluator.js';
+import { agentMonitorModelWanted } from './agent-monitor.js';
 import { consumptionModelWanted } from './consumption.js';
 import { dataHubModelWanted } from './datahub.js';
 import { m365UsageModelWanted } from './m365-usage.js';
@@ -36,7 +37,7 @@ export const reportsOn = (config) => !!(config.semanticModel.enabled && config.s
  */
 
 /**
- * The reports to publish: ValueLens, DataHub PowerBI, and the credit consumption, Agent Evaluator, M365 Usage and A365 full ones with their models.
+ * The reports to publish: ValueLens, DataHub PowerBI, and the credit consumption, Agent Evaluator, M365 Usage, A365 full and Agent Monitor ones with their models.
  * The A365 Core model has no report of its own; the app reads it. With A365 as the usage source, the A365 full report
  * replaces ValueLens's and DataHub PowerBI's, which would read the audit log tables.
  * @param {Ctx} ctx
@@ -53,6 +54,7 @@ export function reportsWanted(ctx) {
     ...(agentEvaluatorModelWanted(ctx) ? [{ model: config.agentEvaluator.model, file: sources.agentEvaluatorModelFile, name: AGENT_EVALUATOR_REPORT_NAME }] : []),
     ...(m365UsageModelWanted(ctx) ? [{ model: config.m365Usage.model, file: sources.m365UsageModelFile, name: M365_USAGE_REPORT_NAME }] : []),
     ...(a365FullModelWanted(ctx) ? [{ model: config.a365.fullModel, file: sources.a365FullModelFile, name: A365_FULL_REPORT_NAME }] : []),
+    ...(agentMonitorModelWanted(ctx) ? [{ model: config.agentMonitor.model, file: sources.agentMonitorReportDir, name: AGENT_MONITOR_REPORT_NAME }] : []),
   ];
   return /** @type {WantedReport[]} */ (all.filter((r) => r.file));
 }

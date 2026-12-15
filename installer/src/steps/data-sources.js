@@ -27,6 +27,7 @@ import {
 import { AZURE_LANDING_DIRS, azureDropLabel } from './flows.js';
 import { validateM365UsageTarget } from './m365-usage.js';
 import { settleVersion, validateA365CoreTarget } from './a365-core.js';
+import { validateAgentMonitorTarget } from './agent-monitor.js';
 
 /** @typedef {import('../install.js').Ctx} Ctx */
 /** @typedef {import('../staging.js').PendingUpload} PendingUpload */
@@ -66,6 +67,7 @@ export async function planDataSources(ctx) {
   config.modules = modulesFromSources(config.dataSources);
   validateM365UsageTarget(config);
   validateA365CoreTarget(config);
+  validateAgentMonitorTarget(config);
   const fromCli = checkCsvFiles(ctx.csvFiles ?? [], picked.modes);
   ctx.pendingUploads = [...fromCli, ...picked.files];
 }

@@ -69,6 +69,8 @@ flowchart LR
 - **M365 Usage Analytics** is a separate optional Fabric report, off by default. It collects
   operation-level audit metadata, not the existing Microsoft 365 usage reports.
   [Setup and coverage limits](M365-USAGE.md).
+- **Agent Monitor** is a separate optional Fabric report, off by default. It needs Agent
+  configuration and Foundry on. [Setup](../installer/README.md#agent-monitor-fabric-only).
 - **Two versions.** On a new Fabric install, choose **Audit log + APIs** (Copilot and agent usage from
   the Purview audit log) or **A365 exports + APIs** (preview: usage from the Agent 365 Business Analytics
   exports in Viva Insights, with one Dataflow sign-in). Both read the same optional APIs and use the same

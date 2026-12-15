@@ -185,7 +185,7 @@ export const itemRef = (ref) => `(ref ${ref})`;
  * @param {import('../config.js').InstallConfig} config
  * @param {import('../config.js').ModelConfig} m
  */
-export const modelKey = (config, m) => (m === config.m365Usage?.model ? 'm365Usage' : m === config.a365?.model ? 'a365Core' : m === config.a365?.fullModel ? 'a365Full' : m === config.dataHub?.model ? 'dataHub' : m === config.consumption?.model ? 'consumption' : m === config.agentEvaluator?.model ? 'agentEvaluator' : 'main');
+export const modelKey = (config, m) => (m === config.m365Usage?.model ? 'm365Usage' : m === config.a365?.model ? 'a365Core' : m === config.a365?.fullModel ? 'a365Full' : m === config.dataHub?.model ? 'dataHub' : m === config.agentMonitor?.model ? 'agentMonitor' : m === config.consumption?.model ? 'consumption' : m === config.agentEvaluator?.model ? 'agentEvaluator' : 'main');
 
 /**
  * Creates a workspace item so that a run stopped part-way through doesn't leave a stray copy. The
@@ -994,6 +994,7 @@ export function pipelineSignature(config) {
   if (a365FullModelDeployed(config)) parts.push(`a365Full=${config.a365.fullModel.id}`);
   if (a365UsageOn(config)) parts.push('a365Usage');
   if (dataHubModelDeployed(config)) parts.push(`dataHub=${config.dataHub.model.id}`);
+  if (agentMonitorModelDeployed(config)) parts.push(`agentMonitor=${config.agentMonitor.model.id}`);
   if (resourceGraphNotebookOn(config)) parts.push('resourceGraph');
   if (rlsOn(config)) parts.push('access');
   if (config.scale) parts.push(`scale=${config.scale}`);
@@ -1090,6 +1091,14 @@ export const dataHubModelDeployed = (config) =>
   config.target !== 'azure' && !rlsOn(config) && !!(modelDeployed(config) && config.dataHub?.model?.id && config.dataHub.model.bound);
 
 /**
+ * The optional Agent Monitor model exists and reads the Lakehouse. Like DataHub PowerBI, it has no
+ * org-scoped access roles.
+ * @param {import('../config.js').InstallConfig} config
+ */
+export const agentMonitorModelDeployed = (config) =>
+  config.target !== 'azure' && !rlsOn(config) && !!(config.modules.agentMonitor && modelDeployed(config) && config.agentMonitor?.model?.id && config.agentMonitor.model.bound);
+
+/**
  * What the pipeline is built from, for this install.
  * @param {import('../config.js').InstallConfig} config
  * @returns {import('../transform/pipeline.js').PipelineSettings}
@@ -1120,6 +1129,7 @@ export function pipelineSettings(config) {
     a365FullModelId: a365FullModelDeployed(config) ? config.a365.fullModel.id : undefined,
     ...(a365UsageOn(config) ? { a365Usage: true } : {}),
     dataHubModelId: dataHubModelDeployed(config) ? config.dataHub.model.id : undefined,
+    agentMonitorModelId: agentMonitorModelDeployed(config) ? config.agentMonitor.model.id : undefined,
   };
 }
 

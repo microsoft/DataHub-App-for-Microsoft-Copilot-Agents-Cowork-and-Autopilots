@@ -106,7 +106,11 @@ ARG_SCHEMAS = {
                  ("Harness", "VARCHAR"), ("InstructionsCharCount", "BIGINT"), ("KnowledgeTypes", "VARCHAR"),
                  ("SharePointSiteCount", "BIGINT"), ("GraphConnectorCount", "BIGINT"), ("PublicSiteCount", "BIGINT"),
                  ("FileKnowledgeCount", "BIGINT"), ("DataverseSourceCount", "BIGINT"), ("OwnerAccount", "VARCHAR"),
-                 ("OwnerUpn", "VARCHAR"), ("Source", "VARCHAR")],
+                 ("OwnerUpn", "VARCHAR"), ("Source", "VARCHAR"), ("AgentId", "VARCHAR"), ("SchemaName", "VARCHAR"),
+                 ("CreatedAt", "VARCHAR"), ("LastUsedAt", "VARCHAR"), ("ConnectorOpsCount", "BIGINT"),
+                 ("FlowCount", "BIGINT"), ("IsGithubCopilotAgent", "BOOLEAN"), ("IsCLIAgent", "BOOLEAN"),
+                 ("KnowledgeByType", "VARCHAR"), ("ConnectorOperations", "VARCHAR"), ("McpConnectors", "VARCHAR"),
+                 ("Region", "VARCHAR")],
 }
 SOURCE_ARG = "Resource Graph"
 SOURCE_INVENTORY = "Inventory API (flow)"
@@ -232,13 +236,30 @@ def _folded(value):
     return {str(k).lower(): v for k, v in value.items()} if isinstance(value, dict) else {}
 
 
+def _connector_columns(props):
+    """ConnectorOperations ("connector=operations; ...") and McpConnectors (connectors with an MCP operation)."""
+    ops, mcp = {}, set()
+    for connector in _prop(props, "powerPlatformConnectors") or []:
+        if not isinstance(connector, dict) or not _text(connector.get("connectorId")):
+            continue
+        key = _text(connector.get("connectorId"))
+        found = [op for op in connector.get("operations") or [] if isinstance(op, dict)]
+        ops[key] = ops.get(key, 0) + len(found)
+        if any(_text(_prop(op, "type")).upper() == "MCP" for op in found):
+            mcp.add(key)
+    return "; ".join(f"{k}={ops[k]}" for k in sorted(ops)), "; ".join(sorted(mcp))
+
+
 def detail_row(record, snapshot, source=SOURCE_ARG):
     """One `arg_agent_detail` row: what Governance needs beyond `arg_agent_config`. The owner columns
-    are filled by `apply_owners`."""
+    are filled by `apply_owners`. LastUsedAt stays blank: it needs Resource Graph's usage records."""
     props = record.get("properties") or {}
     components = _folded(_prop(props, "componentsCounts"))
     by_type = _folded(components.get("knowledgebytype"))
+    raw_by_type = components.get("knowledgebytype")
     editors = _folded(_prop(props, "sharedWithEditors"))
+    capabilities = _folded(_prop(props, "capabilitiesCounts"))
+    operations, mcp = _connector_columns(props)
     row = {
         "SnapshotDate": snapshot,
         "AgentResourceId": _text(record.get("id")).lower(),
@@ -255,6 +276,19 @@ def detail_row(record, snapshot, source=SOURCE_ARG):
         "OwnerAccount": "",
         "OwnerUpn": "",
         "Source": source,
+        "AgentId": _guid(record.get("name")),
+        "SchemaName": _text(_prop(props, "schemaName")),
+        "CreatedAt": _text(_prop(props, "createdAt")),
+        "LastUsedAt": None,
+        "ConnectorOpsCount": _count(capabilities.get("distinctpowerplatformconnectorsoperations")),
+        "FlowCount": _count(capabilities.get("distinctflows")),
+        "IsGithubCopilotAgent": _flag(_prop(props, "isGithubCopilotAgent")),
+        "IsCLIAgent": _flag(_prop(props, "isCLIAgent")),
+        "KnowledgeByType": "; ".join(f"{k}={_text(v)}" for k, v in raw_by_type.items())
+                           if isinstance(raw_by_type, dict) else "",
+        "ConnectorOperations": operations,
+        "McpConnectors": mcp,
+        "Region": _text(record.get("location")),
     }
     for name, column in KNOWLEDGE_BY_TYPE:
         row[column] = _count(by_type.get(name.lower()))

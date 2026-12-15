@@ -5,7 +5,8 @@
  * See https://learn.microsoft.com/rest/api/fabric/articles/item-management/definitions/report-definition
  */
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { readZipEntries } from './zip.js';
 
 /** Where a .pbit keeps its report. */
@@ -48,8 +49,28 @@ export function readTemplateReport(pbit) {
   return parts.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-/** @param {string} file */
-export const loadTemplateReport = (file) => readTemplateReport(readFileSync(file));
+/**
+ * The report's files from a PBIR report folder, such as a PBIP's `<name>.Report`.
+ * @param {string} dir
+ * @returns {ReportParts}
+ */
+export function readReportFolder(dir) {
+  /** @type {ReportParts} */
+  const parts = [];
+  for (const top of PART_DIRS) {
+    const root = join(dir, top);
+    if (!existsSync(root)) continue;
+    for (const name of /** @type {string[]} */ (readdirSync(root, { recursive: true }))) {
+      const full = join(root, name);
+      if (statSync(full).isFile()) parts.push({ path: `${top}${name.split(sep).join('/')}`, data: readFileSync(full) });
+    }
+  }
+  if (!parts.some((p) => p.path === 'definition/report.json')) throw new Error(`${dir} has no PBIR report.`);
+  return parts.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+/** @param {string} file  A .pbit, or a PBIR report folder. */
+export const loadTemplateReport = (file) => (statSync(file).isDirectory() ? readReportFolder(file) : readTemplateReport(readFileSync(file)));
 
 /**
  * The definition to create or update the report with.

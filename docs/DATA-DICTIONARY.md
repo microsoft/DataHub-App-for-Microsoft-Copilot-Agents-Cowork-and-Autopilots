@@ -708,6 +708,14 @@ without Agent 365. They use the registry's column names and values:
 | `KnowledgeTypes`, `SharePointSiteCount`, `GraphConnectorCount`, `PublicSiteCount`, `FileKnowledgeCount`, `DataverseSourceCount` | Knowledge sources by type |
 | `OwnerAccount`, `OwnerUpn` | The owner's Entra account (*Active*, *Disabled* or *Not found*) and UPN, looked up from `OwnerId` in Microsoft Graph (`User.Read.All`). Blank when the check is off, refused, or `OwnerId` isn't an Entra object ID. Turn it off with `CHECK_OWNER_ACCOUNT = False` (Fabric) |
 | `Source` | As in `arg_agent_config` |
+| `AgentId`, `SchemaName`, `CreatedAt`, `Region` | The agent's id (its resource name), schema name, created date and location, as reported |
+| `FlowCount`, `ConnectorOpsCount` | Distinct flows and connector operations it uses, from `capabilitiesCounts` |
+| `IsGithubCopilotAgent`, `IsCLIAgent` | As reported |
+| `KnowledgeByType` | Every knowledge type and its count, as `type=count; …` |
+| `ConnectorOperations`, `McpConnectors` | Operations per connector (`connector=count; …`), and the connectors with an MCP operation |
+| `LastUsedAt` | Always blank: Resource Graph has it only in its usage records, which the load doesn't read yet |
+
+The [Agent Monitor](../installer/README.md#agent-monitor-fabric-only) add-on reads these.
 
 **`arg_environments`** → `Power Platform Environments`: `SnapshotDate`, `EnvironmentId`,
 `EnvironmentName`, `EnvironmentType`, `IsDefault`, `IsManaged`, `Region`, `Source`.

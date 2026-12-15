@@ -31,6 +31,7 @@ import { a365CoreSummary, connectA365, ensureA365CoreModel, ensureA365FullModel,
 import { mainModelFile } from './sources.js';
 import { checkAuditAccess, checkAuditCommand } from './steps/audit-check.js';
 import { dataHubModelWanted, ensureDataHubModel } from './steps/datahub.js';
+import { agentMonitorModelWanted, ensureAgentMonitorModel, validateAgentMonitorTarget } from './steps/agent-monitor.js';
 import { coworkDataflowDefinition, isVivaId } from './transform/dataflow.js';
 import {
   agentEvaluatorModelDeployed,
@@ -39,6 +40,7 @@ import {
   a365CoreModelDeployed,
   a365FullModelDeployed,
   dataHubModelDeployed,
+  agentMonitorModelDeployed,
   describeSchedule,
   ensureLakehouse,
   ensureNotebooks,
@@ -65,7 +67,7 @@ import { recordPendingHistory } from './steps/history-progress.js';
 import { loadCoworkNow, rerunFailed } from './steps/rerun.js';
 import { prepareNotebook, serialiseNotebook } from './transform/notebook.js';
 import { rlsOn, rlsSettings } from './transform/access.js';
-import { buildA365CoreModel, buildA365FullModel, buildAgentEvaluatorModel, buildConsumptionModel, buildDataHubModel, buildM365UsageModel, buildModel, loadA365CoreModel, loadTemplateModel } from './transform/model.js';
+import { buildA365CoreModel, buildA365FullModel, buildAgentEvaluatorModel, buildAgentMonitorModel, buildConsumptionModel, buildDataHubModel, buildM365UsageModel, buildModel, loadA365CoreModel, loadAgentMonitorModel, loadTemplateModel } from './transform/model.js';
 import { a365DataflowDefinition, a365Exports } from './transform/a365-dataflow.js';
 import { buildPipeline } from './transform/pipeline.js';
 import { c } from './ui.js';
@@ -359,6 +361,7 @@ export async function install(ctx, opts) {
   validateM365UsageTarget(config);
 
   validateA365CoreTarget(config);
+  validateAgentMonitorTarget(config);
   if (config.target === 'azure') return installAzure(ctx, opts);
 
   const sm = config.semanticModel;
@@ -389,6 +392,7 @@ export async function install(ctx, opts) {
     ...(config.modules.m365Usage ? ['M365 Usage Analytics'] : []),
     ...(withA365 && withModel ? ['A365 Core models'] : []),
     ...(withModel && dataHubModelWanted(ctx) ? ['DataHub PowerBI model'] : []),
+    ...(withModel && agentMonitorModelWanted(ctx) ? ['Agent Monitor model'] : []),
     ...(withAgentEvaluator ? ['Copilot Studio transcripts'] : []),
     ...(withResourceGraph ? ['Resource Graph access'] : []),
     ...(withReports ? ['Power BI reports'] : []),
@@ -446,6 +450,10 @@ export async function install(ctx, opts) {
   if (withModel && dataHubModelWanted(ctx)) {
     step('DataHub PowerBI model');
     await ensureDataHubModel(ctx);
+  }
+  if (withModel && agentMonitorModelWanted(ctx)) {
+    step('Agent Monitor model');
+    await ensureAgentMonitorModel(ctx);
   }
   if (withAgentEvaluator) {
     step('Copilot Studio transcripts');
@@ -645,6 +653,7 @@ function deployedModels(config) {
     ...(a365CoreModelDeployed(config) ? [config.a365.model] : []),
     ...(a365FullModelDeployed(config) ? [config.a365.fullModel] : []),
     ...(dataHubModelDeployed(config) ? [config.dataHub.model] : []),
+    ...(agentMonitorModelDeployed(config) ? [config.agentMonitor.model] : []),
   ];
 }
 
@@ -659,7 +668,7 @@ const joinNames = (names) => (names.length < 3 ? names.join(' and ') : `${names.
 export function fabricViewerModels(config) {
   const ws = config.fabric.workspaceId;
   if (!ws || !config.semanticModel.enabled) return [];
-  return [config.semanticModel, config.modules.consumption && config.consumption.model, config.modules.agentEvaluator && config.agentEvaluator.model, config.target !== 'azure' && config.modules.m365Usage && config.m365Usage.model, config.target !== 'azure' && config.modules.a365Core && config.a365?.model, config.target !== 'azure' && config.modules.a365Core && config.a365?.fullModel, config.target !== 'azure' && !rlsOn(config) && config.dataHub?.model]
+  return [config.semanticModel, config.modules.consumption && config.consumption.model, config.modules.agentEvaluator && config.agentEvaluator.model, config.target !== 'azure' && config.modules.m365Usage && config.m365Usage.model, config.target !== 'azure' && config.modules.a365Core && config.a365?.model, config.target !== 'azure' && config.modules.a365Core && config.a365?.fullModel, config.target !== 'azure' && !rlsOn(config) && config.dataHub?.model, config.target !== 'azure' && !rlsOn(config) && config.modules.agentMonitor && config.agentMonitor?.model]
     .filter((m) => m && m.id)
     .map((m) => ({ workspaceId: ws, datasetId: /** @type {string} */ (/** @type {any} */ (m).id), name: /** @type {any} */ (m).name }));
 }
@@ -730,6 +739,7 @@ export async function update(ctx, opts = {}) {
   const { ui, config } = ctx;
   validateM365UsageTarget(config);
   validateA365CoreTarget(config);
+  validateAgentMonitorTarget(config);
   if (config.target === 'azure') {
     await updatePrereqs(ctx);
     return azureUpdate(ctx);
@@ -759,6 +769,7 @@ export async function update(ctx, opts = {}) {
     await ensureA365FullModel(ctx, { force: true });
   }
   if (sm.enabled) await ensureDataHubModel(ctx, { force: true });
+  if (sm.enabled) await ensureAgentMonitorModel(ctx, { force: true });
   if (config.modules.agentEvaluator || config.fabric.transcriptAccess?.length) await agentEvaluatorSteps(ctx, { force: true });
   if (resourceGraphOn(config)) await ensureAppResourceGraphAccess(ctx);
   // As in install: a step that fails and lets the update carry on leaves it unfinished.
@@ -838,6 +849,7 @@ function notFinished(ctx, what) {
 export async function run(ctx, opts) {
   validateM365UsageTarget(ctx.config);
   validateA365CoreTarget(ctx.config);
+  validateAgentMonitorTarget(ctx.config);
   if (ctx.config.target === 'azure') return azureRun(ctx, opts);
   await offerStudioRun(ctx, { pipelineNext: true });
   const load = await chooseLoad(ctx, opts);
@@ -865,6 +877,7 @@ export { status };
 export async function refresh(ctx, opts) {
   validateM365UsageTarget(ctx.config);
   validateA365CoreTarget(ctx.config);
+  validateAgentMonitorTarget(ctx.config);
   if (ctx.config.target === 'azure') return azureRefresh(ctx);
   if (!ctx.config.semanticModel.id) throw new Error('There is no semantic model yet. Run the installer and choose to deploy it.');
   if (deployedModels(ctx.config).length < 2) return refreshModel(ctx, opts);
@@ -1130,6 +1143,7 @@ export function preview(o) {
   const { ui, config, sources } = o;
   validateM365UsageTarget(config);
   validateA365CoreTarget(config);
+  validateAgentMonitorTarget(config);
   const out = resolve(o.outDir);
   const fake = (/** @type {number} */ n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
   const f = config.fabric;
@@ -1150,6 +1164,8 @@ export function preview(o) {
   const withA365Model = withModel && !!config.modules.a365Core && !!sources.a365CoreModelFile;
   const withA365FullModel = withModel && !!config.modules.a365Core && !!sources.a365FullModelFile;
   const withDataHubModel = withModel && !!sm.reports && config.target !== 'azure' && !rlsOn(config) && !!sources.dataHubModelFile && !a365Usage;
+  const withAgentMonitorModel = withModel && !!sm.reports && config.target !== 'azure' && !!config.modules.agentMonitor;
+  if (withAgentMonitorModel && !(sources.agentMonitorModelFile && sources.agentMonitorReportDir)) throw new Error('Missing fabric/Add Agent Monitor; preview requires the complete source package.');
   const withA365Dataflow = !!config.modules.a365Core && config.dataSources.a365Core === 'api' && isVivaId(a365.partitionId) && isVivaId(a365.queries.m365) && isVivaId(a365.queries.agent365);
   /** @type {Ctx} */
   const ctx = /** @type {any} */ ({
@@ -1170,6 +1186,7 @@ export function preview(o) {
       m365Usage: { ...config.m365Usage, model: { ...config.m365Usage.model, id: config.m365Usage.model.id ?? fake(9), bound: true } },
       a365: { ...a365, model: { ...a365.model, id: a365.model.id ?? fake(90), bound: true }, fullModel: { ...a365.fullModel, id: a365.fullModel?.id ?? fake(92), bound: true } },
       dataHub: { ...config.dataHub, model: { ...config.dataHub.model, id: config.dataHub.model.id ?? fake(93), bound: true } },
+      agentMonitor: { ...config.agentMonitor, model: { ...config.agentMonitor.model, id: config.agentMonitor.model.id ?? fake(94), bound: true } },
     },
     user: { tenantId: config.tenantId ?? fake(0) },
   });
@@ -1197,6 +1214,7 @@ export function preview(o) {
     a365CoreModelId: withA365Model ? ctx.config.a365.model.id : undefined,
     a365FullModelId: withA365FullModel ? ctx.config.a365.fullModel.id : undefined,
     dataHubModelId: withDataHubModel ? ctx.config.dataHub.model.id : undefined,
+    agentMonitorModelId: withAgentMonitorModel ? ctx.config.agentMonitor.model.id : undefined,
     resourceGraph: config.dataSources.resourceGraph === 'api',
     access: rlsOn(ctx.config),
     ...(a365Usage ? { a365Usage } : {}),
@@ -1294,7 +1312,14 @@ export function preview(o) {
     });
     writeFileSync(join(out, 'datahub-model.bim'), `${JSON.stringify(bim, null, 2)}\n`, 'utf8');
   }
-  const models = [withModel ? 'model.bim' : '', withConsumptionModel ? 'consumption-model.bim' : '', withAgentEvaluatorModel ? 'agent-evaluator-model.bim' : '', withM365UsageModel ? 'm365-usage-model.bim' : '', withA365Model ? 'a365-core-model.bim' : '', withA365FullModel ? 'a365-full-model.bim' : '', withDataHubModel ? 'datahub-model.bim' : ''].filter(Boolean);
+  if (withAgentMonitorModel) {
+    const bim = buildAgentMonitorModel(loadAgentMonitorModel(/** @type {string} */ (sources.agentMonitorModelFile)), {
+      server: sm.server ?? 'your-endpoint.datawarehouse.fabric.microsoft.com',
+      database: /** @type {string} */ (ctx.config.fabric.lakehouseName),
+    });
+    writeFileSync(join(out, 'agent-monitor-model.bim'), `${JSON.stringify(bim, null, 2)}\n`, 'utf8');
+  }
+  const models = [withModel ? 'model.bim' : '', withConsumptionModel ? 'consumption-model.bim' : '', withAgentEvaluatorModel ? 'agent-evaluator-model.bim' : '', withM365UsageModel ? 'm365-usage-model.bim' : '', withA365Model ? 'a365-core-model.bim' : '', withA365FullModel ? 'a365-full-model.bim' : '', withDataHubModel ? 'datahub-model.bim' : '', withAgentMonitorModel ? 'agent-monitor-model.bim' : ''].filter(Boolean);
   ui.heading('Preview written');
   ui.info(out);
   ui.note(`Notebooks, pipeline-content.json, schedule.json${models.map((m) => `, ${m}`).join('')} and graph-permissions.txt, with placeholder IDs where none are known yet.`);

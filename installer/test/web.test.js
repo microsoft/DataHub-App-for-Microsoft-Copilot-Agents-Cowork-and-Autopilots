@@ -156,6 +156,7 @@ test('what to collect: the essentials are ticked and locked, every extra has a d
     ['consumption', false, false],
     ['agentEvaluator', false, false],
     ['defender', false, false],
+    ['agentMonitor', false, false],
   ]);
   for (const ch of choices) assert.match(ch.description, /^From .+\. (Shows|Adds|Lists) /, ch.value);
 

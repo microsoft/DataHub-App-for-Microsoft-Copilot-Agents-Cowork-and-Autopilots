@@ -19,7 +19,7 @@ export const UPLOAD_FOLDERS = [UPLOAD_DIR, FEEDBACK_DIR, AGENT365_DIR, WORKDAY_D
 export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 
 /** @typedef {'api' | 'reports' | 'csv' | 'skip'} SourceMode */
-/** @typedef {'core' | 'orgData' | 'workday' | 'm365Activity' | 'm365Usage' | 'a365Core' | 'agent365' | 'productFeedback' | 'studioCredits' | 'copilotCost' | 'coworkCredits' | 'azureAi' | 'agentEvaluator' | 'defender' | 'resourceGraph'} DataSourceId */
+/** @typedef {'core' | 'orgData' | 'workday' | 'm365Activity' | 'm365Usage' | 'a365Core' | 'agent365' | 'productFeedback' | 'studioCredits' | 'copilotCost' | 'coworkCredits' | 'azureAi' | 'agentEvaluator' | 'defender' | 'resourceGraph' | 'agentMonitor'} DataSourceId */
 /** @typedef {Record<DataSourceId, SourceMode>} DataSourceModes */
 
 /**
@@ -218,6 +218,15 @@ export const DATA_SOURCES = [
     hints: {
       api: 'Read each day from Azure Resource Graph. Foundry needs Reader on a management group; agents need an Entra role such as Global Reader. What can\'t be read is reported, not failed.',
     },
+  },
+  {
+    id: 'agentMonitor',
+    label: 'Agent Monitor (Fabric only)',
+    description: 'A separate report on agent inventory, risk, connectors, flows and Foundry, from Agent configuration and Foundry. Shadow AI pages need Defender.',
+    modes: ['api', 'skip'],
+    defaultMode: 'skip',
+    modeLabels: { api: 'On' },
+    hints: { api: 'Adds the Agent Monitor model and report. Needs Agent configuration and Foundry. Not with org-scoped access.' },
   },
 ];
 
@@ -491,6 +500,7 @@ export function normaliseDataSources(saved, modules, consumption = {}, uploads =
         m365Usage: modules.m365Usage ? 'api' : 'skip',
         a365Core: modules.a365Core ? 'api' : 'skip',
         defender: modules.defender ? 'api' : 'skip',
+        agentMonitor: modules.agentMonitor ? 'api' : 'skip',
       };
   const out = { ...defaultDataSources(), ...legacy };
   for (const s of DATA_SOURCES) {
@@ -520,6 +530,7 @@ export function modulesFromSources(ds) {
     m365Usage: ds.m365Usage === 'api',
     a365Core: ds.a365Core === 'api',
     defender: on('defender'),
+    agentMonitor: ds.agentMonitor === 'api',
   };
 }
 
