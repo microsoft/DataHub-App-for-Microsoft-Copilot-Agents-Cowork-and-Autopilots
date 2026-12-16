@@ -278,7 +278,7 @@ function Activity({ scope }: { scope: Selection }) {
                 onGroup={org => { location.hash = link(page, org); }} />
         </>}
         {row && <footer>
-            <span>{prettyDate(row["[From]"])} – {prettyDate(row["[To]"])} · Groups of {format(row["[Threshold]"])}+ · — unavailable or withheld</span>
+            <span>{prettyDate(row["[Data From]"])} – {prettyDate(row["[Data To]"])} · Groups of {format(row["[Threshold]"])}+ · — unavailable or withheld</span>
             <a href={link("health")}>Last load: {prettyDate(row["[Loaded]"])}</a>
         </footer>}
     </>;

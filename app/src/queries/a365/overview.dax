@@ -11,8 +11,8 @@ VAR coworkLoads =
     FILTER ( 'a365_load_status', 'a365_load_status'[TableName] = "a365_cowork_person_day" )
 RETURN ROW (
     "Threshold", threshold,
-    "From", MIN ( 'Calendar'[Date] ),
-    "To", MAX ( 'Calendar'[Date] ),
+    "Data From", MIN ( 'Calendar'[Date] ),
+    "Data To", MAX ( 'Calendar'[Date] ),
     "Loaded", [Last Loaded],
     "Cowork status", MAXX ( TOPN ( 1, coworkLoads, 'a365_load_status'[LoadedAt], DESC ), 'a365_load_status'[Status] ),
     "Copilot", IF ( copilot, [Copilot Active Users] ),
