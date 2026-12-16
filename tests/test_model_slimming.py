@@ -134,7 +134,7 @@ def tier_sort(model):
     m = model.lower()
     if has(m, "opus", "gpt-6", "astra"):
         return 0
-    if has(m, "sonnet", "claude", "gpt-5", "gpt-4"):
+    if has(m, "sonnet", "claude", "gpt-5", "gpt-4", "deep_leo"):
         return 1
     return 9
 
