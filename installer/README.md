@@ -758,7 +758,7 @@ The dashboard gets the extra history once a run has loaded all of it.
 | Agent 365 registry | Needs an Agent 365 licence. Fabric only for now: on Azure, use the export | Microsoft 365 admin center > **Agents** > **All agents** > **Export** | Agents |
 | Product feedback | No API. **Power Automate (emailed export)**: a flow saves exports emailed to you. Fabric only for now: on Azure, use the export | Microsoft 365 admin center > **Health** > **Product feedback** > **Export** | User Feedback |
 | Copilot Studio credits | **Connected (Power Automate flow)**, the default: a daily flow reads the licensing API (tenant, environment, agent and per-user figures) | Power Platform admin center > **Licensing** > **Products** > **Copilot Studio** (Summary, Environments, Agents and Users) | Consumption Central |
-| Copilot Cowork credits | **Connected (Dataflow)**: a Dataflow Gen2 reads your Viva Insights query | Viva Insights > Copilot Consumption Dashboard > **Export** | Consumption Central |
+| Copilot Cowork credits (existing installs only) | **Connected (Dataflow)**: a Dataflow Gen2 reads your Viva Insights query | Viva Insights > Copilot Consumption Dashboard > **Export** | Consumption Central |
 | Azure AI costs | Yes | | Consumption Central |
 | Agent Evaluator | Yes | | Agent Evaluator |
 | Defender (shadow AI and agent risk) | Yes, through Microsoft Graph. Needs Defender for Endpoint P2 or Defender for Cloud Apps | | Governance: Shadow AI and the *No sign-in required* flag |
@@ -1053,7 +1053,8 @@ subscriptions are never stopped.
 Optional. It fills the app's Consumption pages. See [Consumption Central](../fabric/Add%20Credit%20Consumption/).
 On the Azure target, see [Credit consumption](../azure/README.md#credit-consumption) instead.
 On the **Data sources** screen it's three cards, grouped as **Credit consumption**: **Copilot
-Studio credits**, **Copilot Cowork credits** and **Azure AI costs**. Choose any of them.
+Studio credits**, **Copilot Cost Management (beta)** and **Azure AI costs**. Choose any of them.
+Cost Management also covers Cowork credits.
 
 - **Azure AI costs.** The installer reads Azure AI and Copilot pay-as-you-go costs for you.
   `Ingest_Azure_AI` also fills the Azure capacity and health, billing reconciliation and Foundry
@@ -1065,7 +1066,8 @@ Studio credits**, **Copilot Cowork credits** and **Azure AI costs**. Choose any 
   `EntitlementConsumption…_MCSMessages…csv` files from the Summary, Environments, Agents and Users
   tabs, and add them as [exports](#data-sources-and-exports). A new file replaces the last one of
   the same kind, and an export's figures win for the month it covers.
-- **Copilot Cowork credits.** Choose **Connected (Dataflow)** where you can. Your Viva Insights
+- **Copilot Cowork credits (existing installs only).** New installs don't offer it: use Copilot
+  Cost Management. An install that has it keeps it, and can turn it off. Choose **Connected (Dataflow)** where you can. Your Viva Insights
   analyst creates the query first: send them the
   [note in the checklist](../docs/PREREQUISITES.md#send-this-to-your-viva-insights-analyst-first).
   In Viva Insights > **Create analysis** > **Create custom query** > **Consumption query**, they

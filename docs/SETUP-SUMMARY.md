@@ -41,7 +41,7 @@ Ask only the admins you need. For every permission, see [Roles and permissions](
 | Microsoft 365 admin | Turns off **Display concealed user, group, and site names in all reports**, so names show in activity reports. | Optional |
 | Teams or Global Administrator | Runs the installer so it can publish the Teams app, or uploads the app by hand. The installer's Teams sign-in needs admin consent for `AppCatalog.ReadWrite.All`. | Azure, if you want the Teams app ([details](PERMISSIONS.md#publishing-the-teams-app)) |
 | Power Platform admin | Signs in once to the Copilot Studio credits flow. | Only if you choose that flow ([details](PREREQUISITES.md#optional-extras)) |
-| Viva Insights analyst | Creates the Cowork consumption query and sends you its IDs. | Only if you choose Cowork credits ([steps](VIVA-QUERY.md)) |
+| Viva Insights analyst | Creates the Cowork consumption query and sends you its IDs. | Only for an existing install that keeps Cowork credits from Viva ([steps](VIVA-QUERY.md)) |
 | Privileged Role Administrator | Gives **Analytics Hub Data Collector** the Global Reader role. | Only if agent configuration comes from Azure Resource Graph |
 
 Viewers need Pro or PPU, unless the workspace is on F64 or larger, and need to be in
@@ -56,7 +56,7 @@ or **Skip**. See [Data sources and exports](../installer/README.md#data-sources-
 |---|---|
 | Always on | Audit log and licences, and org data |
 | On by default | Microsoft 365 activity |
-| Off by default | Workday (CSV only), Agent 365, product feedback, Copilot Studio credits, Copilot Cowork credits, Azure AI, Agent Evaluator, Defender, Azure Resource Graph |
+| Off by default | Workday (CSV only), Agent 365, product feedback, Copilot Studio credits, Copilot Cost Management, Azure AI, Agent Evaluator, Defender, Azure Resource Graph |
 | By hand (Fabric) | GitHub Copilot and commercial terms, from the [credit consumption notebooks](../fabric/Add%20Credit%20Consumption/README.md) |
 
 - **Audit source.** On Fabric, audit comes from the Office 365 Management Activity feed by default.

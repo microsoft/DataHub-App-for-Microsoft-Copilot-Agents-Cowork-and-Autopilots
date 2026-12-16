@@ -27,6 +27,11 @@ Deployment instructions do **not** live here. They live in the READMEs:
   environment. Add them later with `deploy-apps`, or **Add extra apps** in the web installer. If one
   can't go live, the rest of the install carries on.
 - The credit consumption model gains blank chargeback columns, which Consumption Central reads.
+- **Cowork credits from Viva Insights are no longer offered to new installs.** Copilot Cost
+  Management covers Cowork credits. An install that has them keeps them, and can turn them off;
+  `--data coworkCredits=…` and `load-cowork` still work.
+- With Consumption Central picked, the installer warns when a Fabric App tenant setting it needs is
+  off, including from `deploy-apps`.
 
 ## 2026-12-15 — DataHub App installer 0.8.0
 

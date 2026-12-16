@@ -8,6 +8,7 @@ import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { emptyConfig, loadConfig } from '../src/config.js';
 import { RAYFIN_CLI, shareTools } from '../src/steps/app.js';
+import { warnConsumptionCentralSettings } from '../src/steps/plan.js';
 import { consumptionCentralConfig, extraAppsSummary, extraAppsWanted, planExtraApps, tryAgentMonitor, whyNoAgentMonitor, whyNoConsumptionCentral } from '../src/steps/extra-apps.js';
 import { createCli, parseJson } from '../src/steps/agent-monitor-app/cli.js';
 import { explain, notReady } from '../src/steps/agent-monitor-app/errors.js';
@@ -129,6 +130,22 @@ test('extra apps: Consumption Central reads the credit consumption model and the
   assert.deepEqual(body.app, { variant: 'cc', features: { studioReports: true, studioCredits: true, azure: true } });
   assert.deepEqual(body.semanticModels, { cc: { workspaceId: 'ws-1', itemId: 'model-cc' } });
   assert.equal(/** @type {any} */ (body).ask, undefined);
+});
+
+test('extra apps: Consumption Central warns when a Fabric App tenant setting is off, unless the DataHub App check already did', () => {
+  const settings = { AppBackendTenant: { enabled: false }, DatasetExecuteQueries: { enabled: true }, ServicePrincipalAccessGlobalAPIs: { enabled: false } };
+  const run = (/** @type {boolean} */ enabled, /** @type {boolean} */ checked, /** @type {any} */ s = settings) => {
+    const config = ccConfig();
+    config.extraApps.consumptionCentral.enabled = enabled;
+    const { ui, text } = fakeUi();
+    warnConsumptionCentralSettings(fakeCtx({ ui, config }).ctx, s, { checked });
+    return text();
+  };
+  assert.match(run(true, false), /"Fabric App items" is off, so Consumption Central can't go live/);
+  assert.doesNotMatch(run(true, false), /Service principals/, 'only the Fabric App settings');
+  assert.equal(run(true, true), '');
+  assert.equal(run(false, false), '');
+  assert.equal(run(true, false, null), '', 'not an admin: nothing to say');
 });
 
 test('extra apps: a failed Agent Monitor doesn\'t stop the install', async () => {

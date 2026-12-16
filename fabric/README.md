@@ -24,7 +24,7 @@ and what to ask other admins for, by person, with the optional extras and the co
   [Where the client secret goes](#where-the-client-secret-goes).
 - A **Fabric admin** to turn on four tenant settings, and a **Global Administrator** or
   **Privileged Role Administrator** to grant admin consent. The installer gives you a link to send.
-- For Copilot Cowork credits, a **Viva Insights query** built first.
+- For Copilot Cowork credits on an existing install, a **Viva Insights query** built first. New installs use Copilot Cost Management.
   [Send this to your Viva Insights analyst](../docs/PREREQUISITES.md#send-this-to-your-viva-insights-analyst-first).
 
 It takes about 5 minutes of questions and about 15 minutes of setup. Then the first load reads the
@@ -133,7 +133,7 @@ see [Optional extras](../docs/PREREQUISITES.md#optional-extras) for what each on
 | [Agent Monitor](../installer/README.md#agent-monitor-fabric-only) *(off by default)* | Separate report: agent inventory, risk, connectors, flows, Foundry and Shadow AI | The Lakehouse's Resource Graph and Defender tables |
 | [Agent 365 registry](../installer/README.md#data-sources-and-exports) | The agents in your tenant and who made them | The Agent 365 API, or the Microsoft 365 admin center export |
 | [Product feedback](../installer/README.md#power-automate-flows) | What people say about Copilot | The Microsoft 365 admin center export, saved by a flow or uploaded |
-| [Credit consumption](../installer/README.md#credit-consumption): **Copilot Studio credits**, **Copilot Cowork credits** and **Azure AI costs** | Credits used and what they cost across Copilot Studio, Copilot Cowork and Azure AI | Copilot Studio credits from a daily flow on the Power Platform licensing API (exports from the Power Platform admin center are optional), Cowork credits from a Viva Insights query through a Dataflow (or its CSV export), and Azure AI and pay-as-you-go costs from Azure |
+| [Credit consumption](../installer/README.md#credit-consumption): **Copilot Studio credits**, **Copilot Cost Management (beta)** and **Azure AI costs** | Credits used and what they cost across Copilot Studio, Copilot Cowork and Azure AI | Copilot Studio credits from a daily flow on the Power Platform licensing API (exports from the Power Platform admin center are optional), Cowork credits from Copilot Cost Management (existing installs can keep the Viva Insights query), and Azure AI and pay-as-you-go costs from Azure |
 | [Agent Evaluator](../installer/README.md#agent-evaluator) | How well your Copilot Studio agents work: how conversations end, topics, knowledge, errors and user feedback | Copilot Studio conversation transcripts in Dataverse |
 | [Defender (shadow AI and agent risk)](../installer/README.md#defender-shadow-ai-and-agent-risk) | AI tools other than Copilot in use on your devices and network, and agents that answer without sign-in | Microsoft Defender advanced hunting and Cloud Discovery |
 | [Agent configuration and Foundry (Azure Resource Graph)](../installer/README.md#agent-configuration-and-foundry) | How each Copilot Studio agent is set up, and your Foundry resources | Azure Resource Graph |
