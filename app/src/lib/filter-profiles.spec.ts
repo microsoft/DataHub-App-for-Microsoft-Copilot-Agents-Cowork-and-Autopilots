@@ -8,6 +8,8 @@
 import { describe, expect, it } from "vitest";
 import {
     A365_CORE,
+    A365_DASHBOARD,
+    A365_TENANT_DEFAULT_DATES,
     CONSUMPTION_COWORK,
     CONSUMPTION_REPORTING,
     CONSUMPTION_STUDIO_AGENT,
@@ -72,6 +74,20 @@ describe("profiles", () => {
         expect(custom.expressions).toEqual([]);
         expect(custom.notFilteredBy[0].reason).toContain("no other org attribute is inferred");
         expect(resolveFilters(A365_CORE, tenantDefaultFilters, ["dateRange"]).expressions).toEqual([]);
+    });
+    it("gives the export dashboard the model's own default dates, licence flags and agent filters", () => {
+        expect(resolveFilters(A365_DASHBOARD, tenantDefaultFilters, ["dateRange"]).expressions).toEqual([A365_TENANT_DEFAULT_DATES]);
+        const { expressions, notFilteredBy } = resolveFilters(A365_DASHBOARD, ACTIVE, FILTER_KEYS);
+        expect(expressions[0]).toContain("DATE(2026, 3, 31)");
+        expect(expressions[2]).toMatch(/\[IsCopilotLicensed\] IN \{"true"/);
+        expect(expressions.slice(3)).toEqual([
+            expect.stringContaining("'a365_agent_dim'[CreatorType]"),
+            expect.stringContaining("'a365_agent_dim'[AgentName]"),
+        ]);
+        expect(notFilteredBy.map((item) => item.key)).toEqual(["audience"]);
+        const unlicensed = resolveFilters(A365_DASHBOARD, { ...ACTIVE, licence: "unlicensed" }, ["licence"]).expressions[0];
+        expect(unlicensed).toContain("NOT ISBLANK");
+        expect(unlicensed).toContain("NOT (");
     });
     it("projects custom org membership onto license inventory without treating it as dated activity", () => {
         const { expressions, notFilteredBy } = resolveFilters(

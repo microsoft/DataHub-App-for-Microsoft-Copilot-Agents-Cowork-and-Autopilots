@@ -105,21 +105,26 @@ const descriptions: Record<Analysis, string> = {
 interface BreakdownProps {
     initial: Analysis;
     group: Dimension;
-    extra: string[];
     page: string;
-    onGroup: (org: string) => void;
+    /** Filters the dashboard to one value of an org column. */
+    onGroup: (value: string, column: string) => void;
     threshold?: number;
+    /** The datasets on offer, when not the page's own. */
+    choices?: readonly Analysis[];
 }
 
+const groupColumns: Partial<Record<Dimension, string>> = { Organisation: "Organization", Function: "FunctionType" };
+
 // A different dataset or dimension must never display the previous query's columns during a refresh.
-function Results({ initial: id, group, extra, page, threshold, onGroup, view }: BreakdownProps & { view: string }) {
-    const result = useTableQuery(exploreQuery(id, group), extra);
-    const filter = group === "Organisation" ? onGroup : undefined;
+function Results({ initial: id, group, page, threshold, onGroup, view }: BreakdownProps & { view: string }) {
+    const result = useTableQuery(exploreQuery(id, group));
+    const column = groupColumns[group];
+    const filter = column ? (value: string) => onGroup(value, column) : undefined;
     if (view === "table" || result.error || !result.table?.rows.length) {
         return <DisplayTable title={`${analyses[id].title} by ${group}`} result={result}
             initialSort={group === "Week" ? 0 : 2} onGroup={filter} />;
     }
-    return <Comparison id={id} group={group} table={result.table} page={page} extra={extra} onGroup={filter} threshold={threshold} />;
+    return <Comparison id={id} group={group} table={result.table} page={page} onGroup={filter} threshold={threshold} />;
 }
 
 const views = [{ id: "charts", label: "Charts" }, { id: "table", label: "Table" }] as const;
@@ -128,10 +133,10 @@ export function Breakdown(props: BreakdownProps) {
     const [id, setId] = useState(props.initial);
     const [group, setGroup] = useState(props.group);
     const [view, setView] = useState<(typeof views)[number]["id"]>("charts");
-    const choices = props.page === "explore" ? Object.keys(analyses) as Analysis[]
+    const choices = props.choices ?? (props.page === "explore" ? Object.keys(analyses) as Analysis[]
         : props.page === "cost" ? ["cost", "sessions"] as const
         : props.page === "fit" ? ["models", "agents", "cowork"] as const
-        : props.page === "value" ? ["cases", "copilot", "cowork"] as const : [props.initial];
+        : props.page === "value" ? ["cases", "copilot", "cowork"] as const : [props.initial]);
     return <section className="dh-analysis">
         <div className="dh-line">
             <SegmentedControl label="View" options={views} value={view} onChange={setView} className="dh-toggle" />

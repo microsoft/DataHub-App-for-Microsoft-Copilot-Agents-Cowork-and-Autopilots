@@ -1,6 +1,6 @@
 // Copyright (c) Microsoft Corporation. Licensed under the MIT license.
 import type { TableSource } from "@/hooks/use-table-query";
-import { A365_CORE } from "@/lib/filter-profiles";
+import { A365_DASHBOARD, A365_METADATA } from "@/lib/filter-profiles";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { a365Connection, connection, FORMAT_HOURS, FORMAT_MONEY, FORMAT_PERCENT, FORMAT_RATE, FORMAT_WHOLE } from "../shared";
 import agents from "./explore-agents.dax?raw";
@@ -9,12 +9,13 @@ import cost from "./explore-cost.dax?raw";
 import cowork from "./explore-cowork.dax?raw";
 import github from "./explore-github.dax?raw";
 import inventory from "./explore-inventory.dax?raw";
+import filterOptions from "./filter-options.dax?raw";
 import models from "./explore-models.dax?raw";
+import orgValues from "./org-values.dax?raw";
 import readiness from "./explore-readiness.dax?raw";
 import sessions from "./explore-sessions.dax?raw";
 import cases from "./explore-use-cases.dax?raw";
 import overview from "./overview.dax?raw";
-import groups from "./overview-groups.dax?raw";
 
 const formats: Record<string, string> = {
     "Assisted hours": FORMAT_HOURS, "Cost USD": FORMAT_MONEY, "USD per session": "0.0000",
@@ -56,11 +57,16 @@ export function exploreQuery(id: Analysis, group: Dimension): TableSource {
     const query = analysis.query.replaceAll(dimensions[analysis.groups[0]], dimensions[group]);
     const columnMetadata: ColumnMetadataMap = { "[Group]": { name: "Group", displayName: group } };
     for (const name of analysis.columns) columnMetadata[`[${name}]`] = { name, displayName: name, format: formats[name] ?? FORMAT_WHOLE };
-    return { query, connection: a365Connection, filters: A365_CORE, columnMetadata };
+    return { query, connection: a365Connection, filters: A365_DASHBOARD, columnMetadata };
 }
 
-export const exportSummary = { query: overview, connection: a365Connection, filters: A365_CORE, lead: true };
-export const exportGroups = { query: groups, connection: a365Connection, columnMetadata: { "[Group]": { name: "Group" } } };
+export const exportSummary = { query: overview, connection: a365Connection, filters: A365_DASHBOARD, lead: true };
+export const exportFilterOptions = { query: filterOptions, connection: a365Connection, filters: A365_METADATA };
+
+/** Groups of at least the minimum group size people under the chosen export org attribute. */
+export function exportOrgValues(attribute: string) {
+    return { query: orgValues.replaceAll("'a365_person_map'[Organization]", `'a365_person_map'[${attribute}]`), connection: a365Connection, filters: A365_METADATA };
+}
 export const exportInventory: TableSource = {
     query: inventory, connection,
     columnMetadata: Object.fromEntries(

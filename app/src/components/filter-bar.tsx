@@ -339,12 +339,45 @@ function LabelledSegment<T extends string>({ label, options, value, onChange }: 
 }
 
 /**
+ * Activity as its own segmented control, for a destination that shows it
+ * beside its title instead of under More filters.
+ */
+export function ActivityFilter({ labels }: { labels?: Partial<Record<Audience, string>> }) {
+    const { filters, setFilters, options } = useFilterContext();
+    // Offer Cowork even before the tenant has any, so the option is visible,
+    // but only make it selectable once the data holds Cowork activity.
+    const audienceOptions = (Object.keys(AUDIENCE_LABELS) as Audience[]).map((id) => {
+        const missing =
+            id !== "all" &&
+            options !== undefined &&
+            !options.activities.includes(AUDIENCE_VALUES[id]) &&
+            filters.audience !== id;
+        const label = labels?.[id] ?? AUDIENCE_LABELS[id];
+        return {
+            id,
+            label,
+            disabled: missing,
+            hint: missing ? `No ${label} activity in this data yet` : undefined,
+        };
+    });
+    return (
+        <LabelledSegment
+            label={filterLabel("audience", "")}
+            options={audienceOptions}
+            value={filters.audience}
+            onChange={(audience) => setFilters((current) => ({ ...current, audience }))}
+        />
+    );
+}
+
+/**
  * The slicers for the current destination, kept in reach at the top of the
  * canvas: dates and org on show, the rest one click away under More filters,
  * which counts the ones set. Filters persist between destinations; one that
  * is set but does not apply here is called out rather than silently dropped.
+ * `omit` leaves out filters the destination shows elsewhere on the page.
  */
-export function FilterBar({ destinationLabel }: { destinationLabel: string }) {
+export function FilterBar({ destinationLabel, omit = [] }: { destinationLabel: string; omit?: readonly FilterKey[] }) {
     const { filters, setFilters, options, optionsError, applicable, orgAttribute, orgAttributes, orgValues } =
         useFilterContext();
     const refreshing = useIsRefreshing();
@@ -352,7 +385,8 @@ export function FilterBar({ destinationLabel }: { destinationLabel: string }) {
     const moreId = useId();
 
     const has = (key: FilterKey) => applicable.includes(key);
-    const more = MORE_FILTERS.filter(has);
+    const shows = (key: FilterKey) => has(key) && !omit.includes(key);
+    const more = MORE_FILTERS.filter(shows);
     // Fold them only beside dates or org; a page with nothing else shows them as they are.
     const folded = more.length > 0 && (has("dateRange") || has("organizations"));
     const moreSet = more.filter((key) => isFilterInEffect(filters, key, options)).length;
@@ -366,25 +400,9 @@ export function FilterBar({ destinationLabel }: { destinationLabel: string }) {
             !has(key),
     );
 
-    // Offer Cowork even before the tenant has any, so the option is visible,
-    // but only make it selectable once the data holds Cowork activity.
-    const audienceOptions = (Object.keys(AUDIENCE_LABELS) as Audience[]).map((id) => {
-        const missing =
-            id !== "all" &&
-            options !== undefined &&
-            !options.activities.includes(AUDIENCE_VALUES[id]) &&
-            filters.audience !== id;
-        return {
-            id,
-            label: AUDIENCE_LABELS[id],
-            disabled: missing,
-            hint: missing ? `No ${AUDIENCE_LABELS[id]} activity in this data yet` : undefined,
-        };
-    });
-
     const moreFilters = (
         <>
-            {has("licence") && (
+            {shows("licence") && (
                 <LabelledSegment
                     label={filterLabel("licence", "")}
                     options={LICENCE_OPTIONS}
@@ -392,15 +410,8 @@ export function FilterBar({ destinationLabel }: { destinationLabel: string }) {
                     onChange={(licence) => setFilters((current) => ({ ...current, licence }))}
                 />
             )}
-            {has("audience") && (
-                <LabelledSegment
-                    label={filterLabel("audience", "")}
-                    options={audienceOptions}
-                    value={filters.audience}
-                    onChange={(audience) => setFilters((current) => ({ ...current, audience }))}
-                />
-            )}
-            {has("agentTypes") && (
+            {shows("audience") && <ActivityFilter />}
+            {shows("agentTypes") && (
                 <MultiSelectFilter
                     filterKey="agentTypes"
                     label={filterLabel("agentTypes", "")}
@@ -409,7 +420,7 @@ export function FilterBar({ destinationLabel }: { destinationLabel: string }) {
                     choices={options?.agentTypes}
                 />
             )}
-            {has("agentNames") && (
+            {shows("agentNames") && (
                 <MultiSelectFilter
                     filterKey="agentNames"
                     label={filterLabel("agentNames", "")}

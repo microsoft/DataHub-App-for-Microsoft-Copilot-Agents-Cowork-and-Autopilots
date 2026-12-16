@@ -12,7 +12,7 @@ import { FilterContext } from "@/hooks/filter.context";
 import { defaultFilters, filterLabel, tenantDefaultFilters, type FilterState } from "@/lib/filters";
 import type { FilterOptions } from "@/queries/filters/filter-options";
 import { DEFAULT_ORG_ATTRIBUTE, describeOrgAttribute } from "@/lib/org-attribute";
-import { FilterBar } from "./filter-bar";
+import { ActivityFilter, FilterBar } from "./filter-bar";
 
 type FilterContextValue = ComponentProps<typeof FilterContext.Provider>["value"];
 
@@ -237,5 +237,34 @@ describe("FilterBar's tenant default dates", () => {
         const licence = screen.getByRole("group", { name: filterLabel("licence", "") });
         fireEvent.click(within(licence).getByRole("button", { name: "Licensed" }));
         expect(screen.getByRole("button", { name: "More filters (1)" })).toBeTruthy();
+    });
+
+    it("leaves a filter shown elsewhere out of the bar, under the destination's own labels", () => {
+        const setFilters = vi.fn();
+        render(
+            <FilterContext.Provider
+                value={{
+                    filters: tenantDefaultFilters,
+                    setFilters,
+                    options: { ...options(false), activities: ["Copilot", "Code"] },
+                    optionsError: undefined,
+                    applicable: ["dateRange", "licence", "audience"],
+                    orgAttribute: describeOrgAttribute(DEFAULT_ORG_ATTRIBUTE),
+                    orgAttributes: [DEFAULT_ORG_ATTRIBUTE],
+                    orgValues: undefined,
+                }}
+            >
+                <ActivityFilter labels={{ code: "GitHub Copilot" }} />
+                <FilterBar destinationLabel="Adoption" omit={["audience"]} />
+            </FilterContext.Provider>,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "More filters" }));
+        expect(screen.getAllByRole("group", { name: filterLabel("audience", "") })).toHaveLength(1);
+        expect(screen.getByRole("group", { name: filterLabel("licence", "") })).toBeTruthy();
+        const activity = screen.getByRole("group", { name: filterLabel("audience", "") });
+        expect(activity.closest("[role=group][aria-label=Filters]")).toBeNull();
+        expect((within(activity).getByRole("button", { name: "Cowork" }) as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(within(activity).getByRole("button", { name: "GitHub Copilot" }));
+        expect(setFilters).toHaveBeenCalled();
     });
 });

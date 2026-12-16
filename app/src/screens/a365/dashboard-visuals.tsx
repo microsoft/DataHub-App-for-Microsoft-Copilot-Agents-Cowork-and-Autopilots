@@ -7,6 +7,7 @@ import { Headlined } from "@/components/headlined";
 import { QueryError, QueryLoading } from "@/components/query-states";
 import { useThemeContext } from "@/hooks/theme.context";
 import { useTableQuery } from "@/hooks/use-table-query";
+import { A365_DASHBOARD } from "@/lib/filter-profiles";
 import { a365DailyCost, dashboardScatter, dashboardTrend, exploreQuery, observations,
     type Analysis, type Dimension, type Observation } from "@/queries/a365";
 import { FORMAT_PERCENT } from "@/queries/shared";
@@ -79,17 +80,18 @@ interface ComparisonProps {
     group: Dimension;
     table: DataTable;
     page: string;
-    extra: string[];
     threshold?: number;
     onGroup?: (org: string) => void;
 }
 
-function History({ id, extra, threshold, page }: ComparisonProps) {
+const dailyCost = { ...a365DailyCost(), filters: A365_DASHBOARD };
+
+function History({ id, threshold, page }: ComparisonProps) {
     const daily = id === "cost";
     const value = page === "value";
     const field = daily ? "Cost" : value ? "Assisted hours" : page === "adoption" ? "Chat prompts" : "Actions";
     const title = daily ? "Daily credit cost" : `Weekly Copilot ${field.toLowerCase()}`;
-    const result = useTableQuery(daily ? a365DailyCost() : exploreQuery("copilot", "Week"), extra);
+    const result = useTableQuery(daily ? dailyCost : exploreQuery("copilot", "Week"));
     if (result.error) return <QueryError message={result.error} onRetry={result.refetch} />;
     if (!result.table || (daily && threshold == null)) return <QueryLoading />;
     const { table } = result;
@@ -174,7 +176,7 @@ const size = 6;
 
 export function Comparison(props: ComparisonProps) {
     const { id, group, table, onGroup, page } = props;
-    const [metric, setMetric] = useState(page === "copilot" ? "Actions" : defaultMetric[id]);
+    const [metric, setMetric] = useState(defaultMetric[id]);
     const [offset, setOffset] = useState(0);
     const [selected, setSelected] = useState<Row>();
     const index = fields(table, metric);
@@ -241,7 +243,7 @@ export function Comparison(props: ComparisonProps) {
         : id === "models" || id === "agents" || id === "sessions" || (id === "cases" && page !== "value")
             ? <Scatter {...props} select={select} />
             : <History {...props} />;
-    const historyFirst = calendar || id === "cost" || page === "copilot" || page === "value";
+    const historyFirst = calendar || id === "cost" || page === "value";
     const label = current[0];
     return <>
         <Headlined text={headline}>

@@ -108,7 +108,7 @@ export function parseHash(hash: string): ParsedLocation {
     return { route, filters, vendorScope: params.get("vendors") === "all" || (route?.kind === "destination" && (route.id === "cross-vendor" || route.id === "finops")) ? "all" : "microsoft" };
 }
 
-function filterParams(filters: FilterState): URLSearchParams {
+export function filterParams(filters: FilterState): URLSearchParams {
     const params = new URLSearchParams();
     const range = filters.dateRange;
     if (range === undefined) params.set("dates", "all");

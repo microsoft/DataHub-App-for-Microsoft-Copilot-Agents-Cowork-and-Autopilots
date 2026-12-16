@@ -12,7 +12,7 @@ import groups from "@/queries/a365/credits-by-group.rows.json";
 import weekly from "@/queries/a365/credits-weekly.rows.json";
 import activity from "@/queries/consumption/__fixtures__/cowork-weekly.rows.json";
 import { a365DailyCost, observations } from "@/queries/a365";
-import { selection } from "./dashboard";
+import { dashboardFilters, dashboardLink, dashboardLocation } from "./dashboard";
 import { Timeline } from "./dashboard-visuals";
 import { Breakdown, DisplayTable } from "./explorer";
 
@@ -24,24 +24,34 @@ vi.mock("@/components/vega-visual", () => ({
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-function CostView({ onGroup, threshold }: { onGroup: (name: string) => void; threshold: number }) {
+function CostView({ onGroup, threshold }: { onGroup: (name: string, column: string) => void; threshold: number }) {
     const theme = useCssTheme();
     return <ThemeContext.Provider value={{ theme, isDark: false, toggleTheme: vi.fn() }}>
-        <Breakdown initial="cost" group="Organisation" page="cost" extra={[]} onGroup={onGroup} threshold={threshold} />
+        <Breakdown initial="cost" group="Organisation" page="cost" onGroup={onGroup} threshold={threshold} />
     </ThemeContext.Provider>;
 }
 
 describe("Export dashboard", () => {
-    it("retains org and dates across links and safely quotes org labels", () => {
-        const scope = selection('#/dashboard/overview?org=A%22B%26C&from=2026-11-01&to=2026-11-28');
-        const drill = selection(scope.link("value"));
-        expect(drill.page).toBe("value");
-        expect(drill.extra).toEqual(scope.extra);
-        expect(drill.extra[0]).toContain('"A""B&C"');
-        expect(drill.extra[1]).toContain("DATE(2026, 11, 28)");
-        expect(selection(scope.link("agents", "")).extra).toHaveLength(1);
+    it("keeps the filters across pages, quotes org labels and opens old product pages on Adoption", () => {
+        const { page, filters } = dashboardLocation('#/dashboard/overview?org=A%22B%26C&from=2026-11-01&to=2026-11-28&licence=licensed');
+        expect(page).toBe("overview");
+        const drill = dashboardLocation(dashboardLink("value", filters));
+        expect(drill).toEqual({ page: "value", filters });
+        expect(drill.filters.organizations).toEqual(['A"B&C']);
+        expect(dashboardLocation("#/dashboard/github?org=Sales")).toMatchObject({
+            page: "adoption", filters: { audience: "code", organizations: ["Sales"] },
+        });
+        expect(dashboardLocation("#/dashboard/unknown").page).toBe("overview");
     });
 
+    it("offers Activity only where it picks a product, and agent filters only on agent views", () => {
+        expect(dashboardFilters("adoption", "all")).toContain("audience");
+        expect(dashboardFilters("adoption", "all")).not.toContain("agentTypes");
+        expect(dashboardFilters("adoption", "agents")).toEqual(expect.arrayContaining(["audience", "agentTypes", "agentNames"]));
+        expect(dashboardFilters("cost", "all")).toEqual(["dateRange", "organizations", "licence"]);
+        expect(dashboardFilters("governance", "all")).not.toContain("audience");
+        expect(dashboardFilters("health", "all")).toEqual([]);
+    });
     it("allows only compatible dimensions and substitutes the projected key too", () => {
         expect(() => exploreQuery("copilot", "Model")).toThrow();
         const query = exploreQuery("models", "Week").query;
@@ -80,7 +90,7 @@ describe("Export dashboard", () => {
         const label = target.firstElementChild?.textContent;
         expect(details.textContent).toContain(label);
         fireEvent.click(within(details).getByRole("button", { name: "Filter to group" }));
-        expect(choose).toHaveBeenCalledWith(label);
+        expect(choose).toHaveBeenCalledWith(label, "Organization");
         fireEvent.click(screen.getByRole("button", { name: "Next results" }));
         expect(within(ranks).getAllByRole("button")).toHaveLength(groups.length - 6);
         fireEvent.change(screen.getByLabelText("Compare metric"), { target: { value: "People" } });
