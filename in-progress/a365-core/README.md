@@ -12,12 +12,12 @@ Both can read optional APIs (org data, Microsoft 365 activity, Defender, consump
 You choose the version once, on a new install. The audit log
 version can also add A365 Core alongside the audit log.
 
-The export version opens on **Overview**. Select a product or **Explore data**, then choose a metric and
-breakdown. Select a bar to inspect its figures. Switch to **Table** to search, sort or export aggregates.
-**Detailed reports** opens the related original view. Power BI keeps the original detail pages too.
-Use **Data health** to check reporting dates before comparing products. The app hides groups below five
-people or the configured minimum, whichever is higher, in the new views. Power BI applies its own disclosure
-rules and excludes hidden service-days from dashboard cost. Totals can therefore differ.
+The export version keeps the audit log version's sections, stage tabs and filter bar, limited to what
+the exports hold. Use **Activity** in the filter bar to pick a product. **Explore data** charts a metric by
+breakdown; switch to **Table** to search, sort or export aggregates. **Detailed reports** opens the related
+original view. Use **Data health** to check reporting dates before comparing products. The app hides groups
+below five people or the configured minimum, whichever is higher, in the new views. Power BI applies its own
+disclosure rules and excludes hidden service-days from coverage cost. Totals can therefore differ.
 
 **Value** uses exported Copilot assisted hours. The hourly-rate scenario stays local. Agent use-case
 frequency and completed Cowork tasks alone cannot reproduce per-use-case assisted value. **Governance**
@@ -146,10 +146,10 @@ app model's `Assumptions` table. All figures are estimates, not realised savings
 
 ## Report
 
-The installer publishes one Full report. Start with **Overview**, select a product and use
-**Break down product**. **Data health** explains coverage. The original 17 pages follow the 11
-dashboard pages. Use the template below to open it in Power BI Desktop. The Core model has no report of
-its own; the app reads it.
+The installer publishes one Full report: the main template's pages, names and design on A365 data.
+**Credit scenarios** follows Credits, **Data coverage** comes before Guide, and **Feedback** is hidden (no
+export holds feedback). Use the template below to open it in Power BI Desktop. The Core model has no report
+of its own; the app reads it.
 
 ### A365 full template
 
@@ -167,10 +167,11 @@ A365 Lakehouse. The rest still read the main Lakehouse.
 
 Leave **A365 Lakehouse Name** blank to load the main Lakehouse as before.
 
-An **A365 insights** page, after Credits, shows daily credit cost, run rate and month projection, the
+**Credit scenarios** shows daily credit cost, run rate and month projection, the
 7-day change, session cost by service and agent, a monthly spending-cap what-if and the top people's share
 of cost. Its tables (`A365 Session Cost`, `A365 Credits Daily`) stay empty without A365 data, and the
-session-level ones need the session-level export.
+session-level ones need the session-level export. **Data coverage** shows which days, services, products
+and organisations the exports cover; groups below the minimum size are withheld, and blank is not zero.
 
 Known gaps:
 
@@ -194,7 +195,7 @@ Known gaps:
 
 ## App
 
-Select a product on **Overview** or choose **Explore data**. Set the dataset and breakdown,
+Pick a product with **Activity** or choose **Explore data**. Set the dataset and breakdown,
 then select a row to see details. Check **Data health** for missing loads and **Governance** for
 agent activity and optional configuration. Use **Detailed reports** for the views below.
 The source-specific deep links still work. Date, Organization and FunctionType filters use the

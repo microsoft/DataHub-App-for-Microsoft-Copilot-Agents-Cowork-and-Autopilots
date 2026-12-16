@@ -30,19 +30,18 @@ Core model. Both versions read the same optional APIs. The version
 is fixed once installed, so an update never switches it. M365 Usage Analytics reads the audit log, so it
 isn't available in the A365 exports version.
 
-**Export dashboard (preview).** DataHub App opens on **Overview** with weekly trends, product
-comparisons and recorded credit cost. Explore rankings, scatter plots and task heatmaps, or switch
-to **Table** to search, sort and download aggregates. **Value** uses exported Copilot assisted hours.
-**Model & tool fit** and **Readiness**
-show evidence, not recommendations. **Detailed reports** keeps the existing views. The Full Power BI
-report adds 11 pages, including drill-throughs and **Data health**, ahead of its original detail pages.
+**A365 exports version: the audit log version's design (preview).** DataHub App keeps the same sections,
+stage tabs and filter bar, limited to what the exports hold. **Explore data** charts rankings, scatter plots
+and task heatmaps, or switch to **Table** to search, sort and download aggregates. **Value** uses exported
+Copilot assisted hours. The Full Power BI report keeps the main template's pages, names and design, adds
+**Credit scenarios** and **Data coverage**, and hides **Feedback**.
 
 **App.** The audit log version's home is unchanged. With A365 Core on the audit log version, its credits move from the A365
 Core page to an **A365 credits** stage on Cost & consumption; Consumption Central keeps its views. Business
 outcomes is a new optional setup on both versions, off by default.
 
 **A365 Core (preview): one A365 report.** With A365 Core on, the installer now publishes one A365 report,
-`DataHub App A365 Full Report`: the DataHub PowerBI report with an export dashboard. The
+`DataHub App A365 Full Report`: the DataHub PowerBI report on A365 data. The
 separately designed `DataHub App A365 Core Report` and its template are gone; the app still reads the
 A365 Core model. Update leaves an existing Core report in place but no longer updates it; delete it if
 you don't need it.
@@ -59,7 +58,7 @@ by day into `a365_session_cost_day`. The A365 Core model adds combined AI cost (
 Copilot) and reach, a credit run rate and month projection, a 7-day cost change, a monthly spending-cap
 what-if, concentration (the top 10, 25 or 50% of people), Cowork behaviour and session cost. The app's
 A365 stages show them: Highlights, Concentration, Cowork, Run rate, Session cost and Spending caps. The
-A365 Full Report adds an **A365 insights** page with the same figures, filtered by service. Set
+A365 Full Report adds a **Credit scenarios** page with the same figures, filtered by service. Set
 each export to Group by **Daily**, a rolling time period and Auto-refresh.
 
 **Fix: large A365 exports no longer fail the refresh.** Optional exports were buffered whole to check

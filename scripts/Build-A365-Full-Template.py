@@ -2,7 +2,8 @@
 
 Writes `in-progress/a365-core/DataHub A365 Full Template.pbit`: the main DataHub template with its audit-log,
 org, licence, Cowork credit, GitHub Copilot and Copilot Studio credit tables read from the A365 Core Lakehouse
-instead. The export dashboard opens on Overview; existing pages remain available as detail views.
+instead. The report keeps the main template's pages, names and design; Credit scenarios and Data coverage
+add the A365-only figures, and Feedback (no A365 export) is hidden.
 
     python scripts/Build-A365-Full-Template.py [--check]
 
@@ -13,8 +14,8 @@ Copilot Studio credits come from the optional Copilot Studio ingest when Lakehou
 (LAKEHOUSE_FIRST). Leave the parameter blank to read everything from `Lakehouse Name`, as the main template
 does. The complete-week measures in MEASURES switch to Viva Insights weeks (Sunday to Saturday), and
 `value_method` values A365 activity as Microsoft does. `insights` adds A365-only tables (session-level cost,
-daily credits) with run-rate, spending-cap and concentration measures on Credit scenarios. Dashboard
-measures and the embedded Report/definition pages are generated only for Full, not the app model.
+daily credits) with run-rate, spending-cap and concentration measures on Credit scenarios. Data coverage
+reads small-group-protected measures. Both pages are generated only for Full, not the app model.
 """
 from __future__ import annotations
 
@@ -650,7 +651,7 @@ DASHBOARD_FOLDER = 'Export dashboard'
 
 
 def dashboard_measures():
-    """Full-only metrics: (home table, name, format, DAX, definition). No new import or model link."""
+    """Data coverage metrics, Full only: (home table, name, format, DAX, definition). No new import or link."""
     result = []
 
     # The export spreads person-week activity over synthetic days. Never slice those assignments
@@ -665,41 +666,18 @@ VAR _weeks =
     )
 RETURN """
 
-    def activity(name, expression, description, product=None, predicate=None, fmt=WHOLE):
-        filters = ['KEEPFILTERS(_weeks)']
-        if product:
-            filters.append(f'KEEPFILTERS({T}[{PRODUCT_COLUMN}] = "{product}")')
-        if predicate:
-            filters.append(f'KEEPFILTERS({predicate})')
-            # The Value page also breaks these additive inputs down by activity and week.
-            expression = f"""CALCULATE({expression},
-        KEEPFILTERS(FILTER(
-            SUMMARIZE({T}, '{ORG_TABLE}'[Organization], {T}[WeekStart], {T}[Behavior_Enriched_Full]),
-            [All Active Users] >= [Minimum Group Size]
-        )))"""
+    def activity(name, expression, description):
         dax = (weeks + 'CALCULATE(\n    IF([Disclosure Group Visible - All] = 1 && '
-               f'[All Active Users] >= [Minimum Group Size], {expression}),\n    ' + ',\n    '.join(filters) + '\n)')
-        result.append((AUDIT_TABLE, name, fmt, dax, description + ' Whole selected Sun–Sat weeks; small groups hidden.'))
+               f'[All Active Users] >= [Minimum Group Size], {expression}),\n    KEEPFILTERS(_weeks)\n)')
+        result.append((AUDIT_TABLE, name, WHOLE, dax, description + ' Whole selected Sun–Sat weeks; small groups hidden.'))
 
     activity('Dashboard People', '[All Active Users]', 'Distinct people represented in product activity.')
     activity('Dashboard Weeks', f'COUNTROWS(FILTER(VALUES({T}[WeekStart]), [All Active Users] >= [Minimum Group Size]))',
              'Weeks with visible activity, not weeks of coverage.')
-    activity('Dashboard Copilot People', '[All Active Users]', 'People with Microsoft 365 Copilot activity.', 'Copilot')
-    activity('Dashboard Cowork People', '[All Active Users]', 'People with Cowork task activity.', 'Cowork')
-    activity('Dashboard Agent People', '[All Active Users]', 'People with agent activity.', 'Agents')
-    activity('Dashboard Agents', f'DISTINCTCOUNTNOBLANK({T}[AgentId])',
-             'Distinct agent IDs in activity, not a registry or configuration match.', 'Agents')
-    actions = [name for name, _ in a365.CHAT_INTENTS] + [a365.CHAT_OTHER]
-    actions += [name for _, name, *_ in a365.COPILOT_FEATURES]
-    names = ', '.join('"' + name.replace('"', '""') + '"' for name in actions)
-    activity('Dashboard Counted Actions', '[Usage Rows]', 'Reconstructed Copilot Chat and named feature counts. '
-             'Excludes recaps and other actions. Not time saved.', 'Copilot', f'{T}[Behavior_Enriched_Full] IN {{{names}}}')
-    activity('Dashboard Recapped Hours', '[Meeting Recap Hours]', 'Meeting duration recapped, not assisted hours.',
-             'Copilot', f'NOT ISBLANK({T}[Meeting Hours Recapped])', '#,0.0')
     result.append(('Reporting Date', 'Dashboard Selected Days', WHOLE,
                    "COUNTROWS(VALUES('Reporting Date'[Date]))", 'Calendar days selected, not confirmed export days.'))
 
-    # Keep the same safe, additive grain in cards, charts, drills and exports. A suppressed
+    # Keep the same safe, additive grain in cards, pivots and exports. A suppressed
     # service/day/group must not reappear inside a parent total that can be subtracted.
     usd = r'\$#,0.00;(\$#,0.00);\$0.00'
     for table, metrics in (
@@ -711,8 +689,6 @@ RETURN """
         ]),
         (SESSION_TABLE, [
             ('Dashboard Costed Sessions', WHOLE, '[Costed Sessions]', 'Sessions in the credit export, not agent usage.'),
-            ('Dashboard Session Credits', WHOLE, '[Session Credits]', 'Session credits; included and overage are subsets.'),
-            ('Dashboard Session Cost', usd, '[Session Cost (USD)]', 'Attribution only. Never add to daily credit cost.'),
             ('Dashboard Session Agents', WHOLE, '[Agent Instances]', 'Distinct nonblank agent IDs in session billing.'),
         ]),
     ):
@@ -772,7 +748,7 @@ def service_table():
 
 
 def insights(model):
-    """The A365-only tables, links and measures the A365 insights page reads."""
+    """The A365-only tables, links and measures Credit scenarios and Data coverage read."""
     tables = {t['name']: t for t in model['tables']}
     taken = {m['name'] for t in model['tables'] for m in t.get('measures', [])}
     for name in (*INSIGHT_TABLES, SERVICE_TABLE, CAP_TABLE, SHARE_TABLE):
@@ -925,47 +901,16 @@ def insight_visuals(protos):
     ]
 
 
-PRIMARY = {
-    'dhOverview': 'Overview', 'dhAdoption': 'Adoption', 'dhCost': 'Cost & limits', 'dhValue': 'Value',
-    'dhFit': 'Model & tool fit', 'dhReadiness': 'Readiness', 'dhGovernance': 'Governance', 'dhExplore': 'Explore data',
-}
-DETAIL_LABELS = {
-    'overview': 'Overview detail', 'adoption': 'Adoption detail', 'readiness': 'Readiness scenarios',
-    'estimatedvalue': 'Tasks & value scenarios', 'modelfit': 'Investment scenarios',
-}
-PRODUCT = (AUDIT_TABLE, PRODUCT_COLUMN, 'Product')
-WEEK = (AUDIT_TABLE, 'WeekStart', 'Week starting Sunday')
-ORG = (ORG_TABLE, 'Organization', 'Organisation')
-SERVICE = (SERVICE_TABLE, SERVICE_COLUMN, 'Service')
-AGENT_TYPE = ('Agents 365', 'Agent Type Label', 'Agent type')
-DAY = ('Date', 'Date', 'Day')
-DRILLS = {
-    'dhBreakdown': ('Breakdown', PRODUCT),
-    'dhEvidence': ('Agent evidence', AGENT_TYPE),
-    'dhHealth': ('Data health', SERVICE),
-}
-PURPLE, TEAL, INK, MUTED = '#5B5FC7', '#0B6F79', '#20212D', '#505569'
-WHITE, CANVAS, LILAC, AMBER = '#FFFFFF', '#F5F5F8', '#EEEFFC', '#85430C'
-
-
-def number(n, suffix='D'):
-    return {'expr': {'Literal': {'Value': f'{n}{suffix}'}}}
-
-
-def color(hex_code):
-    return {'solid': {'color': literal(hex_code)}}
+# The A365-only coverage page, in the same design. Feedback has no A365 export, so it is hidden.
+COVERAGE, COVERAGE_BEFORE, FEEDBACK = 'a365coverage', 'guide', 'feedback'
+NOTE_PROTO = ('guide', '15f0ef520c')
+PRODUCT = (AUDIT_TABLE, PRODUCT_COLUMN)
+ORG = (ORG_TABLE, 'Organization')
+SERVICE = (SERVICE_TABLE, SERVICE_COLUMN)
 
 
 def props(**values):
     return [{'properties': values}]
-
-
-def styled(show=True, **values):
-    return [*props(show=literal_bool(show)), {'properties': values, 'selector': {'id': 'default'}}]
-
-
-def column(spec):
-    return field(*spec, kind='Column')
 
 
 def metric(name, label, table=AUDIT_TABLE):
@@ -974,313 +919,65 @@ def metric(name, label, table=AUDIT_TABLE):
 
 PEOPLE = metric('People', 'Active people')
 WEEKS_ACTIVE = metric('Weeks', 'Weeks with activity')
-COPILOT = metric('Copilot People', 'Microsoft 365 Copilot users')
-COWORK = metric('Cowork People', 'Cowork users')
-AGENT_PEOPLE = metric('Agent People', 'Agent users')
-AGENT_COUNT = metric('Agents', 'Active agents')
-ACTIONS = metric('Counted Actions', 'Chat & feature actions')
-RECAPS = metric('Recapped Hours', 'Meeting hours recapped')
-DAILY_COST = metric('Credit Cost', 'Visible credit cost (USD)', DAILY_TABLE)
+DAILY_COST = metric('Credit Cost', 'Visible credit cost', DAILY_TABLE)
 COST_DAYS = metric('Cost Days', 'Days with visible cost', DAILY_TABLE)
 COST_THROUGH = metric('Cost Through', 'Latest cost date', DAILY_TABLE)
 DATE_COUNT = metric('Selected Days', 'Calendar days selected', 'Reporting Date')
 SESSIONS = metric('Costed Sessions', 'Costed sessions', SESSION_TABLE)
-SESSION_SPEND = metric('Session Cost', 'Session cost (USD)', SESSION_TABLE)
-SESSION_CREDITS = metric('Session Credits', 'Session credits', SESSION_TABLE)
-SESSION_AGENTS = metric('Session Agents', 'Distinct agent instances', SESSION_TABLE)
+SESSION_AGENTS = metric('Session Agents', 'Agent instances', SESSION_TABLE)
 
 
-class DashboardPage:
-    """Native visuals in the existing PBIT's report definition. No copied prototype filters or drill state."""
-
-    def __init__(self, page, schema, key, question, note):
-        self.key, self.schema, self.visuals = key, schema, []
-        self.page = {**page, 'name': key, 'displayName': PRIMARY.get(key),
-                     'objects': {'background': props(color=color(CANVAS), transparency=number(0))}}
-        if key in DRILLS:
-            label, target = DRILLS[key]
-            binding = column(target)['field']
-            name = 'Filter' + uuid.uuid5(TAG, key).hex[:24]
-            self.page.update(displayName=label, visibility='HiddenInViewMode',
-                             filterConfig={'filters': [{'name': name, 'field': binding, 'type': 'Categorical',
-                                                        'howCreated': 'Drillthrough'}]},
-                             pageBinding={'name': 'Pod_' + key, 'type': 'Drillthrough', 'parameters': [
-                                 {'name': 'Param_' + name, 'boundFilter': name, 'fieldExpr': binding}]})
-        self.text((24, 80, 704, 96), question, note, heading=True)
-        self.slicer((744, 80, 280, 88), ('Reporting Date', 'Date', 'Reporting dates'), 'DataHub reporting window')
-        self.slicer((1040, 80, 216, 88), ORG, 'DataHub organization')
-
-    def add(self, kind, box, alt, objects, *, roles=None, sort=None, title=None, surface=WHITE, pad=8, **container):
-        x, y, w, h = box
-        z = (len(self.visuals) + 1) * 1000
-        name = uuid.uuid5(TAG, f'{self.key}/{kind}/{x}/{y}').hex[:20]
-        chrome = {
-            'general': props(altText=literal(alt)),
-            'padding': props(**{side: number(pad) for side in ('top', 'bottom', 'left', 'right')}),
-            'background': props(show=literal_bool(bool(surface)), color=color(surface or WHITE), transparency=number(0)),
-            'border': props(show=literal_bool(bool(surface)), color=color(surface or WHITE), radius=number(8)),
-            'dropShadow': props(show=literal_bool(False)),
-            **container,
-        }
-        if title:
-            chrome['title'] = props(show=literal_bool(True), text=literal(title), fontSize=number(14),
-                                    fontColor=color(INK), fontFamily=literal('Segoe UI Semibold'), titleWrap=literal_bool(True))
-        body = {'visualType': kind, 'objects': objects, 'visualContainerObjects': chrome}
-        if roles:
-            body['query'] = {'queryState': {role: {'projections': fields} for role, fields in roles.items()}}
-            if sort:
-                by, direction = sort
-                body['query']['sortDefinition'] = {'sort': [{'field': by['field'], 'direction': direction}],
-                                                   'isDefaultSort': False}
-        v = {'$schema': self.schema, 'name': name, 'visual': body,
-             'position': {'x': x, 'y': y, 'z': z, 'width': w, 'height': h, 'tabOrder': z}}
-        self.visuals.append(v)
-        return v
-
-    def text(self, box, title, note, heading=False, caution=False):
-        def run(text, size, ink, bold=False):
-            return {'textRuns': [{'value': text, 'textStyle': {
-                'fontFamily': 'Segoe UI', 'fontSize': f'{size}pt', 'color': ink, 'fontWeight': 'bold' if bold else 'normal'}}]}
-        paragraphs = [run(title, 20 if heading else 14, AMBER if caution else INK, True), run(note, 12, MUTED)]
-        self.add('textbox', box, f'{title} {note}', {'general': props(paragraphs=paragraphs)},
-                 surface=None if heading else '#FFF2DF' if caution else LILAC, pad=0 if heading else 16)
-
-    def button(self, box, label, target, action='PageNavigation', active=False, nav=False):
-        link = {'show': literal_bool(True), 'type': literal(action)}
-        if action == 'PageNavigation':
-            link['navigationSection'] = literal(target)
-        elif action == 'Drillthrough':
-            link.update(drillthroughSection=literal(target),
-                        disabledTooltip=literal('Select a row first: ' + DRILLS[target][1][2]))
-        ink, fill = (WHITE, PURPLE) if active else (INK, WHITE) if nav else ('#383B99', LILAC)
-        self.add('actionButton', box, ('Current section: ' if active else '') + label, {
-            'shape': props(tileShape=literal('rectangleRounded'), roundEdge=number(8, 'L')),
-            'icon': styled(False, placement=literal('left')),
-            'text': styled(text=literal(label), bold=literal_bool(active or not nav), underline=literal_bool(active),
-                           fontFamily=literal('Segoe UI'), fontSize=number(11), fontColor=color(ink),
-                           horizontalAlignment=literal('center'), leftMargin=number(4, 'L'), rightMargin=number(4, 'L')),
-            'fill': styled(fillColor=color(fill), transparency=number(0)),
-            'outline': props(show=literal_bool(False)),
-        }, surface=None, pad=0, visualLink=props(**link))
-
-    def links(self, *links):
-        # Actions follow the data in tab order. A page navigator would list all inherited detail pages too.
-        for i, (target, label) in enumerate(PRIMARY.items()):
-            self.button((24 + i * 155, 24, 147, 48), label, target, active=target == self.key, nav=True)
-        if self.key in DRILLS:
-            links = (('Back', None, 'Back'), *links)
-        width = (1232 - 16 * (len(links) - 1)) / len(links)
-        for i, link in enumerate(links):
-            self.button((24 + i * (width + 16), 648, width, 48), *link)
-
-    def slicer(self, box, spec, sync=None):
-        dates = spec[0] == 'Reporting Date'
-        style = {'textSize': number(11), 'fontColor': color(INK), 'fontFamily': literal('Segoe UI')}
-        objects = {'data': props(mode=literal('Between' if dates else 'Dropdown')),
-                   'header': props(show=literal_bool(True), text=literal(spec[2]), **style),
-                   'items': props(**style), 'selection': props(singleSelect=literal_bool(False))}
-        if dates:
-            objects.update(date=props(**style), slider=props(show=literal_bool(False)))
-        v = self.add('slicer', box, f'Filter by {spec[2]}', objects, roles={'Values': [column(spec)]})
-        if sync:
-            v['visual']['syncGroup'] = {'groupName': sync, 'fieldChanges': True, 'filterChanges': True}
-
-    def cards(self, *metrics):
-        # Individual tiles let the financial measure use teal without changing the report-wide theme.
-        for i, m in enumerate(metrics):
-            ink = TEAL if '(USD)' in m['displayName'] else PURPLE
-            self.add('cardVisual', (24 + i * 416, 184, 400, 96),
-                     m['displayName'] + ' in selection. Dash means unavailable or withheld.', {
-                         'layout': props(rowCount=number(1, 'L'), columnCount=number(1, 'L'), cellPadding=number(0, 'L')),
-                         'value': styled(fontSize=number(24), fontColor=color(ink), fontFamily=literal('Segoe UI Semibold'),
-                                         showBlankAs=literal('—'), labelDisplayUnits=number(1)),
-                         'label': styled(fontSize=number(12), fontColor=color(INK), position=literal('aboveValue')),
-                         'outline': props(show=literal_bool(False)), 'accentBar': props(show=literal_bool(False)),
-                         'fillCustom': styled(fillColor=color(WHITE), transparency=number(0)),
-                     }, roles={'Data': [m]}, pad=4)
-
-    def matrix(self, box, title, rows, *metrics, chronological=False):
-        dims = [column(row) for row in rows]
-        alt = title + '. ' + ', '.join(s['displayName'] for s in dims + list(metrics)) + '. Small groups withheld.'
-        self.add('pivotTable', box, alt, {
-            'columnHeaders': props(autoSizeColumnWidth=literal_bool(True), columnAdjustment=literal('growToFit'),
-                                   fontSize=number(11), fontColor=color(INK), backColor=color(CANVAS)),
-            'rowHeaders': props(fontSize=number(11), fontColor=color(INK), showExpandCollapseButtons=literal_bool(len(rows) > 1)),
-            'values': props(fontSize=number(11), fontColorPrimary=color(INK), fontColorSecondary=color(INK)),
-            'grid': props(rowPadding=number(4), gridVertical=literal_bool(False)),
-            'subTotals': props(rowSubtotals=literal_bool(False), columnSubtotals=literal_bool(False)),
-        }, title=title, roles={'Rows': dims, 'Values': list(metrics)}, stylePreset=props(name=literal('None')),
-            sort=(dims[0], 'Ascending') if chronological else (metrics[0], 'Descending'))
-
-    def chart(self, box, title, axis, measure, kind='lineChart'):
-        category = column(axis)
-        ink = TEAL if '(USD)' in measure['displayName'] else PURPLE
-        axes = props(showAxisTitle=literal_bool(False), labelColor=color(MUTED), fontSize=number(11))
-        objects = {'categoryAxis': axes, 'valueAxis': axes, 'legend': props(show=literal_bool(False)),
-                   'dataPoint': props(defaultColor=color(ink))}
-        if kind == 'lineChart':
-            objects['lineStyles'] = props(strokeColor=color(ink), strokeWidth=number(3), lineChartType=literal('linear'),
-                                          areaShow=literal_bool(False), showMarker=literal_bool(True))
-        ranked = kind == 'clusteredBarChart'
-        self.add(kind, box, f"{title}. {measure['displayName']} by {axis[2]}. Missing or withheld values are not zero.",
-                 objects, title=title, roles={'Category': [category], 'Y': [measure]},
-                 sort=(measure, 'Descending') if ranked else (category, 'Ascending'))
-
-
-def dashboard_pages(page, schema):
-    def start(key, question, note):
-        return DashboardPage(page, schema, key, question, note)
-
-    left, right = (24, 184, 712, 272), (752, 184, 504, 272)
-    bottom = (24, 472, 1232, 160)
-    upper, lower = (24, 184, 816, 216), (24, 416, 816, 216)
-    upper_note, lower_note = (856, 184, 400, 216), (856, 416, 400, 216)
-    detail = ('Break down product', 'dhBreakdown', 'Drillthrough')
-    coverage = ('Data health', 'dhHealth')
-    service_coverage = ('Check selected service', 'dhHealth', 'Drillthrough')
-    reset = ('Clear all slicers', None, 'ClearAllSlicers')
-    weekly = 'Activity uses whole Sun–Sat weeks. Small groups are hidden.'
-
-    p = start('dhOverview', 'How is AI use changing across products?',
-              'Activity uses whole Sun–Sat weeks. Billing uses selected days. A dash means unavailable or withheld.')
-    p.cards(COPILOT, SESSIONS, DAILY_COST)
-    p.chart((24, 296, 696, 216), 'Weekly Microsoft 365 Copilot users', WEEK, COPILOT)
-    p.matrix((736, 296, 520, 216), 'People by product · select a row', [PRODUCT], PEOPLE, WEEKS_ACTIVE)
-    p.text((24, 528, 1232, 104), 'Read these figures separately',
-           'People can use several products. Code means GitHub Copilot. Sessions span services. '
-           'Cost excludes small groups and missing days.')
-    p.links(detail, coverage, ('Overview detail', 'overview'), ('Metric guide', 'guide'))
-    yield p
-
-    p = start('dhAdoption', 'Where is Copilot use strongest?',
-              'Compare distinct users, not adoption rates. An enabled population is not verified. ' + weekly)
-    p.matrix(left, 'Microsoft 365 Copilot users by group', [ORG, WEEK], COPILOT)
-    p.chart(right, 'People by product · counts overlap', PRODUCT, PEOPLE, 'clusteredBarChart')
-    p.matrix(bottom, 'Product activity · expand a product to see groups', [PRODUCT, ORG], PEOPLE, WEEKS_ACTIVE)
-    p.links(detail, ('Adoption detail', 'adoption'), ('Feedback', 'feedback'), coverage)
-    yield p
-
-    p = start('dhCost', 'Which services account for credit cost?',
-              'Daily export only. A day with cost may be partial. Missing or hidden amounts are not zero.')
-    p.cards(DAILY_COST, COST_DAYS, DATE_COUNT)
-    p.chart((24, 296, 696, 216), 'Daily credit cost · USD', DAY, DAILY_COST, 'clusteredColumnChart')
-    p.matrix((736, 296, 520, 216), 'Recorded cost by service', [SERVICE], DAILY_COST, COST_DAYS)
-    p.text((24, 528, 1232, 104), 'Check coverage before using a projection',
-           'Small groups are excluded by service and day. Session attribution is a separate view of charges, '
-           'not additional spend. Caps and projections are scenarios, not invoices.', caution=True)
-    p.links(service_coverage, ('Session attribution', 'dhFit'), ('Caps & run rate', PAGE), ('Policies', 'policies'))
-    yield p
-
-    p = start('dhValue', 'What evidence supports a value estimate?',
-              'Microsoft 365 Copilot only. Activity counts and meeting duration are not labour savings. ' + weekly)
-    p.matrix(upper, 'Copilot inputs · expand an activity for weeks',
-             [(AUDIT_TABLE, 'Behavior_Enriched_Full', 'Activity'), WEEK], ACTIONS, RECAPS)
-    p.text(upper_note, 'What counts',
-           'Chat and named feature actions are reconstructed from weekly exports. Meeting hours describe the '
-           'meetings recapped, not time saved. Do not add the two columns.')
-    p.matrix(lower, 'Inputs by organisation', [ORG], ACTIONS, RECAPS)
-    p.text(lower_note, 'Value not calculated',
-           'Assisted hours and applicable pay rates are not verified here. Agent and Cowork estimates also need '
-           'matched use cases and completion evidence. The detail view uses assumptions.', caution=True)
-    p.links(('Value scenarios', 'estimatedvalue'), ('Metric guide', 'guide'), coverage, reset)
-    yield p
-
-    p = start('dhFit', 'What do billing and tool use tell us?',
-              'Session billing uses selected days. Product use counts people in whole Sun–Sat weeks. Small groups are hidden.')
-    p.matrix(upper, 'Session attribution by service', [SERVICE], SESSIONS, SESSION_CREDITS, SESSION_SPEND)
-    p.text(upper_note, 'Not a model comparison',
-           'Do not add these amounts to daily cost. The billing table lacks a verified model and outcome link. '
-           'Price cannot establish quality or fit.')
-    p.matrix(lower, 'Tool use · expand a product for weeks', [PRODUCT, WEEK], PEOPLE, WEEKS_ACTIVE)
-    p.text(lower_note, 'Independent activity',
-           'Code means GitHub Copilot. A product can reach the same people as another. Activity does not identify '
-           'the model billed for a task. Scenarios use assumptions.')
-    p.links(service_coverage, ('Investment scenarios', 'modelfit'), ('GitHub Copilot', 'appendixghcp'), detail)
-    yield p
-
-    p = start('dhReadiness', 'Which groups merit a closer look?',
-              'Activity is context, not a licence recommendation or a pilot score. ' + weekly)
-    p.matrix(upper, 'Reach by group · populations can overlap', [ORG], COPILOT, COWORK, AGENT_PEOPLE)
-    p.text(upper_note, 'Licence evidence needed',
-           'Repeated Chat demand needs dated licence status and matched identities. Unknown status does not mean '
-           'unlicensed. The comparison does not assign licences.', caution=True)
-    p.matrix(lower, 'Weekly activity · expand a week for groups', [WEEK, ORG],
-             COPILOT, COWORK, AGENT_PEOPLE, chronological=True)
-    p.text(lower_note, 'Pilot evidence needed',
-           'Missing Cowork use can reflect gaps or suppression. Verify overlap, eligibility and coverage before '
-           'choosing a group. The scenario view is illustrative.', caution=True)
-    p.links(('Readiness scenarios', 'readiness'), ('Adoption detail', 'adoption'), coverage, reset)
-    yield p
-
-    p = start('dhGovernance', 'Which agent groups need a review?',
-              'Agent activity is grouped by export attributes, not verified configuration. ' + weekly)
-    p.matrix(left, 'Active agents · select an agent type', [AGENT_TYPE], AGENT_COUNT, AGENT_PEOPLE)
-    p.chart(right, 'Agent users by type · groups overlap', AGENT_TYPE, AGENT_PEOPLE, 'clusteredBarChart')
-    p.text(bottom, 'Check the evidence before drawing conclusions',
-           'These groups describe agents with activity, not the full inventory. Missing attributes do not establish '
-           'inactivity or risk. Confirm identity, owner, sharing and sign-in settings against a dated configuration '
-           'source before taking action.')
-    p.links(('Review agent type', 'dhEvidence', 'Drillthrough'), ('Registry', 'agentregistry'), coverage, reset)
-    yield p
-
-    p = start('dhExplore', 'What explains the selected result?',
-              'Choose a product, then expand a row to compare groups or weeks. ' + weekly)
-    p.slicer((24, 184, 280, 88), PRODUCT)
-    p.text((24, 288, 280, 232), 'Activity scope',
-           'People are distinct within each row. Product counts overlap. Code means GitHub Copilot. '
-           'Billing uses different records, so cost has its own view.')
-    p.button((24, 536, 280, 44), 'Clear all slicers', None, 'ClearAllSlicers')
-    p.button((24, 588, 280, 44), 'Explore credit cost', 'dhCost')
-    p.matrix((320, 184, 936, 232), 'Product → organisation', [PRODUCT, ORG], PEOPLE, WEEKS_ACTIVE)
-    p.matrix((320, 432, 936, 200), 'Organisation → week', [ORG, WEEK], PEOPLE, WEEKS_ACTIVE)
-    p.links(detail, ('Metric guide', 'guide'), coverage, ('Credit detail', 'credits'), ('Cost detail', 'cost'))
-    yield p
-
-    p = start('dhBreakdown', 'Who uses the selected product?',
-              'People can appear in more than one week. ' + weekly)
-    p.matrix(left, 'Product → organisation', [PRODUCT, ORG], PEOPLE, WEEKS_ACTIVE)
-    p.chart(right, 'Weekly active people', WEEK, PEOPLE)
-    p.matrix(bottom, 'Group → week', [ORG, WEEK], PEOPLE, WEEKS_ACTIVE)
-    p.links(('Agent groups', 'dhGovernance'), coverage, reset)
-    yield p
-
-    p = start('dhEvidence', 'What do we know about these agents?',
-              'Agent IDs are counted, not displayed. The export does not verify ownership or safety. ' + weekly)
-    p.matrix(left, 'Agent type → creation source', [AGENT_TYPE, ('Agents 365', 'Created in', 'Created in')],
-             AGENT_COUNT, AGENT_PEOPLE)
-    p.matrix(right, 'Publisher category', [('Agents 365', 'Publisher', 'Publisher')], AGENT_COUNT, AGENT_PEOPLE)
-    p.text(bottom, 'Configuration and evaluations are separate evidence',
-           'An export ID is not a verified match to an inventory record. Confirm the environment, identity and '
-           'snapshot date before reviewing access, sharing or findings. No risk or outcome rating is inferred here.')
-    p.links(('Registry', 'agentregistry'), coverage, reset)
-    yield p
-
-    p = start('dhHealth', 'Which days have reported credit cost?',
-              'A visible zero is a recorded value. Missing or withheld amounts are not zero. The latest date is not a refresh time.')
-    p.cards(COST_DAYS, DATE_COUNT, COST_THROUGH)
-    p.matrix((24, 296, 704, 336), 'Visible cost by day → service', [DAY, SERVICE], DAILY_COST, chronological=True)
-    p.matrix((744, 296, 512, 168), 'Separate session coverage', [SERVICE], SESSIONS, SESSION_AGENTS)
-    p.text((744, 480, 512, 152), 'Coverage limits',
-           'Small service-day groups are excluded within each organisation. A blank may also mean no export. '
-           'Verify source loads before treating days as complete.', caution=True)
-    p.links(('Credit scenarios', PAGE), ('Metric guide', 'guide'), reset)
-    yield p
+def coverage_visuals(protos):
+    """Which days, services, products and groups the exports cover, on protected aggregates only."""
+    return [
+        visual(protos['bar'], 'coverage/bar', (0, 0, 1280, 4), 1000),
+        text_box(protos['title'], 'coverage/title', (16, 12, 1084, 46), 2000,
+                 ['Data coverage', 'What do the A365 exports cover? Missing or withheld amounts are not zero.']),
+        visual(protos['cards'], 'coverage/cards', (16, 69, 1084, 72), 3000,
+               {'Data': {'projections': [COST_DAYS, DATE_COUNT, COST_THROUGH, SESSIONS, SESSION_AGENTS, PEOPLE]}}),
+        visual(protos['line'], 'coverage/daily', (16, 149, 540, 254), 4000,
+               {'Category': {'projections': [field('Date', 'Date', 'Day', 'Column')]},
+                'Y': {'projections': [DAILY_COST]}},
+               title='VISIBLE CREDIT COST BY DAY', subtitle='A gap is a missing export or a withheld amount.'),
+        visual(protos['columns'], 'coverage/products', (564, 149, 536, 254), 5000,
+               {'Category': {'projections': [field(*PRODUCT, 'Product', 'Column')]},
+                'Y': {'projections': [PEOPLE]}},
+               sort=PEOPLE, title='ACTIVE PEOPLE BY PRODUCT', subtitle='People can use several products.'),
+        visual(protos['pivot'], 'coverage/services', (16, 411, 540, 301), 6000,
+               {'Rows': {'projections': [field(*SERVICE, 'Service', 'Column')]},
+                'Values': {'projections': [COST_DAYS, COST_THROUGH, DAILY_COST, SESSIONS]}},
+               sort=DAILY_COST, title='COVERAGE BY SERVICE'),
+        visual(protos['pivot'], 'coverage/groups', (564, 411, 536, 301), 7000,
+               {'Rows': {'projections': [field(*ORG, 'Organisation', 'Column')]},
+                'Values': {'projections': [PEOPLE, WEEKS_ACTIVE]}},
+               sort=PEOPLE, title='VISIBLE ACTIVITY BY ORGANISATION',
+               subtitle='Blank means below the minimum group size.'),
+        visual(protos['panel'], 'coverage/panel', (1108, 12, 164, 700), 8000),
+        text_box(protos['filters'], 'coverage/filters', (1116, 20, 148, 20), 9000, ['FILTERS (Editable)']),
+        slicer(protos['slicer'], 'coverage/service', (1116, 48, 148, 180), 10000, SERVICE, 'SERVICE'),
+        slicer(protos['slicer'], 'coverage/product', (1116, 236, 148, 150), 11000, PRODUCT, 'PRODUCT'),
+        text_box(protos['note'], 'coverage/note', (1116, 400, 148, 304), 12000, [
+            'Read with care', 'Groups below the minimum size are withheld.',
+            'Activity uses whole Sun–Sat weeks.', 'The latest date is not a refresh time.']),
+    ]
 
 
 def report_page(payloads):
-    """The export dashboard and linked detail views, leaving inherited visuals and bookmarks intact."""
+    """The main template's pages, names and design, plus Credit scenarios and Data coverage."""
     def load(name):
         return json.loads(payloads[name].decode('utf-8-sig'))
 
     def save(document):
         return json.dumps(document, ensure_ascii=False, indent=2).encode('utf-8')
-    prefix = f'{PAGES}{PROTO_PAGE}/visuals/'
-    protos = {}
-    for key, start in PROTOS.items():
-        found = [n for n in payloads if n.startswith(prefix + start) and n.endswith('/visual.json')]
+
+    def proto(page, start):
+        prefix = f'{PAGES}{page}/visuals/{start}'
+        found = [n for n in payloads if n.startswith(prefix) and n.endswith('/visual.json')]
         if len(found) != 1:
-            raise ValueError(f'the {PROTO_PAGE} page no longer has its {key} visual')
-        protos[key] = load(found[0])
+            raise ValueError(f'the {page} page no longer has visual {start}')
+        return load(found[0])
+    protos = {key: proto(PROTO_PAGE, start) for key, start in PROTOS.items()}
+    protos['note'] = proto(*NOTE_PROTO)
     base = load(f'{PAGES}{PROTO_PAGE}/page.json')
     files = {}
 
@@ -1294,23 +991,22 @@ def report_page(payloads):
             files[path] = save(v)
 
     order = load(f'{PAGES}pages.json')
-    if set(order['pageOrder']).intersection([PAGE, *PRIMARY, *DRILLS]):
-        raise ValueError('the base template already has an export dashboard page')
-    for key, label in DETAIL_LABELS.items():
-        path = f'{PAGES}{key}/page.json'
-        files[path] = save({**load(path), 'displayName': label})
+    pages = order['pageOrder']
+    if PAGE in pages or COVERAGE in pages:
+        raise ValueError('the base template already has the A365 pages')
+    path = f'{PAGES}{FEEDBACK}/page.json'
+    files[path] = save({**load(path), 'visibility': 'HiddenInViewMode'})
     # This inherited bookmark overlay clips its dropdown at the old height.
     path = f'{PAGES}adoption/visuals/0ec5247b8deb34f99294/visual.json'
     if path in payloads:
-        slicer = load(path)
-        slicer['position']['height'] = max(48, slicer['position']['height'])
-        files[path] = save(slicer)
-    for dashboard in dashboard_pages(base, protos['title']['$schema']):
-        add_page(dashboard.page, dashboard.visuals)
+        dropdown = load(path)
+        dropdown['position']['height'] = max(48, dropdown['position']['height'])
+        files[path] = save(dropdown)
     add_page({**base, 'name': PAGE, 'displayName': 'Credit scenarios'}, insight_visuals(protos))
-    at = order['pageOrder'].index(PROTO_PAGE) + 1
-    order['pageOrder'] = [*PRIMARY, *DRILLS, *order['pageOrder'][:at], PAGE, *order['pageOrder'][at:]]
-    order['activePageName'] = 'dhOverview'
+    add_page({**base, 'name': COVERAGE, 'displayName': 'Data coverage'}, coverage_visuals(protos))
+    pages.insert(pages.index(PROTO_PAGE) + 1, PAGE)
+    pages.insert(pages.index(COVERAGE_BEFORE), COVERAGE)
+    order['activePageName'] = pages[0]
     files[f'{PAGES}pages.json'] = save(order)
     return files
 

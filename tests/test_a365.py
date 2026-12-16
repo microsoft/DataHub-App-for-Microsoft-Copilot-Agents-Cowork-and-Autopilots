@@ -378,13 +378,12 @@ def test_full_template_builder_routes_a365_tables_and_is_current(full_template):
         page = f'{builder.PAGES}{builder.PAGE}/'
         assert new.namelist()[:len(old.namelist())] == old.namelist()
         additions = new.namelist()[len(old.namelist()):]
-        assert {n.split('/')[3] for n in additions} == {builder.PAGE, *builder.PRIMARY, *builder.DRILLS}
+        assert {n.split('/')[3] for n in additions} == {builder.PAGE, builder.COVERAGE}
         assert all(n.startswith(builder.PAGES) for n in additions)
         changed = {'DataModelSchema', f'{builder.PAGES}pages.json'}
-        for key, label in builder.DETAIL_LABELS.items():
-            path = f'{builder.PAGES}{key}/page.json'
-            assert json.loads(new.read(path)) == {**json.loads(old.read(path)), 'displayName': label}
-            changed.add(path)
+        feedback = f'{builder.PAGES}{builder.FEEDBACK}/page.json'
+        assert json.loads(new.read(feedback)) == {**json.loads(old.read(feedback)), 'visibility': 'HiddenInViewMode'}
+        changed.add(feedback)
         dropdown = f'{builder.PAGES}adoption/visuals/0ec5247b8deb34f99294/visual.json'
         expected = json.loads(old.read(dropdown))
         expected['position']['height'] = 48
@@ -392,9 +391,10 @@ def test_full_template_builder_routes_a365_tables_and_is_current(full_template):
         changed.add(dropdown)
         assert all(old.read(n) == new.read(n) for n in old.namelist() if n not in changed)
         order = json.loads(new.read(f'{builder.PAGES}pages.json'))['pageOrder']
-        assert [k for k in order if k not in {builder.PAGE, *builder.PRIMARY, *builder.DRILLS}] == (
+        assert [k for k in order if k not in {builder.PAGE, builder.COVERAGE}] == (
             json.loads(old.read(f'{builder.PAGES}pages.json'))['pageOrder'])
         assert order[order.index('credits') + 1] == builder.PAGE
+        assert order[order.index(builder.COVERAGE_BEFORE) - 1] == builder.COVERAGE
         fields = {p['queryRef'] for n in new.namelist() if n.startswith(page) and n.endswith('visual.json')
                   for s in json.loads(new.read(n))['visual'].get('query', {}).get('queryState', {}).values()
                   for p in s['projections']}
@@ -430,54 +430,32 @@ def test_full_template_builder_routes_a365_tables_and_is_current(full_template):
     assert 'IF( Split, "pay-as-you-go credits ", "AI credits " )' in measures['GHCP Cost Headline']
 
 
-def test_full_dashboard_navigation_drill_fields_and_geometry(full_template):
+def test_full_report_keeps_the_base_design_and_lays_out_the_a365_pages(full_template):
     from itertools import combinations
-    builder, _, rebuilt = full_template
-    report = builder.report_of(rebuilt)
+    builder, base, rebuilt = full_template
+    report, original = builder.report_of(rebuilt), builder.report_of(base)
     order = json.loads(report[builder.PAGES + 'pages.json'])
     pages = {p['name']: p for path, data in report.items() if path.endswith('/page.json') for p in [json.loads(data)]}
-    assert order['activePageName'] == order['pageOrder'][0]
-    assert [pages[k]['displayName'] for k in order['pageOrder'][:8]] == [
-        'Overview', 'Adoption', 'Cost & limits', 'Value', 'Model & tool fit', 'Readiness', 'Governance', 'Explore data']
+    assert order['activePageName'] == order['pageOrder'][0] == 'overview'
+    for key, page in pages.items():
+        path = f'{builder.PAGES}{key}/page.json'
+        if path in original:
+            assert page['displayName'] == json.loads(original[path])['displayName']
+    assert pages[builder.FEEDBACK]['visibility'] == 'HiddenInViewMode'
+    assert [pages[k]['displayName'] for k in (builder.PAGE, builder.COVERAGE)] == ['Credit scenarios', 'Data coverage']
     assert len(order['pageOrder']) == len(pages) == len({p['displayName'] for p in pages.values()})
-    assert all('A365' not in p['displayName'] for p in pages.values())
-    drills = set()
-    for key in (*builder.PRIMARY, *builder.DRILLS):
+    for key in (builder.PAGE, builder.COVERAGE):
         visuals = [json.loads(data) for path, data in report.items()
                    if path.startswith(f'{builder.PAGES}{key}/visuals/') and path.endswith('/visual.json')]
-        positions = [v['position'] for v in visuals]
-        assert len({p['tabOrder'] for p in positions}) == len(visuals)
-        for p in positions:
-            for edge, size in [('x', 'width'), ('y', 'height')]:
-                assert p[edge] >= 24 and 0 < p[size] <= pages[key][size] - 24 - p[edge] + 0.001
-        for a, b in combinations(positions, 2):
+        assert len({v['name'] for v in visuals}) == len({v['position']['tabOrder'] for v in visuals}) == len(visuals)
+        for v in visuals:
+            p = v['position']
+            assert p['x'] >= 0 and p['y'] >= 0 and p['x'] + p['width'] <= 1280 and p['y'] + p['height'] <= 720, (key, v['name'])
+        # The filter panel is a backdrop; everything else sits apart.
+        boxes = [v['position'] for v in visuals if v['visual']['visualType'] != 'shape']
+        for a, b in combinations(boxes, 2):
             assert any(a[e] + a[s] <= b[e] + 0.001 or b[e] + b[s] <= a[e] + 0.001
                        for e, s in [('x', 'width'), ('y', 'height')]), (key, a, b)
-        bodies = [v['visual'] for v in visuals]
-        projections = [p['field'] for v in bodies if v['visualType'] != 'slicer'
-                       for r in v.get('query', {}).get('queryState', {}).values() for p in r['projections']]
-        assert any('Measure' in p for p in projections)
-        links = []
-        for body in bodies:
-            chrome = body['visualContainerObjects']
-            assert chrome['general'][0]['properties']['altText']
-            if body['visualType'] == 'actionButton':
-                links.append({k: v['expr']['Literal']['Value'].strip("'")
-                              for k, v in chrome['visualLink'][0]['properties'].items()})
-        targets = {link['navigationSection'] for link in links if link['type'] == 'PageNavigation'}
-        assert set(builder.PRIMARY) <= targets <= set(pages)
-        if key in builder.DRILLS:
-            assert any(link['type'] == 'Back' for link in links)
-        for target in (link['drillthroughSection'] for link in links if link['type'] == 'Drillthrough'):
-            drills.add(target)
-            page = pages[target]
-            param = page['pageBinding']['parameters'][0]
-            bound = next(f for f in page['filterConfig']['filters'] if f['name'] == param['boundFilter'])
-            assert bound['howCreated'] == 'Drillthrough'
-            assert bound['field'] == param['fieldExpr'] and bound['field'] in projections
-    assert drills == set(builder.DRILLS)
-    bindings = [page['pageBinding']['name'] for page in pages.values() if 'pageBinding' in page]
-    assert len(set(bindings)) == len(bindings)
 
 
 def test_full_dashboard_only_binds_protected_aggregates_and_compatible_fields(full_template):
@@ -490,7 +468,7 @@ def test_full_dashboard_only_binds_protected_aggregates_and_compatible_fields(fu
                'Service', 'Agent Type Label', 'Publisher', 'Created in'}
     bound = set()
     for path, data in builder.report_of(rebuilt).items():
-        if not path.startswith(builder.PAGES + 'dh') or not path.endswith('/visual.json'):
+        if not path.startswith(f'{builder.PAGES}{builder.COVERAGE}/') or not path.endswith('/visual.json'):
             continue
         query = json.loads(data)['visual'].get('query', {})
         refs = [p for r in query.get('queryState', {}).values() for p in r['projections']]
