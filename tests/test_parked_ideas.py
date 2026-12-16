@@ -24,6 +24,10 @@ NAMES_IDEAS = re.compile(r"\bideas/")
 MANAGED_CI = re.compile(r"build:managed|dev:managed|check-managed-markers")
 # The \b matters: "Teams app" contains "ms app".
 MANAGED_INSTALLER = re.compile(r"managed-apps?\b|deploy:managed|remove:managed|\bms app\b|ideas/")
+# Agent Monitor is its own app, which the installer can deploy. Only its folder may name the Managed
+# Apps CLI and docs; it still may not reach the parked DataHub App route.
+AGENT_MONITOR_APP = Path("installer") / "src" / "steps" / "agent-monitor-app"
+AGENT_MONITOR_ALLOWED = re.compile(r"@microsoft/managed-apps-cli|'managed-apps-cli'|learn\.microsoft\.com/microsoft-365/managed-apps/")
 DOC_FORBIDDEN = re.compile(r"MANAGED-APP\.md|build:managed|managed-apps|\bms app\b")
 COPILOT_MANAGED = re.compile(r"Copilot\s+Managed", re.I)
 ANCHOR_TAG = re.compile(r'<a\s+(?:id|name)="[^"]*"\s*>\s*</a>')
@@ -124,7 +128,12 @@ def test_codeql_still_scans_ideas():
 
 
 def test_installer_has_no_managed_route():
-    hits = matching_lines(files_under(ROOT / "installer", INSTALLER_SKIP), MANAGED_INSTALLER)
+    files = files_under(ROOT / "installer", INSTALLER_SKIP)
+    agent_monitor = [p for p in files if p.is_relative_to(ROOT / AGENT_MONITOR_APP)]
+    assert agent_monitor
+    hits = matching_lines([p for p in files if p not in agent_monitor], MANAGED_INSTALLER)
+    hits += [hit for path in agent_monitor for hit in matching_lines([path], MANAGED_INSTALLER)
+             if MANAGED_INSTALLER.search(AGENT_MONITOR_ALLOWED.sub("", hit.split(": ", 1)[1]))]
     assert not hits, "\n".join(hits)
 
 

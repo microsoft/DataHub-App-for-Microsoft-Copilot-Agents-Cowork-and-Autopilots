@@ -77,7 +77,7 @@ Tick **Credit consumption** to get the Consumption Central pages, from a second 
   It saves the tenant entitlement and each environment's allocation. Credits by agent and user need the
   PPAC exports: Microsoft deprecated those licensing routes.
   You can choose the PPAC CSV exports instead.
-- **Cowork credits**: drop the Consumption Dashboard's Viva Insights export in the `viva` folder. The
+- **Cowork credits** (existing installs only; new installs leave them off): drop the Consumption Dashboard's Viva Insights export in the `viva` folder. The
   Viva Insights Dataflow is Fabric only for now: see [Parity with Fabric](#parity-with-fabric).
 - **Azure AI and pay-as-you-go**: the jobs read Cost Management and Azure Monitor with their managed
   identity. The installer gives it the roles on the subscriptions you pick, if you can assign them.
@@ -143,7 +143,7 @@ app's pages are the same. Source by source:
 |---|---|---|
 | Copilot Studio credits | The licensing API flow, PPAC exports, or both | The same |
 | Who the Studio flow signs in as | You, or the app registration with `--flow-identity app` | You. `--flow-identity app` warns and is ignored |
-| Copilot Cowork credits | The Viva Insights Dataflow (`coworkCredits=api`), the CSV export, or both | The CSV export. `coworkCredits=api` warns and becomes CSV, and `load-cowork` stops |
+| Copilot Cowork credits (existing installs only) | The Viva Insights Dataflow (`coworkCredits=api`), the CSV export, or both | The CSV export. `coworkCredits=api` warns and becomes CSV, and `load-cowork` stops |
 | Azure AI and pay-as-you-go | `Ingest_Azure_AI` | The jobs read the same APIs and write the same tables. **Leave Azure AI out** at the subscription question, or `--data azureAi=skip`, leaves it out |
 | Where credit files land | The Lakehouse | The `landing` container, or a SharePoint folder with private networking (above) |
 | Demo mode | None in the installer. `seed_sample_data.py` loads the sample by hand | Leaves credit consumption out, as if unticked, until you switch to your tenant's data |

@@ -757,7 +757,8 @@ export async function planAzureConsumption(ctx, subs) {
   const fresh = ds.studioCredits === 'skip' && ds.copilotCost === 'skip' && ds.coworkCredits === 'skip' && ds.azureAi === 'skip';
   if (ds.coworkCredits === 'api') ui.warn('On Azure, Cowork credits come from the Consumption Dashboard\'s CSV export; the Viva Insights Dataflow (coworkCredits=api) is Fabric only for now.');
   const studio = fresh ? 'api' : ds.studioCredits;
-  const cowork = fresh ? 'csv' : ds.coworkCredits === 'skip' ? 'skip' : 'csv';
+  // Cowork credits from Viva Insights are retired: kept only for an install that already has them.
+  const cowork = ds.coworkCredits === 'skip' ? 'skip' : 'csv';
   if (!asksAdvanced(ctx)) {
     ds.studioCredits = studio;
     ds.coworkCredits = cowork;
@@ -773,7 +774,7 @@ export async function planAzureConsumption(ctx, subs) {
       { name: 'CSV exports', value: 'csv', description: `Drop the Power Platform admin center's Copilot Studio exports in the ${AZURE_LANDING_DIRS.studio} folder yourself.` },
       { name: 'Leave Copilot Studio out', value: 'skip' },
     ], studioDefault);
-    ds.coworkCredits = await ui.select('Cowork credits', [
+    ds.coworkCredits = cowork === 'skip' ? 'skip' : await ui.select('Cowork credits', [
       { name: 'CSV export', value: 'csv', description: `Drop the Consumption Dashboard's Viva Insights export in the ${AZURE_LANDING_DIRS.viva} folder.` },
       { name: 'Leave Cowork out', value: 'skip', description: 'Graph Cost Management, next, can collect Cowork credits instead.' },
     ], cowork);
@@ -1640,7 +1641,7 @@ export async function confirmAzurePlan(ctx, pre) {
     const studio = { api: 'Power Platform licensing API (daily flow)', reports: 'Power Platform reports preview (daily flow)', csv: 'CSV exports', skip: 'Left out' }[ds.studioCredits] ?? ds.studioCredits;
     ui.info(`Studio:      ${studio}${ds.studioCredits === 'skip' ? '' : `, in ${azureDropLabel(az)}`}`);
     ui.info(`Copilot cost: ${ds.copilotCost === 'api' ? `Microsoft Graph Cost Management (beta; Cowork population and credits${config.consumption.coworkGroupIds?.length ? `, ${config.consumption.coworkGroupIds.length} fallback group${config.consumption.coworkGroupIds.length === 1 ? '' : 's'}` : ''})` : 'Left out'}`);
-    ui.info(`Cowork:      ${ds.coworkCredits === 'csv' ? 'CSV export' : 'Left out'}`);
+    if (ds.coworkCredits === 'csv') ui.info('Cowork:      CSV export');
     ui.info(`Azure AI:    ${ds.azureAi === 'api' && config.consumption.azureSubscriptionId ? config.consumption.azureSubscriptionName ?? config.consumption.azureSubscriptionId : 'Left out'}`);
   }
   if (azureResourceGraphOn(config)) ui.info(`Governance:  ${resourceGraphKinds(config)} from Azure Resource Graph, in ${scopeName(config)}`);

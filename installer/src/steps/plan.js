@@ -24,6 +24,7 @@ import { a365CoreModelWanted, a365FullModelWanted, planA365Core, planVersion, va
 import { dataHubModelWanted } from './datahub.js';
 import { agentMonitorModelWanted, validateAgentMonitorTarget } from './agent-monitor.js';
 import { FLOW_NAMES, flowsSkipped, flowsWanted, planFlows } from './flows.js';
+import { extraAppsSummary, planExtraApps } from './extra-apps.js';
 import { adminPack, canWriteSecrets, checkExistingApp, MAX_SECRET_DAYS, NOTEBOOK_SECRET_DAYS, notebookSecretDays, reportAppCheck, ResumeLater, writeAdminPack } from './identity.js';
 import { planResourceGraph, resourceGraphGrants, resourceGraphKinds, resourceGraphOn, scopeName } from './resource-graph.js';
 import { askAdvanced, asksAdvanced } from './advanced.js';
@@ -255,6 +256,34 @@ export function blockedSettings(settings, opts) {
 }
 
 /**
+ * The tenant settings, by name. Undefined unless you're a Fabric administrator.
+ * @param {Ctx} ctx
+ * @returns {Promise<Preflight['tenantSettings']>}
+ */
+export async function readTenantSettings(ctx) {
+  try {
+    return Object.fromEntries((await ctx.api.fabric.tenantSettings()).map((s) => [s.settingName, s]));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Warns about the Fabric App settings Consumption Central needs. Skipped when the DataHub App's check already warned.
+ * @param {Ctx} ctx
+ * @param {Preflight['tenantSettings']} settings
+ * @param {{ checked?: boolean }} [o]
+ */
+export function warnConsumptionCentralSettings(ctx, settings, o = {}) {
+  const { ui, config } = ctx;
+  if (!config.extraApps.consumptionCentral.enabled || o.checked) return;
+  for (const s of blockedSettings(settings, { app: true }).filter((x) => x.app)) {
+    ui.warn(`The tenant setting "${s.title}" is off, so Consumption Central can't go live.`);
+    ui.note('A Fabric administrator can switch it on in the admin portal, under Tenant settings.');
+  }
+}
+
+/**
  * @param {Ctx} ctx
  * @returns {Promise<Preflight>}
  */
@@ -330,13 +359,7 @@ export async function preflight(ctx) {
   }
   if (seats) ui.ok(`${seatCount(seats)} Microsoft 365 Copilot ${seats === 1 ? 'seat' : 'seats'} assigned`);
 
-  /** @type {Preflight['tenantSettings']} */
-  let tenantSettings;
-  try {
-    tenantSettings = Object.fromEntries((await api.fabric.tenantSettings()).map((s) => [s.settingName, s]));
-  } catch {
-    // Only Fabric administrators can read them.
-  }
+  const tenantSettings = await readTenantSettings(ctx);
 
   await report();
   return { capacities, subscriptions, roles: roles.map((r) => r.displayName), canConsent, canCreateApps, tenantSettings, seats, headcount };
@@ -585,6 +608,8 @@ export async function plan(ctx, pre, section) {
 
   if (editing('powerbi')) {
     await planPowerBi(ctx, pre);
+    await planExtraApps(ctx);
+    warnConsumptionCentralSettings(ctx, pre.tenantSettings, { checked: !!config.semanticModel.enabled && !!config.fabricApp.enabled });
   }
   if (editing('access')) {
     if (config.semanticModel.enabled) await planAccess(ctx);
@@ -1511,6 +1536,8 @@ export async function confirmPlan(ctx, pre) {
     if (reports.length) ui.info(`Reports:     ${reports.join(', ')}`);
     if (dataAgentWanted(ctx)) ui.info(`Ask:         ${config.dataAgent.name} ${config.dataAgent.id ? '' : c.dim('(new data agent)')}`.trimEnd());
   }
+  const extra = extraAppsSummary(config);
+  if (extra) ui.info(`Extra apps:  ${extra}`);
   if (config.modules.consumption) {
     const cc = config.consumption;
     ui.info(`Azure AI:    ${cc.azureSubscriptionId ? `${cc.azureSubscriptionName ?? cc.azureSubscriptionId}${cc.azureAccess ? '' : c.dim(' (the app gets Reader, Cost Management Reader and Monitoring Reader)')}` : c.dim('left out')}`);

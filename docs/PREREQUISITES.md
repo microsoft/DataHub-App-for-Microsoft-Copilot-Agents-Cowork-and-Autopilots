@@ -76,7 +76,7 @@ Administrator, or Global Administrator. See the
 
 ## Send this to your Viva Insights analyst first
 
-For Copilot Cowork credits, a Viva Insights analyst needs to create an auto-refreshing consumption
+For Copilot Cowork credits from Viva Insights (existing installs only), a Viva Insights analyst needs to create an auto-refreshing consumption
 query and send you its IDs. See [the setup steps](VIVA-QUERY.md).
 
 ## Permissions

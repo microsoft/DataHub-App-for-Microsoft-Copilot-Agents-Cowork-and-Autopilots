@@ -108,14 +108,27 @@ export function prebuiltRayfinYml(yml) {
   return [...lines.slice(0, start + 1), ...kept, ...lines.slice(end)].join('\n');
 }
 
+/** The Fabric item Consumption Central deploys as. Never the id `valuelens`: the DataHub App uses it. */
+export const CC_IDENTITY = { id: 'consumption-central-fabric-app', name: 'Consumption Central' };
+
+/**
+ * rayfin.yml with another item id and name, for an app that ships one rayfin.yml for several variants.
+ * @param {string} yml
+ * @param {{ id: string, name: string }} identity
+ */
+export function renamedRayfinYml(yml, identity) {
+  if (!/^id:/m.test(yml) || !/^name:/m.test(yml)) throw new Error('rayfin.yml has no id or name.');
+  return yml.replace(/^id:.*$/m, () => `id: ${identity.id}`).replace(/^name:.*$/m, () => `name: ${identity.name}`);
+}
+
 /**
  * `package.json` for the prebuilt app: just the tools `rayfin up` needs. Listing vite lets
  * Rayfin recognise the app without installing it.
- * @param {{ rayfin: string, vite: string, version: string }} v
+ * @param {{ rayfin: string, vite: string, version: string, name?: string }} v
  */
 export function appPackageJson(v) {
   return {
-    name: 'analytics-hub-app',
+    name: v.name ?? 'analytics-hub-app',
     version: v.version,
     private: true,
     type: 'module',

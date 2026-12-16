@@ -401,7 +401,7 @@ test('Azure source prompts put preview APIs first without enabling them or chang
   }
 });
 
-test('Azure credit consumption ticked with no source picked yet starts from Studio by the licensing API and Cowork by CSV', async () => {
+test('Azure credit consumption ticked with no source picked yet starts from Studio by the licensing API, and leaves the retired Cowork credits off', async () => {
   for (const advanced of [false, true]) {
     const u = fakeUi();
     const { ctx, config } = fakeCtx({ ui: u.ui, discovery: oneEnvironment });
@@ -412,7 +412,7 @@ test('Azure credit consumption ticked with no source picked yet starts from Stud
     ctx.advanced = advanced;
     await planAzureConsumption(ctx, []);
     const ds = config.dataSources;
-    assert.deepEqual([ds.studioCredits, ds.coworkCredits], ['api', 'csv'], advanced ? 'the questions default to them' : 'without the advanced questions');
+    assert.deepEqual([ds.studioCredits, ds.coworkCredits], ['api', 'skip'], advanced ? 'the questions default to them' : 'without the advanced questions');
     assert.equal(u.asked.includes('Where should Copilot Studio credits come from?'), advanced);
     assert.equal(config.uploads.flowEnvironment?.url, 'https://org1.crm.dynamics.com', 'the Studio flow gets an environment');
     assert.equal(ds.azureAi, 'skip', 'no subscription to read Azure AI from');
@@ -527,7 +527,7 @@ test('Azure credit consumption: --data azureAi=skip on a first install keeps Azu
   // Without --data azureAi=skip, a first install still defaults to the subscription with Azure AI.
   assert.deepEqual((await run([], { studioCredits: 'csv', coworkCredits: 'csv', azureAi: 'api' })).modes, ['csv', 'csv', 'api']);
   // A fresh tick (nothing picked yet) does too.
-  assert.deepEqual((await run([], { studioCredits: 'skip', coworkCredits: 'skip', azureAi: 'skip' })).modes, ['api', 'csv', 'api']);
+  assert.deepEqual((await run([], { studioCredits: 'skip', coworkCredits: 'skip', azureAi: 'skip' })).modes, ['api', 'skip', 'api']);
   // Selecting only the beta source is not an empty selection.
   assert.deepEqual((await run([], { studioCredits: 'skip', copilotCost: 'api', coworkCredits: 'skip', azureAi: 'skip' })).modes, ['skip', 'skip', 'skip']);
 });

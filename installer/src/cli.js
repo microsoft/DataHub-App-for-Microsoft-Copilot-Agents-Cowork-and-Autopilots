@@ -26,7 +26,7 @@ import { c, createUi } from './ui.js';
 import { CURRENCIES, DEFAULT_CURRENCY, parseRate, toCurrencyCode } from './currency.js';
 import { DATA_SOURCE_IDS, modulesFromSources, parseDataFlags } from './uploads.js';
 
-const COMMANDS = ['install', 'update', 'run', 'rerun-failed', 'load-cowork', 'check', 'check-audit', 'refresh', 'deploy-app', 'status', 'rotate-secret', 'access', 'upload', 'uninstall', 'prereqs', 'preview'];
+const COMMANDS = ['install', 'update', 'run', 'rerun-failed', 'load-cowork', 'check', 'check-audit', 'refresh', 'deploy-app', 'deploy-apps', 'status', 'rotate-secret', 'access', 'upload', 'uninstall', 'prereqs', 'preview'];
 
 /** The `--help` text, naming the command the way it was started. */
 export const help = () => `Sets up DataHub App in Microsoft Fabric: the data pipeline, the semantic model and the app.
@@ -46,6 +46,7 @@ Commands:
                    Auto checks Sentinel and the Management API; Graph runs a small audit search
   refresh          Refresh the semantic model now
   deploy-app       Deploy the DataHub App again
+  deploy-apps      Pick and deploy the optional extra apps: Consumption Central and Agent Monitor
   status           Show recent runs and refreshes, the last data check and when secrets expire
   rotate-secret    Create new client secrets for Key Vault and the model's connection
   access           Who can view: the viewer group, its members and owners, and its Build on the models

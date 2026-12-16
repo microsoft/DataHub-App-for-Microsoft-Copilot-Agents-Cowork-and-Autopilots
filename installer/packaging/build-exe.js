@@ -8,8 +8,11 @@
  * Next to it go the same payload as AnalyticsHubInstaller.zip, and install.ps1, which downloads that
  * zip, checks it and runs it from PowerShell, for organisations that block downloaded exes.
  *
- * Usage: npm run build:exe -- [--out <dir>] [--keep] [--release] [--repo <owner/name>]
+ * Usage: npm run build:exe -- [--out <dir>] [--keep] [--release] [--repo <owner/name>] [--cc <dir>] [--am <dir>]
  *   --out <dir>   Where to write the exe (default ./dist-exe)
+ *   --cc <dir>    A checkout of Consumption Central (pinned in ../extra-apps.json), with fabric-app
+ *                 built (VITE_APP_VARIANT=cc npm run build:fabric), to ship as an extra app
+ *   --am <dir>    A checkout of Agent Monitor, with app/ built and npm ci run in installer/managed-cli
  *   --repo <name> The repo whose releases install.ps1 downloads from (default $GITHUB_REPOSITORY,
  *                 then microsoft/AnalyticsHub-Dashboard)
  *   --keep        Keep the working folder, to look at what went into the payload
@@ -28,11 +31,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { APP_DIR } from '../src/sources.js';
-import { FABRIC_CONFIG, PREBUILT_MARKER, PREBUILT_STATIC, nodeVersionOk } from '../src/steps/app.js';
+import { AM_APP_DIR, APP_DIR, CC_APP_DIR } from '../src/sources.js';
+import { FABRIC_CONFIG, PREBUILT_MARKER, PREBUILT_STATIC, nodeVersionOk, shareTools } from '../src/steps/app.js';
+import { cliBin } from '../src/steps/agent-monitor-app/cli.js';
 import {
-  EMPTY_GENERATED, EXE_NAME, SOURCE_ROOT, appFile, appPackageJson, fileVersion, installerFile, leakedIds, localIds, payloadId, prebuiltRayfinYml,
-  prunable, sourceFiles, tooLong,
+  CC_IDENTITY, EMPTY_GENERATED, EXE_NAME, SOURCE_ROOT, appFile, appPackageJson, fileVersion, installerFile, leakedIds, localIds, payloadId, prebuiltRayfinYml,
+  prunable, renamedRayfinYml, sourceFiles, tooLong,
 } from './payload.js';
 import { SCRIPT_NAME, ZIP_NAME, installScript } from './script.js';
 import { sha256File, sha256Line } from './signing.js';
@@ -44,7 +48,10 @@ const APP = join(SOURCE, APP_DIR);
 const LAUNCHER = join(INSTALLER, 'packaging', 'launcher');
 
 const { values: opts } = parseArgs({
-  options: { out: { type: 'string' }, keep: { type: 'boolean' }, release: { type: 'boolean' }, repo: { type: 'string', default: process.env.GITHUB_REPOSITORY || GITHUB_REPO } },
+  options: {
+    out: { type: 'string' }, keep: { type: 'boolean' }, release: { type: 'boolean' }, repo: { type: 'string', default: process.env.GITHUB_REPOSITORY || GITHUB_REPO },
+    cc: { type: 'string' }, am: { type: 'string' },
+  },
 });
 
 /** @param {string} m */
@@ -124,6 +131,89 @@ const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 /** @param {string} file */
 const readIf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
 
+/**
+ * A package's version in a package-lock.json.
+ * @param {string} lockFile
+ * @param {string} name
+ */
+function lockedIn(lockFile, name) {
+  const v = readJson(lockFile).packages?.[`node_modules/${name}`]?.version;
+  if (!v) throw new Error(`${name} isn't in ${lockFile}.`);
+  return String(v);
+}
+
+/** The extra apps' pinned commits. */
+const EXTRA_APPS = readJson(join(INSTALLER, 'extra-apps.json'));
+
+/**
+ * Checks a checkout of an extra app is at the commit extra-apps.json pins.
+ * @param {string} root
+ * @param {string} pinned
+ * @param {string} name
+ */
+function checkPinned(root, pinned, name) {
+  const at = git(['rev-parse', 'HEAD'], root).trim();
+  if (at !== pinned) warn(`${name} is at ${at.slice(0, 7)}, not ${pinned.slice(0, 7)} as installer/extra-apps.json pins.`);
+}
+
+/**
+ * Stages Consumption Central like the DataHub App, but without the tools that deploy it: at deploy
+ * time it links to the DataHub App's (shareTools), so they must be the same version.
+ * @param {string} root  The checkout.
+ * @param {string} dest
+ * @param {string} version
+ * @param {string} rayfin  The DataHub App's Rayfin version.
+ */
+function stageConsumptionCentral(root, dest, version, rayfin) {
+  const src = join(root, 'fabric-app');
+  if (!existsSync(join(src, 'dist', 'index.html'))) throw new Error(`Build Consumption Central first: ${join(src, 'dist')} has no index.html.`);
+  checkPinned(root, EXTRA_APPS.consumptionCentral.commit, 'Consumption Central');
+  cpSync(join(src, 'dist'), join(dest, PREBUILT_STATIC), { recursive: true });
+  for (const rel of [...walk(join(src, 'rayfin')).map((r) => `rayfin/${r}`), 'tsconfig.json', 'LICENSE']) {
+    if (appFile(rel)) put(join(dest, rel), readFileSync(join(src, rel)));
+  }
+  put(join(dest, 'rayfin', 'rayfin.yml'), renamedRayfinYml(prebuiltRayfinYml(readFileSync(join(src, 'rayfin', 'rayfin.yml'), 'utf8')), CC_IDENTITY));
+  const lock = join(src, 'package-lock.json');
+  for (const name of ['@microsoft/rayfin-cli', '@microsoft/rayfin-core']) {
+    const v = lockedIn(lock, name);
+    if (v !== rayfin) throw new Error(`Consumption Central uses ${name} ${v}, the DataHub App ${rayfin}. Pin a Consumption Central commit on ${rayfin}.`);
+  }
+  put(join(dest, 'package.json'), `${JSON.stringify(appPackageJson({ name: 'consumption-central-app', rayfin, vite: lockedIn(lock, 'vite'), version }), null, 2)}\n`);
+  put(join(dest, PREBUILT_MARKER), `${JSON.stringify({ version, commit: EXTRA_APPS.consumptionCentral.commit, builtAt: new Date().toISOString() }, null, 2)}\n`);
+}
+
+/**
+ * Proves Consumption Central's schema compiles with the DataHub App's tools, as it will at deploy.
+ * @param {string} tsc
+ * @param {string} cc
+ * @param {string} app
+ */
+function checkConsumptionCentral(tsc, cc, app) {
+  const link = shareTools(cc, app);
+  try {
+    run(process.execPath, [tsc, '-p', join('rayfin', 'tsconfig.json')], { cwd: cc });
+  } finally {
+    if (link) unlinkSync(link);
+    rmSync(join(cc, 'rayfin', '.temp'), { recursive: true, force: true });
+  }
+}
+
+/**
+ * Stages Agent Monitor: its built app and the pinned managed apps CLI that deploys it.
+ * @param {string} root  The checkout.
+ * @param {string} dest
+ */
+function stageAgentMonitor(root, dest) {
+  const dist = join(root, 'app', 'dist');
+  const cli = join(root, 'installer', 'managed-cli');
+  if (!existsSync(join(dist, 'index.html'))) throw new Error(`Build Agent Monitor first: ${dist} has no index.html.`);
+  if (!existsSync(cliBin(cli))) throw new Error(`Run "npm ci --omit=dev" in ${cli} first.`);
+  checkPinned(root, EXTRA_APPS.agentMonitor.commit, 'Agent Monitor');
+  cpSync(dist, join(dest, 'dist'), { recursive: true });
+  cpSync(cli, join(dest, 'cli'), { recursive: true });
+  copyFileSync(join(root, 'LICENSE'), join(dest, 'LICENSE'));
+}
+
 if (process.platform !== 'win32') throw new Error('The exe builds on Windows only.');
 if (!nodeVersionOk()) throw new Error(`Build with Node.js 22.13 or later; the exe ships the Node.js that builds it. This is ${process.versions.node}.`);
 const CSC = join(process.env.WINDIR ?? 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
@@ -142,6 +232,8 @@ const appModules = join(appWork, 'node_modules');
 const stage = join(work, 'stage');
 const stagedApp = join(stage, SOURCE_ROOT, APP_DIR);
 const stagedInstaller = join(stage, SOURCE_ROOT, 'installer');
+const stagedCc = join(stage, SOURCE_ROOT, CC_APP_DIR);
+const stagedAm = join(stage, SOURCE_ROOT, AM_APP_DIR);
 let linked = false;
 
 try {
@@ -183,6 +275,16 @@ try {
   for (const f of tracked(INSTALLER)) if (installerFile(f.rel)) put(join(stagedInstaller, f.rel), f.read());
   run('npm ci --omit=dev --no-audit --no-fund', [], { cwd: stagedInstaller, shell: true });
 
+  if (opts.cc) {
+    step('Staging Consumption Central');
+    stageConsumptionCentral(resolve(opts.cc), stagedCc, version, rayfin);
+    checkConsumptionCentral(tsc, stagedCc, stagedApp);
+  } else warn('Built without Consumption Central (--cc): the installer won\'t offer it.');
+  if (opts.am) {
+    step('Staging Agent Monitor');
+    stageAgentMonitor(resolve(opts.am), stagedAm);
+  } else warn('Built without Agent Monitor (--am): the installer won\'t offer it.');
+
   step('Staging the notebooks, pipeline and templates');
   for (const rel of sourceFiles()) {
     const from = join(SOURCE, rel);
@@ -196,6 +298,8 @@ try {
     if (!sources[key]) throw new Error(`The staged installer can't find its ${key}.`);
   }
   if (!existsSync(join(sources.appDir, PREBUILT_MARKER))) throw new Error('The staged app isn\'t marked prebuilt.');
+  if (opts.cc && !(sources.ccAppDir && existsSync(join(sources.ccAppDir, PREBUILT_MARKER)))) throw new Error('The staged installer can\'t find Consumption Central.');
+  if (opts.am && !(sources.amAppDir && existsSync(cliBin(join(sources.amAppDir, 'cli'))))) throw new Error('The staged installer can\'t find Agent Monitor or its CLI.');
 
   step('Adding Node.js and the licences');
   put(join(stage, 'node', 'node.exe'), readFileSync(process.execPath));
@@ -220,6 +324,8 @@ try {
   run(process.execPath, [join(stagedApp, 'node_modules', '@microsoft', 'rayfin-cli', 'scripts', 'main'), '--version'], { cwd: stagedApp });
   run(process.execPath, [tsc, '-p', join('rayfin', 'tsconfig.json')], { cwd: stagedApp });
   rmSync(join(stagedApp, 'rayfin', '.temp'), { recursive: true, force: true });
+  if (opts.cc) checkConsumptionCentral(tsc, stagedCc, stagedApp);
+  if (opts.am) run(process.execPath, [cliBin(join(stagedAm, 'cli')), '--version'], { cwd: stagedAm });
 
   step('Checking the payload');
   const files = walk(stage);

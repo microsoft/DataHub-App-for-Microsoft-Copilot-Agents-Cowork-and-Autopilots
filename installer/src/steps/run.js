@@ -655,6 +655,10 @@ export async function status(ctx) {
     );
   }
   if (config.fabricApp?.itemId) ui.info(`App:       ${config.fabricApp.name}  ${c.dim(config.fabricApp.url ?? '')}`);
+  const cc = config.extraApps?.consumptionCentral;
+  if (cc?.enabled && cc.itemId) ui.info(`Extra app: ${cc.name ?? 'Consumption Central'}  ${c.dim(cc.url ?? '')}`);
+  const ma = config.extraApps?.agentMonitor;
+  if (ma?.enabled && ma.appId) ui.info(`Extra app: Agent Monitor  ${c.dim(ma.url ?? (ma.missing?.length ? 'not live yet' : ''))}`);
   expiry(ctx, 'Client secret', config.app.secretExpires);
   if (sm?.connectionId) expiry(ctx, 'Model connection secret', sm.secretExpires);
 

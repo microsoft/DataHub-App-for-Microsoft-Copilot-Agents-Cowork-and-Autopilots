@@ -37,6 +37,9 @@ SPEC = importlib.util.spec_from_file_location("model_refresh_fixes", ROOT / "scr
 FIXES = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(FIXES)
 TEMPLATE = FIXES.CONSUMPTION
+SPEC = importlib.util.spec_from_file_location("chargeback_columns", ROOT / "scripts" / "Update-Chargeback-Columns.py")
+CHARGEBACK = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(CHARGEBACK)
 
 # ---------------------------------------------------------------------------
 # VivaCreditMetrics: Viva's weeks, then the API's
@@ -210,6 +213,8 @@ SPENDING_POLICY = """let
 \t})
 in
 \tTyped"""
+# Update-Chargeback-Columns.py then adds Consumption Central's billing columns, which is also current.
+SPENDING_POLICY_BILLED = CHARGEBACK.new_source(SPENDING_POLICY)
 
 # ---------------------------------------------------------------------------
 # Seats: policy members with no usage
@@ -345,7 +350,8 @@ NEW_COLUMNS = (
 )
 
 SNIPPET, WHOLE, UPGRADE = "snippet", "whole", "upgrade"
-# Shared expressions, then table partitions: {name: ((kind, old, new), ...)}
+# Shared expressions, then table partitions: {name: ((kind, old, new, *later), ...)}. A WHOLE edit
+# takes any later version of its update as current.
 EXPRESSIONS = {
     "VivaCreditMetrics": (
         (SNIPPET, *METRICS_READ), (SNIPPET, *METRICS_SHAPE), (UPGRADE, *METRICS_GAPS), (SNIPPET, *METRICS_COMBINE),
@@ -360,7 +366,7 @@ EXPRESSIONS = {
 PARTITIONS = {
     "CoworkBilling": ((SNIPPET, *BILLING_NEVER_ACTIVE),),
     CREDITS_WEEKLY: ((SNIPPET, *WEEKLY_METRICS), (SNIPPET, *WEEKLY_SELECTED), (SNIPPET, *WEEKLY_TYPED)),
-    "SpendingPolicy": ((WHOLE, SPENDING_POLICY_OLD, SPENDING_POLICY),),
+    "SpendingPolicy": ((WHOLE, SPENDING_POLICY_OLD, SPENDING_POLICY, SPENDING_POLICY_BILLED),),
 }
 QUERIES = {**EXPRESSIONS, **PARTITIONS}
 
@@ -375,13 +381,13 @@ def update(label, text, edits):
     An UPGRADE edit rewrites an earlier version of a later edit's update, and is skipped when that
     earlier version is absent.
     """
-    for kind, old, new in edits:
+    for kind, old, new, *later in edits:
         if kind == UPGRADE:
             if text.count(old) == 1:
                 text = text.replace(old, new)
             continue
         if kind == WHOLE:
-            if text == new:
+            if text == new or text in later:
                 continue
             if text != old:
                 raise ValueError(f"{label}: neither the original nor the updated query")
