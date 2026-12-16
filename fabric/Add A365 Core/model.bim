@@ -869,6 +869,13 @@
             "sourceColumn": "UserLimit",
             "lineageTag": "b4725c81-03e6-5e57-8331-99a30eb5598a",
             "summarizeBy": "none"
+          },
+          {
+            "name": "IncludedServices",
+            "dataType": "string",
+            "sourceColumn": "IncludedServices",
+            "lineageTag": "e5827475-bee8-566c-adec-42a2cf1dbb4d",
+            "summarizeBy": "none"
           }
         ],
         "partitions": [
@@ -877,7 +884,7 @@
             "mode": "import",
             "source": {
               "type": "m",
-              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_spending_policy_dim\"]}[Data] otherwise #table(type table [#\"SpendingPolicyId\" = text, #\"SpendingPolicyName\" = text, #\"Status\" = text, #\"PlanLimit\" = number, #\"UserLimit\" = number], {}),\n    Selected = Table.SelectColumns(Data, {\"SpendingPolicyId\", \"SpendingPolicyName\", \"Status\", \"PlanLimit\", \"UserLimit\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"SpendingPolicyId\", type text}, {\"SpendingPolicyName\", type text}, {\"Status\", type text}, {\"PlanLimit\", type number}, {\"UserLimit\", type number}}),\n    Keyed = Table.SelectRows(Typed, each [SpendingPolicyId] <> null and [SpendingPolicyId] <> \"\"),\n    Unique = Table.Distinct(Keyed, {\"SpendingPolicyId\"})\nin\n    Unique"
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_spending_policy_dim\"]}[Data] otherwise #table(type table [#\"SpendingPolicyId\" = text, #\"SpendingPolicyName\" = text, #\"Status\" = text, #\"PlanLimit\" = number, #\"UserLimit\" = number, #\"IncludedServices\" = text], {}),\n    Selected = Table.SelectColumns(Data, {\"SpendingPolicyId\", \"SpendingPolicyName\", \"Status\", \"PlanLimit\", \"UserLimit\", \"IncludedServices\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"SpendingPolicyId\", type text}, {\"SpendingPolicyName\", type text}, {\"Status\", type text}, {\"PlanLimit\", type number}, {\"UserLimit\", type number}, {\"IncludedServices\", type text}}),\n    Keyed = Table.SelectRows(Typed, each [SpendingPolicyId] <> null and [SpendingPolicyId] <> \"\"),\n    Unique = Table.Distinct(Keyed, {\"SpendingPolicyId\"})\nin\n    Unique"
             }
           }
         ]

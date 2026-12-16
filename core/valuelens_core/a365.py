@@ -132,7 +132,8 @@ OUTPUTS = {
     'a365_spending_policy_dim': {
         'source': 'a365_raw_spending_policy', 'kind': 'dim', 'keys': ['SpendingPolicyId'],
         'columns': [_col('SpendingPolicyId', 'text'), _col('SpendingPolicyName', 'text', 'Name', 'PolicyName'),
-                    _col('Status', 'text'), _col('PlanLimit', 'number'), _col('UserLimit', 'number')]},
+                    _col('Status', 'text'), _col('PlanLimit', 'number'), _col('UserLimit', 'number'),
+                    _col('IncludedServices', 'text')]},
 }
 
 _PEOPLE_ALIASES = {
