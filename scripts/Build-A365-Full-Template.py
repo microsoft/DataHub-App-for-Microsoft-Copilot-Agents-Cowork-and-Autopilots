@@ -246,17 +246,21 @@ MONEY, WHOLE, PERCENT = '\\$#,0;(\\$#,0);\\$#,0', '#,0', '0.0%'
 
 AUDIT = "'Chat + Agent Interactions (Audit Logs)'"
 # A week counts once every A365 feed (Copilot, agents, Cowork) covers it in full, so a week holding only one
-# feed's latest days isn't charted as a drop. Weeks run Sunday to Saturday, as in Viva Insights.
-COMPLETE_WEEK = f'''VAR _Ends =
+# feed's latest days isn't charted as a drop. A feed more than a week behind the others has stopped rather than
+# lagged, so it doesn't hold them back. Weeks run Sunday to Saturday, as in Viva Insights.
+COMPLETE_WEEK = f'''VAR _Feeds =
     CALCULATETABLE(
         ADDCOLUMNS(
             SUMMARIZE({AUDIT}, {AUDIT}[Is_Agent_Activity], {AUDIT}[Is_Cowork]),
+            "@Start", CALCULATE(MIN({AUDIT}[InteractionDate])),
             "@End", CALCULATE(MAX({AUDIT}[InteractionDate]))
         ),
         REMOVEFILTERS()
     )
-VAR _DataStart = INT(CALCULATE(MIN({AUDIT}[InteractionDate]), REMOVEFILTERS()))
-VAR _DataEnd = INT(MINX(_Ends, [@End]))
+VAR _Earliest = MINX(_Feeds, [@Start])
+VAR _Latest = MAXX(_Feeds, [@End])
+VAR _DataStart = INT(MAXX(FILTER(_Feeds, [@Start] <= _Earliest + 7), [@Start]))
+VAR _DataEnd = INT(MINX(FILTER(_Feeds, [@End] >= _Latest - 7), [@End]))
 VAR _ThroughDate = MIN(_DataEnd, TODAY())
 VAR _FirstFullSunday = _DataStart + MOD(8 - WEEKDAY(_DataStart, 1), 7)
 VAR _LatestFullSaturday = _ThroughDate - MOD(WEEKDAY(_ThroughDate, 1), 7)
