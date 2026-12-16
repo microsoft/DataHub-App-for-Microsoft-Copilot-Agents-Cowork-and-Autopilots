@@ -719,14 +719,38 @@ VAR _weeks =
     )
 RETURN """
 
-    def activity(name, expression, description):
+    def activity(name, expression, description, product=None, predicate=None, fmt=WHOLE):
+        filters = ['KEEPFILTERS(_weeks)']
+        if product:
+            filters.append(f'KEEPFILTERS({T}[{PRODUCT_COLUMN}] = "{product}")')
+        if predicate:
+            filters.append(f'KEEPFILTERS({predicate})')
+            # Additive inputs stay safe when broken down by activity and week.
+            expression = f"""CALCULATE({expression},
+        KEEPFILTERS(FILTER(
+            SUMMARIZE({T}, '{ORG_TABLE}'[Organization], {T}[WeekStart], {T}[Behavior_Enriched_Full]),
+            [All Active Users] >= [Minimum Group Size]
+        )))"""
         dax = (weeks + 'CALCULATE(\n    IF([Disclosure Group Visible - All] = 1 && '
-               f'[All Active Users] >= [Minimum Group Size], {expression}),\n    KEEPFILTERS(_weeks)\n)')
-        result.append((AUDIT_TABLE, name, WHOLE, dax, description + ' Whole selected Sun–Sat weeks; small groups hidden.'))
+               f'[All Active Users] >= [Minimum Group Size], {expression}),\n    ' + ',\n    '.join(filters) + '\n)')
+        result.append((AUDIT_TABLE, name, fmt, dax, description + ' Whole selected Sun–Sat weeks; small groups hidden.'))
 
     activity('Dashboard People', '[All Active Users]', 'Distinct people represented in product activity.')
     activity('Dashboard Weeks', f'COUNTROWS(FILTER(VALUES({T}[WeekStart]), [All Active Users] >= [Minimum Group Size]))',
              'Weeks with visible activity, not weeks of coverage.')
+    # Product splits used by the Overview report on the export dashboard model.
+    activity('Dashboard Copilot People', '[All Active Users]', 'People with Microsoft 365 Copilot activity.', 'Copilot')
+    activity('Dashboard Cowork People', '[All Active Users]', 'People with Cowork task activity.', 'Cowork')
+    activity('Dashboard Agent People', '[All Active Users]', 'People with agent activity.', 'Agents')
+    activity('Dashboard Agents', f'DISTINCTCOUNTNOBLANK({T}[AgentId])',
+             'Distinct agent IDs in activity, not a registry or configuration match.', 'Agents')
+    actions = [name for name, _ in a365.CHAT_INTENTS] + [a365.CHAT_OTHER]
+    actions += [name for _, name, *_ in a365.COPILOT_FEATURES]
+    names = ', '.join('"' + name.replace('"', '""') + '"' for name in actions)
+    activity('Dashboard Counted Actions', '[Usage Rows]', 'Reconstructed Copilot Chat and named feature counts. '
+             'Excludes recaps and other actions. Not time saved.', 'Copilot', f'{T}[Behavior_Enriched_Full] IN {{{names}}}')
+    activity('Dashboard Recapped Hours', '[Meeting Recap Hours]', 'Meeting duration recapped, not assisted hours.',
+             'Copilot', f'NOT ISBLANK({T}[Meeting Hours Recapped])', '#,0.0')
     result.append(('Reporting Date', 'Dashboard Selected Days', WHOLE,
                    "COUNTROWS(VALUES('Reporting Date'[Date]))", 'Calendar days selected, not confirmed export days.'))
 
@@ -742,6 +766,8 @@ RETURN """
         ]),
         (SESSION_TABLE, [
             ('Dashboard Costed Sessions', WHOLE, '[Costed Sessions]', 'Sessions in the credit export, not agent usage.'),
+            ('Dashboard Session Credits', WHOLE, '[Session Credits]', 'Session credits; included and overage are subsets.'),
+            ('Dashboard Session Cost', usd, '[Session Cost (USD)]', 'Attribution only. Never add to daily credit cost.'),
             ('Dashboard Session Agents', WHOLE, '[Agent Instances]', 'Distinct nonblank agent IDs in session billing.'),
         ]),
     ):

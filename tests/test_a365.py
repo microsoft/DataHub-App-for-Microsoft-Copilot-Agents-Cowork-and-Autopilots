@@ -525,8 +525,13 @@ def test_full_dashboard_only_binds_protected_aggregates_and_compatible_fields(fu
                 continue
             assert kind == 'Measure'
             bound.add((table, name))
-    assert bound == {key for key, m in measures.items() if m.get('displayFolder') == builder.DASHBOARD_FOLDER}
-    for table, name in bound:
+    dashboard = {key for key, m in measures.items() if m.get('displayFolder') == builder.DASHBOARD_FOLDER}
+    # The rest stay for the Overview report on the export dashboard model.
+    assert {name for _, name in dashboard - bound} == {
+        'Dashboard Copilot People', 'Dashboard Cowork People', 'Dashboard Agent People', 'Dashboard Agents',
+        'Dashboard Counted Actions', 'Dashboard Recapped Hours', 'Dashboard Session Credits', 'Dashboard Session Cost'}
+    assert bound <= dashboard
+    for table, name in dashboard:
         text = builder.text_of(measures[table, name]['expression'])
         for entity, prop in re.findall(r"(?:'([^']+)')?\[([^\]]+)\]", text):
             assert (entity, prop) in columns if entity else any(k[1] == prop for k in measures)
