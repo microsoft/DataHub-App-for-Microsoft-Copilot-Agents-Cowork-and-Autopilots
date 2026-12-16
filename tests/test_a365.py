@@ -451,6 +451,20 @@ def test_full_report_keeps_the_base_design_and_lays_out_the_a365_pages(full_temp
         for v in visuals:
             p = v['position']
             assert p['x'] >= 0 and p['y'] >= 0 and p['x'] + p['width'] <= 1280 and p['y'] + p['height'] <= 720, (key, v['name'])
+            # Titled visuals set their own subtitle and alt text rather than the theme's or the prototype's.
+            box = v['visual'].get('visualContainerObjects', {})
+            title = box.get('title', [{}])[0].get('properties', {})
+            if title.get('show') == builder.literal_bool(True) and 'text' in title:
+                text = title['text']['expr']['Literal']['Value'].strip("'")
+                assert 'subTitle' in box, (key, text)
+                assert box['general'][0]['properties']['altText']['expr']['Literal']['Value'].strip("'").startswith(
+                    text.capitalize()), (key, text)
+            # Tables size every column to fit inside the card, so nothing scrolls sideways.
+            if v['visual']['visualType'] == 'pivotTable':
+                refs = [q['queryRef'] for r in v['visual']['query']['queryState'].values() for q in r['projections']]
+                widths = {w['selector']['metadata']: float(w['properties']['value']['expr']['Literal']['Value'][:-1])
+                          for w in v['visual']['objects']['columnWidth']}
+                assert set(widths) == set(refs) and sum(widths.values()) <= p['width'] - 40, (key, v['name'])
         # The filter panel is a backdrop; everything else sits apart.
         boxes = [v['position'] for v in visuals if v['visual']['visualType'] != 'shape']
         for a, b in combinations(boxes, 2):

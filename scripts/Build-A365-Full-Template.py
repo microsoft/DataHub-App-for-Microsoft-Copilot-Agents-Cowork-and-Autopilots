@@ -800,8 +800,11 @@ def field(table, name, label, kind='Measure'):
     return entry
 
 
-def visual(prototype, key, box, z, state=None, sort=None, title=None, subtitle=None):
-    """A copy of a prototype visual on new fields. Formatting tied to the prototype's fields is dropped."""
+def visual(prototype, key, box, z, state=None, sort=None, title=None, subtitle=None, widths=None):
+    """A copy of a prototype visual on new fields. Formatting tied to the prototype's fields is dropped.
+
+    widths sets table column widths in projection order, so the columns fit without sideways scrolling.
+    """
     v = copy.deepcopy(prototype)
     x, y, w, h = box
     v['name'] = uuid.uuid5(TAG, f'{PAGE}/{key}').hex[:20]
@@ -822,16 +825,31 @@ def visual(prototype, key, box, z, state=None, sort=None, title=None, subtitle=N
                           if 'metadata' not in e.get('selector', {}) and 'SourceRef' not in json.dumps(e)]
         if not objects[group]:
             del objects[group]
+    if widths:
+        refs = [p['queryRef'] for role in state.values() for p in role['projections']]
+        if len(refs) != len(widths):
+            raise ValueError(f'{key}: {len(widths)} widths for {len(refs)} columns')
+        objects['columnWidth'] = [{'properties': {'value': {'expr': {'Literal': {'Value': f'{w}D'}}}},
+                                   'selector': {'metadata': ref}} for ref, w in zip(refs, widths)]
+        objects['columnHeaders'][0]['properties']['wordWrap'] = literal_bool(True)
     container = body.setdefault('visualContainerObjects', {})
     if title is not None:
         container['title'] = [{'properties': {
             **container.get('title', [{}])[0].get('properties', {}), 'show': literal_bool(True), 'text': literal(title)}}]
-    if 'subTitle' in container or subtitle:
-        if subtitle:
-            props = container.get('subTitle', [{}])[0].get('properties', {})
-            container['subTitle'] = [{'properties': {**props, 'show': literal_bool(True), 'text': literal(subtitle)}}]
-        else:
-            del container['subTitle']
+    if subtitle:
+        props = container.get('subTitle', [{}])[0].get('properties', {})
+        container['subTitle'] = [{'properties': {**props, 'show': literal_bool(True), 'text': literal(subtitle)}}]
+    elif title is not None or 'subTitle' in container:
+        # The theme shows an auto subtitle on charts unless it is turned off.
+        container['subTitle'] = [{'properties': {'show': literal_bool(False)}}]
+    # Alt text describes this visual, not the prototype it was copied from.
+    labels = [p['displayName'] for role in (state or {}).values() for p in role['projections']]
+    alt = '. '.join(t for t in (title and title.capitalize(), subtitle) if t) or ', '.join(labels)
+    general = container.setdefault('general', [{'properties': {}}])[0]['properties']
+    if alt:
+        general['altText'] = literal(alt)
+    else:
+        general.pop('altText', None)
     return v
 
 
@@ -879,20 +897,22 @@ def insight_visuals(protos):
         visual(protos['columns'], 'services', (564, 149, 536, 254), 5000,
                {'Category': {'projections': [field(SERVICE_TABLE, SERVICE_COLUMN, 'Service', 'Column')]},
                 'Y': {'projections': [field(s, 'Session Cost (USD)', 'Cost')]}},
-               sort=field(s, 'Session Cost (USD)', 'Cost'), title='SESSION COST BY SERVICE'),
+               sort=field(s, 'Session Cost (USD)', 'Cost'), title='SESSION COST BY SERVICE',
+               subtitle="Session-level cost. Don't add it to daily cost."),
         visual(protos['pivot'], 'caps', (16, 411, 540, 301), 6000,
                {'Rows': {'projections': [field(CAP_TABLE, CAP_COLUMN, 'Monthly cap (USD)', 'Column')]},
                 'Values': {'projections': [field(d, 'Cost Above Cap', 'Cost above cap'),
                                            field(d, 'People Above Cap', 'People above cap'),
                                            field(d, 'Cost Above Cap Share', 'Share of cost')]}},
-               title='SPENDING CAP WHAT-IF'),
+               title='SPENDING CAP WHAT-IF', widths=(120, 110, 110, 100)),
         visual(protos['pivot'], 'agents', (564, 411, 536, 301), 7000,
                {'Rows': {'projections': [field(s, 'AgentName', 'Agent', 'Column')]},
                 'Values': {'projections': [field(s, 'Agent Instances', 'Instances'),
                                            field(s, 'Costed Sessions', 'Sessions'),
                                            field(s, 'Costed Session Users', 'People'),
                                            field(s, 'Session Cost (USD)', 'Cost')]}},
-               sort=field(s, 'Session Cost (USD)', 'Cost'), title='AGENT COST (SESSION LEVEL)'),
+               sort=field(s, 'Session Cost (USD)', 'Cost'), title='AGENT COST (SESSION LEVEL)',
+               widths=(180, 70, 75, 60, 85)),
         visual(protos['panel'], 'panel', (1108, 12, 164, 700), 8000),
         text_box(protos['filters'], 'filters', (1116, 20, 148, 20), 9000, ['FILTERS (Editable)']),
         slicer(protos['slicer'], 'top', (1116, 48, 148, 110), 10000, (SHARE_TABLE, SHARE_COLUMN), 'TOP % OF PEOPLE',
@@ -946,12 +966,12 @@ def coverage_visuals(protos):
         visual(protos['pivot'], 'coverage/services', (16, 411, 540, 301), 6000,
                {'Rows': {'projections': [field(*SERVICE, 'Service', 'Column')]},
                 'Values': {'projections': [COST_DAYS, COST_THROUGH, DAILY_COST, SESSIONS]}},
-               sort=DAILY_COST, title='COVERAGE BY SERVICE'),
+               sort=DAILY_COST, title='COVERAGE BY SERVICE', widths=(170, 70, 80, 85, 75)),
         visual(protos['pivot'], 'coverage/groups', (564, 411, 536, 301), 7000,
                {'Rows': {'projections': [field(*ORG, 'Organisation', 'Column')]},
                 'Values': {'projections': [PEOPLE, WEEKS_ACTIVE]}},
                sort=PEOPLE, title='VISIBLE ACTIVITY BY ORGANISATION',
-               subtitle='Blank means below the minimum group size.'),
+               subtitle='Blank means below the minimum group size.', widths=(220, 120, 120)),
         visual(protos['panel'], 'coverage/panel', (1108, 12, 164, 700), 8000),
         text_box(protos['filters'], 'coverage/filters', (1116, 20, 148, 20), 9000, ['FILTERS (Editable)']),
         slicer(protos['slicer'], 'coverage/service', (1116, 48, 148, 180), 10000, SERVICE, 'SERVICE'),
