@@ -59,6 +59,7 @@ import { ensureReports, reportsOn, reportsSummary } from './steps/report.js';
 import { dataAgentSummary, dataAgentWanted, ensureDataAgent } from './steps/data-agent.js';
 import { azureUploadError, dataSourcesSummary, ensureUploads, uploadCommand } from './steps/data-sources.js';
 import { ensureFlows, FLOW_FILES, flowDefinitions, flowsSummary, flowsWanted, offerStudioRun } from './steps/flows.js';
+import { extraAppsWanted, planExtraApps, tryAgentMonitor, tryConsumptionCentral } from './steps/extra-apps.js';
 import { ensureAppResourceGraphAccess, resourceGraphOn } from './steps/resource-graph.js';
 import { routerWanted } from './uploads.js';
 import { a365SkipForFirstLoad, checkData, chooseLoad, coworkSkipForFirstLoad, runDataCheck, runPipeline, status, TERMINAL } from './steps/run.js';
@@ -379,6 +380,8 @@ export async function install(ctx, opts) {
   const withViva = withConsumption && config.dataSources.coworkCredits === 'api';
   const withA365 = !!config.modules.a365Core;
   const withA365Flow = withA365 && config.dataSources.a365Core === 'api';
+  const extra = extraAppsWanted(ctx);
+  const withCC = withModel && withConsumption && extra.consumptionCentral;
   const titles = [
     'Key Vault',
     'App registration',
@@ -401,6 +404,8 @@ export async function install(ctx, opts) {
     ...(withAccess ? ['Viewer access'] : []),
     ...(withApp ? ['DataHub App'] : []),
     ...(withShare ? ['Share the app'] : []),
+    ...(withCC ? ['Consumption Central'] : []),
+    ...(extra.agentMonitor ? ['Agent Monitor app'] : []),
     ...(ctx.runFirstLoad ? ['First load'] : ctx.reloadHistoryDays ? ['Reload audit history'] : withModel ? ['Model refresh'] : []),
   ];
   let n = 0;
@@ -505,6 +510,15 @@ export async function install(ctx, opts) {
   if (withShare) {
     step('Share the app');
     await shareApp(ctx);
+  }
+  // Extras: a failure here is reported, and doesn't stop the data load.
+  if (withCC) {
+    step('Consumption Central');
+    await tryConsumptionCentral(ctx);
+  }
+  if (extra.agentMonitor) {
+    step('Agent Monitor app');
+    await tryAgentMonitor(ctx);
   }
 
   // A Studio flow that's on but has never run: run it now, before the pipeline.
@@ -787,6 +801,10 @@ export async function update(ctx, opts = {}) {
     if (await ui.confirm('Rebuild and redeploy the DataHub App too?', true)) stepsOk = (await tryDeployApp(ctx, { force: true })) && stepsOk;
     else await ensureAppName(ctx);
   }
+  const extra = extraAppsWanted(ctx);
+  // Optional, so a problem with one is reported and doesn't hold up the update.
+  if (sm.enabled && config.modules.consumption && extra.consumptionCentral) await tryConsumptionCentral(ctx);
+  if (extra.agentMonitor) await tryAgentMonitor(ctx);
   return finishUpdate(ctx, { ...opts, failed: !stepsOk });
 }
 
@@ -936,6 +954,8 @@ export async function runCommand(ctx, command, opts) {
     case 'deploy-app':
       await deployAppNow(ctx);
       return true;
+    case 'deploy-apps':
+      return deployExtraApps(ctx);
     case 'status':
       if (ctx.config.target === 'azure') await azureStatus(ctx);
       else {
@@ -993,6 +1013,34 @@ export async function deployAppNow(ctx) {
   ui.heading('Deploying the DataHub App');
   await deployApp(ctx);
   if (config.fabricApp.url) ui.info(config.fabricApp.url);
+}
+
+/**
+ * Asks which extra apps to add, then deploys them.
+ * @param {Ctx} ctx
+ * @returns {Promise<boolean>}  Whether every picked app is live.
+ */
+export async function deployExtraApps(ctx) {
+  const { config, ui } = ctx;
+  if (config.target === 'azure') throw new Error('The extra apps are for Fabric installs.');
+  if (!config.fabric.workspaceId) throw new Error('Nothing is installed yet. Run the installer first.');
+  await planExtraApps(ctx);
+  ctx.save();
+  const extra = extraAppsWanted(ctx);
+  if (!extra.consumptionCentral && !extra.agentMonitor) {
+    ui.note('No extra apps picked.');
+    return true;
+  }
+  let ok = true;
+  if (extra.consumptionCentral) {
+    ui.heading('Consumption Central');
+    ok = (await tryConsumptionCentral(ctx)) && ok;
+  }
+  if (extra.agentMonitor) {
+    ui.heading('Agent Monitor');
+    ok = (await tryAgentMonitor(ctx)) && ok;
+  }
+  return ok;
 }
 
 /** @param {Ctx} ctx */

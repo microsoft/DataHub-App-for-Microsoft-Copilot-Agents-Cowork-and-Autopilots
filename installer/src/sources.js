@@ -12,6 +12,9 @@ export const DEFAULT_SOURCE_DIR = resolve(dirname(fileURLToPath(import.meta.url)
 export const PIPELINE_TEMPLATE = join(SETUP_DIR, 'pipelines', 'CopilotAdoptionPipeline.DataPipeline', 'pipeline-content.json');
 /** The ValueLens web app, inside the source folder. */
 export const APP_DIR = 'app';
+/** The optional extra apps the installer download ships already built: Consumption Central and Agent Monitor. */
+export const CC_APP_DIR = join('x', 'cc');
+export const AM_APP_DIR = join('x', 'am');
 
 /**
  * @typedef {object} Sources
@@ -29,6 +32,8 @@ export const APP_DIR = 'app';
  * @property {string} [agentMonitorModelFile] The Agent Monitor model.bim.
  * @property {string} [agentMonitorReportDir] The Agent Monitor PBIR report folder.
  * @property {string} [appDir]  The web app's source, when this checkout has it.
+ * @property {string} [ccAppDir]  The Consumption Central Fabric App, prebuilt. Only in the installer download.
+ * @property {string} [amAppDir]  The Agent Monitor app (dist and its managed apps CLI). Only in the installer download.
  * @property {import('./transform/data-agent.js').Ask} [ask]  The app's Ask catalogue and its queries, for the Fabric data agent.
  */
 
@@ -60,6 +65,8 @@ export function loadSources(dir = DEFAULT_SOURCE_DIR) {
   const agentMonitorModelFile = join(root, AGENT_MONITOR_MODEL);
   const agentMonitorReportDir = join(root, AGENT_MONITOR_REPORT);
   const appDir = resolve(root, APP_DIR);
+  const ccAppDir = join(root, CC_APP_DIR);
+  const amAppDir = join(root, AM_APP_DIR);
   return {
     dir: root,
     notebooks,
@@ -75,6 +82,8 @@ export function loadSources(dir = DEFAULT_SOURCE_DIR) {
     agentMonitorModelFile: existsSync(agentMonitorModelFile) ? agentMonitorModelFile : undefined,
     agentMonitorReportDir: existsSync(join(agentMonitorReportDir, 'definition', 'report.json')) ? agentMonitorReportDir : undefined,
     appDir: existsSync(join(appDir, 'rayfin', 'rayfin.yml')) ? appDir : undefined,
+    ccAppDir: existsSync(join(ccAppDir, 'rayfin', 'rayfin.yml')) ? ccAppDir : undefined,
+    amAppDir: existsSync(join(amAppDir, 'dist', 'index.html')) ? amAppDir : undefined,
     ask: loadAsk(root),
   };
 }

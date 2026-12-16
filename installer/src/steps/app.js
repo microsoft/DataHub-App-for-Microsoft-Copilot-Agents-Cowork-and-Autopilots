@@ -156,16 +156,25 @@ export const clashingApp = (apps, identity) =>
   apps.find((a) => [identity.id, identity.name].some((n) => n.toLowerCase() === String(a.displayName).toLowerCase()));
 
 /**
+ * Which Fabric App a deploy is for: its install record and its pending-item key.
+ * @typedef {{ app: { itemId?: string, rayfin?: { deployments: any, env?: string } }, key: string }} AppSlot
+ */
+
+/** @param {Ctx} ctx @returns {AppSlot} */
+const mainSlot = (ctx) => ({ app: ctx.config.fabricApp, key: 'AppBackend' });
+
+/**
  * Points rayfin at this install's app item before `rayfin up`. Rayfin reuses any app item named
  * like the project, so when nothing is recorded this creates the install's own item under a free
  * name and records it first. A deploy that fails part way then still leaves it recorded.
  * @param {Ctx} ctx
  * @param {string} dir
  * @param {string} ws
+ * @param {AppSlot} [slot]
  */
-async function claimAppItem(ctx, dir, ws) {
-  const { ui, config, api } = ctx;
-  const fa = config.fabricApp;
+async function claimAppItem(ctx, dir, ws, { app, key } = mainSlot(ctx)) {
+  const { config, api } = ctx;
+  const fa = app;
   const file = join(dir, 'rayfin', '.deployments.json');
   const registry = readJson(file) ?? {};
   registry.deployments ??= {};
@@ -190,8 +199,8 @@ async function claimAppItem(ctx, dir, ws) {
   // An app found by its ID is this install's, so a pending entry left by a run that stopped
   // between saving the deployment and the install record no longer applies.
   const settled = () => {
-    if (!config.fabric.pendingItems?.AppBackend) return;
-    clearPending(config.fabric, 'AppBackend');
+    if (!config.fabric.pendingItems?.[key]) return;
+    clearPending(config.fabric, key);
     ctx.save();
   };
   if (fa.itemId && (await exists(fa.itemId))) {
@@ -212,7 +221,7 @@ async function claimAppItem(ctx, dir, ws) {
   const identity = appIdentity(dir);
   const apps = await api.fabric.listItems(ws, 'AppBackend');
   const clash = clashingApp(apps, identity);
-  const made = await createItem(ctx, 'AppBackend', 'AppBackend', identity.name, apps, (name, ref) => api.fabric.createItem(ws, 'AppBackend', name, ref));
+  const made = await createItem(ctx, key, 'AppBackend', identity.name, apps, (name, ref) => api.fabric.createItem(ws, 'AppBackend', name, ref));
   record(made.id);
   ctx.save();
   // createItem notes a clash with the app's own name; this covers one named like the project.
@@ -489,19 +498,29 @@ async function buildAndDeploy(ctx, dir, ws, models) {
  * @param {string[]} models
  */
 async function deployPrebuilt(ctx, dir, ws, models) {
-  const { ui, config } = ctx;
-  const fa = config.fabricApp;
+  ctx.ui.info(`Deploying the app. ${signInNote(ctx)}`);
+  return { record: await deployPrebuiltApp(ctx, dir, ws, { ...mainSlot(ctx), body: fabricConfigFile(ctx.config, ws, models) }), profile: undefined };
+}
+
+/**
+ * Deploys a prebuilt Fabric App folder with `body` as its `fabric.config.json`, keeping what Rayfin
+ * records in `slot.app.rayfin` so the next run updates the same item.
+ * @param {Ctx} ctx
+ * @param {string} dir
+ * @param {string} ws
+ * @param {AppSlot & { body: object }} slot
+ */
+export async function deployPrebuiltApp(ctx, dir, ws, { app: fa, key, body }) {
   if (!existsSync(join(dir, RAYFIN_CLI))) throw new Error(`The app in ${dir} is missing its deploy tools. Download the installer again.`);
 
-  writeFileSync(join(dir, PREBUILT_STATIC, FABRIC_CONFIG), `${JSON.stringify(fabricConfigFile(config, ws, models), null, 2)}\n`, 'utf8');
+  writeFileSync(join(dir, PREBUILT_STATIC, FABRIC_CONFIG), `${JSON.stringify(body, null, 2)}\n`, 'utf8');
   const deploymentsFile = join(dir, 'rayfin', '.deployments.json');
   const envFile = join(dir, 'rayfin', '.env');
   writeOrRemove(deploymentsFile, fa.rayfin?.deployments ? `${JSON.stringify(fa.rayfin.deployments, null, 2)}\n` : null);
   writeOrRemove(envFile, fa.rayfin?.env ?? null);
 
-  ui.info(`Deploying the app. ${signInNote(ctx)}`);
   try {
-    return { record: await rayfinUp(ctx, dir, ws), profile: undefined };
+    return await rayfinUp(ctx, dir, ws, { app: fa, key });
   } finally {
     // Kept even when the deploy fails part way, so the next run updates any item it created.
     const deployments = readJson(deploymentsFile);
@@ -594,17 +613,18 @@ export async function rayfinEnv(ctx, env = process.env, saved = rayfinSignIn(env
  * What `rayfin up` asks of the person running the installer.
  * @param {Ctx} ctx
  */
-const signInNote = (ctx) => (usesInstallerToken(ctx) ? 'It uses your installer sign-in.' : 'A browser window may open for sign-in.');
+export const signInNote = (ctx) => (usesInstallerToken(ctx) ? 'It uses your installer sign-in.' : 'A browser window may open for sign-in.');
 
 /**
  * Runs `rayfin up` in the app folder and returns the deployment it recorded for the workspace.
  * @param {Ctx} ctx
  * @param {string} dir
  * @param {string} ws
+ * @param {AppSlot} [slot]
  */
-async function rayfinUp(ctx, dir, ws) {
+async function rayfinUp(ctx, dir, ws, slot = mainSlot(ctx)) {
   const run = ctx.runner ?? defaultRunner;
-  await claimAppItem(ctx, dir, ws);
+  await claimAppItem(ctx, dir, ws, slot);
   const env = await rayfinEnv(ctx);
   const res = await run(process.execPath, [join(dir, RAYFIN_CLI), 'up', '--tenant', ctx.user.tenantId, '--workspace-id', ws, '--yes'], { cwd: dir, inherit: true, ...(env ? { env } : {}) });
   if (res.code) {

@@ -16,7 +16,7 @@ import { routerWanted } from './uploads.js';
 import { SETUP_SECTIONS, setupRecovery } from './setup.js';
 import { buildSupportFiles, collectSupport, loadRecord, recordRun, supportFileName, supportZip } from './support.js';
 
-export const WEB_COMMANDS = ['install', 'update', 'run', 'rerun-failed', 'load-cowork', 'check', 'check-audit', 'refresh', 'deploy-app', 'status', 'rotate-secret', 'access', 'upload', 'uninstall', 'prereqs'];
+export const WEB_COMMANDS = ['install', 'update', 'run', 'rerun-failed', 'load-cowork', 'check', 'check-audit', 'refresh', 'deploy-app', 'deploy-apps', 'status', 'rotate-secret', 'access', 'upload', 'uninstall', 'prereqs'];
 /** Commands that work before anything is installed. */
 const NO_RECORD = ['install', 'prereqs'];
 const METHODS = ['browser', 'device-code', 'azure-cli'];
@@ -59,6 +59,7 @@ export function describeRecord(config) {
       'check-audit': installed && (azure || !!config.app.appId),
       refresh: azure ? !!az?.powerBi?.datasetId : !!sm.id,
       'deploy-app': !azure && modelDeployed(config),
+      'deploy-apps': !azure && installed,
       status: true,
       'rotate-secret': azure ? !!az?.sqlReader?.clientId : !!(config.app.appId && (secretMode(config) === 'notebook' ? installed : config.keyVault.uri)),
       access: azure ? !!az?.powerBi?.datasetId : !!sm.id,

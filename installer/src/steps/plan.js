@@ -24,6 +24,7 @@ import { a365CoreModelWanted, a365FullModelWanted, planA365Core, validateA365Cor
 import { dataHubModelWanted } from './datahub.js';
 import { agentMonitorModelWanted, validateAgentMonitorTarget } from './agent-monitor.js';
 import { FLOW_NAMES, flowsSkipped, flowsWanted, planFlows } from './flows.js';
+import { extraAppsSummary, planExtraApps } from './extra-apps.js';
 import { adminPack, canWriteSecrets, checkExistingApp, MAX_SECRET_DAYS, NOTEBOOK_SECRET_DAYS, notebookSecretDays, reportAppCheck, ResumeLater, writeAdminPack } from './identity.js';
 import { planResourceGraph, resourceGraphGrants, resourceGraphKinds, resourceGraphOn, scopeName } from './resource-graph.js';
 import { askAdvanced, asksAdvanced } from './advanced.js';
@@ -582,6 +583,7 @@ export async function plan(ctx, pre, section) {
 
   if (editing('powerbi')) {
     await planPowerBi(ctx, pre);
+    await planExtraApps(ctx);
   }
   if (editing('access')) {
     if (config.semanticModel.enabled) await planAccess(ctx);
@@ -1496,6 +1498,8 @@ export async function confirmPlan(ctx, pre) {
     if (reports.length) ui.info(`Reports:     ${reports.join(', ')}`);
     if (dataAgentWanted(ctx)) ui.info(`Ask:         ${config.dataAgent.name} ${config.dataAgent.id ? '' : c.dim('(new data agent)')}`.trimEnd());
   }
+  const extra = extraAppsSummary(config);
+  if (extra) ui.info(`Extra apps:  ${extra}`);
   if (config.modules.consumption) {
     const cc = config.consumption;
     ui.info(`Azure AI:    ${cc.azureSubscriptionId ? `${cc.azureSubscriptionName ?? cc.azureSubscriptionId}${cc.azureAccess ? '' : c.dim(' (the app gets Reader, Cost Management Reader and Monitoring Reader)')}` : c.dim('left out')}`);

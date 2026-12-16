@@ -63,6 +63,8 @@ with the installer and the notebooks, pipeline and templates it deploys, and zip
 portable Node.js into a small C# launcher, compiled with the `csc` that comes with the .NET
 Framework. Run `npm ci` in the installer and in the app first. `--release` fails rather than warns
 when something a published download needs is missing; `--out <dir>` writes the exe somewhere else.
+`--cc <dir>` and `--am <dir>` add the [extra apps](installer/README.md#extra-apps) from built clones
+of Consumption Central and Agent Monitor, pinned in [`installer/extra-apps.json`](installer/extra-apps.json).
 Next to the exe it writes the same payload as `AnalyticsHubInstaller.zip` with its `.sha256`, and
 `install.ps1`, the [PowerShell launcher](docs/INSTALL.md#from-powershell), filled in from
 [`packaging/launcher/install.ps1`](installer/packaging/launcher/install.ps1) with the zip's

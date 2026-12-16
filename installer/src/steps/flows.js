@@ -161,13 +161,16 @@ async function defaultEnvironmentId(ctx) {
 }
 
 /**
- * Picks the Power Platform environment the flows go in. The saved one first, then the tenant's
- * default environment.
+ * Asks which Power Platform environment, from those the user can see. The saved one first, then
+ * `preferred`, then the tenant's default environment. undefined when none could be listed.
  * @param {Ctx} ctx
+ * @param {string} question
+ * @param {{ url?: string }} [saved]
+ * @param {{ url?: string }} [preferred]
+ * @returns {Promise<{ url: string, id?: string, name?: string } | undefined>}
  */
-async function pickFlowEnvironment(ctx) {
-  const { ui, config, api } = ctx;
-  const saved = config.uploads.flowEnvironment;
+export async function chooseEnvironment(ctx, question, saved, preferred) {
+  const { ui, api } = ctx;
   /** @type {import('../clients/dataverse.js').DataverseInstance[] | undefined} */
   let found;
   try {
@@ -175,19 +178,33 @@ async function pickFlowEnvironment(ctx) {
   } catch (err) {
     ui.warn(`Couldn't list your Power Platform environments (${/** @type {Error} */ (err).message}).`);
   }
+  if (!found?.length) return undefined;
+  const defaultId = (await defaultEnvironmentId(ctx))?.toLowerCase();
+  const isDefault = (/** @type {import('../clients/dataverse.js').DataverseInstance} */ i) => !!defaultId && i.EnvironmentId?.toLowerCase() === defaultId;
+  const listed = found.map((i) => ({ i, url: orgUrl(i.Url) })).sort((a, b) => (a.i.FriendlyName ?? a.url).localeCompare(b.i.FriendlyName ?? b.url));
+  const fallback = listed.find((l) => isDefault(l.i)) ?? listed[0];
+  const known = [saved?.url, preferred?.url].find((u) => listed.some((l) => l.url === u));
+  const url = await ui.select(
+    question,
+    listed.map(({ i, url }) => ({ name: `${i.FriendlyName ?? i.UniqueName ?? new URL(url).host} (${new URL(url).host})${isDefault(i) ? ', the default environment' : ''}`, value: url })),
+    known ?? fallback.url,
+  );
+  const i = listed.find((l) => l.url === url)?.i;
+  return { url, ...(i?.EnvironmentId ? { id: i.EnvironmentId } : {}), ...(i?.FriendlyName ? { name: i.FriendlyName } : {}) };
+}
+
+/**
+ * Picks the Power Platform environment the flows go in. The saved one first, then the tenant's
+ * default environment.
+ * @param {Ctx} ctx
+ */
+async function pickFlowEnvironment(ctx) {
+  const { ui, config } = ctx;
+  const saved = config.uploads.flowEnvironment;
   ui.note(FLOW_ENVIRONMENT_HINT);
-  if (found?.length) {
-    const defaultId = (await defaultEnvironmentId(ctx))?.toLowerCase();
-    const isDefault = (/** @type {import('../clients/dataverse.js').DataverseInstance} */ i) => !!defaultId && i.EnvironmentId?.toLowerCase() === defaultId;
-    const listed = found.map((i) => ({ i, url: orgUrl(i.Url) })).sort((a, b) => (a.i.FriendlyName ?? a.url).localeCompare(b.i.FriendlyName ?? b.url));
-    const fallback = listed.find((l) => isDefault(l.i)) ?? listed[0];
-    const url = await ui.select(
-      'Which Power Platform environment should the flows go in?',
-      listed.map(({ i, url }) => ({ name: `${i.FriendlyName ?? i.UniqueName ?? new URL(url).host} (${new URL(url).host})${isDefault(i) ? ', the default environment' : ''}`, value: url })),
-      listed.some((l) => l.url === saved?.url) ? saved?.url : fallback.url,
-    );
-    const i = listed.find((l) => l.url === url)?.i;
-    config.uploads.flowEnvironment = { url, ...(i?.EnvironmentId ? { id: i.EnvironmentId } : {}), ...(i?.FriendlyName ? { name: i.FriendlyName } : {}) };
+  const env = await chooseEnvironment(ctx, 'Which Power Platform environment should the flows go in?', saved);
+  if (env) {
+    config.uploads.flowEnvironment = env;
     return;
   }
   const answer = await ui.input('The environment URL to create the flows in. Leave blank to write them to files to import instead.', {
