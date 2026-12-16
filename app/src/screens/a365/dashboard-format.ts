@@ -1,10 +1,11 @@
 // Copyright (c) Microsoft Corporation. Licensed under the MIT license.
 import type { ColumnDef } from "@microsoft/fabric-visuals-core";
 import { formatKpi } from "@/lib/format-kpi";
-import { FORMAT_HOURS, FORMAT_MONEY, FORMAT_PERCENT, FORMAT_RATE } from "@/queries/shared";
+import { FORMAT_HOURS, FORMAT_MONEY, FORMAT_PERCENT, FORMAT_RATE, FORMAT_WHOLE } from "@/queries/shared";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const decimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
+const whole = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const oneDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
 export function format(value: unknown, style: "whole" | "percent" | "usd" = "whole") {
@@ -23,6 +24,7 @@ export function cell(value: unknown, column: ColumnDef) {
         if (column.format === FORMAT_MONEY) return format(value, "usd");
         if (column.name === "USD per session") return formatKpi(value, "price", { prefix: "$" });
         if (column.format === FORMAT_HOURS || column.format === FORMAT_RATE) return oneDecimal.format(value);
+        if (column.format === FORMAT_WHOLE) return whole.format(value);
         return decimal.format(value);
     }
     if (["Week", "From", "To", "Snapshot", "Loaded", "Published"].includes(column.displayName ?? column.name)) return prettyDate(value);

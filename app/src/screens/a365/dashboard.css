@@ -209,7 +209,8 @@
 .dh-dashboard .dh-scenario small { grid-column: 1 / -1; }
 .dh-dashboard .dh-scenario label { gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
 .dh-dashboard .dh-scenario input { width: 4.5rem; min-height: 26px; padding-block: 1px; }
-.dh-dashboard main .dh-switch { width: fit-content; margin-left: 0; }
+.dh-dashboard .dh-switch { width: fit-content; }
+.dh-dashboard .dh-notice p { margin: 0; }
 .dh-pager { justify-content: flex-end; }
 .dh-pager > button:first-child { margin-right: 0; }
 .dh-search { margin-top: 16px; }

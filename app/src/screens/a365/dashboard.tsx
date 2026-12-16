@@ -508,9 +508,9 @@ export default function Dashboard({ hash }: { hash: string }) {
                     <FilterBar destinationLabel={pages[page]} omit={["audience"]} />
                 </div>}
                 {tabs && <Tabs page={page} stage={stage} filters={filters} />}
-                {page === "governance" && (inventory ? <button className="dh-switch" onClick={() => setShowInventory(!showInventory)}>
+                {page === "governance" && <div className="dh-notice">{inventory ? <button className="dh-switch" onClick={() => setShowInventory(!showInventory)}>
                     {snapshot ? "Return to filtered activity" : "View workspace configuration (unfiltered)"}</button> :
-                    <p>Agent configuration isn’t connected. Only export activity is shown.</p>)}
+                    <p>Agent configuration isn’t connected. Only export activity is shown.</p>}</div>}
                 {tabs ? <div role="tabpanel" id="dh-stage" aria-labelledby={`dh-tab-${stage}`}>{body}</div> : body}
             </main>
         </div>

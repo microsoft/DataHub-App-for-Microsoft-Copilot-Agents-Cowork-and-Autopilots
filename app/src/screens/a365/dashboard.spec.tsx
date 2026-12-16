@@ -178,6 +178,9 @@ describe("Export dashboard", () => {
         const details = screen.getByRole("region", { name: "Selected breakdown" });
         const label = target.firstElementChild?.textContent;
         expect(details.textContent).toContain(label);
+        const credits = groupsTable.rows.find(row => row[0] === label)![3] as number;
+        expect(within(details).getByText("Credits").nextElementSibling?.textContent)
+            .toBe(new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(credits));
         fireEvent.click(within(details).getByRole("button", { name: "Filter to group" }));
         expect(choose).toHaveBeenCalledWith(label, "Organization");
         fireEvent.click(screen.getByRole("button", { name: "Next results" }));
