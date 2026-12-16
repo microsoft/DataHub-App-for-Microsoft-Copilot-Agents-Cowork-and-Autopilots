@@ -302,7 +302,7 @@ export const flowIdentity = (config) => (config.target !== 'azure' && config.upl
  * The optional extra apps. Both are off unless chosen.
  * @typedef {object} ExtraAppsConfig
  * @property {FabricAppConfig} consumptionCentral  The Consumption Central Fabric App, on the credit consumption model.
- * @property {{ enabled?: boolean } & import('./steps/managed-app/flow.js').ManagedAppRecord} agentMonitor  The Agent Monitor app, in a Power Platform environment.
+ * @property {{ enabled?: boolean } & import('./steps/agent-monitor-app/flow.js').ManagedAppRecord} agentMonitor  The Agent Monitor app, in a Power Platform environment.
  */
 
 /**

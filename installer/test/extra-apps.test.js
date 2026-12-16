@@ -9,10 +9,10 @@ import { test } from 'node:test';
 import { emptyConfig, loadConfig } from '../src/config.js';
 import { RAYFIN_CLI, shareTools } from '../src/steps/app.js';
 import { consumptionCentralConfig, extraAppsSummary, extraAppsWanted, planExtraApps, tryAgentMonitor, whyNoAgentMonitor, whyNoConsumptionCentral } from '../src/steps/extra-apps.js';
-import { createCli, parseJson } from '../src/steps/managed-app/cli.js';
-import { explain, notReady } from '../src/steps/managed-app/errors.js';
-import { APP_NAME, buildHash, deployTheApp } from '../src/steps/managed-app/flow.js';
-import { DATA_SOURCES, initArgs } from '../src/steps/managed-app/steps.js';
+import { createCli, parseJson } from '../src/steps/agent-monitor-app/cli.js';
+import { explain, notReady } from '../src/steps/agent-monitor-app/errors.js';
+import { APP_NAME, buildHash, deployTheApp } from '../src/steps/agent-monitor-app/flow.js';
+import { DATA_SOURCES, initArgs } from '../src/steps/agent-monitor-app/steps.js';
 import { fakeCtx, fakeUi, realSources } from './fakes.js';
 
 const ENV_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -31,12 +31,12 @@ function ccConfig() {
 
 /**
  * A RunCli that answers from a table of command prefixes, and records the calls.
- * @param {Record<string, Partial<import('../src/steps/managed-app/cli.js').CliResult>>} answers
+ * @param {Record<string, Partial<import('../src/steps/agent-monitor-app/cli.js').CliResult>>} answers
  */
 function fakeRun(answers) {
   /** @type {{ args: string[], options: any }[]} */
   const calls = [];
-  /** @type {import('../src/steps/managed-app/cli.js').RunCli} */
+  /** @type {import('../src/steps/agent-monitor-app/cli.js').RunCli} */
   const run = async (args, options = {}) => {
     calls.push({ args, options });
     const key = Object.keys(answers).find((k) => args.join(' ').startsWith(k));

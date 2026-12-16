@@ -33,7 +33,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AM_APP_DIR, APP_DIR, CC_APP_DIR } from '../src/sources.js';
 import { FABRIC_CONFIG, PREBUILT_MARKER, PREBUILT_STATIC, nodeVersionOk, shareTools } from '../src/steps/app.js';
-import { cliBin } from '../src/steps/managed-app/cli.js';
+import { cliBin } from '../src/steps/agent-monitor-app/cli.js';
 import {
   CC_IDENTITY, EMPTY_GENERATED, EXE_NAME, SOURCE_ROOT, appFile, appPackageJson, fileVersion, installerFile, leakedIds, localIds, payloadId, prebuiltRayfinYml,
   prunable, renamedRayfinYml, sourceFiles, tooLong,

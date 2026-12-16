@@ -8,8 +8,8 @@ import { HttpError } from '../http.js';
 import { commandLine } from '../launch.js';
 import { appIdentity, deployPrebuiltApp, fabricConfigFile, installerVersion, shareTools, signInNote } from './app.js';
 import { chooseEnvironment } from './flows.js';
-import { cliBin, createCli, MIN_NODE, nodeOk } from './managed-app/cli.js';
-import { defaultWorkDir, deployTheApp } from './managed-app/flow.js';
+import { cliBin, createCli, MIN_NODE, nodeOk } from './agent-monitor-app/cli.js';
+import { defaultWorkDir, deployTheApp } from './agent-monitor-app/flow.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -150,8 +150,8 @@ export async function ensureConsumptionCentralApp(ctx) {
  * Deploys Agent Monitor and shares it with the viewer group. An admin setting that's off stops
  * only this step, with who turns it on.
  * @param {Ctx} ctx
- * @param {{ run?: import('./managed-app/cli.js').RunCli, workDir?: string }} [o]  For tests.
- * @returns {Promise<import('./managed-app/flow.js').DeployOutcome>}
+ * @param {{ run?: import('./agent-monitor-app/cli.js').RunCli, workDir?: string }} [o]  For tests.
+ * @returns {Promise<import('./agent-monitor-app/flow.js').DeployOutcome>}
  */
 export async function ensureAgentMonitorApp(ctx, o = {}) {
   const { ui, config, sources } = ctx;
