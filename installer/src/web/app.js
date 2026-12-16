@@ -92,6 +92,12 @@ const COMMANDS = {
     desc: 'Rebuild DataHub App from this checkout and deploy it to the workspace.',
     off: 'The app needs the semantic model.',
   },
+  'deploy-apps': {
+    title: 'Extra apps', short: 'Extra apps', icon: 'app', section: 'Extra apps',
+    row: 'Add extra apps', button: 'Choose apps',
+    desc: 'Optional: Consumption Central (credit spend by agent, team and person) and Agent Monitor (every agent in the tenant, with its risk). Pick either, or neither.',
+    off: 'Nothing is installed in Fabric yet.',
+  },
   'rotate-secret': {
     title: 'Create new secrets', short: 'New secrets', icon: 'key', section: 'New secrets', adopt: true,
     row: 'Create new secrets', button: 'Create new secrets',
@@ -122,7 +128,7 @@ const COMMANDS = {
     desc: 'See which roles, licences, capacities and Azure access you have and which are missing. Changes nothing.',
   },
 };
-const ROW_ORDER = ['run', 'rerun-failed', 'load-cowork', 'refresh', 'status', 'upload', 'check', 'check-audit', 'update', 'deploy-app', 'access', 'rotate-secret', 'uninstall', 'install'];
+const ROW_ORDER = ['run', 'rerun-failed', 'load-cowork', 'refresh', 'status', 'upload', 'check', 'check-audit', 'update', 'deploy-app', 'deploy-apps', 'access', 'rotate-secret', 'uninstall', 'install'];
 /** The id of the Cowork Dataflow card in steps/next-steps.js. */
 const COWORK_STEP_ID = 'cowork-dataflow';
 

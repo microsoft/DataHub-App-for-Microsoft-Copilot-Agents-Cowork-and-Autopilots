@@ -42,6 +42,7 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
  * @property {{ model: ModelConfig }} agentMonitor  The optional Agent Monitor report's model, on the Resource Graph and Defender tables.
  * @property {ResourceGraphConfig} resourceGraph
  * @property {DataAgentConfig} dataAgent
+ * @property {ExtraAppsConfig} extraApps  The optional Consumption Central and Agent Monitor apps.
  * @property {{ completed: string[], runFirstLoad?: boolean, reloadHistoryDays?: number, baseRevision?: string, approved?: boolean, uploads?: { token?: string, name: string }[] }} [setup] Browser setup draft progress; never contains secrets. runFirstLoad and reloadHistoryDays are kept only in the draft, never in the install record.
  * @property {AuditCheck} [auditCheck]  What the last audit-ingestion check found, to explain an empty audit load.
  */
@@ -293,7 +294,15 @@ export const flowIdentity = (config) => (config.target !== 'azure' && config.upl
  *   deploy it again. Records from before 0.6.8 have none.
  * @property {import('./currency.js').ReportingConfig} [reporting]  The Value page currency a prebuilt app was deployed with.
  * @property {Record<string, string | boolean>} [access]  The viewer access the app was deployed with, so a change offers a redeploy.
+ * @property {string} [signature]  Consumption Central: the settings it was deployed with, so a change redeploys it.
  * @property {{ deployments: any, env?: string }} [rayfin]  Rayfin's `.deployments.json` and `.env` for the prebuilt app, which each installer version unpacks afresh.
+ */
+
+/**
+ * The optional extra apps. Both are off unless chosen.
+ * @typedef {object} ExtraAppsConfig
+ * @property {FabricAppConfig} consumptionCentral  The Consumption Central Fabric App, on the credit consumption model.
+ * @property {{ enabled?: boolean } & import('./steps/agent-monitor-app/flow.js').ManagedAppRecord} agentMonitor  The Agent Monitor app, in a Power Platform environment.
  */
 
 /**
@@ -449,6 +458,7 @@ export function emptyConfig() {
     agentMonitor: { model: { name: AGENT_MONITOR_MODEL_NAME } },
     resourceGraph: { managementGroup: '', agents: true, foundry: true },
     dataAgent: { name: DATA_AGENT_NAME },
+    extraApps: { consumptionCentral: {}, agentMonitor: {} },
   };
 }
 
@@ -551,6 +561,10 @@ function normaliseConfig(raw, file) {
     },
     resourceGraph: normaliseResourceGraph(raw.resourceGraph),
     dataAgent: { ...base.dataAgent, ...(raw.dataAgent ?? {}) },
+    extraApps: {
+      consumptionCentral: { ...(raw.extraApps?.consumptionCentral ?? {}) },
+      agentMonitor: { ...(raw.extraApps?.agentMonitor ?? {}) },
+    },
   };
   if (!config.reporting) delete config.reporting;
   assertNoSecrets(config);

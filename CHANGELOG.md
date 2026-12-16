@@ -20,6 +20,14 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+- **Extra apps (optional).** A new step after Power BI offers two more apps, both off by default:
+  [Consumption Central](https://github.com/microsoft/ConsumptionCentral-for-Microsoft-Copilot), a
+  Fabric App on the credit consumption model, and
+  [Agent Monitor](https://github.com/ai-datalab/Agent-Monitor), the app in a Power Platform
+  environment. Add them later with `deploy-apps`, or **Add extra apps** in the web installer. If one
+  can't go live, the rest of the install carries on.
+- The credit consumption model gains blank chargeback columns, which Consumption Central reads.
+
 ## 2026-12-15 — DataHub App installer 0.8.0
 
 **What changed since 0.7.10:** an optional Agent Monitor add-on.

@@ -21,6 +21,7 @@ on:
       - 'app/package.json'
       - 'app/package-lock.json'
       - '.github/workflows/installer-exe.yml'
+      - 'installer/extra-apps.json'
   release:
     types: [published]
 
@@ -48,10 +49,45 @@ jobs:
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           if ($env:TAG -ne "installer-v$version") { throw "Tag $env:TAG doesn't match the installer's version $version." }
 
+      # The optional extra apps, at the commits installer/extra-apps.json pins.
+      - name: Read the extra apps' pins
+        id: pins
+        shell: bash
+        run: |
+          echo "cc_repo=$(jq -r .consumptionCentral.repo installer/extra-apps.json)" >> "$GITHUB_OUTPUT"
+          echo "cc_commit=$(jq -r .consumptionCentral.commit installer/extra-apps.json)" >> "$GITHUB_OUTPUT"
+          echo "am_repo=$(jq -r .agentMonitor.repo installer/extra-apps.json)" >> "$GITHUB_OUTPUT"
+          echo "am_commit=$(jq -r .agentMonitor.commit installer/extra-apps.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.pins.outputs.cc_repo }}
+          ref: ${{ steps.pins.outputs.cc_commit }}
+          path: x-cc
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.pins.outputs.am_repo }}
+          ref: ${{ steps.pins.outputs.am_commit }}
+          path: x-am
+
       # The lock files may resolve through Microsoft's internal mirror of npm, which runners can't reach.
       - name: Use the public npm registry
         working-directory: 'installer'
-        run: node packaging/public-registry.js "../app/package-lock.json" package-lock.json
+        run: node packaging/public-registry.js "../app/package-lock.json" package-lock.json "../x-cc/fabric-app/package-lock.json" "../x-am/app/package-lock.json" "../x-am/installer/managed-cli/package-lock.json"
+
+      - name: Build Consumption Central
+        working-directory: 'x-cc/fabric-app'
+        env:
+          VITE_APP_VARIANT: cc
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:fabric
+
+      - name: Build Agent Monitor
+        working-directory: 'x-am'
+        run: |
+          npm ci --prefix app --no-audit --no-fund
+          npm run build --prefix app
+          npm ci --prefix installer/managed-cli --omit=dev --no-audit --no-fund
 
       - name: Install the app's dependencies
         working-directory: 'app'
@@ -71,7 +107,7 @@ jobs:
 
       - name: Build the exe
         working-directory: 'installer'
-        run: npm run build:exe -- --release --out "${{ runner.temp }}\exe"
+        run: npm run build:exe -- --release --out "${{ runner.temp }}\exe" --cc ../x-cc --am ../x-am
 
       - name: Smoke-test the exe
         run: |

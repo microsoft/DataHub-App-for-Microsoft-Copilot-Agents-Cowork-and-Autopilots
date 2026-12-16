@@ -10,6 +10,7 @@ import { checkRegions, regionProblems, sqlProblem, allowedFor, ASK_TYPE } from '
 import { askModelIn } from './steps/azure/ask.js';
 import { isResumeLater } from './steps/identity.js';
 import { resourceGraphOn } from './steps/resource-graph.js';
+import { extraAppsSummary } from './steps/extra-apps.js';
 import { checkStaged } from './staging.js';
 
 /** @typedef {import('./install.js').Ctx} Ctx */
@@ -37,7 +38,7 @@ export function setupCategories(config) {
       : `${config.fabric.workspaceName ?? 'Choose workspace'}; capacity: ${config.fabric.capacityId ?? 'not set'}${size}`),
     ...(azure ? [entry('networking', 'Networking', `${az?.publicNetworkAccess === false ? 'Private networking' : 'Public endpoints'}; DNS: ${az?.privateDns?.mode ?? 'create'}`)] : []),
     entry('powerbi', 'Power BI', azure ? `Workspace: ${az?.powerBi?.workspaceId ?? az?.workspaceName ?? 'not set'}; capacity: ${az?.powerBi?.capacityId ?? 'shared'}`
-      : `Semantic model: ${config.semanticModel.enabled === false ? 'off' : 'on'}; reports: ${config.semanticModel.reports === false ? 'off' : 'on'}; app: ${config.fabricApp.enabled === false ? 'off' : 'on'}`),
+      : `Semantic model: ${config.semanticModel.enabled === false ? 'off' : 'on'}; reports: ${config.semanticModel.reports === false ? 'off' : 'on'}; app: ${config.fabricApp.enabled === false ? 'off' : 'on'}${extraAppsSummary(config) ? `; extra apps: ${extraAppsSummary(config)}` : ''}`),
     entry('access', 'Viewer access', config.access?.groupName ?? config.access?.groupId ?? 'Choose who can view'),
     ...(!azure ? [entry('identity', 'Identity and secrets', `${config.app.displayName ?? config.app.appId ?? 'App registration'}; ${config.keyVault.mode === 'notebook' ? 'secret in notebooks' : config.keyVault.name ?? 'Key Vault'}`)] : []),
     entry('sources', 'Module connections', 'Credit consumption, data sources and module-specific connections'),

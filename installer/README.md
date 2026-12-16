@@ -1198,6 +1198,18 @@ drill-down, the Shadow AI pages without Defender, and *last used* dates. Owner n
 owners in `copilot_org_data`. Some notes in the report still mention Dataverse: they describe the
 original source.
 
+## Extra apps
+
+Optional, off by default. After **Power BI**, tick either app, or skip both:
+
+- **Consumption Central** (Fabric only): a Fabric App on the
+  [credit consumption](#credit-consumption) model. Needs credit consumption and the semantic model.
+- **Agent Monitor**: the app, in the Power Platform environment you pick. Needs Node.js 24.11 or
+  later. It's separate from the [Agent Monitor report](#agent-monitor-fabric-only).
+
+Add or change them later with `deploy-apps`, or **Add extra apps** in the web installer. If one
+can't go live, the rest of the install carries on and the installer says how to retry.
+
 ## Agent Evaluator
 
 Optional. It fills the app's Agent Evaluation pages from your Copilot Studio conversations. See

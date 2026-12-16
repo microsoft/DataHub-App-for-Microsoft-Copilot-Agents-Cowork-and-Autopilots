@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { DEFAULT_SOURCE_DIR } from '../src/sources.js';
 import {
-  APP_PAYLOAD_DIR, MAX_NATIVE_PATH, MAX_PAYLOAD_PATH, MIRROR_REGISTRY, PUBLIC_REGISTRY, appFile, appPackageJson, fileVersion, installerFile, leakedIds,
-  localIds, payloadId, prebuiltRayfinYml, prunable, publicRegistry, sourceFiles, tooLong,
+  APP_PAYLOAD_DIR, CC_IDENTITY, MAX_NATIVE_PATH, MAX_PAYLOAD_PATH, MIRROR_REGISTRY, PUBLIC_REGISTRY, appFile, appPackageJson, fileVersion, installerFile, leakedIds,
+  localIds, payloadId, prebuiltRayfinYml, prunable, publicRegistry, renamedRayfinYml, sourceFiles, tooLong,
 } from '../packaging/payload.js';
 
 const RAYFIN_YML = `id: valuelens
@@ -78,6 +78,16 @@ test('packaging: the app package.json pins Rayfin and names vite without install
   assert.deepEqual(pkg.devDependencies, { vite: '8.0.16' });
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.private, true);
+});
+
+test('packaging: Consumption Central deploys as its own item, never as the DataHub App', () => {
+  const out = renamedRayfinYml(RAYFIN_YML, CC_IDENTITY);
+  assert.match(out, /^id: consumption-central-fabric-app$/m);
+  assert.match(out, /^name: Consumption Central$/m);
+  assert.doesNotMatch(out, /valuelens/);
+  assert.equal(out.split('\n').length, RAYFIN_YML.split('\n').length);
+  assert.throws(() => renamedRayfinYml('services: {}\n', CC_IDENTITY), /no id or name/);
+  assert.equal(appPackageJson({ name: 'consumption-central-app', rayfin: '1', vite: '1', version: '1' }).name, 'consumption-central-app');
 });
 
 test('packaging: payload IDs change with the content', () => {
