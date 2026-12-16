@@ -35,7 +35,7 @@ Deployment instructions do **not** live here. They live in the READMEs:
 - **AI model shows the model name as logged** (for example `claude-sonnet-4-5`, `gpt-5-chat`),
   not a family such as "Claude (Anthropic)" or "GPT-5 (Next Gen)". No model logged still gives
   "Embedded App (no model logged)". Opus models now tier as Frontier. Existing installs pick this
-  up after **Update** and the next processor run.
+  up after **Update**: the next processor run rebuilds history (logic version 4).
 
 ## 2026-12-15 — DataHub App installer 0.8.0
 
