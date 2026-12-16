@@ -62,8 +62,8 @@ export async function planDataSources(ctx) {
     'Choose how each source arrives. The API is read on every run; for an export, the card says where to download it. Skipped sources leave their page empty until you turn them on.',
     sourceCards(config.dataSources),
   );
-  config.dataSources = picked.modes;
-  config.modules = modulesFromSources(picked.modes);
+  config.dataSources = { ...config.dataSources, ...picked.modes };
+  config.modules = modulesFromSources(config.dataSources);
   validateM365UsageTarget(config);
   validateA365CoreTarget(config);
   validateAgentMonitorTarget(config);
@@ -146,6 +146,7 @@ export function dataSourcesSummary(ctx) {
   ui.heading('Data sources');
   for (const s of DATA_SOURCES) {
     const mode = ds[s.id];
+    if (s.retired && mode === 'skip') continue;
     const note = mode === 'skip' ? skipNote(s, ds) : '';
     ui.info(`${s.label}: ${modeLabel(s.id, mode)}${note ? c.dim(`  ${note}`) : ''}`);
     if (s.export && exportModesOf(s).includes(mode)) ui.note(`  ${s.export.where} ${s.export.url}`);

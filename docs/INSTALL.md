@@ -63,7 +63,7 @@ flowchart LR
   the pricing pages.
 - **Data sources.** Copilot usage, licences and org data are always connected. Microsoft 365
   activity is on by default; the rest are skipped until you choose otherwise. The **Copilot Studio
-  credits**, **Copilot Cowork credits** and **Azure AI costs** cards make up
+  credits**, **Copilot Cost Management (beta)** and **Azure AI costs** cards make up
   [Credit consumption](../installer/README.md#credit-consumption). A source that needs more, such
   as a Power Platform environment for a flow, asks for it next.
 - **M365 Usage Analytics** is a separate optional Fabric report, off by default. It collects

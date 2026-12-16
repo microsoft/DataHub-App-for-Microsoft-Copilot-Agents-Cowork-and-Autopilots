@@ -38,6 +38,7 @@ export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
  * @property {Partial<Record<SourceMode, string>>} [modeLabels]  Overrides MODE_LABELS, e.g. "Connected (Dataflow)".
  * @property {Partial<Record<SourceMode, string>>} [hints]  What the mode does, shown under the card.
  * @property {string} [group]  A heading the card sits under with the others that share it, e.g. "Credit consumption".
+ * @property {boolean} [retired]  No longer offered: its card shows only to an install that has it on, so it can be turned off.
  */
 
 /** The heading over the cards for Copilot Studio, Cowork and Azure AI credits. */
@@ -174,6 +175,7 @@ export const DATA_SOURCES = [
     page: 'Consumption Central',
     coveredBy: 'copilotCost',
     group: CREDIT_GROUP,
+    retired: true,
     modeLabels: { api: 'Connected (Dataflow)' },
     hints: {
       api: 'A Viva Insights analyst (Insights Analyst role) creates the Copilot consumption query and gives you its partition and query IDs. The installer creates a Dataflow Gen2 that reads it on every run; you sign in to the Dataflow once. No query yet? Upload the CSV export until there is one.',
@@ -574,12 +576,12 @@ export function routerSignaturesJson(ds) {
  */
 
 /**
- * The Data sources screen's cards, each set to its current mode.
+ * The Data sources screen's cards, each set to its current mode. A retired source shows only while it is on.
  * @param {DataSourceModes} ds
  * @returns {SourceCard[]}
  */
 export function sourceCards(ds) {
-  return DATA_SOURCES.map((s) => ({
+  return DATA_SOURCES.filter((s) => !s.retired || (ds[s.id] ?? 'skip') !== 'skip').map((s) => ({
     id: s.id,
     label: s.label,
     description: s.description,
@@ -625,7 +627,7 @@ export function parseModes(raw, current) {
  * One line per source for a summary: "Product feedback: Upload CSV".
  * @param {DataSourceModes} ds
  */
-export const describeSources = (ds) => DATA_SOURCES.filter((s) => !s.locked).map((s) => `${s.label}: ${modeLabel(s, ds[s.id])}`);
+export const describeSources = (ds) => DATA_SOURCES.filter((s) => !s.locked && !(s.retired && ds[s.id] === 'skip')).map((s) => `${s.label}: ${modeLabel(s, ds[s.id])}`);
 
 /**
  * A name for an upload that won't collide with an earlier one: a UTC stamp, then the original

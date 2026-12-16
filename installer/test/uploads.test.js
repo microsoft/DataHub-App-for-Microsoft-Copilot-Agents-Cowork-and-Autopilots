@@ -18,6 +18,7 @@ import {
   DATA_SOURCES,
   decodeStart,
   defaultDataSources,
+  describeSources,
   detectSource,
   MAX_UPLOAD_BYTES,
   modulesFromSources,
@@ -184,14 +185,13 @@ test('credit sources: grouped under Credit consumption, next to each other, with
   const cards = sourceCards(defaultDataSources());
   const grouped = cards.filter((c) => c.group === CREDIT_GROUP).map((c) => c.id);
   assert.equal(CREDIT_GROUP, 'Credit consumption');
-  assert.deepEqual(grouped, ['studioCredits', 'copilotCost', 'coworkCredits', 'azureAi']);
+  assert.deepEqual(grouped, ['studioCredits', 'copilotCost', 'azureAi']);
   const at = cards.findIndex((c) => c.id === 'studioCredits');
   assert.deepEqual(cards.slice(at, at + grouped.length).map((c) => c.id), grouped, 'one run of cards, so one heading');
   assert.equal(cards.find((c) => c.id === 'core')?.group, undefined);
   const hint = (/** @type {string} */ id) => cards.find((c) => c.id === id)?.modes.find((m) => m.value === 'api')?.hint ?? '';
   assert.match(hint('studioCredits'), /Power Automate Premium/);
   assert.match(hint('copilotCost'), /CopilotCostManagement.Read.All/);
-  assert.match(hint('coworkCredits'), /Viva Insights analyst/);
   const studio = cards.find((c) => c.id === 'studioCredits');
   const cost = cards.find((c) => c.id === 'copilotCost');
   assert.equal(studio?.mode, 'skip');
@@ -236,6 +236,21 @@ test('Fabric data sources prompt keeps preview choices off until selected and pr
   }
 });
 
+test('Cowork credits from Viva are retired: hidden for new installs, kept for one that has them on', async () => {
+  assert.equal(sourceCards(defaultDataSources()).some((c) => c.id === 'coworkCredits'), false);
+  assert.ok(!describeSources(defaultDataSources()).some((l) => /Cowork credits/.test(l)));
+  for (const mode of /** @type {const} */ (['api', 'csv'])) {
+    const card = sourceCards({ ...defaultDataSources(), coworkCredits: mode }).find((c) => c.id === 'coworkCredits');
+    assert.equal(card?.mode, mode);
+    assert.ok(card?.modes.some((m) => m.value === 'skip'), 'it can still be turned off');
+  }
+  const { ctx, config } = fakeCtx({ ui: fakeUi().ui });
+  config.dataSources.copilotCost = 'api';
+  await planDataSources(ctx);
+  assert.equal(config.dataSources.coworkCredits, 'skip', 'a hidden source keeps its mode');
+  assert.equal(config.dataSources.copilotCost, 'api');
+});
+
 test('modulesFromSources, routedSources and routerWanted', () => {
   const ds = defaultDataSources();
   assert.equal(routerWanted(ds), false, 'nothing arrives as a CSV by default');
@@ -253,7 +268,7 @@ test('modulesFromSources, routedSources and routerWanted', () => {
 test('sourceCards and parseModes: locked sources fixed, modes checked', () => {
   const ds = defaultDataSources();
   const cards = sourceCards(ds);
-  assert.equal(cards.length, DATA_SOURCES.length);
+  assert.equal(cards.length, DATA_SOURCES.filter((s) => !s.retired).length);
   const fb = cards.find((card) => card.id === 'productFeedback');
   assert.ok(fb?.uploadable && fb.export && /Health > Product feedback/.test(fb.export.where));
   assert.equal(cards.find((card) => card.id === 'core')?.locked, true);
@@ -505,7 +520,7 @@ test('skipNote: a skipped source says what stays empty only when nothing else fi
   const other = /** @type {string} */ (onPage.find((id) => id !== 'coworkCredits' && id !== cover));
   assert.equal(skipNote('coworkCredits', { ...ds, [other]: 'api' }), `Its ${page} visuals stay empty.`);
   assert.equal(skipNote('coworkCredits', ds), `The ${page} page stays empty.`);
-  assert.equal(sourceCards(ds).find((c) => c.id === 'coworkCredits')?.coveredBy, cover);
+  assert.equal(sourceCards({ ...ds, coworkCredits: 'csv' }).find((c) => c.id === 'coworkCredits')?.coveredBy, cover);
 });
 
 test('web session: Upload exports is offered once an install loads exports', () => {

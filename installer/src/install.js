@@ -53,7 +53,7 @@ import {
   PIPELINE_NAME,
 } from './steps/fabric.js';
 import { ensureModelConnection, ensureSemanticModel, modelUrl, pendingReloads, refreshModel, rotateModelSecret, settleReloads, verifyModel } from './steps/model.js';
-import { confirmPlan, plan, preflight } from './steps/plan.js';
+import { confirmPlan, plan, preflight, readTenantSettings, warnConsumptionCentralSettings } from './steps/plan.js';
 import { checkPrereqs, preflightChecks, reportPreflight } from './prereqs.js';
 import { ensureReports, reportsOn, reportsSummary } from './steps/report.js';
 import { dataAgentSummary, dataAgentWanted, ensureDataAgent } from './steps/data-agent.js';
@@ -1031,6 +1031,7 @@ export async function deployExtraApps(ctx) {
     ui.note('No extra apps picked.');
     return true;
   }
+  if (extra.consumptionCentral) warnConsumptionCentralSettings(ctx, await readTenantSettings(ctx));
   let ok = true;
   if (extra.consumptionCentral) {
     ui.heading('Consumption Central');

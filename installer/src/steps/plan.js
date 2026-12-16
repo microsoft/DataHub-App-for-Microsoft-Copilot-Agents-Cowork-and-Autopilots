@@ -254,6 +254,34 @@ export function blockedSettings(settings, opts) {
 }
 
 /**
+ * The tenant settings, by name. Undefined unless you're a Fabric administrator.
+ * @param {Ctx} ctx
+ * @returns {Promise<Preflight['tenantSettings']>}
+ */
+export async function readTenantSettings(ctx) {
+  try {
+    return Object.fromEntries((await ctx.api.fabric.tenantSettings()).map((s) => [s.settingName, s]));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Warns about the Fabric App settings Consumption Central needs. Skipped when the DataHub App's check already warned.
+ * @param {Ctx} ctx
+ * @param {Preflight['tenantSettings']} settings
+ * @param {{ checked?: boolean }} [o]
+ */
+export function warnConsumptionCentralSettings(ctx, settings, o = {}) {
+  const { ui, config } = ctx;
+  if (!config.extraApps.consumptionCentral.enabled || o.checked) return;
+  for (const s of blockedSettings(settings, { app: true }).filter((x) => x.app)) {
+    ui.warn(`The tenant setting "${s.title}" is off, so Consumption Central can't go live.`);
+    ui.note('A Fabric administrator can switch it on in the admin portal, under Tenant settings.');
+  }
+}
+
+/**
  * @param {Ctx} ctx
  * @returns {Promise<Preflight>}
  */
@@ -329,13 +357,7 @@ export async function preflight(ctx) {
   }
   if (seats) ui.ok(`${seatCount(seats)} Microsoft 365 Copilot ${seats === 1 ? 'seat' : 'seats'} assigned`);
 
-  /** @type {Preflight['tenantSettings']} */
-  let tenantSettings;
-  try {
-    tenantSettings = Object.fromEntries((await api.fabric.tenantSettings()).map((s) => [s.settingName, s]));
-  } catch {
-    // Only Fabric administrators can read them.
-  }
+  const tenantSettings = await readTenantSettings(ctx);
 
   await report();
   return { capacities, subscriptions, roles: roles.map((r) => r.displayName), canConsent, canCreateApps, tenantSettings, seats, headcount };
@@ -584,6 +606,7 @@ export async function plan(ctx, pre, section) {
   if (editing('powerbi')) {
     await planPowerBi(ctx, pre);
     await planExtraApps(ctx);
+    warnConsumptionCentralSettings(ctx, pre.tenantSettings, { checked: !!config.semanticModel.enabled && !!config.fabricApp.enabled });
   }
   if (editing('access')) {
     if (config.semanticModel.enabled) await planAccess(ctx);
