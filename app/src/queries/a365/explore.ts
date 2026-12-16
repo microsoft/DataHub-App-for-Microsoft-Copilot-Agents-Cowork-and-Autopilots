@@ -20,6 +20,7 @@ import sessions from "./explore-sessions.dax?raw";
 import cases from "./explore-use-cases.dax?raw";
 import overview from "./overview.dax?raw";
 import trendHeatmap from "./trend-heatmap.dax?raw";
+import useCaseValue from "./use-case-value.dax?raw";
 
 const formats: Record<string, string> = {
     "Assisted hours": FORMAT_HOURS, "Cost USD": FORMAT_MONEY, "USD per session": "0.0000",
@@ -75,6 +76,11 @@ export const exportTrendHeatmap: TableSource = {
     columnMetadata: Object.fromEntries(["Org", "Week Start", "Copilot", "Agents", "Cowork", "GitHub"].map((name) => [`[${name}]`, { name, displayName: name }])),
 };
 export const exportFilterOptions = { query: filterOptions, connection: a365Connection, filters: A365_METADATA };
+/** Classified agent use cases shown at the minimum group size, plus one "rest" row for the smaller ones. */
+export const exportUseCaseValue: TableSource = {
+    query: useCaseValue, connection: a365Connection, filters: A365_DASHBOARD,
+    columnMetadata: Object.fromEntries(["Use case", "Domain", "Category", "People", "Sessions", "Kind"].map((name) => [`[${name}]`, { name, displayName: name }])),
+};
 
 /** Groups of at least the minimum group size people under the chosen export org attribute. */
 export function exportOrgValues(attribute: string) {

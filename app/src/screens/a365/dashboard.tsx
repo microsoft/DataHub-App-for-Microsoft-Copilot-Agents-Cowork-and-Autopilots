@@ -13,7 +13,7 @@ import { useThemeContext } from "@/hooks/theme.context";
 import { isConnectionConfigured } from "@/lib/connections";
 import { A365_DASHBOARD, notApplied, withRules } from "@/lib/filter-profiles";
 import { isTenantDefaultRange, type Audience, type FilterKey, type FilterState } from "@/lib/filters";
-import { formatKpi, type KpiFormat } from "@/lib/format-kpi";
+import { formatKpi } from "@/lib/format-kpi";
 import { fitFontSize } from "@/lib/kpi-fit";
 import { describeOrgAttribute } from "@/lib/org-attribute";
 import { filterParams, parseHash } from "@/lib/route";
@@ -24,8 +24,11 @@ import { toFilterOptions, toOrgValues } from "@/queries/filters";
 import { a365Concentration, a365DailyCost, a365Insights, a365Sources, a365SpendCap, a365Stages, a365Weekly, analyses,
     exportFilterOptions, exportInventory, exportOrgValues, exportSummary, observations, type Analysis, type Dimension } from "@/queries/a365";
 import { Breakdown, DisplayTable } from "./explorer";
+import { AssumptionsPage, effectiveRate, UseCaseBand, useValueSettings, ValueSettingsProvider } from "./dashboard-assumptions";
 import { format, prettyDate } from "./dashboard-format";
-import { Heatmap, SpecChart, Timeline, type HeatColumn } from "./dashboard-visuals";
+import { GlossaryStage, hasSection, SectionLink, TermLink } from "./dashboard-glossary";
+import { dashboardLink as link } from "./dashboard-links";
+import { Heatmap, Metric, SpecChart, Timeline, type HeatColumn } from "./dashboard-visuals";
 import "./dashboard.css";
 
 // Sections, order and stage tabs follow the API-only DataHub App, limited to what the exports hold.
@@ -43,10 +46,12 @@ const stages: Partial<Record<Page, Record<string, string>>> = {
     value: { "task-breakdown": "Task breakdown", "estimated-value": "Estimated value", "cost-vs-value": "Cost vs value" },
     optimise: { "idle-licenses": "Idle licences", "cowork-fit": "Cowork fit", "model-fit": "Model fit" },
     leaderboards: { leaderboard: "Leaderboard", agents: "Agents" },
+    assumptions: { "time-per-use-case": "Time per use case", "other-assumptions": "Other assumptions" },
+    appendix: { glossary: "Glossary", notes: "How to read" },
 };
 // Earlier page names still open, on the page that replaced them.
 const redirects: Record<string, [Page, string?]> = {
-    cost: ["consumption"], fit: ["optimise", "model-fit"], readiness: ["expand"], definitions: ["appendix"],
+    cost: ["consumption"], fit: ["optimise", "model-fit"], readiness: ["expand"], definitions: ["appendix", "glossary"],
 };
 const products = {
     copilot: "Microsoft 365 Copilot", agents: "Agents", cowork: "Cowork", github: "GitHub Copilot",
@@ -79,8 +84,8 @@ const descriptions: Record<Page, string> = {
     governance: "Review active agents separately from configuration evidence. A name is not a verified identity.",
     explore: "Compare a metric, select a group or open the table for all results and CSV export.",
     health: "Latest load by source, across all groups and dates. Earlier snapshots can still contribute activity.",
-    assumptions: "The settings and methods behind the numbers.",
-    appendix: "How to read the numbers and where to check coverage.",
+    assumptions: "The value method and settings behind the numbers. Edits last for this session.",
+    appendix: "Definitions for every page, and how to read the numbers.",
 };
 const productDescriptions: Record<Product, string> = {
     copilot: "Compare people, counted actions and assisted hours in the Copilot export.",
@@ -121,21 +126,21 @@ export function dashboardFilters(page: Page, audience: Audience, stage = validSt
     }
 }
 
-/** The page, stage and filters a hash names. The old product pages open Adoption on that activity. */
-export function dashboardLocation(hash: string): { page: Page; stage: string; filters: FilterState } {
-    const [, , key = "", requested = ""] = hash.replace(/^#/, "").split("?")[0].split("/");
+/** The page, stage, glossary term and filters a hash names. The old product pages open Adoption on that activity. */
+export function dashboardLocation(hash: string): { page: Page; stage: string; term?: string; filters: FilterState } {
+    const [, , key = "", requested = "", term = ""] = hash.replace(/^#/, "").split("?")[0].split("/");
     const { filters } = parseHash(hash);
     if (Object.hasOwn(products, key)) {
         return { page: "adoption", stage: "adoption", filters: { ...filters, audience: productAudiences[key as Product] } };
     }
     const [page, redirected]: [Page, string?] = Object.hasOwn(redirects, key) ? redirects[key]
         : [Object.hasOwn(pages, key) ? key as Page : "overview"];
-    return { page, stage: validStage(page, redirected ?? requested), filters };
+    const stage = validStage(page, redirected ?? requested);
+    return stage === "glossary" && term ? { page, stage, term, filters } : { page, stage, filters };
 }
 
-export function dashboardLink(page: Page, filters: FilterState, stage = "") {
-    const query = filterParams(filters).toString();
-    return `#/dashboard/${page}${stage ? `/${stage}` : ""}${query ? `?${query}` : ""}`;
+export function dashboardLink(page: Page, filters: FilterState, stage = "", term = "") {
+    return link(page, filters, stage, term);
 }
 
 function detailAnchor(page: Page, stage: string, product?: Product) {
@@ -173,27 +178,21 @@ function DashboardFilters({ page, stage, state, applicable, children }: {
     return <FilterContext.Provider value={value}>{children}</FilterContext.Provider>;
 }
 
-function Metric({ value, title, detail, unit = "whole" }: { value?: number; title: string; detail: string; unit?: KpiFormat }) {
-    const prefix = unit === "money" ? "$" : undefined;
-    const shown = formatKpi(value, unit, { compact: true, prefix });
-    const exact = formatKpi(value, unit, { prefix });
-    return <div><b>{title}</b>
-        <strong className={prefix ? "dh-money" : undefined} style={{ fontSize: fitFontSize(shown, "--figure-size") }}
-            title={shown === exact ? undefined : exact}><Figure shown={shown} exact={exact} /></strong>
-        <small>{detail}</small></div>;
-}
-
 function Scenario({ row }: { row: SummaryRow }) {
+    const { filters } = useFilterContext();
+    const { rate, setRate } = useValueSettings();
     const hours = readNumber(row, "[Hours]");
-    const [rate, setRate] = useState(String(readNumber(row, "[Rate]") ?? ""));
-    const value = hours != null && +rate > 0 ? hours * +rate : undefined;
+    const model = readNumber(row, "[Rate]");
+    const perHour = effectiveRate(rate, model);
+    const value = hours != null && perHour ? hours * perHour : undefined;
     const shown = formatKpi(value, "money", { compact: true, prefix: "$" });
     const exact = formatKpi(value, "money", { prefix: "$" });
-    return <div className="dh-scenario"><b>Value scenario</b>
+    return <div className="dh-scenario"><b><TermLink term="Value scenario" /></b>
         <strong className="dh-money" style={{ fontSize: fitFontSize(shown, "--figure-size") }}
             title={shown === exact ? undefined : exact}><Figure shown={shown} exact={exact} /></strong>
         <small><label><input type="number" min="0" step="any" placeholder="Rate" aria-label="Hourly rate (USD)"
-            value={rate} onChange={e => setRate(e.target.value)} />USD/hr · not realised ROI</label></small></div>;
+            value={rate ?? String(model ?? "")} onChange={e => setRate(e.target.value)} />USD/hr · not realised ROI</label>
+            {" "}<a href={dashboardLink("assumptions", filters, "time-per-use-case")}>Method</a></small></div>;
 }
 
 type View = "overview" | "products" | "cost" | "expand" | "value" | "governance" | "activation" | "costValue" | "leaders" | Product;
@@ -365,29 +364,13 @@ const notes = [
     ["Coverage", "Filters select reporting dates, not individual events. A weekly record is not spread across its days. A dash means missing or withheld, not zero."],
     ["Activity", "Picks the product a page shows rather than filtering people. Autopilot has no export yet."],
     ["Credit cost", "Recorded daily USD cost only. Billing, session, Azure and entitlement views must not be added to it."],
-    ["Assisted hours", "Copilot hours come from the export. For each use case, frequency × completion rate × AI contribution × human minutes ÷ 60 yields assisted hours. Multiply by that use case’s hourly rate to estimate value."],
+    ["Assisted hours", "Copilot hours come from the export. For agents, each use case’s sessions × completion rate × AI contribution × minutes ÷ 60 yields assisted hours; Assumptions sets the minutes. Multiply by the hourly rate to estimate value."],
     ["Expand", "The same identifier must appear in both activity sources. Unknown licence status is not an unlicensed person. A missing match is not evidence of non-use."],
     ["Governance", "Configuration and activity have separate scopes. An inventory row does not prove usage, compliance or inactivity."],
 ];
 
 function Notes({ items }: { items: readonly (readonly [string, string])[] }) {
     return <section>{items.map(([title, text]) => <div key={title} className="dh-note"><h2>{title}</h2><p>{text}</p></div>)}</section>;
-}
-
-function Assumptions() {
-    const result = useSummaryQuery(exportSummary);
-    if (result.error) return <QueryError message={result.error} onRetry={result.refetch} />;
-    if (!result.row && !result.loaded) return <QueryLoading />;
-    const rate = readNumber(result.row, "[Rate]");
-    const threshold = readNumber(result.row, "[Threshold]");
-    return <Notes items={[
-        ["Value method", "Assisted hours use Agent 365’s method at its defaults: 195 minutes × 46% AI contribution × 85% completion. Other carries no value."],
-        ["Hourly rate", rate ? `${formatKpi(rate, "money", { prefix: "$" })} per assisted hour. The value scenario can try another rate.` : "Not configured. Value pages show hours; the scenario takes a rate you enter."],
-        ["Minimum group size", threshold ? `Groups under ${format(threshold)} people are withheld.` : "Groups below the minimum group size are withheld."],
-        ["Freshness", "Business Analytics exports run about three days behind."],
-        ["Licences", "Unknown licence status is not an unlicensed person."],
-        ["Scopes", "Agent configuration and activity are separate scopes."],
-    ]} />;
 }
 
 function Tabs({ page, stage, filters }: { page: Page; stage: string; filters: FilterState }) {
@@ -446,7 +429,7 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
             <SpecChart source={dailyCostSource} title="Credit run rate" empty="No daily Consumption Insights cost for this selection."
                 note="Consumption Insights cost each day. The figures above project the month from the last seven days with data." />],
         "consumption/a365-credits": () => [<InsightBand view="sessions" />, breakdown("sessions")],
-        "value/task-breakdown": () => [band("agents"), breakdown("cases")],
+        "value/task-breakdown": () => [row ? <UseCaseBand row={row} /> : <QueryLoading className="min-h-[96px]" />, breakdown("cases")],
         "value/estimated-value": () => [band("value"),
             breakdown(value || "copilot", { choices: value ? undefined : ["copilot", "cowork"], page: "value" })],
         "value/cost-vs-value": () => [band("costValue"), breakdown("costValue")],
@@ -464,7 +447,7 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
         {top}
         {main}
         {row && <footer>
-            <span>{prettyDate(row["[Data From]"])} – {prettyDate(row["[Data To]"])} · Groups of {format(row["[Threshold]"])}+ · — unavailable or withheld</span>
+            <span>{prettyDate(row["[Data From]"])} – {prettyDate(row["[Data To]"])} · Groups of {format(row["[Threshold]"])}+ · — <TermLink term="Unavailable or withheld">unavailable or withheld</TermLink></span>
             <a href={dashboardLink("health", filters)}>Last load: {prettyDate(row["[Loaded]"])}</a>
         </footer>}
     </>;
@@ -472,7 +455,7 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
 
 export default function Dashboard({ hash }: { hash: string }) {
     const { isDark, toggleTheme } = useThemeContext();
-    const { page, stage, filters } = dashboardLocation(hash);
+    const { page, stage, term, filters } = dashboardLocation(hash);
     const product = audienceProducts[filters.audience];
     const shown = page === "adoption" || page === "overview" || page === "value" ? product : undefined;
     const config = runtimeConfig();
@@ -486,11 +469,12 @@ export default function Dashboard({ hash }: { hash: string }) {
         const target = id as Page;
         return <a key={target} href={dashboardLink(target, filters)} aria-current={page === target ? "page" : undefined}>{pages[target]}</a>;
     });
-    const body = page === "appendix" ? <Notes items={notes as [string, string][]} />
-        : page === "assumptions" ? <Assumptions />
+    const body = page === "appendix" ? stage === "glossary" ? <GlossaryStage target={term ?? ""} /> : <Notes items={notes as [string, string][]} />
+        : page === "assumptions" ? <AssumptionsPage stage={stage} />
         : global ? <SourceTable inventory={!!snapshot} />
         : <Activity page={page} stage={stage} product={shown} />;
     return <DashboardFilters page={page} stage={stage} state={filters} applicable={applicable}>
+        <ValueSettingsProvider>
         <div className="dh-dashboard">
             <aside>
                 <div className="dh-brand"><i aria-hidden /><b>DataHub App</b>
@@ -502,7 +486,8 @@ export default function Dashboard({ hash }: { hash: string }) {
             </aside>
             <main key={page} data-page={page} data-stage={stage || undefined}>
                 <header><div><h1>{pages[page]}</h1>
-                    <p>{page === "adoption" && stage === "adoption" && product ? productDescriptions[product] : descriptions[page]}</p></div>
+                    <p>{page === "adoption" && stage === "adoption" && product ? productDescriptions[product] : descriptions[page]}
+                        {hasSection(page) && <> <SectionLink page={page}>Definitions</SectionLink></>}</p></div>
                     {applicable.includes("audience") && <div className="dh-filters"><ActivityFilter labels={audienceLabels} /></div>}</header>
                 {applicable.length > 0 && <div className="dh-filters">
                     <FilterBar destinationLabel={pages[page]} omit={["audience"]} />
@@ -514,5 +499,6 @@ export default function Dashboard({ hash }: { hash: string }) {
                 {tabs ? <div role="tabpanel" id="dh-stage" aria-labelledby={`dh-tab-${stage}`}>{body}</div> : body}
             </main>
         </div>
+        </ValueSettingsProvider>
     </DashboardFilters>;
 }

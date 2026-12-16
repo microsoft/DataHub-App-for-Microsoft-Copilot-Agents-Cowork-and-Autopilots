@@ -95,7 +95,7 @@ const descriptions: Record<Analysis, string> = {
     agents: "Activity by export label. Several agents can share a label. Unmatched activity stays under Not mapped.",
     cowork: "Scheduled share uses scheduled and user-initiated tasks. Output, plugin and skill rates use completed tasks.",
     github: "People represent the GitHub export population. AI credits are not additional daily credit cost.",
-    cases: "Frequency only. Agent completion weights, AI contribution and use-case times are not in the standard export. Cowork tasks lack equivalent weights.",
+    cases: "Attribution, not completions. Agent assisted hours use the minutes per use case on Assumptions. Cowork tasks lack equivalent weights.",
     cost: "Limits compare daily person-policy credits with a recorded user limit, not a monthly allowance. A service split only includes that service.",
     sessions: "Attribution only. Included, billable and overage credits can overlap. Coverage may differ from daily consumption.",
     models: "USD per session divides recorded agent cost by billed sessions. There is no observed prompt-to-model quality link.",

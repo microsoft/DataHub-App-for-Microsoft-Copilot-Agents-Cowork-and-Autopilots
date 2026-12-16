@@ -105,9 +105,10 @@ describe("Export dashboard", () => {
             const theme = useCssTheme();
             return <ThemeContext.Provider value={{ theme, isDark: false, toggleTheme: vi.fn() }}><Dashboard hash="#/dashboard/adoption/activation" /></ThemeContext.Provider>;
         }
-        const rate = () => screen.getByText("Activation rate").parentElement!;
+        const rate = () => screen.getByText("Activation rate").closest("div")!;
         summary.mockReturnValue({ row: { "[Enabled]": 100, "[Copilot]": 120 }, loaded: true, error: undefined, refetch: vi.fn() });
         const { rerender } = render(<Page />);
+        expect(within(rate()).getByRole("link", { name: "Activation rate" }).getAttribute("href")).toMatch(/^#\/dashboard\/appendix\/glossary\/activation-rate/);
         expect(within(rate()).getByText("Active includes unlicensed use")).toBeTruthy();
         expect(within(rate()).queryByText(/%/)).toBeNull();
         summary.mockReturnValue({ row: { "[Enabled]": 100, "[Copilot]": 80 }, loaded: true, error: undefined, refetch: vi.fn() });

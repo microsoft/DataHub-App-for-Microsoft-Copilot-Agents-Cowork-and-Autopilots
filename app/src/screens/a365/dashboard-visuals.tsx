@@ -4,14 +4,29 @@ import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import type { DataTable, InteractionEvent } from "@microsoft/fabric-visuals-core";
 import { VegaVisual, type VisualizationSpec } from "@/components/vega-visual";
 import { Headlined } from "@/components/headlined";
+import { Figure } from "@/components/kpi-card";
 import { QueryError, QueryLoading } from "@/components/query-states";
 import { useThemeContext } from "@/hooks/theme.context";
 import { useTableQuery, type TableSource } from "@/hooks/use-table-query";
 import { A365_DASHBOARD } from "@/lib/filter-profiles";
+import { formatKpi, type KpiFormat } from "@/lib/format-kpi";
+import { fitFontSize } from "@/lib/kpi-fit";
 import { a365DailyCost, dashboardScatter, dashboardTrend, exploreQuery, exportTrendHeatmap, observations,
     type Analysis, type Dimension, type Observation } from "@/queries/a365";
 import { FORMAT_PERCENT } from "@/queries/shared";
 import { cell, format, prettyDate } from "./dashboard-format";
+import { hasTerm, TermLink } from "./dashboard-glossary";
+
+/** One figure in a band; its title links to the glossary when the glossary defines it. */
+export function Metric({ value, title, detail, unit = "whole" }: { value?: number; title: string; detail: ReactNode; unit?: KpiFormat }) {
+    const prefix = unit === "money" ? "$" : undefined;
+    const shown = formatKpi(value, unit, { compact: true, prefix });
+    const exact = formatKpi(value, unit, { prefix });
+    return <div><b>{hasTerm(title) ? <TermLink term={title} /> : title}</b>
+        <strong className={prefix ? "dh-money" : undefined} style={{ fontSize: fitFontSize(shown, "--figure-size") }}
+            title={shown === exact ? undefined : exact}><Figure shown={shown} exact={exact} /></strong>
+        <small>{detail}</small></div>;
+}
 
 type Row = DataTable["rows"][number];
 const defaultMetric: Record<Analysis, string> = {
@@ -198,7 +213,7 @@ export function SpecChart({ source, title, note, empty, height }: {
     const { theme } = useThemeContext();
     const result = useTableQuery(source);
     return <section>
-        <h2>{title}</h2>
+        <h2>{hasTerm(title) ? <TermLink term={title} /> : title}</h2>
         <small>{note}</small>
         {result.error ? <QueryError message={result.error} onRetry={result.refetch} />
             : !result.table ? <QueryLoading />

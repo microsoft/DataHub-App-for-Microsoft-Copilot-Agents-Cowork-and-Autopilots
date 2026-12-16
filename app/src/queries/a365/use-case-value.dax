@@ -1,0 +1,37 @@
+EVALUATE
+VAR __n = MAX ( 5, [Min Group Size Value] )
+VAR __cases =
+    ADDCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_usecase_dim'[UseCaseName],
+            FILTER ( ALL ( 'a365_usecase_dim'[Is Classified] ), 'a365_usecase_dim'[Is Classified] ),
+            "@people", [Use Case Users],
+            "@sessions", [Use Case Sessions]
+        ),
+        "@domain", CALCULATE ( MAX ( 'a365_usecase_dim'[Domain] ) ),
+        "@category", CALCULATE ( MAX ( 'a365_usecase_dim'[Category] ) )
+    )
+VAR __shown = FILTER ( __cases, [@people] >= __n )
+VAR __total = CALCULATE ( [Use Case Sessions], 'a365_usecase_dim'[Is Classified] )
+VAR __totalPeople = CALCULATE ( [Use Case Users], 'a365_usecase_dim'[Is Classified] )
+RETURN
+    UNION (
+        SELECTCOLUMNS (
+            __shown,
+            "Use case", 'a365_usecase_dim'[UseCaseName],
+            "Domain", [@domain],
+            "Category", [@category],
+            "People", [@people],
+            "Sessions", [@sessions],
+            "Kind", "case"
+        ),
+        ROW (
+            "Use case", "Smaller use cases",
+            "Domain", "",
+            "Category", "",
+            "People", BLANK (),
+            "Sessions", IF ( __totalPeople >= __n, __total - SUMX ( __shown, [@sessions] ) ),
+            "Kind", "rest"
+        )
+    )
+ORDER BY [Kind], [Sessions] DESC
