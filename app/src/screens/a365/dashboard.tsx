@@ -1,5 +1,5 @@
 // Copyright (c) Microsoft Corporation. Licensed under the MIT license.
-import { useCallback, useMemo, useState, type ReactNode, type SetStateAction } from "react";
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type SetStateAction } from "react";
 import { ArrowRight, ChevronRight, Download, Moon, Sun } from "lucide-react";
 import { ActivityFilter, FilterBar } from "@/components/filter-bar";
 import { Figure } from "@/components/kpi-card";
@@ -11,7 +11,7 @@ import { useSemanticModelQuery } from "@/hooks/use-semantic-model-query";
 import { useSummaryQuery, useTableQuery, type TableResult } from "@/hooks/use-table-query";
 import { useThemeContext } from "@/hooks/theme.context";
 import { isConnectionConfigured } from "@/lib/connections";
-import { A365_DASHBOARD } from "@/lib/filter-profiles";
+import { A365_DASHBOARD, notApplied, withRules } from "@/lib/filter-profiles";
 import { isTenantDefaultRange, type Audience, type FilterKey, type FilterState } from "@/lib/filters";
 import { formatKpi, type KpiFormat } from "@/lib/format-kpi";
 import { fitFontSize } from "@/lib/kpi-fit";
@@ -21,20 +21,33 @@ import { runtimeConfig } from "@/lib/runtime-config";
 import { readNumber, readText, type SummaryRow } from "@/lib/summary-row";
 import { downloadTableCsv } from "@/lib/table-csv";
 import { toFilterOptions, toOrgValues } from "@/queries/filters";
-import { a365Sources, a365Weekly, analyses, exportFilterOptions, exportInventory, exportOrgValues, exportSummary, observations,
-    type Analysis, type Dimension } from "@/queries/a365";
+import { a365Concentration, a365DailyCost, a365Insights, a365Sources, a365SpendCap, a365Stages, a365Weekly, analyses,
+    exportFilterOptions, exportInventory, exportOrgValues, exportSummary, observations, type Analysis, type Dimension } from "@/queries/a365";
 import { Breakdown, DisplayTable } from "./explorer";
 import { format, prettyDate } from "./dashboard-format";
-import { Timeline } from "./dashboard-visuals";
+import { Heatmap, SpecChart, Timeline, type HeatColumn } from "./dashboard-visuals";
 import "./dashboard.css";
 
+// Sections, order and stage tabs follow the API-only DataHub App, limited to what the exports hold.
 const sections = {
-    overview: "Overview", adoption: "Adoption", cost: "Cost & limits", value: "Value",
-    fit: "Model & tool fit", readiness: "Readiness", governance: "Governance", explore: "Explore data",
+    overview: "Overview", adoption: "Adoption", consumption: "Cost & consumption", value: "Value",
+    optimise: "Optimise", leaderboards: "Leaderboards", expand: "Expand", governance: "Governance",
 };
-const resources = { health: "Data health", definitions: "Metric definitions" };
+const resources = { explore: "Explore data", health: "Data health", assumptions: "Assumptions", appendix: "Appendix" };
 const pages = { ...sections, ...resources };
 type Page = keyof typeof pages;
+const stages: Partial<Record<Page, Record<string, string>>> = {
+    adoption: { adoption: "Adoption", activation: "Activation", "habit-formation": "Habit formation", "trend-heatmap": "Trend heatmap" },
+    consumption: { "consumption-overview": "Copilot credits", "budget-runway": "Budget runway", chargeback: "Chargeback",
+        forecast: "Forecast", "a365-credits": "A365 credits" },
+    value: { "task-breakdown": "Task breakdown", "estimated-value": "Estimated value", "cost-vs-value": "Cost vs value" },
+    optimise: { "idle-licenses": "Idle licences", "cowork-fit": "Cowork fit", "model-fit": "Model fit" },
+    leaderboards: { leaderboard: "Leaderboard", agents: "Agents" },
+};
+// Earlier page names still open, on the page that replaced them.
+const redirects: Record<string, [Page, string?]> = {
+    cost: ["consumption"], fit: ["optimise", "model-fit"], readiness: ["expand"], definitions: ["appendix"],
+};
 const products = {
     copilot: "Microsoft 365 Copilot", agents: "Agents", cowork: "Cowork", github: "GitHub Copilot",
 };
@@ -44,26 +57,30 @@ const productKeys = Object.keys(products) as Product[];
 const audienceProducts: Partial<Record<Audience, Product>> = { copilot: "copilot", agents: "agents", cowork: "cowork", code: "github" };
 const productAudiences: Record<Product, Audience> = { copilot: "copilot", agents: "agents", cowork: "cowork", github: "code" };
 const audienceLabels = { copilot: products.copilot, code: products.github };
+const heatColumns: Record<Product, HeatColumn> = { copilot: "Copilot", agents: "Agents", cowork: "Cowork", github: "GitHub" };
 
-const detailStages: Partial<Record<Page | Product, string>> = {
-    adoption: "adoption", cost: "spend-cap", value: "value", fit: "session-cost", readiness: "orgs",
-    governance: "agents", copilot: "concentration", agents: "agents", cowork: "cowork", github: "trend", health: "sources",
+const detailAnchors: Record<string, string> = {
+    "habit-formation": "adoption", "trend-heatmap": "trend", "budget-runway": "spend-cap", forecast: "cost",
+    "consumption-overview": "cost", chargeback: "orgs", "a365-credits": "session-cost", "model-fit": "session-cost",
+    leaderboard: "orgs", expand: "orgs", agents: "agents", governance: "agents", "cowork-fit": "cowork",
+    "task-breakdown": "value", "estimated-value": "value", "cost-vs-value": "value", activation: "highlights",
+    "idle-licenses": "highlights", health: "sources",
 };
-const supporting: Record<Exclude<Page, keyof typeof resources | "overview">, Analysis> = {
-    adoption: "copilot", cost: "cost", value: "cases", fit: "models", governance: "agents", explore: "copilot", readiness: "readiness",
-};
+const productAnchors: Record<Product, string> = { copilot: "concentration", agents: "agents", cowork: "cowork", github: "trend" };
 const valueAnalyses: Partial<Record<Product, Analysis>> = { copilot: "copilot", cowork: "cowork" };
 const descriptions: Record<Page, string> = {
     overview: "Use, activity and recorded spend across products.",
-    adoption: "Compare reach across products. Pick an activity to see its detail.",
-    cost: "The total comes from daily credits. Session costs explain charges, not extra spend.",
+    adoption: "Reach, activation and habit across products. Pick an activity to see its detail.",
+    consumption: "The total comes from daily credits. Session costs explain charges, not extra spend.",
     value: "Assisted hours estimate human effort. They are not measured savings.",
-    fit: "Compare the cost of billed sessions by model. Lower cost does not establish quality.",
-    readiness: "Compare Copilot enablement and observed Cowork use. Missing activity does not establish eligibility.",
+    optimise: "Find idle licences, Cowork fit and cheaper models. Lower cost does not establish quality.",
+    leaderboards: "Rank groups and agents by use. Groups below the minimum size are withheld.",
+    expand: "Compare Copilot enablement and observed Cowork use. Missing activity does not establish eligibility.",
     governance: "Review active agents separately from configuration evidence. A name is not a verified identity.",
     explore: "Compare a metric, select a group or open the table for all results and CSV export.",
     health: "Latest load by source, across all groups and dates. Earlier snapshots can still contribute activity.",
-    definitions: "How to read the numbers and where to check coverage.",
+    assumptions: "The settings and methods behind the numbers.",
+    appendix: "How to read the numbers and where to check coverage.",
 };
 const productDescriptions: Record<Product, string> = {
     copilot: "Compare people, counted actions and assisted hours in the Copilot export.",
@@ -78,33 +95,59 @@ const WITH_AGENTS: readonly FilterKey[] = [...BASE, "agentTypes", "agentNames"];
 const ACTIVITY_AND_AGENTS: readonly FilterKey[] = [...WITH_ACTIVITY, "agentTypes", "agentNames"];
 const NONE: readonly FilterKey[] = [];
 
-/** The filters a page takes, as in the rest of the app: Activity only where it picks a product. */
-export function dashboardFilters(page: Page, audience: Audience): readonly FilterKey[] {
-    if (page === "adoption") return audience === "agents" ? ACTIVITY_AND_AGENTS : WITH_ACTIVITY;
-    if (page === "overview" || page === "value") return WITH_ACTIVITY;
-    if (page === "fit" || page === "governance" || page === "explore") return WITH_AGENTS;
-    if (page === "cost" || page === "readiness") return BASE;
-    return NONE;
+function stageList(page: Page) {
+    return Object.entries(stages[page] ?? {});
 }
 
-/** The page and filters a hash names. The old product pages open Adoption on that activity. */
-export function dashboardLocation(hash: string): { page: Page; filters: FilterState } {
-    const key = hash.replace(/^#/, "").split("?")[0].split("/")[2] ?? "";
+function validStage(page: Page, stage: string) {
+    const list = stages[page];
+    return list && Object.hasOwn(list, stage) ? stage : stageList(page)[0]?.[0] ?? "";
+}
+
+/** The filters a page and stage take, as in the rest of the app: Activity only where it picks a product. */
+export function dashboardFilters(page: Page, audience: Audience, stage = validStage(page, "")): readonly FilterKey[] {
+    switch (page) {
+        case "overview": return WITH_ACTIVITY;
+        case "adoption":
+            if (stage === "activation" || stage === "habit-formation") return BASE;
+            if (stage === "trend-heatmap") return WITH_ACTIVITY;
+            return audience === "agents" ? ACTIVITY_AND_AGENTS : WITH_ACTIVITY;
+        case "value": return stage === "estimated-value" ? WITH_ACTIVITY : BASE;
+        case "optimise": return stage === "model-fit" ? WITH_AGENTS : BASE;
+        case "leaderboards": return stage === "agents" ? WITH_AGENTS : BASE;
+        case "governance": case "explore": return WITH_AGENTS;
+        case "consumption": case "expand": return BASE;
+        default: return NONE;
+    }
+}
+
+/** The page, stage and filters a hash names. The old product pages open Adoption on that activity. */
+export function dashboardLocation(hash: string): { page: Page; stage: string; filters: FilterState } {
+    const [, , key = "", requested = ""] = hash.replace(/^#/, "").split("?")[0].split("/");
     const { filters } = parseHash(hash);
-    if (Object.hasOwn(products, key)) return { page: "adoption", filters: { ...filters, audience: productAudiences[key as Product] } };
-    return { page: Object.hasOwn(pages, key) ? key as Page : "overview", filters };
+    if (Object.hasOwn(products, key)) {
+        return { page: "adoption", stage: "adoption", filters: { ...filters, audience: productAudiences[key as Product] } };
+    }
+    const [page, redirected]: [Page, string?] = Object.hasOwn(redirects, key) ? redirects[key]
+        : [Object.hasOwn(pages, key) ? key as Page : "overview"];
+    return { page, stage: validStage(page, redirected ?? requested), filters };
 }
 
-export function dashboardLink(page: Page, filters: FilterState) {
+export function dashboardLink(page: Page, filters: FilterState, stage = "") {
     const query = filterParams(filters).toString();
-    return `#/dashboard/${page}${query ? `?${query}` : ""}`;
+    return `#/dashboard/${page}${stage ? `/${stage}` : ""}${query ? `?${query}` : ""}`;
+}
+
+function detailAnchor(page: Page, stage: string, product?: Product) {
+    if (page === "adoption" && stage === "adoption") return product ? productAnchors[product] : "adoption";
+    return detailAnchors[stage] ?? detailAnchors[page] ?? "overview";
 }
 
 const ORG_ATTRIBUTES: readonly string[] = ["Organization", "FunctionType"];
 
 /** The filter bar's state lives in the hash, so a link or refresh keeps the selection. */
-function DashboardFilters({ page, state, applicable, children }: {
-    page: Page; state: FilterState; applicable: readonly FilterKey[]; children: ReactNode;
+function DashboardFilters({ page, stage, state, applicable, children }: {
+    page: Page; stage: string; state: FilterState; applicable: readonly FilterKey[]; children: ReactNode;
 }) {
     const [menuOpened, setMenuOpened] = useState(false);
     const requestFilterChoices = useCallback(() => setMenuOpened(true), []);
@@ -118,8 +161,8 @@ function DashboardFilters({ page, state, applicable, children }: {
     const orgValues = useMemo(() => valuesResult.data?.status === "success" && !valuesResult.isLoading
         ? toOrgValues(valuesResult.data.table) : undefined, [valuesResult.data, valuesResult.isLoading]);
     const setFilters = useCallback((next: SetStateAction<FilterState>) => {
-        location.hash = dashboardLink(page, typeof next === "function" ? next(filters) : next);
-    }, [page, filters]);
+        location.hash = dashboardLink(page, typeof next === "function" ? next(filters) : next, stage);
+    }, [page, stage, filters]);
     const retryChoices = choices.refetch, retryValues = valuesResult.refetch;
     const retryOptions = useCallback(() => { retryChoices(); retryValues(); }, [retryChoices, retryValues]);
     const optionsError = choices.error ?? valuesResult.error;
@@ -153,13 +196,17 @@ function Scenario({ row }: { row: SummaryRow }) {
             value={rate} onChange={e => setRate(e.target.value)} />USD/hr · not realised ROI</label></small></div>;
 }
 
-function Band({ row, page, product }: { row: SummaryRow; page: Page; product?: Product }) {
-    const view = page === "adoption" ? product ?? "products" : page;
+type View = "overview" | "products" | "cost" | "expand" | "value" | "governance" | "activation" | "costValue" | "leaders" | Product;
+
+function Band({ row, view }: { row: SummaryRow; view: View }) {
     const number = (key: string) => readNumber(row, `[${key}]`);
     const n = (key: string) => format(number(key));
+    const enabled = number("Enabled"), active = number("Copilot");
+    // Active Copilot people can include unlicensed Chat use, so a rate above 100% isn't an activation rate.
+    const rate = enabled && active != null ? active / enabled : undefined;
     const cost = <Metric value={number("Cost")} title="Recorded credit cost" unit="money"
         detail={number("Cost dates") ? `${n("Cost dates")} dates reported · USD` : "No publishable daily cost"} />;
-    const copilot = <Metric value={number("Copilot")} title="Active Copilot users" detail={`${n("Enabled")} enabled people`} />;
+    const copilot = <Metric value={active} title="Active Copilot users" detail={`${n("Enabled")} enabled people`} />;
     const agents = <Metric value={number("Sessions")} title="Agent sessions" detail={`${n("Tools")} agents · linked activity only`} />;
     const agentUsers = <Metric value={number("Agents")} title="Agent users" detail="Distinct people in activity" />;
     const cowork = <Metric value={number("Cowork")} title="Active Cowork users" detail={view === "cowork" ? `Through ${prettyDate(row["[Cowork through]"])}` : `${n("Tasks")} tasks completed`} />;
@@ -167,13 +214,13 @@ function Band({ row, page, product }: { row: SummaryRow; page: Page; product?: P
     const hours = <Metric value={number("Hours")} unit="hours" title="Copilot assisted hours" detail="Reported by the export" />;
     const attributed = <Metric value={number("Attributed")} title="Use case sessions" detail="Agent attribution, not completions" />;
     const actions = <Metric value={number("Actions")} title="Copilot actions" detail={`${n("Prompts")} Chat prompts`} />;
-    const bands: Partial<Record<typeof view, ReactNode>> = {
+    const bands: Record<View, ReactNode> = {
         overview: <>{copilot}{agents}{cost}</>,
         products: <>{copilot}{agentUsers}{cowork}{github}</>,
         cost: <>{cost}<Metric value={number("Credits")} title="Credits used" detail="Daily consumption" />
             <Metric value={number("Consumers")} title="Consuming people" detail="Positive credits" /></>,
         copilot: <>{copilot}{actions}{hours}</>,
-        readiness: <>{copilot}{actions}{cowork}</>,
+        expand: <>{copilot}{actions}{cowork}</>,
         value: <>{hours}<Scenario row={row} />{attributed}{cowork}</>,
         agents: <>{agents}{agentUsers}{attributed}</>,
         governance: <>{agents}{agentUsers}{attributed}</>,
@@ -181,12 +228,42 @@ function Band({ row, page, product }: { row: SummaryRow; page: Page; product?: P
             <Metric value={number("Scheduled")} unit="percent" title="Scheduled share" detail="Of scheduled and user-initiated tasks" /></>,
         github: <>{github}<Metric value={number("Chat")} title="Chat requests" detail="User initiated" />
             <Metric value={number("Acceptance")} unit="percent" title="Code acceptance" detail={`${n("Accepted")} accepted completions`} /></>,
+        activation: <><Metric value={enabled} title="Enabled people" detail="Copilot enabled in the period" />
+            <Metric value={active} title="Active Copilot users" detail="At least one active day" />
+            <Metric value={rate != null && rate <= 1 ? rate : undefined} unit="percent" title="Activation rate"
+                detail={rate != null && rate > 1 ? "Active includes unlicensed use" : "Active ÷ enabled people"} /></>,
+        costValue: <>{copilot}{hours}{cost}</>,
+        leaders: <>{copilot}{actions}{agentUsers}</>,
     };
-    const metrics = bands[view];
-    if (!metrics) return null;
-    return <section className="dh-band" data-size={view === "products" || view === "value" ? 4 : 3} aria-label="Key figures">{metrics}</section>;
+    return <section className="dh-band" data-size={view === "products" || view === "value" ? 4 : 3} aria-label="Key figures">{bands[view]}</section>;
 }
 
+const insights = { ...a365Insights(), filters: A365_DASHBOARD };
+
+/** Forecast and session figures that only the Agent 365 exports hold. */
+function InsightBand({ view }: { view: "forecast" | "sessions" }) {
+    const result = useSummaryQuery(insights);
+    if (result.error) return <QueryError message={result.error} onRetry={result.refetch} />;
+    const row = result.row;
+    if (!row) return result.loaded ? <p role="status">No figures returned for this selection.</p> : <QueryLoading className="min-h-[96px]" />;
+    const number = (key: string) => readNumber(row, `[${key}]`);
+    return <section className="dh-band" data-size={3} aria-label="Key figures">{view === "forecast" ? <>
+        <Metric value={number("Run Rate")} unit="money" title="Daily run rate" detail={`Last 7 days with data · through ${prettyDate(row["[Data Through]"])}`} />
+        <Metric value={number("Projected Month")} unit="money" title="Projected month" detail="Month to date plus the run rate" />
+        <Metric value={number("Change 7 Days")} unit="percent" title="Change" detail="Average daily cost against the prior 7 days" />
+    </> : <>
+        <Metric value={number("Session Cost")} unit="money" title="Session-level cost" detail="Attribution, not extra spend" />
+        <Metric value={number("Included Share")} unit="percent" title="Included credits" detail="Credits included in a licence or plan" />
+        <Metric value={number("Overage Credits")} title="Overage credits" detail="Above included credits" />
+    </>}</section>;
+}
+
+const stagesSource = {
+    ...a365Stages(), filters: withRules(A365_DASHBOARD, { dateRange: notApplied("adoption stages use the last full month in the source model.") }),
+};
+const concentrationSource = { ...a365Concentration(), filters: A365_DASHBOARD };
+const spendCapSource = { ...a365SpendCap(), filters: A365_DASHBOARD };
+const dailyCostSource = { ...a365DailyCost(), filters: A365_DASHBOARD };
 const weekly = { ...a365Weekly(), filters: A365_DASHBOARD };
 
 function weeklyPeople(result: TableResult, product: Product) {
@@ -209,13 +286,13 @@ function Trend({ result, filtered, locked }: { result: TableResult; filtered: bo
     if (!table) return <QueryLoading />;
     const points = weeklyPeople(result, product);
     return <section className="dh-trend">
-        <div className="dh-line"><h2>Weekly {product === "github" ? "people" : "active users"}{locked && ` · ${products[product]}`}</h2>
+        <div className="dh-line"><h2>Is it growing?</h2>
             {!locked && <select aria-label="Trend product" value={product} onChange={e => setProduct(e.target.value as Product)}>
                 {productKeys.map(key => <option key={key} value={key}>{products[key]}</option>)}
             </select>}
         </div>
         <Timeline key={product} title={`Weekly people using ${products[product]}`} points={points} compare={!filtered && product === "copilot"} />
-        <small>Weeks start Monday. Missing weeks aren’t zero.</small>
+        <small>Weekly {product === "github" ? "people" : "active users"}{locked && ` · ${products[product]}`}. Weeks start Monday. Missing weeks aren’t zero.</small>
     </section>;
 }
 
@@ -241,7 +318,7 @@ function Overview({ row, product }: { row?: SummaryRow; product?: Product }) {
         columns: ["Product", "People", "Activity", "Latest reporting date"].map(name => ({ name })),
         rows: data.map(({ key, people, through }) => [products[key], people ?? null, people == null ? null : actions[key], through ?? null]),
     };
-    const attention = (key: Page, title: string, detail: string) => <a href={dashboardLink(key, filters)}>
+    const attention = (key: Page, title: string, detail: string, stage = "") => <a href={dashboardLink(key, filters, stage)}>
         <span><b>{title}</b><small>{detail}</small></span><ArrowRight size={17} aria-hidden />
     </a>;
     return <>
@@ -249,14 +326,14 @@ function Overview({ row, product }: { row?: SummaryRow; product?: Product }) {
             {trend}
             <section className="dh-attention"><h2>What needs attention</h2>
                 {attention("health", dates ? `Cost reported on ${dates} dates` : "Daily cost unavailable", "Check coverage before comparing spend.")}
-                {attention("value", number("Rate") ? "Review assisted value" : "No hourly rate configured", "See reported hours and model a scenario.")}
+                {attention("value", number("Rate") ? "Review assisted value" : "No hourly rate configured", "See reported hours and model a scenario.", "estimated-value")}
                 {readText(row, "[Cowork status]") === "missing"
                     ? attention("health", "Cowork missing from latest load", "Only earlier activity is available.")
-                    : attention("readiness", "Compare Copilot and Cowork", "Check overlap before allocating licences.")}
+                    : attention("expand", "Compare Copilot and Cowork", "Check overlap before allocating licences.")}
             </section>
         </div>
         <section className="dh-products">
-            <div className="dh-line"><h2>People and weekly trends by product</h2>
+            <div className="dh-line"><h2>Where it is landing</h2>
                 <a href={dashboardLink("explore", filters)}>Explore data →</a>
                 <button onClick={() => downloadTableCsv(summary, "Product overview")}><Download size={15} aria-hidden /> Export CSV</button>
             </div>
@@ -270,7 +347,7 @@ function Overview({ row, product }: { row?: SummaryRow; product?: Product }) {
                     <small>Through {prettyDate(through)}</small>
                 </a>)}
             </div>
-            <small>Bars compare reach. Lines show each product’s own trend. People can use several products.</small>
+            <small>People by product. Bars compare reach. Lines show each product’s own trend. People can use several products.</small>
         </section>
     </>;
 }
@@ -289,33 +366,103 @@ const notes = [
     ["Activity", "Picks the product a page shows rather than filtering people. Autopilot has no export yet."],
     ["Credit cost", "Recorded daily USD cost only. Billing, session, Azure and entitlement views must not be added to it."],
     ["Assisted hours", "Copilot hours come from the export. For each use case, frequency × completion rate × AI contribution × human minutes ÷ 60 yields assisted hours. Multiply by that use case’s hourly rate to estimate value."],
-    ["Readiness", "The same identifier must appear in both activity sources. Unknown licence status is not an unlicensed person. A missing match is not evidence of non-use."],
+    ["Expand", "The same identifier must appear in both activity sources. Unknown licence status is not an unlicensed person. A missing match is not evidence of non-use."],
     ["Governance", "Configuration and activity have separate scopes. An inventory row does not prove usage, compliance or inactivity."],
 ];
 
-function analysisFor(page: Exclude<Page, keyof typeof resources | "overview">, product?: Product): Analysis {
-    if (page === "adoption") return product ?? "copilot";
-    if (page === "value") return (product && valueAnalyses[product]) ?? "cases";
-    return supporting[page];
+function Notes({ items }: { items: readonly (readonly [string, string])[] }) {
+    return <section>{items.map(([title, text]) => <div key={title} className="dh-note"><h2>{title}</h2><p>{text}</p></div>)}</section>;
 }
 
-function Activity({ page, product }: { page: Page; product?: Product }) {
+function Assumptions() {
+    const result = useSummaryQuery(exportSummary);
+    if (result.error) return <QueryError message={result.error} onRetry={result.refetch} />;
+    if (!result.row && !result.loaded) return <QueryLoading />;
+    const rate = readNumber(result.row, "[Rate]");
+    const threshold = readNumber(result.row, "[Threshold]");
+    return <Notes items={[
+        ["Value method", "Assisted hours use Agent 365’s method at its defaults: 195 minutes × 46% AI contribution × 85% completion. Other carries no value."],
+        ["Hourly rate", rate ? `${formatKpi(rate, "money", { prefix: "$" })} per assisted hour. The value scenario can try another rate.` : "Not configured. Value pages show hours; the scenario takes a rate you enter."],
+        ["Minimum group size", threshold ? `Groups under ${format(threshold)} people are withheld.` : "Groups below the minimum group size are withheld."],
+        ["Freshness", "Business Analytics exports run about three days behind."],
+        ["Licences", "Unknown licence status is not an unlicensed person."],
+        ["Scopes", "Agent configuration and activity are separate scopes."],
+    ]} />;
+}
+
+function Tabs({ page, stage, filters }: { page: Page; stage: string; filters: FilterState }) {
+    const buttons = useRef(new Map<string, HTMLButtonElement>());
+    const list = stageList(page);
+    const open = useCallback((id: string) => {
+        location.hash = dashboardLink(page, filters, id);
+        buttons.current.get(id)?.focus();
+    }, [page, filters]);
+    const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+        const index = list.findIndex(([id]) => id === stage);
+        const moves: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: list.length - 1 };
+        if (!(event.key in moves)) return;
+        event.preventDefault();
+        open(list[(moves[event.key] + list.length) % list.length][0]);
+    };
+    return <div className="dh-tabs" role="tablist" aria-label={`${pages[page]} stages`}>
+        {list.map(([id, label]) => <button key={id} type="button" role="tab" id={`dh-tab-${id}`} aria-selected={id === stage}
+            aria-controls="dh-stage" tabIndex={id === stage ? 0 : -1} onClick={() => open(id)} onKeyDown={onKeyDown}
+            ref={element => { if (element) buttons.current.set(id, element); else buttons.current.delete(id); }}>{label}</button>)}
+    </div>;
+}
+
+function Activity({ page, stage, product }: { page: Page; stage: string; product?: Product }) {
     const { filters, setFilters } = useFilterContext();
     const result = useSummaryQuery(exportSummary);
     if (result.error) return <QueryError message={result.error} onRetry={result.refetch} />;
     const row = result.row;
     if (!row && result.loaded) return <p role="status">No activity summary returned for this selection.</p>;
-    if (page === "definitions" || page === "health") return null;
-    const analysis = page === "overview" ? "copilot" : analysisFor(page, product);
-    const start: Dimension = page === "governance" ? "Publisher" : analyses[analysis].groups[0];
-    const choices = page === "adoption" && !product ? productKeys : undefined;
+    const band = (view: View) => row ? <Band row={row} view={view} /> : <QueryLoading className="min-h-[96px]" />;
+    const breakdown = (analysis: Analysis, options: { group?: Dimension; metric?: string; choices?: readonly Analysis[]; page?: string } = {}) =>
+        <Breakdown key={`${page}/${stage}/${analysis}/${product ?? "all"}`} initial={analysis}
+            group={options.group ?? analyses[analysis].groups[0]} page={options.page ?? (stage || page)}
+            metric={options.metric} choices={options.choices} threshold={readNumber(row, "[Threshold]")}
+            onGroup={(value, column) => setFilters(current => ({ ...current, orgAttribute: column, organizations: [value] }))} />;
+    const value = product && valueAnalyses[product];
+    const content: Record<string, () => [ReactNode, ReactNode]> = {
+        overview: () => [band("overview"), <Overview row={row} product={product} />],
+        "adoption/adoption": () => [band(product ?? "products"),
+            breakdown(product ?? "copilot", { choices: product ? undefined : productKeys, page: "adoption" })],
+        "adoption/activation": () => [band("activation"), breakdown("licences", { metric: "Active people" })],
+        "adoption/habit-formation": () => [null, <div className="dh-pair">
+            <SpecChart source={stagesSource} title="Adoption stages" empty="No adoption stages for this selection."
+                note="Copilot-enabled people by active days in the last full month: Beginner 1–5, Developing 6–10, Habitual 11–15, Power 16 or more." />
+            <SpecChart source={concentrationSource} title="Concentration" empty="No concentration for this selection."
+                note="How much of each export's total comes from its heaviest users. A high share means a few people drive the cost or use." />
+        </div>],
+        "adoption/trend-heatmap": () => [null, <Heatmap column={heatColumns[product ?? "copilot"]} />],
+        "consumption/consumption-overview": () => [band("cost"), breakdown("cost", { group: "Service" })],
+        "consumption/budget-runway": () => [band("cost"), <>
+            <SpecChart source={spendCapSource} title="Spending cap what-if" empty="No Consumption Insights cost for this selection."
+                note="Consumption Insights cost above a monthly cap per person, in the months loaded: what each cap would have held back, before any change in behaviour." />
+            {breakdown("cost", { group: "Policy" })}</>],
+        "consumption/chargeback": () => [band("cost"), breakdown("cost", { group: "Organisation" })],
+        "consumption/forecast": () => [<InsightBand view="forecast" />,
+            <SpecChart source={dailyCostSource} title="Credit run rate" empty="No daily Consumption Insights cost for this selection."
+                note="Consumption Insights cost each day. The figures above project the month from the last seven days with data." />],
+        "consumption/a365-credits": () => [<InsightBand view="sessions" />, breakdown("sessions")],
+        "value/task-breakdown": () => [band("agents"), breakdown("cases")],
+        "value/estimated-value": () => [band("value"),
+            breakdown(value || "copilot", { choices: value ? undefined : ["copilot", "cowork"], page: "value" })],
+        "value/cost-vs-value": () => [band("costValue"), breakdown("costValue")],
+        "optimise/idle-licenses": () => [band("activation"), breakdown("licences", { metric: "Idle licences" })],
+        "optimise/cowork-fit": () => [band("cowork"), breakdown("cowork")],
+        "optimise/model-fit": () => [band("agents"), breakdown("models")],
+        "leaderboards/leaderboard": () => [band("leaders"), breakdown("leaders")],
+        "leaderboards/agents": () => [band("agents"), breakdown("agents", { group: "Agent" })],
+        expand: () => [band("expand"), breakdown("readiness")],
+        governance: () => [band("governance"), breakdown("agents", { group: "Publisher" })],
+        explore: () => [null, breakdown("copilot", { page: "explore" })],
+    };
+    const [top, main] = content[stage ? `${page}/${stage}` : page]?.() ?? [null, null];
     return <>
-        {row ? <Band row={row} page={page} product={product} /> : <QueryLoading className="min-h-[96px]" />}
-        {page === "overview" ? <Overview row={row} product={product} /> : <>
-            <Breakdown key={`${analysis}-${product ?? "all"}`} initial={analysis} group={start} page={page}
-                threshold={readNumber(row, "[Threshold]")} choices={choices}
-                onGroup={(value, column) => setFilters(current => ({ ...current, orgAttribute: column, organizations: [value] }))} />
-        </>}
+        {top}
+        {main}
         {row && <footer>
             <span>{prettyDate(row["[Data From]"])} – {prettyDate(row["[Data To]"])} · Groups of {format(row["[Threshold]"])}+ · — unavailable or withheld</span>
             <a href={dashboardLink("health", filters)}>Last load: {prettyDate(row["[Loaded]"])}</a>
@@ -325,42 +472,46 @@ function Activity({ page, product }: { page: Page; product?: Product }) {
 
 export default function Dashboard({ hash }: { hash: string }) {
     const { isDark, toggleTheme } = useThemeContext();
-    const { page, filters } = dashboardLocation(hash);
+    const { page, stage, filters } = dashboardLocation(hash);
     const product = audienceProducts[filters.audience];
     const shown = page === "adoption" || page === "overview" || page === "value" ? product : undefined;
     const config = runtimeConfig();
     const inventory = config.modules?.resourceGraph && isConnectionConfigured(config.semanticModels, "vl");
     const [showInventory, setShowInventory] = useState(false);
     const snapshot = page === "governance" && inventory && showInventory;
-    const global = page === "health" || page === "definitions" || snapshot;
-    const applicable = global ? NONE : dashboardFilters(page, filters.audience);
+    const global = page === "health" || page === "assumptions" || page === "appendix" || snapshot;
+    const applicable = global ? NONE : dashboardFilters(page, filters.audience, stage);
+    const tabs = stageList(page).length > 1;
     const nav = (items: Partial<Record<Page, string>>) => Object.keys(items).map(id => {
         const target = id as Page;
         return <a key={target} href={dashboardLink(target, filters)} aria-current={page === target ? "page" : undefined}>{pages[target]}</a>;
     });
-    const stage = detailStages[page === "adoption" && product ? product : page] ?? "overview";
-    return <DashboardFilters page={page} state={filters} applicable={applicable}>
+    const body = page === "appendix" ? <Notes items={notes as [string, string][]} />
+        : page === "assumptions" ? <Assumptions />
+        : global ? <SourceTable inventory={!!snapshot} />
+        : <Activity page={page} stage={stage} product={shown} />;
+    return <DashboardFilters page={page} stage={stage} state={filters} applicable={applicable}>
         <div className="dh-dashboard">
             <aside>
                 <div className="dh-brand"><i aria-hidden /><b>DataHub App</b>
                     <button onClick={toggleTheme} aria-label={isDark ? "Light mode" : "Dark mode"}>{isDark ? <Sun size={16} /> : <Moon size={16} />}</button>
                 </div>
                 <nav aria-label="Analytics">{nav(sections)}<hr />
-                    {nav(resources)}<a href={`#/a365/a365-${stage}?${filterParams(filters)}`}>Detailed reports →</a>
+                    {nav(resources)}<a href={`#/a365/a365-${detailAnchor(page, stage, shown)}?${filterParams(filters)}`}>Detailed reports →</a>
                 </nav>
             </aside>
-            <main key={page} data-page={page}>
+            <main key={page} data-page={page} data-stage={stage || undefined}>
                 <header><div><h1>{pages[page]}</h1>
-                    <p>{page === "adoption" && product ? productDescriptions[product] : descriptions[page]}</p></div>
+                    <p>{page === "adoption" && stage === "adoption" && product ? productDescriptions[product] : descriptions[page]}</p></div>
                     {applicable.includes("audience") && <div className="dh-filters"><ActivityFilter labels={audienceLabels} /></div>}</header>
                 {applicable.length > 0 && <div className="dh-filters">
                     <FilterBar destinationLabel={pages[page]} omit={["audience"]} />
                 </div>}
+                {tabs && <Tabs page={page} stage={stage} filters={filters} />}
                 {page === "governance" && (inventory ? <button className="dh-switch" onClick={() => setShowInventory(!showInventory)}>
                     {snapshot ? "Return to filtered activity" : "View workspace configuration (unfiltered)"}</button> :
                     <p>Agent configuration isn’t connected. Only export activity is shown.</p>)}
-                {page === "definitions" ? <section>{notes.map(([title, text]) => <div key={title} className="dh-note"><h2>{title}</h2><p>{text}</p></div>)}</section>
-                    : global ? <SourceTable inventory={!!snapshot} /> : <Activity page={page} product={shown} />}
+                {tabs ? <div role="tabpanel" id="dh-stage" aria-labelledby={`dh-tab-${stage}`}>{body}</div> : body}
             </main>
         </div>
     </DashboardFilters>;

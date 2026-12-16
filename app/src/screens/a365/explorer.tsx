@@ -100,6 +100,9 @@ const descriptions: Record<Analysis, string> = {
     sessions: "Attribution only. Included, billable and overage credits can overlap. Coverage may differ from daily consumption.",
     models: "USD per session divides recorded agent cost by billed sessions. There is no observed prompt-to-model quality link.",
     readiness: "Overlap counts the same export identifier active in both products in the selected period. Different identifiers can understate it.",
+    licences: "Enabled and active people come from the Copilot export. Idle means enabled with no Copilot activity in the period, not an unassigned licence.",
+    costValue: "Cost is recorded daily credit cost. Assisted hours come from the Copilot export. Cost per hour divides one by the other and is not a return on investment.",
+    leaders: "Per-person rates divide each group’s Copilot actions and assisted hours by its active people. Small groups are withheld.",
 };
 
 interface BreakdownProps {
@@ -109,14 +112,16 @@ interface BreakdownProps {
     /** Filters the dashboard to one value of an org column. */
     onGroup: (value: string, column: string) => void;
     threshold?: number;
-    /** The datasets on offer, when not the page's own. */
+    /** The datasets on offer, when more than the initial one. */
     choices?: readonly Analysis[];
+    /** The metric to rank by first. */
+    metric?: string;
 }
 
 const groupColumns: Partial<Record<Dimension, string>> = { Organisation: "Organization", Function: "FunctionType" };
 
 // A different dataset or dimension must never display the previous query's columns during a refresh.
-function Results({ initial: id, group, page, threshold, onGroup, view }: BreakdownProps & { view: string }) {
+function Results({ initial: id, group, page, threshold, onGroup, view, metric }: BreakdownProps & { view: string }) {
     const result = useTableQuery(exploreQuery(id, group));
     const column = groupColumns[group];
     const filter = column ? (value: string) => onGroup(value, column) : undefined;
@@ -124,7 +129,7 @@ function Results({ initial: id, group, page, threshold, onGroup, view }: Breakdo
         return <DisplayTable title={`${analyses[id].title} by ${group}`} result={result}
             initialSort={group === "Week" ? 0 : 2} onGroup={filter} />;
     }
-    return <Comparison id={id} group={group} table={result.table} page={page} onGroup={filter} threshold={threshold} />;
+    return <Comparison id={id} group={group} table={result.table} page={page} onGroup={filter} threshold={threshold} metric={metric} />;
 }
 
 const views = [{ id: "charts", label: "Charts" }, { id: "table", label: "Table" }] as const;
@@ -133,10 +138,7 @@ export function Breakdown(props: BreakdownProps) {
     const [id, setId] = useState(props.initial);
     const [group, setGroup] = useState(props.group);
     const [view, setView] = useState<(typeof views)[number]["id"]>("charts");
-    const choices = props.choices ?? (props.page === "explore" ? Object.keys(analyses) as Analysis[]
-        : props.page === "cost" ? ["cost", "sessions"] as const
-        : props.page === "fit" ? ["models", "agents", "cowork"] as const
-        : props.page === "value" ? ["cases", "copilot", "cowork"] as const : [props.initial]);
+    const choices = props.choices ?? (props.page === "explore" ? Object.keys(analyses) as Analysis[] : [props.initial]);
     return <section className="dh-analysis">
         <div className="dh-line">
             <SegmentedControl label="View" options={views} value={view} onChange={setView} className="dh-toggle" />

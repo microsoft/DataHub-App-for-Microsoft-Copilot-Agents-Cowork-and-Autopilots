@@ -1,0 +1,26 @@
+// Active people per organisation each week, by product, for the trend heatmap.
+// Cells below the minimum group size are blanked.
+EVALUATE
+VAR threshold = MAX ( 5, [Min Group Size Value] )
+VAR grid =
+    SUMMARIZECOLUMNS (
+        'a365_person_map'[Organization],
+        'Calendar'[Week Start],
+        "@copilot", [Copilot Active Users],
+        "@agents", [Agent Users],
+        "@cowork", [Cowork Active Users],
+        "@github", [GitHub Copilot Users]
+    )
+VAR shown =
+    SELECTCOLUMNS (
+        grid,
+        "Org", 'a365_person_map'[Organization],
+        "Week Start", 'Calendar'[Week Start],
+        "Copilot", IF ( [@copilot] >= threshold, [@copilot] ),
+        "Agents", IF ( [@agents] >= threshold, [@agents] ),
+        "Cowork", IF ( [@cowork] >= threshold, [@cowork] ),
+        "GitHub", IF ( [@github] >= threshold, [@github] )
+    )
+RETURN
+FILTER ( shown, NOT ISBLANK ( [Copilot] ) || NOT ISBLANK ( [Agents] ) || NOT ISBLANK ( [Cowork] ) || NOT ISBLANK ( [GitHub] ) )
+ORDER BY [Org], [Week Start]

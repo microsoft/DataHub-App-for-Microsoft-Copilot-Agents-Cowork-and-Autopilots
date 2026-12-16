@@ -6,9 +6,12 @@ import { a365Connection, connection, FORMAT_HOURS, FORMAT_MONEY, FORMAT_PERCENT,
 import agents from "./explore-agents.dax?raw";
 import copilot from "./explore-copilot.dax?raw";
 import cost from "./explore-cost.dax?raw";
+import costValue from "./explore-cost-value.dax?raw";
 import cowork from "./explore-cowork.dax?raw";
 import github from "./explore-github.dax?raw";
 import inventory from "./explore-inventory.dax?raw";
+import leaders from "./explore-leaders.dax?raw";
+import licences from "./explore-licences.dax?raw";
 import filterOptions from "./filter-options.dax?raw";
 import models from "./explore-models.dax?raw";
 import orgValues from "./org-values.dax?raw";
@@ -16,11 +19,14 @@ import readiness from "./explore-readiness.dax?raw";
 import sessions from "./explore-sessions.dax?raw";
 import cases from "./explore-use-cases.dax?raw";
 import overview from "./overview.dax?raw";
+import trendHeatmap from "./trend-heatmap.dax?raw";
 
 const formats: Record<string, string> = {
     "Assisted hours": FORMAT_HOURS, "Cost USD": FORMAT_MONEY, "USD per session": "0.0000",
     "Per person": FORMAT_RATE, Acceptance: FORMAT_PERCENT, Scheduled: FORMAT_PERCENT,
     "Plugin use": FORMAT_PERCENT, "Skill use": FORMAT_PERCENT, "Output rate": FORMAT_PERCENT,
+    "Activation rate": FORMAT_PERCENT, "Idle share": FORMAT_PERCENT, "Cost per hour": FORMAT_MONEY,
+    "Actions per person": FORMAT_RATE, "Hours per person": FORMAT_RATE,
 };
 
 const dimensions = {
@@ -48,6 +54,9 @@ export const analyses = {
     models: view("Billed models", models, ["People", "Billed sessions", "Credits", "Cost USD", "USD per session"], ["Model", "Billing service"]),
     cases: view("Agent use cases", cases, ["People", "Attributed sessions"], ["Use case", "Domain", "Category", "Agent"]),
     readiness: view("Licence & Cowork signals", readiness, ["Active people", "Enabled people", "Also active in Cowork"]),
+    licences: view("Licences", licences, ["Enabled people", "Active people", "Idle licences", "Activation rate", "Idle share"]),
+    costValue: view("Cost vs value", costValue, ["People", "Assisted hours", "Cost USD", "Cost per hour"]),
+    leaders: view("Leaderboard", leaders, ["Active people", "Actions per person", "Hours per person", "Agent users", "Cowork people"]),
 };
 export type Analysis = keyof typeof analyses;
 
@@ -61,6 +70,10 @@ export function exploreQuery(id: Analysis, group: Dimension): TableSource {
 }
 
 export const exportSummary = { query: overview, connection: a365Connection, filters: A365_DASHBOARD, lead: true };
+export const exportTrendHeatmap: TableSource = {
+    query: trendHeatmap, connection: a365Connection, filters: A365_DASHBOARD,
+    columnMetadata: Object.fromEntries(["Org", "Week Start", "Copilot", "Agents", "Cowork", "GitHub"].map((name) => [`[${name}]`, { name, displayName: name }])),
+};
 export const exportFilterOptions = { query: filterOptions, connection: a365Connection, filters: A365_METADATA };
 
 /** Groups of at least the minimum group size people under the chosen export org attribute. */

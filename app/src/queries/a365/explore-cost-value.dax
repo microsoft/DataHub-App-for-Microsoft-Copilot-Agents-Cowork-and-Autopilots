@@ -1,0 +1,21 @@
+// Credit cost against Microsoft 365 Copilot assisted hours by group.
+EVALUATE
+VAR threshold = MAX ( 5, [Min Group Size Value] )
+RETURN
+FILTER (
+    SELECTCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_person_map'[Organization],
+            "@people", [Copilot Active Users],
+            "@hours", [Copilot Assisted Hours],
+            "@cost", [Credits Cost (USD)],
+            "@payers", [Credit Users]
+        ),
+        "Group", 'a365_person_map'[Organization],
+        "People", [@people],
+        "Assisted hours", [@hours],
+        "Cost USD", IF ( [@payers] >= threshold, [@cost] ),
+        "Cost per hour", IF ( [@payers] >= threshold, DIVIDE ( [@cost], [@hours] ) )
+    ),
+    [People] >= threshold
+)

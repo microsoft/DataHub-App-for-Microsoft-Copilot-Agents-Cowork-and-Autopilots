@@ -120,18 +120,18 @@
 .dh-product-list .dh-track { margin-block: var(--spacing-100) var(--spacing-200); }
 .dh-product-list small { font-weight: 400; }
 .dh-product-list .dh-spark { min-width: 0; }
-.dh-dashboard [data-page="cost"] .dh-band > div:first-child,
+.dh-dashboard [data-page="consumption"] .dh-band > div:first-child,
 .dh-dashboard [data-page="adoption"] .dh-band > div:first-child,
-.dh-dashboard [data-page="readiness"] .dh-band > div:first-child {
+.dh-dashboard [data-page="expand"] .dh-band > div:first-child {
   background: var(--accent);
   border-radius: var(--radius-lg);
   color: var(--paper);
   padding: var(--spacing-300) var(--spacing-400);
   margin: calc(-1 * var(--spacing-200)) var(--spacing-400) calc(-1 * var(--spacing-200)) calc(-1 * var(--spacing-300));
 }
-.dh-dashboard [data-page="cost"] .dh-band > div:first-child { background: var(--teal); }
-.dh-dashboard :is([data-page="cost"], [data-page="adoption"], [data-page="readiness"]) .dh-band > div:first-child :is(small, strong) { color: inherit; }
-.dh-dashboard :is([data-page="cost"], [data-page="adoption"], [data-page="readiness"]) .dh-band > div:nth-child(2) { border: none; }
+.dh-dashboard [data-page="consumption"] .dh-band > div:first-child { background: var(--teal); }
+.dh-dashboard :is([data-page="consumption"], [data-page="adoption"], [data-page="expand"]) .dh-band > div:first-child :is(small, strong) { color: inherit; }
+.dh-dashboard :is([data-page="consumption"], [data-page="adoption"], [data-page="expand"]) .dh-band > div:nth-child(2) { border: none; }
 .dh-toggle { display: inline-flex; background: var(--wash); }
 .dh-analysis [data-headline] { font-size: var(--text-300); color: var(--ink); overflow-wrap: anywhere; margin-top: var(--spacing-300); }
 .dh-analysis [data-export] { height: auto; gap: 0; }
@@ -217,6 +217,15 @@
 .dh-dashboard .dh-detail button { padding-inline: 10px; border: 1px solid var(--rule); background: var(--paper); }
 .dh-detail dl { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 12px; }
 .dh-detail dd { font-weight: 600; }
+.dh-dashboard .dh-tabs { display: flex; flex-wrap: wrap; gap: 2px; width: fit-content; max-width: 100%; padding: 3px; border-radius: 9px; background: var(--wash); }
+.dh-dashboard .dh-tabs button { border: 0; background: transparent; color: var(--dim); }
+.dh-dashboard .dh-tabs [aria-selected=true] { color: var(--accent); background: var(--tint); font-weight: 600; }
+.dh-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.dh-pair > section { min-width: 0; }
+.dh-dashboard .dh-heatmap :is(td, th) { padding: 4px 6px; }
+.dh-dashboard .dh-heatmap td { text-align: center; font-size: 12px; }
+.dh-dashboard .dh-heatmap td[data-strong] { color: var(--paper); }
+.dh-dashboard .dh-heatmap tbody th { text-align: left; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
 .dh-note + .dh-note { border-top: 1px solid var(--rule); margin-top: 16px; padding-top: 16px; }
 @media (min-width: 981px) and (max-height: 920px) {
   .dh-dashboard main { padding-block: 16px; gap: 14px; }
@@ -259,7 +268,7 @@
   .dh-brand { margin-bottom: 4px; }
   .dh-dashboard nav { display: flex; overflow-x: auto; white-space: nowrap; }
   .dh-dashboard nav :is(hr, small) { display: none; }
-  .dh-split { grid-template-columns: minmax(0, 1fr); }
+  .dh-split, .dh-pair { grid-template-columns: minmax(0, 1fr); }
   .dh-product-list { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--spacing-400); }
   .dh-dashboard .dh-product-list a:nth-child(odd) { padding-left: 0; border: none; }
   .dh-band[data-size="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--spacing-400); }
@@ -276,7 +285,7 @@
   .dh-band > div + div { border: none; border-top: 1px solid var(--rule); padding: 9px 0 0; margin-top: 9px; }
   .dh-band strong { grid-area: 1 / 2 / 3 / 3; font-size: 21px; }
   .dh-line h2 { min-width: 100%; }
-  .dh-dashboard :is([data-page="cost"], [data-page="adoption"], [data-page="readiness"]) .dh-band > div:first-child { margin: 0; }
+  .dh-dashboard :is([data-page="consumption"], [data-page="adoption"], [data-page="expand"]) .dh-band > div:first-child { margin: 0; }
   .dh-dashboard .dh-ranks button { gap: var(--spacing-200); padding: var(--spacing-200); min-height: 2.75rem; }
   .dh-product-list { grid-template-columns: 1fr; }
   .dh-dashboard .dh-product-list a { padding: 0; border: none; }

@@ -2,18 +2,19 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as queries from "@/hooks/use-table-query";
+import * as modelQueries from "@/hooks/use-semantic-model-query";
 import { ThemeContext } from "@/hooks/theme.context";
 import { useCssTheme } from "@microsoft/fabric-visuals";
 import type { DataTable } from "@microsoft/fabric-visuals-core";
-import { exploreQuery } from "@/queries/a365/explore";
+import { exploreQuery, exportTrendHeatmap } from "@/queries/a365/explore";
 import { creditsServices } from "@/queries/a365/credits-services";
 import sourceRows from "@/queries/a365/credits-services.rows.json";
 import groups from "@/queries/a365/credits-by-group.rows.json";
 import weekly from "@/queries/a365/credits-weekly.rows.json";
 import activity from "@/queries/consumption/__fixtures__/cowork-weekly.rows.json";
 import { a365DailyCost, observations } from "@/queries/a365";
-import { dashboardFilters, dashboardLink, dashboardLocation } from "./dashboard";
-import { Timeline } from "./dashboard-visuals";
+import Dashboard, { dashboardFilters, dashboardLink, dashboardLocation } from "./dashboard";
+import { Heatmap, Timeline } from "./dashboard-visuals";
 import { Breakdown, DisplayTable } from "./explorer";
 
 vi.mock("@/components/vega-visual", () => ({
@@ -27,7 +28,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 function CostView({ onGroup, threshold }: { onGroup: (name: string, column: string) => void; threshold: number }) {
     const theme = useCssTheme();
     return <ThemeContext.Provider value={{ theme, isDark: false, toggleTheme: vi.fn() }}>
-        <Breakdown initial="cost" group="Organisation" page="cost" onGroup={onGroup} threshold={threshold} />
+        <Breakdown initial="cost" group="Organisation" page="consumption-overview" onGroup={onGroup} threshold={threshold} />
     </ThemeContext.Provider>;
 }
 
@@ -36,10 +37,16 @@ describe("Export dashboard", () => {
         const { page, filters } = dashboardLocation('#/dashboard/overview?org=A%22B%26C&from=2026-11-01&to=2026-11-28&licence=licensed');
         expect(page).toBe("overview");
         const drill = dashboardLocation(dashboardLink("value", filters));
-        expect(drill).toEqual({ page: "value", filters });
+        expect(drill).toEqual({ page: "value", stage: "task-breakdown", filters });
+        expect(dashboardLocation(dashboardLink("value", filters, "cost-vs-value"))).toEqual({ page: "value", stage: "cost-vs-value", filters });
+        expect(dashboardLocation("#/dashboard/value/unknown").stage).toBe("task-breakdown");
+        expect(dashboardLocation("#/dashboard/cost")).toMatchObject({ page: "consumption", stage: "consumption-overview" });
+        expect(dashboardLocation("#/dashboard/fit")).toMatchObject({ page: "optimise", stage: "model-fit" });
+        expect(dashboardLocation("#/dashboard/readiness")).toMatchObject({ page: "expand", stage: "" });
+        expect(dashboardLocation("#/dashboard/definitions").page).toBe("appendix");
         expect(drill.filters.organizations).toEqual(['A"B&C']);
         expect(dashboardLocation("#/dashboard/github?org=Sales")).toMatchObject({
-            page: "adoption", filters: { audience: "code", organizations: ["Sales"] },
+            page: "adoption", stage: "adoption", filters: { audience: "code", organizations: ["Sales"] },
         });
         expect(dashboardLocation("#/dashboard/unknown").page).toBe("overview");
     });
@@ -48,10 +55,92 @@ describe("Export dashboard", () => {
         expect(dashboardFilters("adoption", "all")).toContain("audience");
         expect(dashboardFilters("adoption", "all")).not.toContain("agentTypes");
         expect(dashboardFilters("adoption", "agents")).toEqual(expect.arrayContaining(["audience", "agentTypes", "agentNames"]));
-        expect(dashboardFilters("cost", "all")).toEqual(["dateRange", "organizations", "licence"]);
+        expect(dashboardFilters("consumption", "all")).toEqual(["dateRange", "organizations", "licence"]);
+        expect(dashboardFilters("adoption", "agents", "activation")).toEqual(["dateRange", "organizations", "licence"]);
+        expect(dashboardFilters("value", "all", "estimated-value")).toContain("audience");
+        expect(dashboardFilters("value", "all", "task-breakdown")).not.toContain("audience");
+        expect(dashboardFilters("optimise", "all", "model-fit")).toContain("agentTypes");
+        expect(dashboardFilters("optimise", "all", "idle-licenses")).not.toContain("agentTypes");
+        expect(dashboardFilters("appendix", "all")).toEqual([]);
         expect(dashboardFilters("governance", "all")).not.toContain("audience");
         expect(dashboardFilters("health", "all")).toEqual([]);
     });
+    it("moves between stage tabs with the arrow, Home and End keys and keeps the filters", () => {
+        vi.spyOn(modelQueries, "useSemanticModelQuery").mockReturnValue({ data: undefined, error: undefined, isLoading: false, refetch: vi.fn() } as never);
+        vi.spyOn(queries, "useSummaryQuery").mockReturnValue({ row: undefined, loaded: true, error: undefined, refetch: vi.fn() });
+        function Page({ hash }: { hash: string }) {
+            const theme = useCssTheme();
+            return <ThemeContext.Provider value={{ theme, isDark: false, toggleTheme: vi.fn() }}><Dashboard hash={hash} /></ThemeContext.Provider>;
+        }
+        const at = () => dashboardLocation(location.hash);
+        const { rerender } = render(<Page hash="#/dashboard/adoption/activation?org=Sales" />);
+        const tabs = screen.getByRole("tablist", { name: "Adoption stages" });
+        expect(within(tabs).getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Adoption", "Activation", "Habit formation", "Trend heatmap"]);
+        const selected = within(tabs).getByRole("tab", { selected: true });
+        expect(selected.textContent).toBe("Activation");
+        expect(within(tabs).getAllByRole("tab").map(tab => tab.tabIndex)).toEqual([-1, 0, -1, -1]);
+        expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(selected.id);
+        fireEvent.keyDown(selected, { key: "ArrowRight" });
+        expect(at()).toMatchObject({ page: "adoption", stage: "habit-formation", filters: { organizations: ["Sales"] } });
+        expect(document.activeElement?.textContent).toBe("Habit formation");
+        rerender(<Page hash={location.hash} />);
+        fireEvent.keyDown(screen.getByRole("tab", { selected: true }), { key: "End" });
+        expect(at().stage).toBe("trend-heatmap");
+        rerender(<Page hash={location.hash} />);
+        fireEvent.keyDown(screen.getByRole("tab", { selected: true }), { key: "ArrowRight" });
+        expect(at().stage).toBe("adoption");
+        rerender(<Page hash={location.hash} />);
+        fireEvent.keyDown(screen.getByRole("tab", { selected: true }), { key: "ArrowLeft" });
+        expect(at().stage).toBe("trend-heatmap");
+        fireEvent.keyDown(screen.getByRole("tab", { selected: true }), { key: "Home" });
+        expect(at()).toMatchObject({ stage: "adoption", filters: { organizations: ["Sales"] } });
+        location.hash = "";
+    });
+
+    it("withholds an activation rate above 100% because active use includes unlicensed people", () => {
+        vi.spyOn(modelQueries, "useSemanticModelQuery").mockReturnValue({ data: undefined, error: undefined, isLoading: false, refetch: vi.fn() } as never);
+        vi.spyOn(queries, "useTableQuery").mockReturnValue({ table: undefined, error: undefined, isLoading: true, refetch: vi.fn() });
+        const summary = vi.spyOn(queries, "useSummaryQuery");
+        function Page() {
+            const theme = useCssTheme();
+            return <ThemeContext.Provider value={{ theme, isDark: false, toggleTheme: vi.fn() }}><Dashboard hash="#/dashboard/adoption/activation" /></ThemeContext.Provider>;
+        }
+        const rate = () => screen.getByText("Activation rate").parentElement!;
+        summary.mockReturnValue({ row: { "[Enabled]": 100, "[Copilot]": 120 }, loaded: true, error: undefined, refetch: vi.fn() });
+        const { rerender } = render(<Page />);
+        expect(within(rate()).getByText("Active includes unlicensed use")).toBeTruthy();
+        expect(within(rate()).queryByText(/%/)).toBeNull();
+        summary.mockReturnValue({ row: { "[Enabled]": 100, "[Copilot]": 80 }, loaded: true, error: undefined, refetch: vi.fn() });
+        rerender(<Page />);
+        expect(within(rate()).getByText("Active ÷ enabled people")).toBeTruthy();
+        expect(rate().querySelector("strong")!.textContent).toContain("80");
+    });
+
+    it("shades heatmap cells by their share of the busiest week and keeps the latest twelve weeks", () => {
+        const weeks = Array.from({ length: 13 }, (_, i) => new Date(Date.UTC(2026, 8, 7 + i * 7)).toISOString().slice(0, 19));
+        const row = (org: string | null, week: string, agents: number | null) => [org, week, 1, agents, null, null];
+        const rows = [
+            ...weeks.map((week, i) => row("Sales", week, i === 12 ? 40 : 20)),
+            row("Ops", weeks[12], 10), row(null, weeks[12], 20), row("Ops", weeks[11], null), row("Old", weeks[0], 90),
+        ];
+        vi.spyOn(queries, "useTableQuery").mockReturnValue({
+            table: { columns: Object.values(exportTrendHeatmap.columnMetadata!), rows }, error: undefined, isLoading: false, refetch: vi.fn(),
+        });
+        render(<Heatmap column="Agents" />);
+        const table = screen.getByRole("table");
+        expect(within(table).getAllByRole("columnheader")).toHaveLength(13);
+        expect(within(table).getAllByRole("rowheader").map(cell => cell.textContent)).toEqual(["Sales", "Not mapped", "Ops"]);
+        const [sales, , ops] = within(table).getAllByRole("row").slice(1).map(tr => [...tr.querySelectorAll("td")]);
+        const shade = (cell: HTMLElement) => cell.getAttribute("style") ?? "";
+        expect(shade(sales.at(-1)!)).toContain("82%");
+        expect(sales.at(-1)!.hasAttribute("data-strong")).toBe(true);
+        expect(shade(sales[0])).toContain("47%");
+        expect(shade(ops.at(-1)!)).toContain("29.5%");
+        expect(ops.at(-1)!.hasAttribute("data-strong")).toBe(false);
+        expect(ops.at(-2)!.textContent).toBe("—");
+        expect(shade(ops.at(-2)!)).toBe("");
+    });
+
     it("allows only compatible dimensions and substitutes the projected key too", () => {
         expect(() => exploreQuery("copilot", "Model")).toThrow();
         const query = exploreQuery("models", "Week").query;

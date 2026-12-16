@@ -1,14 +1,14 @@
 // Copyright (c) Microsoft Corporation. Licensed under the MIT license.
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import type { DataTable, InteractionEvent } from "@microsoft/fabric-visuals-core";
-import { VegaVisual } from "@/components/vega-visual";
+import { VegaVisual, type VisualizationSpec } from "@/components/vega-visual";
 import { Headlined } from "@/components/headlined";
 import { QueryError, QueryLoading } from "@/components/query-states";
 import { useThemeContext } from "@/hooks/theme.context";
-import { useTableQuery } from "@/hooks/use-table-query";
+import { useTableQuery, type TableSource } from "@/hooks/use-table-query";
 import { A365_DASHBOARD } from "@/lib/filter-profiles";
-import { a365DailyCost, dashboardScatter, dashboardTrend, exploreQuery, observations,
+import { a365DailyCost, dashboardScatter, dashboardTrend, exploreQuery, exportTrendHeatmap, observations,
     type Analysis, type Dimension, type Observation } from "@/queries/a365";
 import { FORMAT_PERCENT } from "@/queries/shared";
 import { cell, format, prettyDate } from "./dashboard-format";
@@ -17,6 +17,7 @@ type Row = DataTable["rows"][number];
 const defaultMetric: Record<Analysis, string> = {
     copilot: "Active people", agents: "Sessions", cases: "Attributed sessions", cowork: "Completed tasks",
     cost: "Cost USD", sessions: "Costed sessions", github: "Acceptance", models: "USD per session", readiness: "Active people",
+    licences: "Active people", costValue: "Cost USD", leaders: "Active people",
 };
 const fields = (table: DataTable, key: string) => table.columns.findIndex(column => column.name === key);
 
@@ -82,6 +83,8 @@ interface ComparisonProps {
     page: string;
     threshold?: number;
     onGroup?: (org: string) => void;
+    /** The metric to rank by first, when the table has it. */
+    metric?: string;
 }
 
 const dailyCost = { ...a365DailyCost(), filters: A365_DASHBOARD };
@@ -112,11 +115,15 @@ function History({ id, threshold, page }: ComparisonProps) {
 
 function Scatter({ table, id, select }: ComparisonProps & { select: (row: Row) => void }) {
     const { theme, isDark } = useThemeContext();
-    const model = id === "models", sessions = id === "sessions";
-    const title = model ? "Volume and unit cost" : sessions ? "Session volume and cost"
-        : id === "cases" ? "Reach and attribution" : "Reach and frequency";
-    const x = fields(table, model ? "Billed sessions" : sessions ? "Costed sessions" : "People");
-    const y = fields(table, model ? "USD per session" : sessions ? "Cost USD" : id === "cases" ? "Attributed sessions" : "Per person");
+    const axes: Partial<Record<Analysis, [title: string, x: string, y: string]>> = {
+        models: ["Volume and unit cost", "Billed sessions", "USD per session"],
+        sessions: ["Session volume and cost", "Costed sessions", "Cost USD"],
+        cases: ["Reach and attribution", "People", "Attributed sessions"],
+        costValue: ["Cost against assisted hours", "Assisted hours", "Cost USD"],
+        leaders: ["Reach and intensity", "Active people", "Actions per person"],
+    };
+    const [title, across, up] = axes[id] ?? ["Reach and frequency", "People", "Per person"];
+    const x = fields(table, across), y = fields(table, up);
     const { data, spec } = dashboardScatter(table, x, y, isDark);
     return <div>
         <h2>{title}</h2>
@@ -154,11 +161,24 @@ function TaskMap({ table, rows, select }: { table: DataTable; rows: Row[]; selec
     </div>;
 }
 
-function Share({ table, row, github }: { table: DataTable; row: Row; github: boolean }) {
-    const active = row[fields(table, "Active people")], both = row[fields(table, "Also active in Cowork")];
-    const share = github ? row[fields(table, "Acceptance")]
+type ShareKind = "cowork" | "github" | "activation" | "idle";
+
+function Share({ table, row, kind }: { table: DataTable; row: Row; kind: ShareKind }) {
+    const value = (name: string) => row[fields(table, name)];
+    const active = value("Active people"), both = value("Also active in Cowork"), enabled = value("Enabled people");
+    const share = kind === "github" ? value("Acceptance") : kind === "activation" ? value("Activation rate")
+        : kind === "idle" ? value("Idle share")
         : typeof active === "number" && active > 0 && typeof both === "number" ? both / active : undefined;
-    const title = github ? "Code acceptance" : "Copilot users also using Cowork";
+    const copy: Record<ShareKind, [title: string, reading: ReactNode, note: string, missing: string]> = {
+        github: ["Code acceptance", `${format(value("Accepted"))} accepted`, "Share of suggested code completions.", "No published acceptance rate."],
+        cowork: ["Copilot users also using Cowork", `${format(both)} of ${format(active)} active`,
+            "Matched by export identifier, not licence status.", "No publishable overlap. This does not establish non-use."],
+        activation: ["Enabled people who are active", `${format(active)} of ${format(enabled)} enabled`,
+            "Active means at least one day of Copilot use in the period.", "No publishable activation rate."],
+        idle: ["Enabled people with no Copilot use", `${format(value("Idle licences"))} of ${format(enabled)} enabled`,
+            "Idle in the selected period. Check before reassigning.", "No publishable idle count for this group."],
+    };
+    const [title, reading, note, missing] = copy[kind];
     return <div>
         <h2>{title}</h2>
         <small>{cell(row[0], table.columns[0])}</small>
@@ -166,25 +186,85 @@ function Share({ table, row, github }: { table: DataTable; row: Row; github: boo
             <div className="dh-ring" style={{ background: `conic-gradient(var(--plot) ${share * 100}%, var(--tint) 0)` }}>
                 <strong>{format(share, "percent")}</strong>
             </div>
-            <div>{github ? <><b>{format(row[fields(table, "Accepted")])} accepted</b><p>Share of suggested code completions.</p></>
-                : <><b>{format(both)} of {format(active)} active</b><p>Matched by export identifier, not licence status.</p></>}</div>
-        </div> : <p>{github ? "No published acceptance rate." : "No publishable overlap. This does not establish non-use."}</p>}
+            <div><b>{reading}</b><p>{note}</p></div>
+        </div> : <p>{missing}</p>}
     </div>;
+}
+
+/** A chart the Core report also draws, from its own query and spec. */
+export function SpecChart({ source, title, note, empty, height }: {
+    source: TableSource & { vegaLiteSpec: VisualizationSpec }; title: string; note: string; empty: string; height?: string;
+}) {
+    const { theme } = useThemeContext();
+    const result = useTableQuery(source);
+    return <section>
+        <h2>{title}</h2>
+        <small>{note}</small>
+        {result.error ? <QueryError message={result.error} onRetry={result.refetch} />
+            : !result.table ? <QueryLoading />
+            : result.table.rows.length ? <div className="dh-chart" style={height ? { height } : undefined}>
+                <VegaVisual chromeless label={title} data={result.table} spec={source.vegaLiteSpec} theme={theme} />
+            </div> : <p role="status">{empty}</p>}
+    </section>;
+}
+
+const heatColumns = ["Copilot", "Agents", "Cowork", "GitHub"] as const;
+export type HeatColumn = (typeof heatColumns)[number];
+const HEAT_ORGS = 12;
+const HEAT_WEEKS = 12;
+
+/** Active people per organisation and week for one product: the busiest organisations, latest weeks. */
+export function Heatmap({ column }: { column: HeatColumn }) {
+    const result = useTableQuery(exportTrendHeatmap);
+    if (result.error) return <QueryError message={result.error} onRetry={result.refetch} />;
+    if (!result.table) return <QueryLoading />;
+    const index = 2 + heatColumns.indexOf(column);
+    const rows = result.table.rows.filter(row => typeof row[index] === "number");
+    const weeks = [...new Set(rows.map(row => String(row[1]).slice(0, 10)))].sort().slice(-HEAT_WEEKS);
+    const cells = new Map<string, Map<string, number>>();
+    for (const row of rows) {
+        const org = row[0] == null || row[0] === "" ? "Not mapped" : String(row[0]);
+        const week = String(row[1]).slice(0, 10);
+        if (!weeks.includes(week)) continue;
+        cells.set(org, (cells.get(org) ?? new Map()).set(week, row[index] as number));
+    }
+    const peak = (org: string) => Math.max(...cells.get(org)!.values());
+    const orgs = [...cells.keys()].sort((a, b) => peak(b) - peak(a) || a.localeCompare(b)).slice(0, HEAT_ORGS);
+    const max = Math.max(1, ...orgs.map(peak));
+    const label = (week: string) => prettyDate(week).slice(0, -5);
+    return <section>
+        <h2>Weekly active people · {column === "GitHub" ? "GitHub Copilot" : column}</h2>
+        <small>Top {Math.min(HEAT_ORGS, orgs.length)} organisations by peak week. Darker means more people. A blank cell is withheld or missing.</small>
+        {orgs.length ? <div className="dh-scroll"><table className="dh-heatmap" style={{ minWidth: `${8 + weeks.length * 3.5}rem` }}>
+            <thead><tr><th scope="col">Organisation</th>{weeks.map(week => <th key={week} scope="col">{label(week)}</th>)}</tr></thead>
+            <tbody>{orgs.map(org => <tr key={org}>
+                <th scope="row" title={org}>{org}</th>
+                {weeks.map(week => {
+                    const value = cells.get(org)!.get(week);
+                    return <td key={week} title={`${org}, week of ${label(week)}: ${value == null ? "withheld or missing" : format(value)}`}
+                        style={value == null ? undefined : { backgroundColor: `color-mix(in srgb, var(--plot) ${12 + value / max * 70}%, var(--paper))` }}
+                        data-strong={value != null && value / max > 0.55 ? "" : undefined}>
+                        {value == null ? "—" : format(value)}
+                    </td>;
+                })}
+            </tr>)}</tbody>
+        </table></div> : <p role="status">No organisation meets the reporting threshold for this product.</p>}
+    </section>;
 }
 
 const size = 6;
 
 export function Comparison(props: ComparisonProps) {
     const { id, group, table, onGroup, page } = props;
-    const [metric, setMetric] = useState(defaultMetric[id]);
+    const [metric, setMetric] = useState(props.metric && fields(table, props.metric) !== -1 ? props.metric : defaultMetric[id]);
     const [offset, setOffset] = useState(0);
     const [selected, setSelected] = useState<Row>();
     const index = fields(table, metric);
     const column = table.columns[index];
     const calendar = group === "Week";
     const money = metric.includes("USD");
-    const paired = id === "readiness" && metric === "Active people";
     const enabled = fields(table, "Enabled people");
+    const paired = enabled !== -1 && metric === "Active people";
     const rows = [...table.rows].sort((a, b) => calendar ? String(b[0]).localeCompare(String(a[0]))
         : Number(b[index] ?? -Infinity) - Number(a[index] ?? -Infinity));
     const visible = rows.slice(offset, offset + size);
@@ -239,8 +319,9 @@ export function Comparison(props: ComparisonProps) {
             style={money ? "columns" : "area"} numberFormat={column.format} selected={weekStart(current)}
             onDate={time => { const week = rows.find(row => weekStart(row) === time); if (week) select(week); }} />
     </div> : id === "cowork" ? <TaskMap table={table} rows={visible} select={select} />
-        : id === "readiness" || id === "github" ? <Share table={table} row={current} github={id === "github"} />
-        : id === "models" || id === "agents" || id === "sessions" || (id === "cases" && page !== "value")
+        : id === "readiness" || id === "github" || id === "licences"
+            ? <Share table={table} row={current} kind={id === "licences" ? page === "idle-licenses" ? "idle" : "activation" : id === "github" ? "github" : "cowork"} />
+        : id === "models" || id === "agents" || id === "sessions" || id === "costValue" || id === "leaders" || (id === "cases" && page !== "value")
             ? <Scatter {...props} select={select} />
             : <History {...props} />;
     const historyFirst = calendar || id === "cost" || page === "value";
