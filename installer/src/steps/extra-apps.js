@@ -6,7 +6,7 @@
  */
 import { HttpError } from '../http.js';
 import { commandLine } from '../launch.js';
-import { appIdentity, deployPrebuiltApp, fabricConfigFile, installerVersion, signInNote } from './app.js';
+import { appIdentity, deployPrebuiltApp, fabricConfigFile, installerVersion, shareTools, signInNote } from './app.js';
 import { chooseEnvironment } from './flows.js';
 import { cliBin, createCli, MIN_NODE, nodeOk } from './managed-app/cli.js';
 import { defaultWorkDir, deployTheApp } from './managed-app/flow.js';
@@ -130,6 +130,8 @@ export async function ensureConsumptionCentralApp(ctx) {
     }
   }
   ui.info(`Deploying Consumption Central. ${signInNote(ctx)}`);
+  // It ships without its own copy of the DataHub App's deploy tools.
+  if (sources.appDir) shareTools(dir, sources.appDir);
   const record = await deployPrebuiltApp(ctx, dir, ws, { app: cc, key: 'ConsumptionCentralApp', body });
   Object.assign(cc, {
     enabled: true,

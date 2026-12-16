@@ -5,7 +5,7 @@
  * installer download ships the app already built instead; that copy only needs deploying.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { HttpError } from '../http.js';
@@ -500,6 +500,22 @@ async function buildAndDeploy(ctx, dir, ws, models) {
 async function deployPrebuilt(ctx, dir, ws, models) {
   ctx.ui.info(`Deploying the app. ${signInNote(ctx)}`);
   return { record: await deployPrebuiltApp(ctx, dir, ws, { ...mainSlot(ctx), body: fabricConfigFile(ctx.config, ws, models) }), profile: undefined };
+}
+
+/**
+ * Gives a prebuilt app another one's deploy tools through a link, so the download carries them once.
+ * Keep both apps in the same unpacked download: deleting it then can't reach past it through the link.
+ * Returns the link it made, or undefined when `dir` already has its tools.
+ * @param {string} dir
+ * @param {string} from
+ */
+export function shareTools(dir, from) {
+  if (existsSync(join(dir, RAYFIN_CLI))) return undefined;
+  if (!existsSync(join(from, RAYFIN_CLI))) throw new Error(`The app in ${from} is missing its deploy tools. Download the installer again.`);
+  const link = join(dir, 'node_modules');
+  if (lstatSync(link, { throwIfNoEntry: false })) unlinkSync(link);
+  symlinkSync(join(from, 'node_modules'), link, 'junction');
+  return link;
 }
 
 /**

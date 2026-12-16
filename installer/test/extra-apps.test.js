@@ -1,12 +1,13 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { emptyConfig, loadConfig } from '../src/config.js';
+import { RAYFIN_CLI, shareTools } from '../src/steps/app.js';
 import { consumptionCentralConfig, extraAppsSummary, extraAppsWanted, planExtraApps, tryAgentMonitor, whyNoAgentMonitor, whyNoConsumptionCentral } from '../src/steps/extra-apps.js';
 import { createCli, parseJson } from '../src/steps/managed-app/cli.js';
 import { explain, notReady } from '../src/steps/managed-app/errors.js';
@@ -212,4 +213,24 @@ test('Agent Monitor stops as not ready when an admin setting is off, and never s
   const r = await deployTheApp({ ui: fakeUi({ yes: true }).ui, app: { environment: app.environment }, save: () => {}, run: signedOut.run, dist, workDir: join(dir, 'w2') });
   assert.equal(r.state, 'failed');
   assert.ok(!signedOut.calls.some((c) => c.args[1] === 'login'));
+}));
+
+test('Consumption Central borrows the DataHub App\'s deploy tools, and deleting the download stays inside it', inTemp(({ dir }) => {
+  const root = join(dir, 'f');
+  const app = join(root, 'app');
+  const cc = join(root, 'x', 'cc');
+  mkdirSync(join(app, RAYFIN_CLI, '..'), { recursive: true });
+  writeFileSync(join(app, RAYFIN_CLI), '');
+  mkdirSync(cc, { recursive: true });
+  const link = shareTools(cc, app);
+  assert.ok(link && existsSync(join(cc, RAYFIN_CLI)));
+  assert.equal(shareTools(cc, app), undefined, 'already linked');
+  assert.throws(() => shareTools(join(root, 'other'), join(root, 'empty')), /missing its deploy tools/);
+  const elsewhere = join(dir, 'elsewhere');
+  mkdirSync(join(elsewhere, RAYFIN_CLI, '..'), { recursive: true });
+  writeFileSync(join(elsewhere, RAYFIN_CLI), '');
+  rmSync(join(app, 'node_modules'), { recursive: true });
+  assert.ok(shareTools(cc, elsewhere), 'a dangling link is replaced');
+  rmSync(root, { recursive: true });
+  assert.ok(existsSync(join(elsewhere, RAYFIN_CLI)));
 }));

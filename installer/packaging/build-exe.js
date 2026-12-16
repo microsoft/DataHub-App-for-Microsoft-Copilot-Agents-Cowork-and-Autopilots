@@ -32,7 +32,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AM_APP_DIR, APP_DIR, CC_APP_DIR } from '../src/sources.js';
-import { FABRIC_CONFIG, PREBUILT_MARKER, PREBUILT_STATIC, nodeVersionOk } from '../src/steps/app.js';
+import { FABRIC_CONFIG, PREBUILT_MARKER, PREBUILT_STATIC, nodeVersionOk, shareTools } from '../src/steps/app.js';
 import { cliBin } from '../src/steps/managed-app/cli.js';
 import {
   CC_IDENTITY, EMPTY_GENERATED, EXE_NAME, SOURCE_ROOT, appFile, appPackageJson, fileVersion, installerFile, leakedIds, localIds, payloadId, prebuiltRayfinYml,
@@ -157,12 +157,14 @@ function checkPinned(root, pinned, name) {
 }
 
 /**
- * Stages Consumption Central like the DataHub App: built, with the tools that deploy it.
+ * Stages Consumption Central like the DataHub App, but without the tools that deploy it: at deploy
+ * time it links to the DataHub App's (shareTools), so they must be the same version.
  * @param {string} root  The checkout.
  * @param {string} dest
  * @param {string} version
+ * @param {string} rayfin  The DataHub App's Rayfin version.
  */
-function stageConsumptionCentral(root, dest, version) {
+function stageConsumptionCentral(root, dest, version, rayfin) {
   const src = join(root, 'fabric-app');
   if (!existsSync(join(src, 'dist', 'index.html'))) throw new Error(`Build Consumption Central first: ${join(src, 'dist')} has no index.html.`);
   checkPinned(root, EXTRA_APPS.consumptionCentral.commit, 'Consumption Central');
@@ -172,11 +174,28 @@ function stageConsumptionCentral(root, dest, version) {
   }
   put(join(dest, 'rayfin', 'rayfin.yml'), renamedRayfinYml(prebuiltRayfinYml(readFileSync(join(src, 'rayfin', 'rayfin.yml'), 'utf8')), CC_IDENTITY));
   const lock = join(src, 'package-lock.json');
-  const rayfin = lockedIn(lock, '@microsoft/rayfin-cli');
-  if (lockedIn(lock, '@microsoft/rayfin-core') !== rayfin) throw new Error('Consumption Central\'s rayfin-cli and rayfin-core versions differ.');
+  for (const name of ['@microsoft/rayfin-cli', '@microsoft/rayfin-core']) {
+    const v = lockedIn(lock, name);
+    if (v !== rayfin) throw new Error(`Consumption Central uses ${name} ${v}, the DataHub App ${rayfin}. Pin a Consumption Central commit on ${rayfin}.`);
+  }
   put(join(dest, 'package.json'), `${JSON.stringify(appPackageJson({ name: 'consumption-central-app', rayfin, vite: lockedIn(lock, 'vite'), version }), null, 2)}\n`);
-  run('npm install --omit=dev --no-package-lock --no-audit --no-fund', [], { cwd: dest, shell: true });
   put(join(dest, PREBUILT_MARKER), `${JSON.stringify({ version, commit: EXTRA_APPS.consumptionCentral.commit, builtAt: new Date().toISOString() }, null, 2)}\n`);
+}
+
+/**
+ * Proves Consumption Central's schema compiles with the DataHub App's tools, as it will at deploy.
+ * @param {string} tsc
+ * @param {string} cc
+ * @param {string} app
+ */
+function checkConsumptionCentral(tsc, cc, app) {
+  const link = shareTools(cc, app);
+  try {
+    run(process.execPath, [tsc, '-p', join('rayfin', 'tsconfig.json')], { cwd: cc });
+  } finally {
+    if (link) unlinkSync(link);
+    rmSync(join(cc, 'rayfin', '.temp'), { recursive: true, force: true });
+  }
 }
 
 /**
@@ -258,9 +277,8 @@ try {
 
   if (opts.cc) {
     step('Staging Consumption Central');
-    stageConsumptionCentral(resolve(opts.cc), stagedCc, version);
-    run(process.execPath, [tsc, '-p', join('rayfin', 'tsconfig.json')], { cwd: stagedCc });
-    rmSync(join(stagedCc, 'rayfin', '.temp'), { recursive: true, force: true });
+    stageConsumptionCentral(resolve(opts.cc), stagedCc, version, rayfin);
+    checkConsumptionCentral(tsc, stagedCc, stagedApp);
   } else warn('Built without Consumption Central (--cc): the installer won\'t offer it.');
   if (opts.am) {
     step('Staging Agent Monitor');
@@ -306,10 +324,7 @@ try {
   run(process.execPath, [join(stagedApp, 'node_modules', '@microsoft', 'rayfin-cli', 'scripts', 'main'), '--version'], { cwd: stagedApp });
   run(process.execPath, [tsc, '-p', join('rayfin', 'tsconfig.json')], { cwd: stagedApp });
   rmSync(join(stagedApp, 'rayfin', '.temp'), { recursive: true, force: true });
-  if (opts.cc) {
-    run(process.execPath, [tsc, '-p', join('rayfin', 'tsconfig.json')], { cwd: stagedCc });
-    rmSync(join(stagedCc, 'rayfin', '.temp'), { recursive: true, force: true });
-  }
+  if (opts.cc) checkConsumptionCentral(tsc, stagedCc, stagedApp);
   if (opts.am) run(process.execPath, [cliBin(join(stagedAm, 'cli')), '--version'], { cwd: stagedAm });
 
   step('Checking the payload');
