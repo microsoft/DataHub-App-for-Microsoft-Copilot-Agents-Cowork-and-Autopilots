@@ -389,6 +389,26 @@ def test_full_template_builder_routes_a365_tables_and_is_current(full_template):
         expected['position']['height'] = 48
         assert json.loads(new.read(dropdown)) == expected
         changed.add(dropdown)
+        # The GitHub appendix charts split by adoption phase; the export has no model or cost centre.
+        github_refs = set()
+        for key in builder.GITHUB_CHARTS:
+            path = f'{builder.PAGES}{builder.GITHUB_PAGE}/visuals/{key}/visual.json'
+            chart = new.read(path).decode()
+            assert 'AI Adoption Phase' in chart and not any(f'"{c}"' in chart for c in ('Model', 'Model Tier', 'Cost_Centre'))
+            github_refs |= {p['queryRef'] for s in json.loads(chart)['visual']['query']['queryState'].values()
+                            for p in s['projections']}
+            changed.add(path)
+        # Inherited headers keep their design; only alt text that no longer matches the header changes.
+        textboxes = [n for n in old.namelist() if n.startswith(builder.PAGES) and n.endswith('/visual.json')
+                     and json.loads(old.read(n).decode('utf-8-sig')).get('visual', {}).get('visualType') == 'textbox']
+        stale = {n for n in textboxes if builder.stale_alt_text(json.loads(old.read(n).decode('utf-8-sig')))}
+        assert len(stale) == 3 and not any(builder.stale_alt_text(json.loads(new.read(n))) for n in textboxes)
+        for n in stale:
+            before, after = json.loads(old.read(n).decode('utf-8-sig')), json.loads(new.read(n))
+            after['visual']['visualContainerObjects']['general'][0]['properties'].pop('altText')
+            before['visual']['visualContainerObjects']['general'][0]['properties'].pop('altText')
+            assert before == after
+        changed |= stale
         assert all(old.read(n) == new.read(n) for n in old.namelist() if n not in changed)
         order = json.loads(new.read(f'{builder.PAGES}pages.json'))['pageOrder']
         assert [k for k in order if k not in {builder.PAGE, builder.COVERAGE}] == (
@@ -402,6 +422,7 @@ def test_full_template_builder_routes_a365_tables_and_is_current(full_template):
     columns = {f"{t['name']}.{c['name']}" for t in model['tables'] for c in t['columns']}
     measure_refs = {f"{t['name']}.{m['name']}" for t in model['tables'] for m in t.get('measures', [])}
     assert fields and fields <= columns | measure_refs
+    assert 'GitHub Usage.AI Adoption Phase' in github_refs and github_refs <= columns | measure_refs
     assert not any(f.split('.')[0] in ('CoworkBilling', 'CreditsWeekly', 'Group By', 'Org') for f in fields)
     tables = {t['name'] for t in model['tables']}
     assert {builder.SESSION_TABLE, builder.DAILY_TABLE, builder.SERVICE_TABLE, builder.CAP_TABLE, builder.SHARE_TABLE} <= tables
@@ -427,6 +448,12 @@ def test_full_template_builder_routes_a365_tables_and_is_current(full_template):
         assert all(f'"{column}"' in query for column in builder.re.findall(r'AS \[(\w+)\]', outer)), name
     tier = next(c for t in model['tables'] if t['name'] == 'GitHub Usage' for c in t['columns'] if c['name'] == 'Model Tier')
     assert 'm = "", "Not available",' in builder.text_of(tier['expression'])
+    github = next(t for t in model['tables'] if t['name'] == 'GitHub Usage')
+    phase = {c['name']: c for c in github['columns']}
+    assert phase['AI Adoption Phase']['sortByColumn'] == 'AI Adoption Phase Sort' and phase['AI Adoption Phase Sort']['isHidden']
+    query = builder.text_of(github['partitions'][0]['source']['expression'])
+    assert '"Not available"' in query and query.rstrip().endswith('in\n    Phased')
+    assert "'Phase ' + NULLIF(CAST([AI_adoption_phase]" in builder.CREDIT_ROUTES['github_ai_usage'][1]
     assert 'IF( Split, "pay-as-you-go credits ", "AI credits " )' in measures['GHCP Cost Headline']
 
 

@@ -121,13 +121,17 @@ AGENTS = (
 
 # GitHub Copilot from the A365 GitHub export, in the columns the GitHub billing ingest wrote. Days with no
 # activity are dropped. The export has no model, cost centre, plan, included credits or allowance discount, so
-# those stay blank; `Cost` is the export's cost.
+# those stay blank; `Cost` is the export's cost. Its AI adoption phase, an unlabelled maturity category, splits
+# the GitHub charts instead, as "Phase n".
 GITHUB_ACTIVE = ' OR '.join(f'COALESCE([{c}], 0) <> 0' for c in (
     'Total_GitHub_AI_Credits_used', 'Cost', 'Code_completions_suggested', 'User_initiated_chat_requests',
     'Agent_adoption'))
+GITHUB_PHASE = "NULLIF(CAST([AI_adoption_phase] AS varchar(20)), '')"
 GITHUB_USAGE = (
     'SELECT [MetricDate] AS [usage_date], [PersonId] AS [username], [Total_GitHub_AI_Credits_used] AS [quantity], '
-    f'[Cost] AS [net_amount] FROM {{t}}.[a365_github_person_day] WHERE {GITHUB_ACTIVE}')
+    f"[Cost] AS [net_amount], 'Phase ' + {GITHUB_PHASE} AS [ai_adoption_phase], "
+    f'TRY_CAST({GITHUB_PHASE} AS int) AS [ai_adoption_phase_sort] '
+    f'FROM {{t}}.[a365_github_person_day] WHERE {GITHUB_ACTIVE}')
 # Everyone in the export, keyed by PersonId like the org data. Named by UPN when the export is identifiable.
 GITHUB_USERS = (
     'SELECT g.[PersonId] AS [username], g.[PersonId] AS [user_principal_name], '
@@ -344,6 +348,22 @@ VALUE_COLUMNS = [
 ]
 PROCESSED_ANCHOR = '{"Message_Key", Int64.Type}'
 
+GITHUB_TABLE, PHASE_COLUMN, PHASE_SORT = 'GitHub Usage', 'AI Adoption Phase', 'AI Adoption Phase Sort'
+PHASE_TYPES = f'{{"{PHASE_COLUMN}", type text}}, {{"{PHASE_SORT}", Int64.Type}}'
+# (old, new) within the GitHub Usage query: read, rename, type and ensure the phase columns.
+GITHUB_QUERY = [
+    ('"cost_center_name", "organization"}', '"cost_center_name", "organization", "ai_adoption_phase", "ai_adoption_phase_sort"}'),
+    ('{"organization", "Organization"}}',
+     f'{{"organization", "Organization"}}, {{"ai_adoption_phase", "{PHASE_COLUMN}"}}, {{"ai_adoption_phase_sort", "{PHASE_SORT}"}}}}'),
+    ('#"Organization" = text]', f'#"Organization" = text, #"{PHASE_COLUMN}" = text, #"{PHASE_SORT}" = number]'),
+    ('{{"Usage_Date", type datetime}})', f'{{{{"Usage_Date", type datetime}}, {PHASE_TYPES}}})'),
+    ('{"Cost_Centre", type text}}, each not', f'{{"Cost_Centre", type text}}, {PHASE_TYPES}}}, each not'),
+]
+PHASED = (',\n    // A365 rows without a phase, and GitHub billing rows, have none to show.\n'
+          f'    Phased = Table.TransformColumns(EnsureColumns, {{{{"{PHASE_COLUMN}", each if _ = null then '
+          f'"Not available" else _, type text}}, {{"{PHASE_SORT}", each if _ = null then 99 else _, Int64.Type}}}})\n'
+          'in\n    Phased')
+
 
 def tag(table, name):
     return str(uuid.uuid5(TAG, f'{table}|{name}'))
@@ -535,6 +555,7 @@ def apply(model):
     open_guards(model)
     patch_measures(model)
     patch_columns(model)
+    github_phase(model)
     value_method(model)
     insights(model)
     return True
@@ -549,6 +570,34 @@ def patch_columns(model):
         column = found[key]
         text = text_of(column['expression']).replace(old, new, 1)
         column['expression'] = lines(text) if isinstance(column['expression'], list) else text
+
+
+def github_phase(model):
+    """Adds the A365 GitHub export's AI adoption phase to GitHub Usage, in phase order."""
+    table = next(t for t in model['tables'] if t['name'] == GITHUB_TABLE)
+    (partition,) = table['partitions']
+    text = text_of(partition['source']['expression'])
+    for old, new in GITHUB_QUERY:
+        if text.count(old) != 1:
+            raise ValueError(f'the {GITHUB_TABLE!r} query no longer contains {old!r}')
+        text = text.replace(old, new)
+    end = re.compile(r'\nin\n\s*EnsureColumns\s*$')
+    if not end.search(text):
+        raise ValueError(f'the {GITHUB_TABLE!r} query no longer ends with EnsureColumns')
+    partition['source']['expression'] = lines(end.sub(lambda _: PHASED, text))
+    names = {c['name'] for c in table['columns']}
+    if PHASE_COLUMN in names or PHASE_SORT in names:
+        raise ValueError(f'the model already has {PHASE_COLUMN!r}')
+    table['columns'] += [
+        {'name': PHASE_COLUMN, 'dataType': 'string', 'sourceColumn': PHASE_COLUMN, 'sortByColumn': PHASE_SORT,
+         'description': "The person's GitHub Copilot AI adoption phase that day, from the A365 GitHub export. A "
+                        'maturity category, not a score. "Not available" when the export assigns none.',
+         'lineageTag': tag(GITHUB_TABLE, PHASE_COLUMN), 'summarizeBy': 'none',
+         'annotations': [{'name': 'SummarizationSetBy', 'value': 'Automatic'}]},
+        {'name': PHASE_SORT, 'dataType': 'int64', 'isHidden': True, 'sourceColumn': PHASE_SORT, 'formatString': '0',
+         'description': 'Sorts AI Adoption Phase in phase order.', 'lineageTag': tag(GITHUB_TABLE, PHASE_SORT),
+         'summarizeBy': 'none', 'annotations': [{'name': 'SummarizationSetBy', 'value': 'Automatic'}]},
+    ]
 
 
 def patch_measures(model):
@@ -986,6 +1035,67 @@ def coverage_visuals(protos):
     ]
 
 
+# The A365 GitHub export has no model or cost centre, so the GitHub appendix charts split by adoption phase.
+# Visual -> (title, alt text, Y, tooltip).
+GITHUB_PAGE = 'appendixghcp'
+GITHUB_DEAD = {'Model', 'Model Tier', 'Cost_Centre'}
+GITHUB_CHARTS = {
+    '1266c2a22d63a92280b4': (
+        'GitHub Copilot credits by AI adoption phase',
+        'GitHub Copilot credits by AI adoption phase, with pay-as-you-go cost in the tooltip.',
+        ('GHCP Credits Used', 'Credits used'), ('GHCP Overage Cost', 'Pay-as-you-go cost')),
+    'ab2ef85a9d0733b53b74': (
+        'Active GitHub Copilot developers by AI adoption phase',
+        'Active GitHub Copilot developers by AI adoption phase, with credits per developer in the tooltip. People '
+        'can move between phases, so phases can add up to more than the total.',
+        ('GHCP Active Developers', 'Active developers'), ('GHCP Credits per Developer', 'Credits per developer')),
+}
+
+
+def github_chart(v, title, alt, y, tooltip):
+    phase = field(GITHUB_TABLE, PHASE_COLUMN, 'Adoption phase', 'Column')
+    body = v['visual']
+    body['query'] = {
+        'queryState': {'Category': {'projections': [phase]},
+                       'Y': {'projections': [field(GITHUB_TABLE, *y)]},
+                       'Tooltips': {'projections': [field(GITHUB_TABLE, *tooltip)]}},
+        'sortDefinition': {'sort': [{'field': phase['field'], 'direction': 'Ascending'}], 'isDefaultSort': False}}
+    objects = body.setdefault('objects', {})
+    objects.pop('legend', None)
+    objects['dataPoint'] = props(defaultColor={'solid': {'color': literal('#366FD6')}})
+    container = body['visualContainerObjects']
+    container['title'][0]['properties']['text'] = literal(title)
+    container['general'][0]['properties']['altText'] = literal(alt)
+    # A "Model is not blank" filter would hide every A365 row.
+    kept = [f for f in v.get('filterConfig', {}).get('filters', [])
+            if next(iter(f['field'].values()))['Property'] not in GITHUB_DEAD]
+    if kept:
+        v['filterConfig']['filters'] = kept
+    else:
+        v.pop('filterConfig', None)
+    return v
+
+
+def sentences(runs):
+    return ''.join(r + ('' if i == len(runs) - 1 else ' ' if r[-1] in '.?!:' else '. ') for i, r in enumerate(runs))
+
+
+def stale_alt_text(v):
+    """Alt text for an inherited text box whose alt text no longer starts with what it shows, else None."""
+    body = v.get('visual', {})
+    if body.get('visualType') != 'textbox':
+        return None
+    general = body.get('visualContainerObjects', {}).get('general', [{}])[0].get('properties', {})
+    alt = general.get('altText', {}).get('expr', {}).get('Literal', {}).get('Value')
+    if alt is None:
+        return None
+    paragraphs = body.get('objects', {}).get('general', [{}])[0].get('properties', {}).get('paragraphs', [])
+    runs = [t for t in (''.join(r.get('value', '') for r in p.get('textRuns', [])).strip() for p in paragraphs) if t]
+    if not runs or alt[1:-1].replace("''", "'").casefold().startswith(runs[0].casefold()):
+        return None
+    return sentences(runs)
+
+
 def report_page(payloads):
     """The main template's pages, names and design, plus Credit scenarios and Data coverage."""
     def load(name):
@@ -1026,6 +1136,16 @@ def report_page(payloads):
         dropdown = load(path)
         dropdown['position']['height'] = max(48, dropdown['position']['height'])
         files[path] = save(dropdown)
+    for key, chart in GITHUB_CHARTS.items():
+        path = f'{PAGES}{GITHUB_PAGE}/visuals/{key}/visual.json'
+        files[path] = save(github_chart(load(path), *chart))
+    # Some inherited headers kept the alt text of the page they were copied from.
+    for path in [n for n in payloads if n.startswith(PAGES) and n.endswith('/visual.json')]:
+        v = json.loads(files[path]) if path in files else load(path)
+        alt = stale_alt_text(v)
+        if alt is not None:
+            v['visual']['visualContainerObjects']['general'][0]['properties']['altText'] = literal(alt)
+            files[path] = save(v)
     add_page({**base, 'name': PAGE, 'displayName': 'Credit scenarios'}, insight_visuals(protos))
     add_page({**base, 'name': COVERAGE, 'displayName': 'Data coverage'}, coverage_visuals(protos))
     pages.insert(pages.index(PROTO_PAGE) + 1, PAGE)
