@@ -18,8 +18,21 @@ import type { CreditLens } from "./credits-shared";
 import weeklyRows from "./credits-weekly.rows.json";
 import serviceRows from "./credits-services.rows.json";
 import groupRows from "./credits-by-group.rows.json";
+import { dashboardScatter, dashboardTrend, observations } from "./dashboard-charts";
+import activityRows from "../consumption/__fixtures__/cowork-weekly.rows.json";
 
 type Row = Record<string, unknown>;
+
+function marks(view: View, kind: "rect" | "symbol" | "area" | "line") {
+    const result: SceneItem[] = [];
+    const walk = (node: Scene | SceneItem) => {
+        const scene = node as Scene;
+        if (scene.marktype === kind && scene.role === "mark") result.push(...scene.items as SceneItem[]);
+        for (const child of (scene.items ?? []) as (Scene | SceneItem)[]) walk(child);
+    };
+    walk((view.scenegraph() as unknown as { root: Scene }).root);
+    return result;
+}
 
 async function renderBars(spec: unknown, rows: Row[], columns: ColumnMetadataMap) {
     const values = rows.map((row) => Object.fromEntries(
@@ -28,20 +41,83 @@ async function renderBars(spec: unknown, rows: Row[], columns: ColumnMetadataMap
     const sized = { ...(spec as object), width: 720, height: 420, data: { values } } as TopLevelSpec;
     const view = new View(parse(compile(sized).spec), { renderer: "none" });
     await view.runAsync();
-    const bars: SceneItem[] = [];
-    const walk = (node: Scene | SceneItem) => {
-        const scene = node as Scene;
-        if (scene.marktype === "rect") bars.push(...scene.items as SceneItem[]);
-        for (const child of (scene.items ?? []) as (Scene | SceneItem)[]) {
-            if ((child as Scene).marktype || (child as { items?: unknown }).items) walk(child);
-        }
-    };
-    walk((view.scenegraph() as unknown as { root: Scene }).root);
+    const bars = marks(view, "rect");
     await view.finalize();
     return bars as Array<SceneItem & { datum: Row; width: number; height: number }>;
 }
 
 describe("A365 credit geometry from captured results", () => {
+    it.each(["area", "columns", "spend"] as const)("keeps %s in date order across months and preserves gaps", async style => {
+        const rows = activityRows.map(row => [row["[Week Start]"], row["[Active Users]"]]);
+        rows.splice(4, 1);
+        const series = observations(rows.reverse(), 1);
+        expect(series.at(-1)?.segment).toBeGreaterThan(0);
+        const chart = dashboardTrend(series, "People", String, false, style);
+        const values = chart.data.rows.map(row => Object.fromEntries(chart.data.columns.map((col, i) => [col.name, row[i]])));
+        const spec = { ...chart.spec, width: 500, height: 136, data: { values } } as TopLevelSpec;
+        const view = new View(parse(compile(spec).spec), { renderer: "none" });
+        await view.runAsync();
+        const points = marks(view, style === "area" ? "symbol" : "rect");
+        expect(points.length).toBeGreaterThan(1);
+        expect(points).toHaveLength(values.length);
+        if (style === "area") {
+            expect(marks(view, "area").length).toBe(values.length);
+            expect(new Set(marks(view, "line").map(point => point.mark)).size).toBeGreaterThan(1);
+        }
+        const positions = new Map(points.map(p => [p.datum && "Timestamp" in p.datum ? p.datum.Timestamp : undefined, p.bounds.x1]));
+        const peak = Math.max(...series.map(p => p.value));
+        const tallest = Math.max(...points.map(point => point.bounds.height()));
+        for (const [index, point] of points.entries()) {
+            expect(point.bounds.width()).toBeGreaterThan(0);
+            expect(point.bounds.height()).toBeGreaterThan(0);
+            if (index) expect(positions.get(series[index].time)).toBeGreaterThan(positions.get(series[index - 1].time)!);
+            if (style !== "area") expect(point.bounds.height() / tallest).toBeCloseTo(series[index].value / peak, 6);
+        }
+        view.finalize();
+    });
+
+    it("keeps each service's volume and spend paired when drawing a scatter plot", async () => {
+        const metadata = creditsServices().columnMetadata;
+        const table = { columns: Object.keys(serviceRows[0]).map(key => metadata[key]), rows: serviceRows.map(row => Object.values(row)) };
+        const chart = dashboardScatter(table, 1, 2, true);
+        const values = chart.data.rows.map(row => Object.fromEntries(chart.data.columns.map((col, i) => [col.name, row[i]])));
+        const spec = { ...chart.spec, width: 400, height: 160, data: { values } } as TopLevelSpec;
+        const view = new View(parse(compile(spec).spec), { renderer: "none" });
+        await view.runAsync();
+        const points = marks(view, "symbol");
+        expect(points).toHaveLength(serviceRows.length);
+        for (const point of points) {
+            expect(point.bounds.height()).toBeGreaterThan(0);
+            const datum = point.datum;
+            if (!datum || !("Label" in datum)) throw new Error("Expected a labelled service");
+            const row = serviceRows.find(r => r["[Service]"] === datum.Label);
+            expect(datum).toMatchObject({ Vertical: row?.["[Cost]"], Horizontal: row?.["[Credits]"] });
+        }
+        view.finalize();
+    });
+
+    it("keeps a single date and a flat run visible without drawing blank readings", async () => {
+        const rows = activityRows.map(row => [row["[Week Start]"], row["[Active Users]"], row["[Prepaid Cost]"]]);
+        expect(observations(rows.slice(0, 1), 2)).toEqual([]);
+        const flat = rows.filter(row => row[1] === rows[7][1]);
+        expect(flat.length).toBeGreaterThan(1);
+        for (const dates of [rows.slice(0, 1), flat]) {
+            const chart = dashboardTrend(observations(dates, 1), "People", String, false, "area");
+            const values = chart.data.rows.map(row => Object.fromEntries(chart.data.columns.map((col, i) => [col.name, row[i]])));
+            const spec = { ...chart.spec, width: 290, height: 136, data: { values } } as TopLevelSpec;
+            const view = new View(parse(compile(spec).spec), { renderer: "none" });
+            await view.runAsync();
+            const points = marks(view, "symbol");
+            expect(points).toHaveLength(dates.length);
+            for (const { bounds } of points) {
+                expect(bounds.x1).toBeGreaterThanOrEqual(0);
+                expect(bounds.x2).toBeLessThanOrEqual(290);
+                expect(bounds.height()).toBeGreaterThan(0);
+            }
+            view.finalize();
+        }
+    });
+
     it.each(["credits", "cost"] as CreditLens[])("plots real dates and proportional %s bars", async (lens) => {
         const source = creditsWeekly({ lens });
         const bars = await renderBars(source.vegaLiteSpec, weeklyRows, source.columnMetadata);

@@ -11,6 +11,7 @@ import { DataToContext } from "@/hooks/data-to.context";
 import { useFilterContext } from "@/hooks/filter.context";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { isPlainClick, routeHash } from "@/lib/route";
+import { DEFAULT_ORG_ATTRIBUTE } from "@/lib/org-attribute";
 import { useReportPacks } from "@/hooks/report-packs.context";
 import { useSourceFreshness } from "@/hooks/use-source-freshness";
 import { paletteClass, usePaletteTheme } from "@/hooks/use-palette-theme";
@@ -55,7 +56,7 @@ import { StageTabs } from "./stage-tabs";
 import { AskDock } from "./ask-dock";
 import { useVendorScope } from "@/hooks/vendor-scope.context";
 import { availableChapters, chapterFor, sectionStages, type VendorScope } from "@/lib/narrative";
-import { crossVendorOn } from "@/lib/optional-modules";
+import { crossVendorOn, exportDashboardOn } from "@/lib/optional-modules";
 import { SMALL } from "@/lib/type-scale";
 
 interface VersionResponse {
@@ -325,8 +326,21 @@ export function AppShell({ view, onNavigate, onOpenPack, children }: AppShellPro
 
     const reference = available.filter(isReference);
 
+    const overviewParams = new URLSearchParams();
+    if (filters.dateRange && filters.dateRange.relative !== true) {
+        overviewParams.set("from", filters.dateRange.from);
+        overviewParams.set("to", filters.dateRange.to);
+    }
+    if (filters.orgAttribute === DEFAULT_ORG_ATTRIBUTE && filters.organizations.length === 1) {
+        overviewParams.set("org", filters.organizations[0]);
+    }
     const sidebar = (inMenu: boolean) => (
         <>
+            {exportDashboardOn() && (
+                <a href={`#/dashboard/overview${overviewParams.size ? `?${overviewParams}` : ""}`} className="rounded-md px-200 py-100 text-primary hover:bg-secondary" aria-label="Back to Overview">
+                    {compact && !inMenu ? "←" : "← Overview"}
+                </a>
+            )}
             {!inMenu && (
                 <div className={cn("flex items-start", compact ? "justify-center" : "justify-between gap-200 px-200")}>
                     {!compact && (

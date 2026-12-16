@@ -353,16 +353,21 @@ def test_build_interactions_adds_one_code_session_per_active_github_day():
                                ('p2', 'Code', 'GitHub Copilot', 'Code Writing')]
     assert not any(r['Is_Agent_Activity'] or r['Is_Cowork'] for r in rows) and rows[0]['Organization'] == 'Org A'
 
-def test_full_template_builder_routes_a365_tables_and_is_current():
+@pytest.fixture(scope='module')
+def full_template():
     import importlib.util
-    import zipfile
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     spec = importlib.util.spec_from_file_location('build_full', root / 'scripts' / 'Build-A365-Full-Template.py')
     builder = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(builder)
     base = builder.BASE.read_bytes()
-    rebuilt = builder.build(base)
+    return builder, base, builder.build(base)
+
+
+def test_full_template_builder_routes_a365_tables_and_is_current(full_template):
+    import zipfile
+    builder, base, rebuilt = full_template
     model = builder.model_of(rebuilt)
     names = {e['name']: builder.text_of(e['expression']) for e in model['expressions']}
     assert builder.PARAMETER in names and 'A365Source' in names
@@ -372,10 +377,23 @@ def test_full_template_builder_routes_a365_tables_and_is_current():
     with zipfile.ZipFile(builder.io.BytesIO(base)) as old, zipfile.ZipFile(builder.io.BytesIO(rebuilt)) as new:
         page = f'{builder.PAGES}{builder.PAGE}/'
         assert new.namelist()[:len(old.namelist())] == old.namelist()
-        assert new.namelist()[len(old.namelist()):] and all(n.startswith(page) for n in new.namelist()[len(old.namelist()):])
+        additions = new.namelist()[len(old.namelist()):]
+        assert {n.split('/')[3] for n in additions} == {builder.PAGE, *builder.PRIMARY, *builder.DRILLS}
+        assert all(n.startswith(builder.PAGES) for n in additions)
         changed = {'DataModelSchema', f'{builder.PAGES}pages.json'}
+        for key, label in builder.DETAIL_LABELS.items():
+            path = f'{builder.PAGES}{key}/page.json'
+            assert json.loads(new.read(path)) == {**json.loads(old.read(path)), 'displayName': label}
+            changed.add(path)
+        dropdown = f'{builder.PAGES}adoption/visuals/0ec5247b8deb34f99294/visual.json'
+        expected = json.loads(old.read(dropdown))
+        expected['position']['height'] = 48
+        assert json.loads(new.read(dropdown)) == expected
+        changed.add(dropdown)
         assert all(old.read(n) == new.read(n) for n in old.namelist() if n not in changed)
         order = json.loads(new.read(f'{builder.PAGES}pages.json'))['pageOrder']
+        assert [k for k in order if k not in {builder.PAGE, *builder.PRIMARY, *builder.DRILLS}] == (
+            json.loads(old.read(f'{builder.PAGES}pages.json'))['pageOrder'])
         assert order[order.index('credits') + 1] == builder.PAGE
         fields = {p['queryRef'] for n in new.namelist() if n.startswith(page) and n.endswith('visual.json')
                   for s in json.loads(new.read(n))['visual'].get('query', {}).get('queryState', {}).values()
@@ -410,6 +428,98 @@ def test_full_template_builder_routes_a365_tables_and_is_current():
     tier = next(c for t in model['tables'] if t['name'] == 'GitHub Usage' for c in t['columns'] if c['name'] == 'Model Tier')
     assert 'm = "", "Not available",' in builder.text_of(tier['expression'])
     assert 'IF( Split, "pay-as-you-go credits ", "AI credits " )' in measures['GHCP Cost Headline']
+
+
+def test_full_dashboard_navigation_drill_fields_and_geometry(full_template):
+    from itertools import combinations
+    builder, _, rebuilt = full_template
+    report = builder.report_of(rebuilt)
+    order = json.loads(report[builder.PAGES + 'pages.json'])
+    pages = {p['name']: p for path, data in report.items() if path.endswith('/page.json') for p in [json.loads(data)]}
+    assert order['activePageName'] == order['pageOrder'][0]
+    assert [pages[k]['displayName'] for k in order['pageOrder'][:8]] == [
+        'Overview', 'Adoption', 'Cost & limits', 'Value', 'Model & tool fit', 'Readiness', 'Governance', 'Explore data']
+    assert len(order['pageOrder']) == len(pages) == len({p['displayName'] for p in pages.values()})
+    assert all('A365' not in p['displayName'] for p in pages.values())
+    drills = set()
+    for key in (*builder.PRIMARY, *builder.DRILLS):
+        visuals = [json.loads(data) for path, data in report.items()
+                   if path.startswith(f'{builder.PAGES}{key}/visuals/') and path.endswith('/visual.json')]
+        positions = [v['position'] for v in visuals]
+        assert len({p['tabOrder'] for p in positions}) == len(visuals)
+        for p in positions:
+            for edge, size in [('x', 'width'), ('y', 'height')]:
+                assert p[edge] >= 24 and 0 < p[size] <= pages[key][size] - 24 - p[edge] + 0.001
+        for a, b in combinations(positions, 2):
+            assert any(a[e] + a[s] <= b[e] + 0.001 or b[e] + b[s] <= a[e] + 0.001
+                       for e, s in [('x', 'width'), ('y', 'height')]), (key, a, b)
+        bodies = [v['visual'] for v in visuals]
+        projections = [p['field'] for v in bodies if v['visualType'] != 'slicer'
+                       for r in v.get('query', {}).get('queryState', {}).values() for p in r['projections']]
+        assert any('Measure' in p for p in projections)
+        links = []
+        for body in bodies:
+            chrome = body['visualContainerObjects']
+            assert chrome['general'][0]['properties']['altText']
+            if body['visualType'] == 'actionButton':
+                links.append({k: v['expr']['Literal']['Value'].strip("'")
+                              for k, v in chrome['visualLink'][0]['properties'].items()})
+        targets = {link['navigationSection'] for link in links if link['type'] == 'PageNavigation'}
+        assert set(builder.PRIMARY) <= targets <= set(pages)
+        if key in builder.DRILLS:
+            assert any(link['type'] == 'Back' for link in links)
+        for target in (link['drillthroughSection'] for link in links if link['type'] == 'Drillthrough'):
+            drills.add(target)
+            page = pages[target]
+            param = page['pageBinding']['parameters'][0]
+            bound = next(f for f in page['filterConfig']['filters'] if f['name'] == param['boundFilter'])
+            assert bound['howCreated'] == 'Drillthrough'
+            assert bound['field'] == param['fieldExpr'] and bound['field'] in projections
+    assert drills == set(builder.DRILLS)
+    bindings = [page['pageBinding']['name'] for page in pages.values() if 'pageBinding' in page]
+    assert len(set(bindings)) == len(bindings)
+
+
+def test_full_dashboard_only_binds_protected_aggregates_and_compatible_fields(full_template):
+    import re
+    builder, _, rebuilt = full_template
+    model = builder.model_of(rebuilt)
+    columns = {(t['name'], c['name']) for t in model['tables'] for c in t['columns']}
+    measures = {(t['name'], m['name']): m for t in model['tables'] for m in t.get('measures', [])}
+    allowed = {'Date', 'Organization', 'WeekStart', 'Agent Filter (Normalized)', 'Behavior_Enriched_Full',
+               'Service', 'Agent Type Label', 'Publisher', 'Created in'}
+    bound = set()
+    for path, data in builder.report_of(rebuilt).items():
+        if not path.startswith(builder.PAGES + 'dh') or not path.endswith('/visual.json'):
+            continue
+        query = json.loads(data)['visual'].get('query', {})
+        refs = [p for r in query.get('queryState', {}).values() for p in r['projections']]
+        for sort in query.get('sortDefinition', {}).get('sort', []):
+            assert sort['field'] in [p['field'] for p in refs]
+        for p in refs:
+            ((kind, ref),) = p['field'].items()
+            table, name = ref['Expression']['SourceRef']['Entity'], ref['Property']
+            assert p['queryRef'] == f'{table}.{name}' and p['nativeQueryRef'] == name
+            assert 'A365' not in p['displayName']
+            if kind == 'Column':
+                assert (table, name) in columns and name in allowed
+                continue
+            assert kind == 'Measure'
+            bound.add((table, name))
+    assert bound == {key for key, m in measures.items() if m.get('displayFolder') == builder.DASHBOARD_FOLDER}
+    for table, name in bound:
+        text = builder.text_of(measures[table, name]['expression'])
+        for entity, prop in re.findall(r"(?:'([^']+)')?\[([^\]]+)\]", text):
+            assert (entity, prop) in columns if entity else any(k[1] == prop for k in measures)
+        if table == 'Reporting Date':
+            continue
+        assert '[Minimum Group Size]' in text and '[Disclosure Group Visible - All]' in text
+        if table == builder.AUDIT_TABLE:
+            assert 'KEEPFILTERS(_weeks)' in text and "'Reporting Date'[Date]" in text
+            assert not re.search(r'Observed Sessions|License Status|ThreadId|AI_Model|Expert Equivalent', text)
+        else:
+            assert 'KEEPFILTERS(_visible)' in text
+            assert '[Session Cost (USD)]' not in text if table == builder.DAILY_TABLE else '[Credit Cost (USD)]' not in text
 
 
 def test_a365_weeks_start_on_sunday_and_m365_days_fill_weekdays_first():

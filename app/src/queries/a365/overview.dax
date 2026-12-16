@@ -1,0 +1,44 @@
+EVALUATE
+VAR threshold = MAX ( 5, [Min Group Size Value] )
+VAR copilot = [Copilot Active Users] >= threshold
+VAR agents = [Agent Users] >= threshold
+VAR cowork = [Cowork Active Users] >= threshold
+VAR github = [GitHub Copilot Users] >= threshold
+VAR credits = [Credit Users] >= threshold
+VAR enabled = [Copilot Enabled Users] >= threshold
+VAR rate = [Hourly Rate Value]
+VAR coworkLoads =
+    FILTER ( 'a365_load_status', 'a365_load_status'[TableName] = "a365_cowork_person_day" )
+RETURN ROW (
+    "Threshold", threshold,
+    "From", MIN ( 'Calendar'[Date] ),
+    "To", MAX ( 'Calendar'[Date] ),
+    "Loaded", [Last Loaded],
+    "Cowork status", MAXX ( TOPN ( 1, coworkLoads, 'a365_load_status'[LoadedAt], DESC ), 'a365_load_status'[Status] ),
+    "Copilot", IF ( copilot, [Copilot Active Users] ),
+    "Enabled", IF ( enabled, [Copilot Enabled Users] ),
+    "Actions", IF ( copilot, [Copilot Actions] ),
+    "Prompts", IF ( copilot, [Copilot Chat Prompts] ),
+    "Hours", IF ( copilot, [Copilot Assisted Hours] ),
+    "Rate", IF ( rate > 0, rate ),
+    "Agents", IF ( agents, [Agent Users] ),
+    "Tools", IF ( agents, [Agents Used] ),
+    "Sessions", IF ( agents, [Agent Sessions] ),
+    "Attributed", IF ( [Use Case Users] >= threshold, [Use Case Sessions] ),
+    "Cowork", IF ( cowork, [Cowork Active Users] ),
+    "Tasks", IF ( cowork, [Cowork Tasks Completed] ),
+    "Scheduled", IF ( cowork, [Cowork Scheduled Share] ),
+    "GitHub", IF ( github, [GitHub Copilot Users] ),
+    "Accepted", IF ( github, [Code Completions Accepted] ),
+    "Acceptance", IF ( github, [Code Acceptance Rate] ),
+    "Chat", IF ( github, [GitHub Chat Requests] ),
+    "Cost", IF ( credits, [Credits Cost (USD)] ),
+    "Credits", IF ( credits, [Credits Used] ),
+    "Consumers", IF ( credits, [Credit Users] ),
+    "Cost dates", IF ( credits, DISTINCTCOUNTNOBLANK ( 'a365_consumption_person_day'[MetricDate] ) ),
+    "Copilot through", IF ( copilot, MAX ( 'a365_m365_person_week'[MetricDate] ) ),
+    "Agents through", IF ( agents, MAX ( 'a365_agent_person_day'[MetricDate] ) ),
+    "Cowork through", IF ( cowork, MAX ( 'a365_cowork_person_day'[MetricDate] ) ),
+    "GitHub through", IF ( github, MAX ( 'a365_github_person_day'[MetricDate] ) ),
+    "Cost through", IF ( credits, MAX ( 'a365_consumption_person_day'[MetricDate] ) )
+)

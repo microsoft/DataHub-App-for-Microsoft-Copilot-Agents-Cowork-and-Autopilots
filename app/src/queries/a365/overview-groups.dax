@@ -1,0 +1,13 @@
+EVALUATE
+SELECTCOLUMNS (
+    FILTER (
+        SUMMARIZECOLUMNS (
+            'a365_person_map'[Organization],
+            "@people", DISTINCTCOUNTNOBLANK ( 'a365_person_map'[PersonId] )
+        ),
+        [@people] >= MAX ( 5, [Min Group Size Value] )
+            && NOT ISBLANK ( 'a365_person_map'[Organization] )
+    ),
+    "Group", 'a365_person_map'[Organization]
+)
+ORDER BY [Group]

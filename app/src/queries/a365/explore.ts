@@ -1,0 +1,70 @@
+// Copyright (c) Microsoft Corporation. Licensed under the MIT license.
+import type { TableSource } from "@/hooks/use-table-query";
+import { A365_CORE } from "@/lib/filter-profiles";
+import type { ColumnMetadataMap } from "@/lib/to-data-table";
+import { a365Connection, connection, FORMAT_HOURS, FORMAT_MONEY, FORMAT_PERCENT, FORMAT_RATE, FORMAT_WHOLE } from "../shared";
+import agents from "./explore-agents.dax?raw";
+import copilot from "./explore-copilot.dax?raw";
+import cost from "./explore-cost.dax?raw";
+import cowork from "./explore-cowork.dax?raw";
+import github from "./explore-github.dax?raw";
+import inventory from "./explore-inventory.dax?raw";
+import models from "./explore-models.dax?raw";
+import readiness from "./explore-readiness.dax?raw";
+import sessions from "./explore-sessions.dax?raw";
+import cases from "./explore-use-cases.dax?raw";
+import overview from "./overview.dax?raw";
+import groups from "./overview-groups.dax?raw";
+
+const formats: Record<string, string> = {
+    "Assisted hours": FORMAT_HOURS, "Cost USD": FORMAT_MONEY, "USD per session": "0.0000",
+    "Per person": FORMAT_RATE, Acceptance: FORMAT_PERCENT, Scheduled: FORMAT_PERCENT,
+    "Plugin use": FORMAT_PERCENT, "Skill use": FORMAT_PERCENT, "Output rate": FORMAT_PERCENT,
+};
+
+const dimensions = {
+    Organisation: "'a365_person_map'[Organization]", Function: "'a365_person_map'[FunctionType]",
+    Week: "'Calendar'[Week Start]", Agent: "'a365_agent_dim'[AgentName]",
+    Publisher: "'a365_agent_dim'[PublishingSource]", Model: "'a365_agent_billed_day'[Model]",
+    "Billing service": "'a365_agent_billed_day'[ServiceName]", "Use case": "'a365_usecase_dim'[UseCaseName]",
+    Domain: "'a365_usecase_dim'[Domain]", Category: "'a365_usecase_dim'[Category]",
+    Service: "'a365_consumption_person_day'[ServiceName]", Policy: "'a365_spending_policy_dim'[SpendingPolicyName]",
+    "Session service": "'a365_session_cost_day'[ServiceName]",
+};
+export type Dimension = keyof typeof dimensions;
+const common: Dimension[] = ["Organisation", "Function", "Week"];
+function view(title: string, query: string, columns: string[], specific: Dimension[] = []) {
+    return { title, query, columns, groups: [...specific, ...common] };
+}
+
+export const analyses = {
+    copilot: view("Microsoft 365 Copilot", copilot, ["Active people", "Actions", "Chat prompts", "Assisted hours"]),
+    agents: view("Agents", agents, ["People", "Sessions", "Per person"], ["Agent", "Publisher"]),
+    cowork: view("Cowork", cowork, ["Active people", "Completed tasks", "Scheduled", "Plugin use", "Skill use", "Output rate"]),
+    github: view("GitHub Copilot", github, ["People", "Chat requests", "Accepted", "Acceptance", "AI credits"]),
+    cost: view("Daily credits", cost, ["People", "Cost USD", "Credits", "With a limit", "Above limit"], ["Service", "Policy"]),
+    sessions: view("Session attribution", sessions, ["People", "Costed sessions", "Cost USD", "Included", "Billable", "Overage"], ["Session service"]),
+    models: view("Billed models", models, ["People", "Billed sessions", "Credits", "Cost USD", "USD per session"], ["Model", "Billing service"]),
+    cases: view("Agent use cases", cases, ["People", "Attributed sessions"], ["Use case", "Domain", "Category", "Agent"]),
+    readiness: view("Licence & Cowork signals", readiness, ["Active people", "Enabled people", "Also active in Cowork"]),
+};
+export type Analysis = keyof typeof analyses;
+
+export function exploreQuery(id: Analysis, group: Dimension): TableSource {
+    const analysis = analyses[id];
+    if (!analysis.groups.includes(group)) throw new Error(`Cannot group ${analysis.title} by ${group}.`);
+    const query = analysis.query.replaceAll(dimensions[analysis.groups[0]], dimensions[group]);
+    const columnMetadata: ColumnMetadataMap = { "[Group]": { name: "Group", displayName: group } };
+    for (const name of analysis.columns) columnMetadata[`[${name}]`] = { name, displayName: name, format: formats[name] ?? FORMAT_WHOLE };
+    return { query, connection: a365Connection, filters: A365_CORE, columnMetadata };
+}
+
+export const exportSummary = { query: overview, connection: a365Connection, filters: A365_CORE, lead: true };
+export const exportGroups = { query: groups, connection: a365Connection, columnMetadata: { "[Group]": { name: "Group" } } };
+export const exportInventory: TableSource = {
+    query: inventory, connection,
+    columnMetadata: Object.fromEntries(
+        ["Agent", "Authentication", "Sharing", "Quarantined", "Connectors", "MCP", "Knowledge", "Web search", "Model", "Published", "Snapshot"]
+            .map((name) => [`[${name}]`, { name, displayName: name }]),
+    ),
+};

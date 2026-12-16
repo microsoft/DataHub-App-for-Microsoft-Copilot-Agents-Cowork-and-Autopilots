@@ -8,9 +8,20 @@ DataHub App comes in two versions. Neither replaces the other:
 - **A365 exports + APIs** (preview, Fabric only): usage from the Agent 365 Business Analytics exports in
   Viva Insights, with people joined to org data.
 
-Both read the same optional APIs (org data, Microsoft 365 activity, Defender, consumption and the others)
-and use the same report and app design. You choose the version once, on a new install. The audit log
+Both can read optional APIs (org data, Microsoft 365 activity, Defender, consumption and the others).
+You choose the version once, on a new install. The audit log
 version can also add A365 Core alongside the audit log.
+
+The export version opens on **Overview**. Select a product or **Explore data**, then choose a metric and
+breakdown. Select a bar to inspect its figures. Switch to **Table** to search, sort or export aggregates.
+**Detailed reports** opens the related original view. Power BI keeps the original detail pages too.
+Use **Data health** to check reporting dates before comparing products. The app hides groups below five
+people or the configured minimum, whichever is higher, in the new views. Power BI applies its own disclosure
+rules and excludes hidden service-days from dashboard cost. Totals can therefore differ.
+
+**Value** uses exported Copilot assisted hours. The hourly-rate scenario stays local. Agent use-case
+frequency and completed Cowork tasks alone cannot reproduce per-use-case assisted value. **Governance**
+keeps optional Resource Graph snapshots separate from activity; names are not identity matches.
 
 | In this folder | What it is |
 |---|---|
@@ -42,8 +53,8 @@ only manual step is one Dataflow sign-in.
    log version instead, keep **Audit log + APIs** and choose **A365 Core** on **Data sources**.
 2. Enter the partition ID and the query IDs.
 3. Say whether identifiable export is on.
-4. Set the **minimum group size**. People-level measures are blank for groups smaller than this; 0
-   turns it off. The Viva connector doesn't apply it, so the model does.
+4. Set the **minimum group size**. The Viva connector doesn't apply it. Setting 0 disables the
+   configurable model threshold, but the new app dashboard still requires at least five people.
 5. Set the **hourly rate** for time-saved value, or 0 to leave value out.
 
 The installer creates:
@@ -62,9 +73,8 @@ The installer creates:
   the end of each run, then the Core and Full models refresh in turn.
 - `DataHub App A365 Full Report` is the only main report. The ValueLens and DataHub PowerBI reports read
   the audit log, so they aren't deployed.
-- The app reads the main model and the A365 Core model, and labels its usage as Viva Insights data.
-  Overview, Adoption and Cowork fit count AI tasks instead of expert-equivalent hours; hours stay on
-  **Value**. The audit log version's app is unchanged.
+- The app reads the Core model for the dashboard. Open **Detailed reports** for the original views
+  and the main model's scenarios. The audit log version's home is unchanged.
 - Microsoft 365 activity, Defender, feedback, consumption and the other optional loads run as in the
   audit log version.
 
@@ -106,8 +116,9 @@ Only the M365 Copilot and Agent 365 activity tables can fail a refresh. Any othe
 lacks or can't serve (it varies by tenant) lands empty, and the notebook keeps that table's previous
 data. Single-table Cowork exports (UPN, EntraId) load without a table name and key people by EntraId.
 
-De-identified exports have no UPN. Their people keep the export's own organisation attributes, but
-they don't join to org data.
+De-identified exports keep their own organisation attributes but don't join to org data by UPN.
+Person-level agent metrics exclude rows without a person key. Don't add product counts or infer
+Cowork non-use when the exports use different identifiers.
 
 The model also reads optional-module tables (Azure AI, Copilot Studio, Defender, Resource Graph,
 agent evaluator and feedback) from the A365 Lakehouse. They stay empty unless those modules write
@@ -116,11 +127,15 @@ there, or you add OneLake shortcuts to them in the A365 Lakehouse. Their measure
 
 ## Value method
 
-The DataHub App values the exports with Microsoft's own methods:
+**Value** uses the export's Copilot assisted hours, not measured time saved. For agents and Cowork,
+the Business Analytics calculation needs each use case's frequency, completion rate, AI contribution,
+human minutes and hourly rate. The standard exports don't supply all those inputs.
+
+**Detailed reports** uses these scenario assumptions, not exact Business Analytics values:
 
 - **Copilot:** 6 minutes per Copilot Chat prompt and named feature action, plus meeting hours recapped.
-  This reproduces the export's `Copilot_assisted_hours`.
-- **Agents:** Agent 365's method on the export's use cases: sessions x time per use case x AI contribution
+  Compare the estimate with the export's `Copilot_assisted_hours`.
+- **Agents:** attributed sessions x time per use case x AI contribution
   x completion rate. Defaults: 195 minutes, 46% and 85% (the white paper's figures). Sessions with no use
   case, or filed under Other, carry no value. Every attributed session counts; other sessions are capped
   at 50 per person, agent and day.
@@ -131,8 +146,9 @@ app model's `Assumptions` table. All figures are estimates, not realised savings
 
 ## Report
 
-The installer publishes one A365 report: DataHub PowerBI, with the same pages and design, on A365
-data. Use the template below only to open it in Power BI Desktop. The A365 Core model has no report of
+The installer publishes one Full report. Start with **Overview**, select a product and use
+**Break down product**. **Data health** explains coverage. The original 17 pages follow the 11
+dashboard pages. Use the template below to open it in Power BI Desktop. The Core model has no report of
 its own; the app reads it.
 
 ### A365 full template
@@ -170,15 +186,17 @@ Known gaps:
 - The agent registry comes from `a365_agent_dim`. It has no owner, sharing or blocked data, so those
   lifecycle states don't appear.
 - A person counts as licensed when an M365 export row flags `Copilot_Enabled_User`, or the people
-  metadata says so. People seen only in agent or Cowork exports count as unlicensed.
+  metadata says so. Legacy scenarios treat people seen only in agent or Cowork exports as unlicensed.
+  **Readiness** does not treat that assumption as evidence of licence status.
 - Export date ranges can differ by export (for example, M365 one month and agents the next). Weekly
   measures count only Sunday-to-Saturday weeks that every feed covers in full. Weekly credits fall back to
   the latest week when no week is complete.
 
 ## App
 
-The app places export overview and trends in **Overview**, product adoption in **Adoption**,
-agent use cases and value in **Value**, and load status in **Governance**.
+Select a product on **Overview** or choose **Explore data**. Set the dataset and breakdown,
+then select a row to see details. Check **Data health** for missing loads and **Governance** for
+agent activity and optional configuration. Use **Detailed reports** for the views below.
 The source-specific deep links still work. Date, Organization and FunctionType filters use the
 Core model; unsupported org attributes are explicitly left unapplied. Adoption stages keep the
 source's last full month. Defender shadow AI and Microsoft 365 work patterns remain optional context.

@@ -1,0 +1,28 @@
+EVALUATE
+VAR threshold = MAX ( 5, [Min Group Size Value] )
+RETURN
+FILTER (
+    SELECTCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_person_map'[Organization],
+            "@enabled", [Copilot Enabled Users],
+            "@active", [Copilot Active Users],
+            "@both",
+                VAR activePeople = CALCULATETABLE (
+                    VALUES ( 'a365_m365_person_week'[PersonId] ),
+                    'a365_m365_person_week'[Total_Copilot_active_days] > 0,
+                    NOT ISBLANK ( 'a365_m365_person_week'[PersonId] )
+                )
+                VAR coworkPeople = CALCULATETABLE (
+                    VALUES ( 'a365_cowork_person_day'[PersonId] ),
+                    'a365_cowork_person_day'[Is_active_in_Microsoft_365_Copilot_Cowork] > 0
+                )
+                RETURN COUNTROWS ( INTERSECT ( activePeople, coworkPeople ) )
+        ),
+        "Group", 'a365_person_map'[Organization],
+        "Active people", [@active],
+        "Enabled people", IF ( [@enabled] >= threshold, [@enabled] ),
+        "Also active in Cowork", IF ( [@both] >= threshold, [@both] )
+    ),
+    [Active people] >= threshold
+)

@@ -1,0 +1,16 @@
+// Configuration is a current snapshot, not a dimension of usage.
+EVALUATE
+SELECTCOLUMNS (
+    FILTER ( 'Agent Configuration', NOT ISBLANK ( 'Agent Configuration'[AgentName] ) ),
+    "Agent", 'Agent Configuration'[AgentName],
+    "Authentication", 'Agent Configuration'[Authentication],
+    "Sharing", 'Agent Configuration'[Sharing Scope],
+    "Quarantined", 'Agent Configuration'[IsQuarantined],
+    "Connectors", 'Agent Configuration'[ConnectorCount],
+    "MCP", 'Agent Configuration'[McpConnectorCount],
+    "Knowledge", 'Agent Configuration'[KnowledgeConnectorCount],
+    "Web search", 'Agent Configuration'[WebSearchEnabled],
+    "Model", 'Agent Configuration'[Model],
+    "Published", 'Agent Configuration'[LastPublishedAt],
+    "Snapshot", 'Agent Configuration'[SnapshotDate]
+)

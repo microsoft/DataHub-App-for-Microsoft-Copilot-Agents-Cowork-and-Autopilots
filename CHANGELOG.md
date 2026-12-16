@@ -30,14 +30,19 @@ Core model. Both versions read the same optional APIs. The version
 is fixed once installed, so an update never switches it. M365 Usage Analytics reads the audit log, so it
 isn't available in the A365 exports version.
 
-**App.** The audit log version's app is unchanged. On the A365 exports version, Overview, Adoption and
-Cowork fit count AI tasks instead of expert-equivalent hours (hours stay on Value), and Cost &
-consumption reads A365 credits. With A365 Core on the audit log version, its credits move from the A365
+**Export dashboard (preview).** DataHub App opens on **Overview** with weekly trends, product
+comparisons and recorded credit cost. Explore rankings, scatter plots and task heatmaps, or switch
+to **Table** to search, sort and download aggregates. **Value** uses exported Copilot assisted hours.
+**Model & tool fit** and **Readiness**
+show evidence, not recommendations. **Detailed reports** keeps the existing views. The Full Power BI
+report adds 11 pages, including drill-throughs and **Data health**, ahead of its original detail pages.
+
+**App.** The audit log version's home is unchanged. With A365 Core on the audit log version, its credits move from the A365
 Core page to an **A365 credits** stage on Cost & consumption; Consumption Central keeps its views. Business
 outcomes is a new optional setup on both versions, off by default.
 
 **A365 Core (preview): one A365 report.** With A365 Core on, the installer now publishes one A365 report,
-`DataHub App A365 Full Report`: the DataHub PowerBI report, same pages and design, on A365 data. The
+`DataHub App A365 Full Report`: the DataHub PowerBI report with an export dashboard. The
 separately designed `DataHub App A365 Core Report` and its template are gone; the app still reads the
 A365 Core model. Update leaves an existing Core report in place but no longer updates it; delete it if
 you don't need it.
