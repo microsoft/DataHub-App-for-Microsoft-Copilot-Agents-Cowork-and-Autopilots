@@ -1,0 +1,19 @@
+{
+  "semanticModels": {
+    "dh": { "workspaceId": "<DataHub App (Lite) workspace ID>", "itemId": "<DataHub App (Lite) semantic model ID>" }
+  },
+  "modules": {
+    "m365Activity": false,
+    "agent365": true,
+    "productFeedback": false,
+    "consumption": false,
+    "agentEvaluator": false,
+    "core": false,
+    "lite": true
+  },
+  "diagnostics": {
+    "launchCredits": 0.1,
+    "creditPerCall": 0.1,
+    "throttleLimit": 100
+  }
+}

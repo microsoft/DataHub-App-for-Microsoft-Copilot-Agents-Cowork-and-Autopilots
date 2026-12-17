@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { identityCheck } from "./identity-check";
 
 describe("identityCheck", () => {
-    it("asks the DataHub model who the viewer is", () => {
+    it("asks the DataHub App model who the viewer is", () => {
         const { connection, query } = identityCheck();
 
         expect(connection).toBe("vl");
@@ -18,5 +18,12 @@ describe("identityCheck", () => {
         expect(query).toContain('"UPN", USERPRINCIPALNAME()');
         expect(query).toContain('"User", USERNAME()');
         expect(query).toContain('"ObjectId", USEROBJECTID()');
+    });
+
+    it("asks the Lite model when only it is set up", () => {
+        const model = { workspaceId: "11111111-1111-4111-8111-111111111111", itemId: "22222222-2222-4222-8222-222222222222" };
+
+        expect(identityCheck({ dh: model }).connection).toBe("dh");
+        expect(identityCheck({ vl: model, dh: model }).connection).toBe("vl");
     });
 });

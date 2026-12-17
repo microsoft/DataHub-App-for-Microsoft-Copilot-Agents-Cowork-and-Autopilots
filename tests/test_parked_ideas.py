@@ -1,7 +1,11 @@
-"""The Copilot Managed App stays parked in ideas/.
+"""Parked ideas stay in ideas/, and the Copilot Managed App stays behind its release gates.
 
 Nothing in ideas/ is built, run, shipped or supported, so none of it may reach the app's build, CI,
-the installer, the Azure images or the setup docs again. CodeQL must still scan all of it.
+the installer or the Azure images. CodeQL must still scan all of it.
+
+The Copilot Managed App moved back from ideas/ into app/ as the Dataverse Lite host. Only the
+managed build may carry its code, the installer has no route for it, and its docs keep the release
+gates: nothing ships to users until they hold.
 """
 from __future__ import annotations
 
@@ -15,39 +19,26 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app"
 IDEAS = ROOT / "ideas"
-PARKED = IDEAS / "managed-app"
+MANAGED_DOC = ROOT / "docs" / "MANAGED-APP.md"
 
-MANAGED_SOURCE = re.compile(
-    r"""managed-apps|lib/managed|ManagedAuth|ManagedDiagnostics|ManagedRuntime|MODE\s*[!=]==\s*["']managed["']"""
-)
 NAMES_IDEAS = re.compile(r"\bideas/")
-MANAGED_CI = re.compile(r"build:managed|dev:managed|check-managed-markers")
 # The \b matters: "Teams app" contains "ms app".
 MANAGED_INSTALLER = re.compile(r"managed-apps?\b|deploy:managed|remove:managed|\bms app\b|ideas/")
 # Agent Monitor is its own app, which the installer can deploy. Only its folder may name the Managed
-# Apps CLI and docs; it still may not reach the parked DataHub App route.
+# Apps CLI and docs; it still may not reach the DataHub App's managed route.
 AGENT_MONITOR_APP = Path("installer") / "src" / "steps" / "agent-monitor-app"
 AGENT_MONITOR_ALLOWED = re.compile(r"@microsoft/managed-apps-cli|'managed-apps-cli'|learn\.microsoft\.com/microsoft-365/managed-apps/")
-DOC_FORBIDDEN = re.compile(r"MANAGED-APP\.md|build:managed|managed-apps|\bms app\b")
-COPILOT_MANAGED = re.compile(r"Copilot\s+Managed", re.I)
-ANCHOR_TAG = re.compile(r'<a\s+(?:id|name)="[^"]*"\s*>\s*</a>')
 GUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)
 EMAIL = re.compile(r"[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 FAKE_EMAIL_DOMAINS = {"contoso.com", "example.com"}
+RELEASE_GATES = ("valuable alternative", "deliberate, scoped approval", "run a query", "executedatasetquery",
+                 "runs as the viewer", "row-level security", "copilot credits", "spending policy",
+                 "test environment, permissions and costs", "no workarounds")
 
 # Generated folders that installer/.gitignore keeps out of the repo.
 INSTALLER_SKIP = {"node_modules", "valuelens-preview", "dist-exe"}
 NOT_IN_IDEAS = {"package.json", "package-lock.json", "node_modules", "dist", "generated", ".ms",
                 "ms.config.json", "managed-app.config.json"}
-
-FRONT_DOOR = sorted(
-    {ROOT / p for p in ("README.md", "CONTRIBUTING.md", "CHANGELOG.md", "1-fabric/README.md", "2-azure/README.md",
-                        "app/README.md", "fabric/README.md", "azure/README.md", "installer/README.md",
-                        "fabric/MANUAL-SETUP.md")}
-    | {p for p in (ROOT / "docs").glob("*.md") if p.name != "MANAGED-APP.md"}
-    | set((ROOT / "docs" / "wiki").glob("*.md"))
-    | {p for p in (ROOT / ".github" / "ISSUE_TEMPLATE").iterdir() if p.is_file()}
-)
 
 
 def rel(path: Path) -> str:
@@ -82,24 +73,11 @@ def matching_lines(paths: list[Path], pattern: re.Pattern) -> list[str]:
     return hits
 
 
-def test_app_package_has_no_managed_scripts_or_dependencies():
-    pkg = json.loads((APP / "package.json").read_text(encoding="utf-8"))
-    found = [f"script {name}: {cmd}" for name, cmd in pkg.get("scripts", {}).items()
-             if "managed" in name.lower() or "managed" in cmd.lower()]
-    for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
-        found += [f"{section}: {dep}" for dep in pkg.get(section, {}) if dep.startswith("@microsoft/managed-apps")]
-    assert not found, "\n".join(found)
-
-
-def test_app_lock_has_no_managed_packages():
-    lock = json.loads((APP / "package-lock.json").read_text(encoding="utf-8"))
-    found = [key for key in lock.get("packages", {}) if "node_modules/@microsoft/managed-apps" in key]
-    assert not found, "\n".join(found)
-
-
-def test_app_source_and_configs_have_no_managed_code():
-    hits = matching_lines(files_under(APP / "src") + [APP / "vite.config.ts", APP / "eslint.config.js"], MANAGED_SOURCE)
-    assert not hits, "\n".join(hits)
+def managed_files() -> list[Path]:
+    src = APP / "src"
+    return sorted({*files_under(src / "lib" / "managed"), *src.glob("components/managed-*"),
+                   *src.glob("services/managed-*"), APP / "managed-app.config.example.json",
+                   APP / "scripts" / "check-managed-markers.mjs", MANAGED_DOC})
 
 
 def test_app_build_inputs_do_not_reach_into_ideas():
@@ -110,11 +88,14 @@ def test_app_build_inputs_do_not_reach_into_ideas():
     assert not hits, "\n".join(hits)
 
 
-def test_ci_does_not_build_or_check_the_parked_app():
-    workflows = sorted((ROOT / ".github" / "workflows").glob("*.y*ml"))
-    assert workflows
-    hits = matching_lines(workflows, MANAGED_CI)
-    assert not hits, "\n".join(hits)
+def test_ci_keeps_managed_code_out_of_the_fabric_build():
+    # The Fabric build must carry none of the managed markers, and the managed build all of them.
+    steps = [" ".join(line.split()) for line in (ROOT / ".github" / "workflows" / "tests.yml")
+             .read_text(encoding="utf-8").splitlines()]
+    order = [next((i for i, line in enumerate(steps) if needle in line), -1) for needle in (
+        "npm run build:fabric", "check-managed-markers.mjs dist absent",
+        "npm run build:managed", "check-managed-markers.mjs dist present")]
+    assert -1 not in order and order == sorted(order), order
 
 
 def test_codeql_still_scans_ideas():
@@ -147,39 +128,22 @@ def test_azure_images_do_not_copy_ideas():
     assert not problems, "\n".join(problems)
 
 
-@pytest.mark.parametrize("path", FRONT_DOOR, ids=rel)
-def test_front_door_docs_mention_it_only_as_parked(path):
-    text = ANCHOR_TAG.sub("", path.read_text(encoding="utf-8"))
-    found = []
-    for paragraph in re.split(r"\n\s*\n", text):
-        flat = " ".join(paragraph.split())
-        if COPILOT_MANAGED.search(flat) and "parked" not in flat.lower():
-            found.append(f"not marked parked: {flat[:160]}")
-    found += matching_lines([path], DOC_FORBIDDEN)
-    assert not found, "\n".join(found)
+def test_managed_app_docs_keep_the_release_gates():
+    text = MANAGED_DOC.read_text(encoding="utf-8")
+    section = re.search(r"^## Release gates\n(.*?)(?=^## )", text, re.M | re.S)
+    assert section, "docs/MANAGED-APP.md has no Release gates section"
+    flat = " ".join(section.group(1).replace("*", "").replace("`", "").split()).lower()
+    assert "nothing ships to users until" in flat
+    missing = [gate for gate in RELEASE_GATES if gate not in flat]
+    assert not missing, f"release gates missing: {missing}"
+    assert "not released" in " ".join(text.split()[:30]).lower()
 
 
-def test_old_managed_app_page_is_a_short_parked_stub():
-    text = (ROOT / "docs" / "MANAGED-APP.md").read_text(encoding="utf-8")
-    assert len(text.splitlines()) <= 40
-    assert "parked" in text.lower()
-    assert "](../ideas/managed-app/" in text
-
-
-@pytest.mark.parametrize("path", [IDEAS / "README.md", PARKED / "README.md"], ids=rel)
-def test_ideas_readmes_say_parked_and_still_scanned(path):
+def test_ideas_readme_says_parked_and_still_scanned():
+    path = IDEAS / "README.md"
     text = " ".join(path.read_text(encoding="utf-8").split()).lower()
     for phrase in ("parked", "not supported", "source downloads", "scanned", "checked"):
         assert phrase in text, f"{rel(path)} doesn't say {phrase!r}"
-
-
-def test_setup_notes_start_with_the_historical_banner():
-    blocks = re.split(r"\n\s*\n", (PARKED / "SETUP.md").read_text(encoding="utf-8").strip())
-    assert blocks[0].startswith("# ")
-    assert blocks[1].startswith(">")
-    banner = " ".join(line.lstrip("> ").strip() for line in blocks[1].splitlines())
-    assert "Historical reference, not working steps" in banner
-    assert "Not validated against current services" in banner
 
 
 def test_ideas_holds_no_installable_or_generated_files():
@@ -189,9 +153,11 @@ def test_ideas_holds_no_installable_or_generated_files():
     assert not found, "\n".join(found)
 
 
-def test_ideas_has_only_placeholder_ids_and_emails():
+def test_ideas_and_managed_app_have_only_placeholder_ids_and_emails():
+    files = files_under(IDEAS) + managed_files()
+    assert MANAGED_DOC in files and len(files) > 20
     found = []
-    for path in files_under(IDEAS):
+    for path in files:
         text = read_text(path)
         if text is None:
             continue
@@ -912,8 +878,8 @@ CODEQL_CASES = [
                  id="config-paths-ignore-ideas"),
     pytest.param(lambda t: _init(t, "config: |", "  paths-ignore: ['ideas/**']"), {}, "paths-ignore",
                  id="config-paths-ignore-ideas-glob"),
-    pytest.param(lambda t: _init(t, "config: |", "  paths-ignore: ['**/*.ts']"), {}, "paths-ignore",
-                 id="config-paths-ignore-all-ts"),
+    pytest.param(lambda t: _init(t, "config: |", "  paths-ignore: ['**/*.md']"), {}, "paths-ignore",
+                 id="config-paths-ignore-all-md"),
     pytest.param(lambda t: _init(t, "config: |", "  paths-ignore: [IDEAS]"), {}, "paths-ignore",
                  id="config-paths-ignore-upper-case"),
     pytest.param(lambda t: _init(t, "config: |", "  paths-ignore: ['app/../ideas']"), {}, "isn't understood",
@@ -923,7 +889,7 @@ CODEQL_CASES = [
     pytest.param(lambda t: _init(t, "config-file: owner/repo/codeql.yml@main"), {}, "remote", id="config-file-remote"),
     pytest.param(lambda t: _init(t, "config-file: ./missing.yml"), {}, "doesn't exist", id="config-file-missing"),
     pytest.param(lambda t: _init(t, f"config-file: ./{CODEQL_CONFIG}"),
-                 {CODEQL_CONFIG: "paths-ignore:\n  - ideas/managed-app\n"}, "paths-ignore",
+                 {CODEQL_CONFIG: "paths-ignore:\n  - ideas/README.md\n"}, "paths-ignore",
                  id="config-file-ignores-ideas"),
     pytest.param(lambda t: _init(t, "config: |", "  paths: [app]", f"config-file: ./{LEGACY_CONFIG}"),
                  {LEGACY_CONFIG: "paths: [app, ideas]\n"}, "paths leaves out",
