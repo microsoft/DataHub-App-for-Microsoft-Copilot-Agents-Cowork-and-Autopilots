@@ -15,8 +15,6 @@ import { connection } from "../shared";
 import {
     A365_COWORK_TASK,
     A365_EXPERT_EQUIVALENT_HOURS,
-    A365_FACTOR_ANCHOR,
-    A365_FACTORS,
     HOURS_MEASURES,
 } from "./hours-measures";
 import taskTimesQuery from "./task-times.dax?raw";
@@ -70,18 +68,9 @@ function quoteTable(table: string): string {
     return `'${table.replace(/'/g, "''")}'`;
 }
 
-/** The root measure as the connected model defines it: the A365 app model scales agents and Cowork. */
-function rootExpression(): string {
-    if (!vivaUsageOn()) return ROOT.expression;
-    if (!ROOT.expression.includes(A365_FACTOR_ANCHOR)) {
-        throw new Error(`The template's ${ROOT.name} no longer scales categories as expected; refresh hours-measures.ts.`);
-    }
-    return ROOT.expression.replace(A365_FACTOR_ANCHOR, `${A365_FACTOR_ANCHOR}${A365_FACTORS}`);
-}
-
 /** The root measure with its minutes lookup rewritten from the model's own: `model` is that lookup's DAX. */
 function rootWithMinutes(minutes: (model: string) => string): string {
-    const root = rootExpression();
+    const root = ROOT.expression;
     const match = MINUTES_LOOKUP.exec(root);
     if (!match) throw new Error(`The template's ${ROOT.name} no longer reads minutes as expected; refresh hours-measures.ts.`);
     return root.replace(MINUTES_LOOKUP, (_all, head: string) => `${head}${minutes(match[2])}`);

@@ -1177,6 +1177,251 @@
         ]
       },
       {
+        "name": "a365_usecase_value",
+        "lineageTag": "1533ad00-16a4-5e8d-8bd0-e3c42a702109",
+        "columns": [
+          {
+            "name": "UseCaseId",
+            "dataType": "string",
+            "sourceColumn": "UseCaseId",
+            "lineageTag": "a19f4c89-3729-56b6-97f2-0d7d57807064",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "UseCaseName",
+            "dataType": "string",
+            "sourceColumn": "UseCaseName",
+            "lineageTag": "56eef63f-5483-5319-99f8-f3b0b4264d22",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Domain",
+            "dataType": "string",
+            "sourceColumn": "Domain",
+            "lineageTag": "5c996962-803c-522a-b26f-1bfb2992bee7",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Category",
+            "dataType": "string",
+            "sourceColumn": "Category",
+            "lineageTag": "e41cf479-4a2b-5d26-9104-f98b795f323d",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Subcategory",
+            "dataType": "string",
+            "sourceColumn": "Subcategory",
+            "lineageTag": "d9712faf-ee35-5125-b5af-fe68c9e21d87",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "HumanMinutes",
+            "dataType": "double",
+            "sourceColumn": "HumanMinutes",
+            "lineageTag": "de6cb01e-d5a2-578c-81f0-1b53ec98aeeb",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "AIMaxAgents",
+            "dataType": "double",
+            "sourceColumn": "AIMaxAgents",
+            "lineageTag": "d249aba4-cd49-5eed-b320-5e9e547208e3",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "AIMaxCowork",
+            "dataType": "double",
+            "sourceColumn": "AIMaxCowork",
+            "lineageTag": "caa90968-1c2f-57ed-947c-964435c6f735",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "HourlyWage",
+            "dataType": "double",
+            "sourceColumn": "HourlyWage",
+            "lineageTag": "1424d5b4-749f-5d30-9d97-122bb53d0e7c",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "AgentSessions",
+            "dataType": "double",
+            "sourceColumn": "AgentSessions",
+            "lineageTag": "7b2de8da-1f89-5505-92de-8d7fa736772f",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "AgentCompletions",
+            "dataType": "double",
+            "sourceColumn": "AgentCompletions",
+            "lineageTag": "26b49070-efaf-54d8-a343-0ee0c3dc2309",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "CompletionRate",
+            "dataType": "double",
+            "sourceColumn": "CompletionRate",
+            "lineageTag": "73cc1465-03a3-5188-952c-5f3ef91823ba",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "CompletionSource",
+            "dataType": "string",
+            "sourceColumn": "CompletionSource",
+            "lineageTag": "8ffeb4c7-5156-52a3-b980-3f746e0507fc",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "AgentHoursPerSession",
+            "dataType": "double",
+            "sourceColumn": "AgentHoursPerSession",
+            "lineageTag": "33bbf61a-1b3e-5264-918e-bf590d50ffa0",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "AgentValuePerSession",
+            "dataType": "double",
+            "sourceColumn": "AgentValuePerSession",
+            "lineageTag": "0c83b928-93ba-548f-a176-8bbfdf58f75a",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "CoworkTasks",
+            "dataType": "double",
+            "sourceColumn": "CoworkTasks",
+            "lineageTag": "f9e12af6-913b-5919-8ba2-285fd1cbb117",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "CoworkHoursPerTask",
+            "dataType": "double",
+            "sourceColumn": "CoworkHoursPerTask",
+            "lineageTag": "d3fc82fd-68f2-5538-b527-ceeca432d4f4",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "CoworkValuePerTask",
+            "dataType": "double",
+            "sourceColumn": "CoworkValuePerTask",
+            "lineageTag": "8b319523-8aa2-580b-bc2c-3c6321e2281d",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_usecase_value",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_usecase_value\"]}[Data] otherwise #table(type table [#\"UseCaseId\" = text, #\"UseCaseName\" = text, #\"Domain\" = text, #\"Category\" = text, #\"Subcategory\" = text, #\"HumanMinutes\" = number, #\"AIMaxAgents\" = number, #\"AIMaxCowork\" = number, #\"HourlyWage\" = number, #\"AgentSessions\" = number, #\"AgentCompletions\" = number, #\"CompletionRate\" = number, #\"CompletionSource\" = text, #\"AgentHoursPerSession\" = number, #\"AgentValuePerSession\" = number, #\"CoworkTasks\" = number, #\"CoworkHoursPerTask\" = number, #\"CoworkValuePerTask\" = number], {}),\n    Selected = Table.SelectColumns(Data, {\"UseCaseId\", \"UseCaseName\", \"Domain\", \"Category\", \"Subcategory\", \"HumanMinutes\", \"AIMaxAgents\", \"AIMaxCowork\", \"HourlyWage\", \"AgentSessions\", \"AgentCompletions\", \"CompletionRate\", \"CompletionSource\", \"AgentHoursPerSession\", \"AgentValuePerSession\", \"CoworkTasks\", \"CoworkHoursPerTask\", \"CoworkValuePerTask\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"UseCaseId\", type text}, {\"UseCaseName\", type text}, {\"Domain\", type text}, {\"Category\", type text}, {\"Subcategory\", type text}, {\"HumanMinutes\", type number}, {\"AIMaxAgents\", type number}, {\"AIMaxCowork\", type number}, {\"HourlyWage\", type number}, {\"AgentSessions\", type number}, {\"AgentCompletions\", type number}, {\"CompletionRate\", type number}, {\"CompletionSource\", type text}, {\"AgentHoursPerSession\", type number}, {\"AgentValuePerSession\", type number}, {\"CoworkTasks\", type number}, {\"CoworkHoursPerTask\", type number}, {\"CoworkValuePerTask\", type number}}),\n    Keyed = Table.SelectRows(Typed, each [UseCaseId] <> null and [UseCaseId] <> \"\"),\n    Unique = Table.Distinct(Keyed, {\"UseCaseId\"})\nin\n    Unique"
+            }
+          }
+        ]
+      },
+      {
+        "name": "a365_copilot_feature_person_week",
+        "lineageTag": "b7e856ac-8936-5400-9684-e5c93dc72441",
+        "columns": [
+          {
+            "name": "PersonId",
+            "dataType": "string",
+            "sourceColumn": "PersonId",
+            "lineageTag": "b9097cea-b018-5ed8-86cb-c306d378f283",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "PeopleHistoricalId",
+            "dataType": "string",
+            "sourceColumn": "PeopleHistoricalId",
+            "lineageTag": "fdd50c34-32ed-5073-b408-8cc9335622e5",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "MetricDate",
+            "dataType": "dateTime",
+            "sourceColumn": "MetricDate",
+            "lineageTag": "fd74dbcf-0a58-5f95-bef9-191f1c1bc0c8",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "Feature",
+            "dataType": "string",
+            "sourceColumn": "Feature",
+            "lineageTag": "ee819271-f0b6-54eb-9209-428fb6881618",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "App",
+            "dataType": "string",
+            "sourceColumn": "App",
+            "lineageTag": "69e436d6-1856-5364-95cb-c7a249f8cf61",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Band",
+            "dataType": "string",
+            "sourceColumn": "Band",
+            "lineageTag": "c3bf577a-75e4-5ad1-8f85-e875f3025ac4",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Licensed",
+            "dataType": "boolean",
+            "sourceColumn": "Licensed",
+            "lineageTag": "2b229492-56a3-5206-b8c5-926eed2b9263",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Actions",
+            "dataType": "double",
+            "sourceColumn": "Actions",
+            "lineageTag": "88486c2d-d3d3-51b0-8b86-3c586c6540eb",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "MeetingHours",
+            "dataType": "double",
+            "sourceColumn": "MeetingHours",
+            "lineageTag": "054d2af7-88f7-559c-8ede-a6a3a654d440",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "MinutesLow",
+            "dataType": "double",
+            "sourceColumn": "MinutesLow",
+            "lineageTag": "25e2271a-34f6-50e8-a95e-1cd642153eef",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "MinutesTypical",
+            "dataType": "double",
+            "sourceColumn": "MinutesTypical",
+            "lineageTag": "ce0e2737-a4f5-5b74-865d-99a16ea3f67f",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "MinutesHigh",
+            "dataType": "double",
+            "sourceColumn": "MinutesHigh",
+            "lineageTag": "2a8857ec-4a71-5e56-959b-0e05460f5860",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_copilot_feature_person_week",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_copilot_feature_person_week\"]}[Data] otherwise #table(type table [#\"PersonId\" = text, #\"PeopleHistoricalId\" = text, #\"MetricDate\" = date, #\"Feature\" = text, #\"App\" = text, #\"Band\" = text, #\"Licensed\" = logical, #\"Actions\" = number, #\"MeetingHours\" = number, #\"MinutesLow\" = number, #\"MinutesTypical\" = number, #\"MinutesHigh\" = number], {}),\n    Selected = Table.SelectColumns(Data, {\"PersonId\", \"PeopleHistoricalId\", \"MetricDate\", \"Feature\", \"App\", \"Band\", \"Licensed\", \"Actions\", \"MeetingHours\", \"MinutesLow\", \"MinutesTypical\", \"MinutesHigh\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"PersonId\", type text}, {\"PeopleHistoricalId\", type text}, {\"MetricDate\", type date}, {\"Feature\", type text}, {\"App\", type text}, {\"Band\", type text}, {\"Licensed\", type logical}, {\"Actions\", type number}, {\"MeetingHours\", type number}, {\"MinutesLow\", type number}, {\"MinutesTypical\", type number}, {\"MinutesHigh\", type number}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
         "name": "azure_ai_spend",
         "lineageTag": "b1a338e5-12c9-5d38-aa77-b720cf0a14ed",
         "columns": [
@@ -2387,17 +2632,45 @@
           },
           {
             "name": "Agent Assisted Hours",
-            "expression": "VAR n = [Min Group Size Value]\nVAR v = CALCULATE(SUM('a365_agent_usecase_person_day'[UseCaseAttributedSessions]), KEEPFILTERS('a365_usecase_dim'[Is Classified] = TRUE())) * 1.27075\nVAR people = DISTINCTCOUNTNOBLANK('a365_agent_usecase_person_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUMX(VALUES('a365_agent_usecase_person_day'[UseCaseId]), CALCULATE(SUM('a365_agent_usecase_person_day'[UseCaseAttributedSessions]))\n    * LOOKUPVALUE('a365_usecase_value'[AgentHoursPerSession], 'a365_usecase_value'[UseCaseId], 'a365_agent_usecase_person_day'[UseCaseId]))\nVAR people = DISTINCTCOUNTNOBLANK('a365_agent_usecase_person_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
             "formatString": "#,0.0",
             "displayFolder": "Agents",
             "lineageTag": "e27c6d14-1b4e-55d5-9f34-52e2d70c421a"
           },
           {
             "name": "Agent Assisted Value",
-            "expression": "VAR n = [Min Group Size Value]\nVAR v = CALCULATE(SUM('a365_agent_usecase_person_day'[UseCaseAttributedSessions]), KEEPFILTERS('a365_usecase_dim'[Is Classified] = TRUE())) * 1.27075 * [Hourly Rate Value]\nVAR people = DISTINCTCOUNTNOBLANK('a365_agent_usecase_person_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUMX(VALUES('a365_agent_usecase_person_day'[UseCaseId]), CALCULATE(SUM('a365_agent_usecase_person_day'[UseCaseAttributedSessions]))\n    * LOOKUPVALUE('a365_usecase_value'[AgentValuePerSession], 'a365_usecase_value'[UseCaseId], 'a365_agent_usecase_person_day'[UseCaseId]))\nVAR people = DISTINCTCOUNTNOBLANK('a365_agent_usecase_person_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
             "formatString": "#,0",
             "displayFolder": "Agents",
             "lineageTag": "ecbeab69-a64a-57b7-9b08-8004c69ebac3"
+          },
+          {
+            "name": "Cowork Assisted Hours",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_cowork_person_day'[Cowork_tasks_completed]) * DIVIDE(SUMX('a365_usecase_value', 'a365_usecase_value'[CoworkTasks] * 'a365_usecase_value'[CoworkHoursPerTask]),\n    CALCULATE(SUM('a365_usecase_value'[CoworkTasks]), NOT ISBLANK('a365_usecase_value'[CoworkHoursPerTask])))\nVAR people = DISTINCTCOUNTNOBLANK('a365_cowork_person_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0.0",
+            "displayFolder": "Cowork",
+            "lineageTag": "df83fd83-e6ac-5146-aec8-3ae8265f7821"
+          },
+          {
+            "name": "Cowork Assisted Value",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_cowork_person_day'[Cowork_tasks_completed]) * DIVIDE(SUMX('a365_usecase_value', 'a365_usecase_value'[CoworkTasks] * 'a365_usecase_value'[CoworkValuePerTask]),\n    CALCULATE(SUM('a365_usecase_value'[CoworkTasks]), NOT ISBLANK('a365_usecase_value'[CoworkValuePerTask])))\nVAR people = DISTINCTCOUNTNOBLANK('a365_cowork_person_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Cowork",
+            "lineageTag": "545c67c1-4562-532e-b878-bccf19be195f"
+          },
+          {
+            "name": "Copilot Modelled Hours",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUMX('a365_copilot_feature_person_week', 'a365_copilot_feature_person_week'[Actions] * 'a365_copilot_feature_person_week'[MinutesTypical] / 60 + COALESCE('a365_copilot_feature_person_week'[MeetingHours], 0))\nVAR people = DISTINCTCOUNTNOBLANK('a365_copilot_feature_person_week'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0.0",
+            "displayFolder": "Copilot",
+            "lineageTag": "9476451a-8495-56b8-8515-bb81db954caa"
+          },
+          {
+            "name": "Copilot Modelled Value",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUMX('a365_copilot_feature_person_week', 'a365_copilot_feature_person_week'[Actions] * 'a365_copilot_feature_person_week'[MinutesTypical] / 60 + COALESCE('a365_copilot_feature_person_week'[MeetingHours], 0)) * [Hourly Rate Value]\nVAR people = DISTINCTCOUNTNOBLANK('a365_copilot_feature_person_week'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Copilot",
+            "lineageTag": "ab680d83-53c8-55aa-b994-e4653538ee60"
           },
           {
             "name": "Cowork Active Users",
@@ -2653,6 +2926,13 @@
             "formatString": "#,0.00",
             "displayFolder": "Agents",
             "lineageTag": "83545201-7100-5326-8dad-58e5cf6be487"
+          },
+          {
+            "name": "Cowork Assisted Hours per Task",
+            "expression": "DIVIDE([Cowork Assisted Hours], [Cowork Tasks Completed])",
+            "formatString": "#,0.00",
+            "displayFolder": "Cowork",
+            "lineageTag": "37ca5b15-af4c-536f-b4d6-28d3f22983d5"
           },
           {
             "name": "Cowork Tasks per User",
@@ -3133,6 +3413,20 @@
         "fromColumn": "UPN_Normalized",
         "toTable": "Org Data",
         "toColumn": "PersonId_Normalized"
+      },
+      {
+        "name": "ae19e313-4078-5834-98d1-ed6df5eaca60",
+        "fromTable": "a365_copilot_feature_person_week",
+        "fromColumn": "PersonId",
+        "toTable": "a365_person_map",
+        "toColumn": "PersonId"
+      },
+      {
+        "name": "2deedace-699a-545d-a2dc-cbb67a7c1a3f",
+        "fromTable": "a365_copilot_feature_person_week",
+        "fromColumn": "MetricDate",
+        "toTable": "Calendar",
+        "toColumn": "Date"
       },
       {
         "name": "1039bc46-99ee-5dc3-82cd-08b1e0212c8a",

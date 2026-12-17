@@ -1,5 +1,5 @@
 // Agent use-case sessions by Agent 365 domain. Sessions count session x use-case
-// occurrences; assisted hours follow Agent 365's method at its defaults.
+// occurrences; assisted hours use Agent 365's own minutes, completion and AI share.
 EVALUATE
 FILTER (
     SUMMARIZECOLUMNS (

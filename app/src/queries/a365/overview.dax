@@ -20,7 +20,15 @@ RETURN ROW (
     "Actions", IF ( copilot, [Copilot Actions] ),
     "Prompts", IF ( copilot, [Copilot Chat Prompts] ),
     "Hours", IF ( copilot, [Copilot Assisted Hours] ),
+    "Copilot modelled", IF ( copilot, [Copilot Modelled Hours] ),
+    "Agent hours", IF ( [Use Case Users] >= threshold, [Agent Assisted Hours] ),
+    "Cowork hours", IF ( cowork, [Cowork Assisted Hours] ),
+    "Cowork per task", IF ( cowork, [Cowork Assisted Hours per Task] ),
     "Rate", IF ( rate > 0, rate ),
+    "A365 rate", DIVIDE (
+        SUMX ( 'a365_usecase_value', 'a365_usecase_value'[AgentSessions] * 'a365_usecase_value'[AgentValuePerSession] ),
+        SUMX ( 'a365_usecase_value', 'a365_usecase_value'[AgentSessions] * 'a365_usecase_value'[AgentHoursPerSession] )
+    ),
     "Agents", IF ( agents, [Agent Users] ),
     "Tools", IF ( agents, [Agents Used] ),
     "Sessions", IF ( agents, [Agent Sessions] ),

@@ -257,7 +257,7 @@ def test_m365_interactions_emit_one_row_per_activity_with_stable_keys():
 
 
 def test_m365_rows_reproduce_copilot_assisted_hours():
-    from valuelens_core.a365 import m365_plan, value_rows
+    from valuelens_core.a365 import COPILOT_MINUTES, OTHER_ACTIONS, m365_plan
     # Copilot assisted hours: meeting hours recapped + 6 minutes per chat prompt and named feature action.
     row = {'PersonId': 'p1', 'MetricDate': '2026-11-02', 'Copilot_Enabled_User': 1, 'Total_Copilot_actions_taken': 20,
            'Copilot_Chat_prompts_submitted': 10, 'Copilot_Chat_prompts_submitted_in_Teams': 4,
@@ -265,9 +265,9 @@ def test_m365_rows_reproduce_copilot_assisted_hours():
            'Chat_Copilot_in_Word_prompts_submitted': 2, 'Draft_Word_document_actions_taken_using_Copilot': 1,
            'Intelligent_recap_actions_taken': 2, 'Summarize_meeting_actions_taken_using_Copilot_in_Teams': 1,
            'Total_Meeting_hours_summarized_or_recapped_by_Copilot': 1.5, 'Copilot_assisted_hours': 2.8}
-    minutes = {r['Behavior']: r['Min Typical'] for r in value_rows()}
     plan = m365_plan(row)
-    hours = sum(n * (h if h is not None else minutes[b] / 60) for _, b, _, _, n, h in plan)
+    hours = sum(n * (h if h is not None else 0 if b == OTHER_ACTIONS else COPILOT_MINUTES / 60)
+                for _, b, _, _, n, h in plan)
     assert hours == pytest.approx(row['Copilot_assisted_hours'])
     assert sum(n for *_, n, _ in plan) == 20
     # Meeting hours with no recap actions still count, on one recap row.
@@ -275,17 +275,75 @@ def test_m365_rows_reproduce_copilot_assisted_hours():
     assert [(b, n, h) for _, b, _, _, n, h in lone] == [('Teams: Meeting recap', 1, 2)]
 
 
-def test_value_rows_follow_microsoft_methods():
-    from valuelens_core.a365 import AI_CONTRIBUTION, AGENT_COMPLETION, BEHAVIOURS, value_rows
+def test_value_rows_time_copilot_by_band_and_leave_agents_to_agent_365():
+    from valuelens_core.a365 import (AGENT_NO_USE_CASE, AGENT_USE_CASE, BEHAVIOURS, COPILOT_BANDS, COWORK_TASK,
+                                     MEETING_RECAPS, OTHER_ACTIONS, TIME_BANDS, value_rows)
     rows = {r['Behavior']: r for r in value_rows()}
-    assert {r['Min Typical'] for b, r in rows.items() if b.startswith(('Chat:', 'Word:', 'Excel:', 'Teams:'))} == {6}
+    unbanded = {AGENT_USE_CASE, AGENT_NO_USE_CASE, COWORK_TASK, OTHER_ACTIONS, 'Code Writing'} | {b for _, b in MEETING_RECAPS}
+    assert set(COPILOT_BANDS) == set(BEHAVIOURS) - unbanded
+    assert set(COPILOT_BANDS.values()) <= set(TIME_BANDS)
+    ask = rows['Chat: Ask and find']
+    assert (ask['Min Low'], ask['Min Typical'], ask['Min High']) == (8, 18, 25)
+    assert ask['Primary Source'].startswith('Enterprise Searching: McKinsey')
+    assert rows['Word: Draft a document']['Min Typical'] == 42 and rows['Outlook: Draft an email']['Min Typical'] == 8
     assert 'Teams: Meeting recap' not in rows and 'Code Writing' not in rows
-    assert (rows['Agent use case']['Min Low'], rows['Agent use case']['Min Typical'], rows['Agent use case']['Min High']) == \
-        (150, 195, 240)
-    assert rows['Agent session (no use case)']['Min Typical'] == rows['Other Copilot actions']['Min Typical'] == 0
+    for behaviour in (AGENT_USE_CASE, AGENT_NO_USE_CASE, COWORK_TASK, OTHER_ACTIONS):
+        assert (rows[behaviour]['Min Low'], rows[behaviour]['Min Typical'], rows[behaviour]['Min High']) == (0, 0, 0)
     assert rows['Cowork task']['Category'] == 'Cowork tasks' and rows['Agent use case']['Category'] == 'Agent use cases'
     assert all(r['Category'] == BEHAVIOURS[b][3] for b, r in rows.items())
-    assert (AI_CONTRIBUTION, AGENT_COMPLETION) == (0.46, 0.85)
+
+
+def test_usecase_value_rows_apply_agent_365_per_use_case():
+    from valuelens_core.a365 import USECASE_VALUE_COLUMNS, cowork_rate, usecase_value_rows
+    meta = [{'UseCaseId': 'u1', 'UseCaseName': 'Triage', 'Domain': 'IT', 'HumanMinutes': 240, 'AIMaxAgents': 0.5,
+             'AIMaxCowork': 0.75, 'HourlyWage': 40},
+            {'UseCaseId': 'u2', 'UseCaseName': 'Draft', 'Domain': 'Sales', 'HumanMinutes': '120', 'AIMaxAgents': 0.25,
+             'AIMaxCowork': 0.5, 'HourlyWage': 60},
+            {'UseCaseId': '00.00.00.00', 'UseCaseName': 'Other', 'HumanMinutes': 0, 'AIMaxAgents': 0,
+             'AIMaxCowork': 0, 'HourlyWage': 0}]
+    agents = [{'UseCaseId': 'u1', 'Sessions': 10, 'Completions': 4}, {'UseCaseId': 'u2', 'Sessions': 5, 'Completions': None},
+              {'UseCaseId': '00.00.00.00', 'Sessions': 2, 'Completions': 3}]
+    rows = {r['UseCaseId']: r for r in usecase_value_rows(meta, agents, {'Sessions': 22, 'Completions': 8},
+                                                          [{'UseCaseId': 'u1', 'Tasks': 3}, {'UseCaseId': 'u2', 'Tasks': 1}])}
+    assert all(set(r) == {c for c, _ in USECASE_VALUE_COLUMNS} for r in rows.values())
+    u1, u2 = rows['u1'], rows['u2']
+    # Hours = completion x minutes / 60 x AI contribution. Completions can exceed sessions, as in Agent 365.
+    assert (u1['CompletionRate'], u1['CompletionSource']) == (0.4, 'Measured')
+    assert rows['00.00.00.00']['CompletionRate'] == 1.5
+    assert u1['AgentHoursPerSession'] == pytest.approx(0.4 * 4 * 0.5)
+    assert u1['AgentValuePerSession'] == pytest.approx(0.8 * 40)
+    # A suppressed use case takes the rate of the suppressed rest: (8 - 4 - 3) / (22 - 10 - 2).
+    assert (u2['CompletionRate'], u2['CompletionSource']) == (pytest.approx(0.1), 'Smaller use cases')
+    assert u2['AgentHoursPerSession'] == pytest.approx(0.1 * 2 * 0.25)
+    # With nothing suppressed, it falls back to the tenant's rate.
+    tenant = usecase_value_rows(meta[:2], agents[:1], {'Sessions': 10, 'Completions': 4}, [])
+    assert (tenant[1]['CompletionRate'], tenant[1]['CompletionSource']) == (0.4, 'Tenant')
+    assert u1['CoworkHoursPerTask'] == pytest.approx(3.0) and u2['CoworkValuePerTask'] == pytest.approx(60.0)
+    assert rows['00.00.00.00']['AgentHoursPerSession'] == 0 and rows['00.00.00.00']['CoworkHoursPerTask'] == 0
+    hours, value = cowork_rate(list(rows.values()))
+    assert hours == pytest.approx((3 * 3.0 + 1 * 1.0) / 4) and value == pytest.approx((3 * 120 + 60) / 4)
+    assert cowork_rate([]) == (None, None)
+    # Without a tenant total, a use case with no measured rate has no hours rather than a guessed one.
+    lone = usecase_value_rows(meta[:1], [], None, [])
+    assert (lone[0]['CompletionRate'], lone[0]['AgentHoursPerSession'], lone[0]['CompletionSource']) == (None, None, None)
+
+
+def test_copilot_feature_rows_carry_band_minutes_and_meeting_hours():
+    from valuelens_core.a365 import COPILOT_FEATURE_COLUMNS, copilot_feature_rows
+    row = {'PersonId': 'p1', 'MetricDate': '2026-11-02', 'Copilot_Enabled_User': 1, 'Total_Copilot_actions_taken': 6,
+           'Copilot_Chat_prompts_submitted': 3, 'Copilot_Chat_prompts_submitted_in_Microsoft_365_Copilot_app': 3,
+           'Copilot_Chat_Ask_and_find_prompts': 2, 'Draft_Word_document_actions_taken_using_Copilot': 1,
+           'Intelligent_recap_actions_taken': 2, 'Total_Meeting_hours_summarized_or_recapped_by_Copilot': 1.5,
+           'Copilot_Chat_prompts_submitted_in_Edge_without_Copilot_license': 2}
+    rows = copilot_feature_rows(row)
+    assert all(set(r) == {c for c, _ in COPILOT_FEATURE_COLUMNS} for r in rows)
+    got = {(r['Feature'], r['Licensed']): (r['Actions'], r['MinutesTypical'], r['MeetingHours'], r['Band']) for r in rows}
+    assert got[('Chat: Ask and find', True)] == (2, 18, None, 'Enterprise Searching')
+    assert got[('Chat: Other prompts', True)] == (1, 8, None, 'General Chat & Q&A')
+    assert got[('Chat: Other prompts', False)] == (2, 8, None, 'General Chat & Q&A')
+    assert got[('Word: Draft a document', True)] == (1, 42, None, 'Document Drafting')
+    assert got[('Teams: Meeting recap', True)] == (2, 0, pytest.approx(1.5), 'Meeting hours')
+    assert copilot_feature_rows({'MetricDate': '2026-11-02'}) == []
 
 
 def test_build_interactions_caps_agent_sessions_and_splits_cowork_tasks():
@@ -304,6 +362,8 @@ def test_build_interactions_caps_agent_sessions_and_splits_cowork_tasks():
     studio = [r for r in rows if r['AgentId'] == 'a2']
     assert [(r['AppHost'], r['Behavior_Enriched_Full'], r['Task_Breakdown_Category'], r['Agent_Type']) for r in studio] == \
         [('Copilot Studio', 'Agent session (no use case)', 'No use case attributed', 'Published by your organisation')] * 2
+    # Sessions with no use case aren't judged for model fit.
+    assert {r['Work_Weight_Grade'] for r in scout + studio} == {'Unclassified'}
     cw = [r for r in rows if r['Is_Cowork']]
     assert [r['Cowork_Task_Category'] for r in cw] == ['Document & content creation', 'Analysis & Research',
                                                         'Specialized workflows', 'General assistance / Other',
@@ -338,6 +398,54 @@ def test_agent_sessions_take_the_export_use_cases():
     assert [r['Behavior_Enriched_Full'] for r in capped] == ['Agent use case'] * 6
     only = list(build_interactions([], [], [], [], [], [], agent_usecase_rows=export, usecase_dim_rows=dim))
     assert len(only) == 3 and {r['Meeting_Hours'] for r in only} == {None}
+    assert {r['A365_Assisted_Hours'] for r in rows} == {None}
+    # With Agent 365's per-use-case value, each session carries its use case's hours; the rest carry none.
+    value = [{'UseCaseId': 'u9', 'AgentHoursPerSession': 1.25, 'CoworkTasks': 4, 'CoworkHoursPerTask': 2.0},
+             {'UseCaseId': 'u0', 'AgentHoursPerSession': 0.0}]
+    cowork = [{'PersonId': 'p1', 'MetricDate': day, 'Cowork_tasks_completed': 2}]
+    valued = list(build_interactions([], agent, [], cowork, [], [], agent_usecase_rows=export, usecase_dim_rows=dim,
+                                     usecase_value_rows=value))
+    assert [r['A365_Assisted_Hours'] for r in valued if r['Source'] == 'agent'] == [1.25, 1.25, 0.0, 0.0]
+    assert [r['A365_Assisted_Hours'] for r in valued if r['Source'] == 'cowork'] == [2.0, 2.0]
+
+
+def test_model_tier_keeps_light_models_out_of_frontier():
+    from valuelens_core.a365 import model_tier
+    tiers = {m: model_tier(m)[0] for m in ('gpt-6-luna', 'gpt-5-chat-mini', 'claude-haiku-5-5', 'gpt-5-nano',
+                                           'claude-opus-5-5', 'gpt-6-astra', 'prod-gpt-61-sol', 'gpt-6.2-sol-substrate',
+                                           'anthropic-claude-fable-5-1', 'gpt-5-5-reasoning', 'claude-sonnet-5',
+                                           'gemini-pro', None)}
+    frontier, mid = 'Frontier (premium cost)', 'Workhorse (mid cost)'
+    assert tiers == {'gpt-6-luna': mid, 'gpt-5-chat-mini': mid, 'claude-haiku-5-5': mid, 'gpt-5-nano': mid,
+                     'claude-opus-5-5': frontier, 'gpt-6-astra': frontier, 'prod-gpt-61-sol': frontier,
+                     'gpt-6.2-sol-substrate': frontier, 'anthropic-claude-fable-5-1': frontier,
+                     'gpt-5-5-reasoning': frontier, 'claude-sonnet-5': mid, 'gemini-pro': 'Not attributed',
+                     None: 'Not attributed'}
+
+
+def test_agent_sessions_are_graded_by_use_case_minutes_or_coding():
+    from valuelens_core.a365 import agent_grade, build_interactions
+    assert [agent_grade(m) for m in (480, 240, 239, 60, 59, 0, None)] == \
+        ['Strong fit', 'Strong fit', 'Fair fit', 'Fair fit', 'Worth a look', 'Unclassified', 'Unclassified']
+    assert agent_grade(None, coding=True) == 'Strong fit'
+    day = date(2026, 12, 2)
+    agent = [{'PersonId': 'p1', 'AgentId': a, 'MetricDate': day, 'Conversational_agent_sessions': 1}
+             for a in ('a1', 'a2', 'a3')]
+    export = [{'PersonId': 'p1', 'AgentId': 'a1', 'MetricDate': day, 'UseCaseId': u, 'UseCaseAttributedSessions': 1}
+              for u in ('u1', 'u2')]
+    dim = [{'UseCaseId': u, 'UseCaseName': n, 'Domain': 'IT', 'Category': 'C', 'Subcategory': 'S'}
+           for u, n in (('u1', 'Build a report'), ('u2', 'Look up a fact'))]
+    value = [{'UseCaseId': 'u1', 'HumanMinutes': 300}, {'UseCaseId': 'u2', 'HumanMinutes': 30}]
+    billed = [{'PersonId': 'p1', 'AgentId': 'a3', 'MetricDate': day, 'ServiceName': 'Copilot Code',
+               'Model': 'claude-haiku-5-5', 'AgentSessions': 1}]
+    rows = list(build_interactions([], agent, billed, [], [{'AgentId': 'a2', 'AgentName': 'Copilot Code'}], [],
+                                   agent_usecase_rows=export, usecase_dim_rows=dim, usecase_value_rows=value))
+    got = [(r['AgentId'], r['UseCase_Id'], r['Work_Weight_Grade']) for r in rows]
+    assert got == [('a3', None, 'Strong fit'), ('a1', 'u1', 'Strong fit'), ('a1', 'u2', 'Worth a look'),
+                   ('a2', None, 'Strong fit')]
+    # Without Agent 365's minutes, use cases stay ungraded rather than taking a default.
+    bare = list(build_interactions([], agent[:1], [], [], [], [], agent_usecase_rows=export, usecase_dim_rows=dim))
+    assert {r['Work_Weight_Grade'] for r in bare} == {'Unclassified'}
 
 
 def test_build_interactions_adds_one_code_session_per_active_github_day():
@@ -581,23 +689,23 @@ def test_app_model_values_the_a365_method_and_the_app_mirrors_it():
     table = next(t for t in model['tables'] if t['name'] == builder.AUDIT_TABLE)
     measures = {m['name']: builder.full.text_of(m['expression']) for m in table['measures']}
     assert measures['Expert Equivalent Hours'] == builder.EXPERT_HOURS
-    assert builder.FACTOR_ANCHOR + builder.A365_FACTORS in measures[builder.ROOT_MEASURE]
+    assert '[AI Contribution]' not in measures[builder.ROOT_MEASURE]
     assert measures[builder.RECAP_HOURS].endswith('[Meeting Hours Recapped])')
-    assert {'Use Case Domain', 'Use Case Category', 'Meeting Hours Recapped'} <= {c['name'] for c in table['columns']}
+    assert measures[builder.A365_MEASURE] == builder.A365_HOURS_DAX
+    assert {'Use Case Domain', 'Use Case Category', 'Meeting Hours Recapped', 'A365 Assisted Hours'} <= {
+        c['name'] for c in table['columns']}
     assert 'Use Case Hours' not in {c['name'] for c in table['columns']}
     assert '{"Meeting Hours Recapped", type number}' in builder.full.text_of(table['partitions'][0]['source']['expression'])
     tables = {t['name']: t for t in model['tables']}
-    assumptions = {m['name']: m['expression'] for m in tables['Assumptions']['measures']}
-    assert (assumptions['AI Contribution'], assumptions['Agent Completion Rate']) == ('0.46', '0.85')
+    assert not {'AI Contribution', 'Agent Completion Rate'} & {m['name'] for m in tables['Assumptions']['measures']}
     times = builder.full.text_of(tables['Human Time Estimates']['partitions'][0]['source']['expression'])
-    assert '{"Agent use case", 195, "Medium", ' in times and times.count('{"Code Writing",') == 1
+    assert '{"Agent use case", 0, "High", ' in times and times.count('{"Code Writing",') == 1
     behaviours = builder.full.text_of(tables['Behavior Value Map']['partitions'][0]['source']['expression'])
     assert '"Teams: Meeting recap"' in behaviours
     ts = (root / 'app' / 'src' / 'queries' / 'assumptions' / 'hours-measures.ts').read_text(encoding='utf-8')
     ts = ts.replace('\r\n', '\n')
     assert 'A365_EXPERT_EQUIVALENT_HOURS = String.raw`\n' + builder.EXPERT_HOURS + '\n`' in ts
-    assert 'A365_FACTOR_ANCHOR = `' + builder.FACTOR_ANCHOR + '`' in ts
-    assert 'A365_FACTORS = String.raw`' + builder.A365_FACTORS + '`' in ts
+    assert f'A365_ASSISTED_HOURS = String.raw`{builder.A365_HOURS_DAX}`' in ts
     assert f'A365_COWORK_TASK = "{builder.COWORK_TASK}"' in ts
     # The app's Signal -> Impact appendix describes each A365 behaviour as the Behavior Value Map does.
     described = json.loads((root / 'app' / 'src' / 'queries' / 'appendix' / 'a365-task-descriptions.json')
@@ -608,7 +716,8 @@ def test_app_model_values_the_a365_method_and_the_app_mirrors_it():
     full_table = next(t for t in full_model['tables'] if t['name'] == builder.AUDIT_TABLE)
     full_measures = {m['name']: builder.full.text_of(m['expression']) for m in full_table['measures']}
     assert full_measures['Expert Equivalent Hours'] == builder.EXPERT_HOURS
-    assert builder.FACTOR_ANCHOR + builder.A365_FACTORS in full_measures[builder.ROOT_MEASURE]
+    assert full_measures[builder.A365_MEASURE] == builder.A365_HOURS_DAX
     assert '[Meeting_Hours] AS [Meeting Hours Recapped]' in builder.full.a365_source()
+    assert '[A365_Assisted_Hours] AS [A365 Assisted Hours]' in builder.full.a365_source()
     full_times = next(t for t in full_model['tables'] if t['name'] == 'Human Time Estimates')
-    assert '{"Chat: Ask and find", 6, "High", ' in builder.full.text_of(full_times['partitions'][0]['source']['expression'])
+    assert '{"Chat: Ask and find", 18, "Medium", ' in builder.full.text_of(full_times['partitions'][0]['source']['expression'])

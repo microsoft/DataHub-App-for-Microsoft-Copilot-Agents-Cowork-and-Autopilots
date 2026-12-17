@@ -3,34 +3,54 @@ VAR __n = MAX ( 5, [Min Group Size Value] )
 VAR __cases =
     ADDCOLUMNS (
         SUMMARIZECOLUMNS (
+            'a365_usecase_dim'[UseCaseId],
             'a365_usecase_dim'[UseCaseName],
             FILTER ( ALL ( 'a365_usecase_dim'[Is Classified] ), 'a365_usecase_dim'[Is Classified] ),
             "@people", [Use Case Users],
-            "@sessions", [Use Case Sessions]
+            "@sessions", [Use Case Sessions],
+            "@hours", [Agent Assisted Hours]
         ),
         "@domain", CALCULATE ( MAX ( 'a365_usecase_dim'[Domain] ) ),
-        "@category", CALCULATE ( MAX ( 'a365_usecase_dim'[Category] ) )
+        "@category", CALCULATE ( MAX ( 'a365_usecase_dim'[Category] ) ),
+        "@minutes", LOOKUPVALUE ( 'a365_usecase_value'[HumanMinutes], 'a365_usecase_value'[UseCaseId], 'a365_usecase_dim'[UseCaseId] ),
+        "@completion", LOOKUPVALUE ( 'a365_usecase_value'[CompletionRate], 'a365_usecase_value'[UseCaseId], 'a365_usecase_dim'[UseCaseId] ),
+        "@ai", LOOKUPVALUE ( 'a365_usecase_value'[AIMaxAgents], 'a365_usecase_value'[UseCaseId], 'a365_usecase_dim'[UseCaseId] ),
+        "@wage", LOOKUPVALUE ( 'a365_usecase_value'[HourlyWage], 'a365_usecase_value'[UseCaseId], 'a365_usecase_dim'[UseCaseId] )
     )
 VAR __shown = FILTER ( __cases, [@people] >= __n )
 VAR __total = CALCULATE ( [Use Case Sessions], 'a365_usecase_dim'[Is Classified] )
+VAR __totalHours = CALCULATE ( [Agent Assisted Hours], 'a365_usecase_dim'[Is Classified] )
 VAR __totalPeople = CALCULATE ( [Use Case Users], 'a365_usecase_dim'[Is Classified] )
+VAR __restShown = __totalPeople >= __n
 RETURN
     UNION (
         SELECTCOLUMNS (
             __shown,
+            "Id", 'a365_usecase_dim'[UseCaseId],
             "Use case", 'a365_usecase_dim'[UseCaseName],
             "Domain", [@domain],
             "Category", [@category],
             "People", [@people],
             "Sessions", [@sessions],
+            "Minutes", [@minutes],
+            "Completion", [@completion],
+            "AI share", [@ai],
+            "Wage", [@wage],
+            "Hours", [@hours],
             "Kind", "case"
         ),
         ROW (
+            "Id", "",
             "Use case", "Smaller use cases",
             "Domain", "",
             "Category", "",
             "People", BLANK (),
-            "Sessions", IF ( __totalPeople >= __n, __total - SUMX ( __shown, [@sessions] ) ),
+            "Sessions", IF ( __restShown, __total - SUMX ( __shown, [@sessions] ) ),
+            "Minutes", BLANK (),
+            "Completion", BLANK (),
+            "AI share", BLANK (),
+            "Wage", BLANK (),
+            "Hours", IF ( __restShown, __totalHours - SUMX ( __shown, [@hours] ) ),
             "Kind", "rest"
         )
     )

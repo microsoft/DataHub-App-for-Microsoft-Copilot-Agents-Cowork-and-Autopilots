@@ -1,0 +1,39 @@
+EVALUATE
+VAR __n = MAX ( 5, [Min Group Size Value] )
+VAR __rated =
+    FILTER (
+        'a365_usecase_value',
+        'a365_usecase_value'[CoworkTasks] > 0 && NOT ISBLANK ( 'a365_usecase_value'[CoworkHoursPerTask] )
+    )
+VAR __shown =
+    FILTER ( __rated, 'a365_usecase_value'[CoworkTasks] >= __n && 'a365_usecase_value'[HumanMinutes] > 0 )
+VAR __restTasks =
+    SUMX ( __rated, 'a365_usecase_value'[CoworkTasks] ) - SUMX ( __shown, 'a365_usecase_value'[CoworkTasks] )
+VAR __restHours =
+    SUMX ( __rated, 'a365_usecase_value'[CoworkTasks] * 'a365_usecase_value'[CoworkHoursPerTask] )
+        - SUMX ( __shown, 'a365_usecase_value'[CoworkTasks] * 'a365_usecase_value'[CoworkHoursPerTask] )
+RETURN
+    UNION (
+        SELECTCOLUMNS (
+            __shown,
+            "Id", 'a365_usecase_value'[UseCaseId],
+            "Use case", 'a365_usecase_value'[UseCaseName],
+            "Domain", 'a365_usecase_value'[Domain],
+            "Tasks", 'a365_usecase_value'[CoworkTasks],
+            "Minutes", 'a365_usecase_value'[HumanMinutes],
+            "AI share", 'a365_usecase_value'[AIMaxCowork],
+            "Hours per task", 'a365_usecase_value'[CoworkHoursPerTask],
+            "Kind", "case"
+        ),
+        ROW (
+            "Id", "",
+            "Use case", "Smaller use cases",
+            "Domain", "",
+            "Tasks", IF ( __restTasks > 0, __restTasks ),
+            "Minutes", BLANK (),
+            "AI share", BLANK (),
+            "Hours per task", DIVIDE ( __restHours, __restTasks ),
+            "Kind", "rest"
+        )
+    )
+ORDER BY [Kind], [Tasks] DESC

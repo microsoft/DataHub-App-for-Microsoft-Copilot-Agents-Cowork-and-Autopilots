@@ -12,8 +12,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'core'))
-from valuelens_core.a365 import (AGENT_COMPLETION, AI_CONTRIBUTION, LOAD_STATUS, LOAD_STATUS_COLUMNS,  # noqa: E402
-                                 OUTPUTS, PERSON_MAP, PERSON_MAP_COLUMNS, UNCLASSIFIED_NAMES, USE_CASE_MINUTES)
+from valuelens_core.a365 import (COPILOT_FEATURE_COLUMNS, COPILOT_FEATURE_TABLE, LOAD_STATUS,  # noqa: E402
+                                 LOAD_STATUS_COLUMNS, OUTPUTS, PERSON_MAP, PERSON_MAP_COLUMNS, UNCLASSIFIED_NAMES,
+                                 USECASE_VALUE, USECASE_VALUE_COLUMNS)
 
 MODEL = ROOT / 'fabric' / 'Add A365 Core' / 'model.bim'
 NS = uuid.UUID('6f1c2f0e-6a36-4f43-9c55-a365c0e00001')
@@ -29,10 +30,12 @@ PARAMETERS = {
     'Min Group Size': '0',
     'Hourly Rate': '0',
 }
-M_TYPES = {'text': 'type text', 'number': 'type number', 'date': 'type date', 'int': 'Int64.Type', 'isodate': 'type date'}
+M_TYPES = {'text': 'type text', 'number': 'type number', 'date': 'type date', 'int': 'Int64.Type', 'isodate': 'type date',
+           'bool': 'type logical'}
 # Field types inside `type table [...]` take bare type names; `type text` there is a parse error.
-ROW_TYPES = {'text': 'text', 'number': 'number', 'date': 'date', 'int': 'Int64.Type', 'isodate': 'text'}
-BIM_TYPES = {'text': 'string', 'number': 'double', 'date': 'dateTime', 'int': 'int64', 'isodate': 'dateTime'}
+ROW_TYPES = {'text': 'text', 'number': 'number', 'date': 'date', 'int': 'Int64.Type', 'isodate': 'text', 'bool': 'logical'}
+BIM_TYPES = {'text': 'string', 'number': 'double', 'date': 'dateTime', 'int': 'int64', 'isodate': 'dateTime',
+             'bool': 'boolean'}
 # Optional-module tables, read from the same Lakehouse when those modules are installed (or shortcut
 # into it). Each stays empty until its source table exists. 'isodate' is ISO-8601 text read as a date.
 T, N, D, I = 'text', 'number', 'date', 'int'
@@ -144,6 +147,9 @@ def output_tables():
     tables.append(lakehouse_table(LOAD_STATUS, LOAD_STATUS, [(c, kinds.get(c, 'text')) for c in LOAD_STATUS_COLUMNS]))
     tables.append(lakehouse_table(ORG_TABLE, 'copilot_org_data', [(c, 'text') for c in ORG_COLUMNS],
                                   hidden={'PersonId_Normalized'}, unique='PersonId_Normalized'))
+    tables.append(lakehouse_table(USECASE_VALUE, USECASE_VALUE, USECASE_VALUE_COLUMNS, unique='UseCaseId'))
+    tables.append(lakehouse_table(COPILOT_FEATURE_TABLE, COPILOT_FEATURE_TABLE, COPILOT_FEATURE_COLUMNS,
+                                  hidden={'PersonId', 'PeopleHistoricalId'}))
     tables += [lakehouse_table(name, name, columns, unique=OPTIONAL_UNIQUE.get(name)) for name, columns in OPTIONAL.items()]
     return tables
 
@@ -332,21 +338,31 @@ def limited_observations(s):
             f"    && [@c] > 0 && NOT ISBLANK([@l]) && [@l] > 0)")
 
 
-def assisted_hours(u, wage=False):
-    """Agent 365's AI assisted hours for the export's use cases: attributed sessions x completion rate x AI
-    contribution x time per use case (x hourly rate). The export carries none of the three factors, so the
-    white paper's defaults apply to every use case; Other use cases carry none.
-    """
-    factor = USE_CASE_MINUTES[1] / 60 * AI_CONTRIBUTION * AGENT_COMPLETION
-    value = (f"CALCULATE(SUM('{u}'[UseCaseAttributedSessions]), KEEPFILTERS('{USECASES}'[Is Classified] = TRUE()))"
-             f" * {factor:.6g}")
+def per_usecase(u, column):
+    """Agent 365's hours (or value) for the export's use cases: attributed sessions x its per-session figure in
+    USECASE_VALUE (completion rate x minutes x AI contribution, x the use case's wage for value). Blank until
+    scripts/Pull-A365-UseCase-Value.py has run; Other use cases carry none."""
+    return (f"SUMX(VALUES('{u}'[UseCaseId]), CALCULATE(SUM('{u}'[UseCaseAttributedSessions]))\n"
+            f"    * LOOKUPVALUE('{USECASE_VALUE}'[{column}], '{USECASE_VALUE}'[UseCaseId], '{u}'[UseCaseId]))")
+
+
+def cowork_rate(column):
+    """Agent 365's hours (or value) per Cowork task, weighted by the tenant's Cowork tasks per use case."""
+    v = USECASE_VALUE
+    return (f"DIVIDE(SUMX('{v}', '{v}'[CoworkTasks] * '{v}'[{column}]),\n"
+            f"    CALCULATE(SUM('{v}'[CoworkTasks]), NOT ISBLANK('{v}'[{column}])))")
+
+
+def copilot_hours(f, wage=False):
+    """Copilot feature actions x researched typical minutes, plus the meeting hours recaps covered."""
+    value = f"SUMX('{f}', '{f}'[Actions] * '{f}'[MinutesTypical] / 60 + COALESCE('{f}'[MeetingHours], 0))"
     return value + ' * [Hourly Rate Value]' if wage else value
 
 
 def measure_specs():
     m, a, b, u = 'a365_m365_person_week', 'a365_agent_person_day', 'a365_agent_billed_day', 'a365_agent_usecase_person_day'
     c, s, g = 'a365_cowork_person_day', 'a365_consumption_person_day', 'a365_github_person_day'
-    x = SESSIONS
+    x, f = SESSIONS, COPILOT_FEATURE_TABLE
     rows = [
         ('Copilot', 'Copilot Active Users', m, f"CALCULATE(DISTINCTCOUNT('{m}'[PersonId]), '{m}'[Total_Copilot_active_days] > 0)", '#,0'),
         ('Copilot', 'Copilot Enabled Users', m, f"CALCULATE(DISTINCTCOUNT('{m}'[PersonId]), '{m}'[Total_Copilot_enabled_days] > 0)", '#,0'),
@@ -361,8 +377,14 @@ def measure_specs():
         ('Agents', 'Agent Credits Used', b, f"SUM('{b}'[CreditsUsed])", '#,0'),
         ('Agents', 'Use Case Sessions', u, f"SUM('{u}'[UseCaseAttributedSessions])", '#,0'),
         ('Agents', 'Use Case Users', u, f"DISTINCTCOUNTNOBLANK('{u}'[PersonId])", '#,0'),
-        ('Agents', 'Agent Assisted Hours', u, assisted_hours(u), '#,0.0'),
-        ('Agents', 'Agent Assisted Value', u, assisted_hours(u, wage=True), '#,0'),
+        ('Agents', 'Agent Assisted Hours', u, per_usecase(u, 'AgentHoursPerSession'), '#,0.0'),
+        ('Agents', 'Agent Assisted Value', u, per_usecase(u, 'AgentValuePerSession'), '#,0'),
+        ('Cowork', 'Cowork Assisted Hours', c, f"SUM('{c}'[Cowork_tasks_completed]) * {cowork_rate('CoworkHoursPerTask')}",
+         '#,0.0'),
+        ('Cowork', 'Cowork Assisted Value', c, f"SUM('{c}'[Cowork_tasks_completed]) * {cowork_rate('CoworkValuePerTask')}",
+         '#,0'),
+        ('Copilot', 'Copilot Modelled Hours', f, copilot_hours(f), '#,0.0'),
+        ('Copilot', 'Copilot Modelled Value', f, copilot_hours(f, wage=True), '#,0'),
         ('Cowork', 'Cowork Active Users', c, f"CALCULATE(DISTINCTCOUNT('{c}'[PersonId]), '{c}'[Is_active_in_Microsoft_365_Copilot_Cowork] > 0)", '#,0'),
         ('Cowork', 'Cowork Tasks Completed', c, f"SUM('{c}'[Cowork_tasks_completed])", '#,0'),
         ('Cowork', 'Cowork Credits Used', c, f"SUM('{c}'[Cowork_AI_credits_consumed])", '#,0'),
@@ -421,6 +443,7 @@ def ratio_specs():
         ('Agents', 'Agent Sessions per User', 'DIVIDE([Agent Sessions], [Agent Users])', '#,0.0'),
         ('Agents', 'Cost per Agent Session', 'DIVIDE([Agent Cost], [Billed Agent Sessions])', '#,0.000'),
         ('Agents', 'Assisted Hours per Use Case Session', 'DIVIDE([Agent Assisted Hours], [Use Case Sessions])', '#,0.00'),
+        ('Cowork', 'Cowork Assisted Hours per Task', 'DIVIDE([Cowork Assisted Hours], [Cowork Tasks Completed])', '#,0.00'),
         ('Cowork', 'Cowork Tasks per User', 'DIVIDE([Cowork Tasks Completed], [Cowork Active Users])', '#,0.0'),
         ('Cowork', 'Cowork Cost per Task', 'DIVIDE([Cowork Cost], [Cowork Tasks Completed])', '#,0.00'),
         ('Consumption', 'Credits per User', 'DIVIDE([Credits Used], [Credit Users])', '#,0'),
@@ -538,6 +561,8 @@ def relationships():
         rels.append(relationship(name, 'MetricDate', 'Calendar', 'Date'))
         rels += [relationship(name, key, dim, key) for key, dim in DIM_LINKS.items() if key in names]
     rels.append(relationship(PERSON_MAP, 'UPN_Normalized', ORG_TABLE, 'PersonId_Normalized'))
+    rels.append(relationship(COPILOT_FEATURE_TABLE, 'PersonId', PERSON_MAP, 'PersonId'))
+    rels.append(relationship(COPILOT_FEATURE_TABLE, 'MetricDate', 'Calendar', 'Date'))
     rels.append(relationship('agent_sessions', 'primary_agent_schema', 'agent_catalogue', 'agent_schema'))
     return rels
 

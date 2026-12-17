@@ -24,7 +24,8 @@ import { toFilterOptions, toOrgValues } from "@/queries/filters";
 import { a365Concentration, a365DailyCost, a365Insights, a365Sources, a365SpendCap, a365Stages, a365Weekly, analyses,
     exportFilterOptions, exportInventory, exportOrgValues, exportSummary, observations, type Analysis, type Dimension } from "@/queries/a365";
 import { Breakdown, DisplayTable } from "./explorer";
-import { AssumptionsPage, effectiveRate, UseCaseBand, useValueSettings, ValueSettingsProvider } from "./dashboard-assumptions";
+import { AssumptionsPage, hourlyRate, rateInput, useAssistedHours, UseCaseBand, useValueSettings, ValueMetrics,
+    ValueSettingsProvider } from "./dashboard-assumptions";
 import { format, prettyDate } from "./dashboard-format";
 import { GlossaryStage, hasSection, SectionLink, TermLink } from "./dashboard-glossary";
 import { dashboardLink as link } from "./dashboard-links";
@@ -46,7 +47,7 @@ const stages: Partial<Record<Page, Record<string, string>>> = {
     value: { "task-breakdown": "Task breakdown", "estimated-value": "Estimated value", "cost-vs-value": "Cost vs value" },
     optimise: { "idle-licenses": "Idle licences", "cowork-fit": "Cowork fit", "model-fit": "Model fit" },
     leaderboards: { leaderboard: "Leaderboard", agents: "Agents" },
-    assumptions: { "time-per-use-case": "Time per use case", "other-assumptions": "Other assumptions" },
+    assumptions: { "time-per-use-case": "Time per use case", "copilot-minutes": "Copilot features", "other-assumptions": "Other assumptions" },
     appendix: { glossary: "Glossary", notes: "How to read" },
 };
 // Earlier page names still open, on the page that replaced them.
@@ -181,18 +182,18 @@ function DashboardFilters({ page, stage, state, applicable, children }: {
 function Scenario({ row }: { row: SummaryRow }) {
     const { filters } = useFilterContext();
     const { rate, setRate } = useValueSettings();
-    const hours = readNumber(row, "[Hours]");
-    const model = readNumber(row, "[Rate]");
-    const perHour = effectiveRate(rate, model);
-    const value = hours != null && perHour ? hours * perHour : undefined;
+    const { total } = useAssistedHours();
+    const { rate: perHour } = hourlyRate(rate, row);
+    const value = total != null && perHour ? total * perHour : undefined;
     const shown = formatKpi(value, "money", { compact: true, prefix: "$" });
     const exact = formatKpi(value, "money", { prefix: "$" });
     return <div className="dh-scenario"><b><TermLink term="Value scenario" /></b>
         <strong className="dh-money" style={{ fontSize: fitFontSize(shown, "--figure-size") }}
             title={shown === exact ? undefined : exact}><Figure shown={shown} exact={exact} /></strong>
         <small><label><input type="number" min="0" step="any" placeholder="Rate" aria-label="Hourly rate (USD)"
-            value={rate ?? String(model ?? "")} onChange={e => setRate(e.target.value)} />USD/hr · not realised ROI</label>
-            {" "}<a href={dashboardLink("assumptions", filters, "time-per-use-case")}>Method</a></small></div>;
+            value={rateInput(rate, perHour)} onChange={e => setRate(e.target.value)} />USD/hr</label>
+            {" · "}{formatKpi(total, "hours", { compact: true })} assisted hours ·{" "}
+            <a href={dashboardLink("assumptions", filters, "time-per-use-case")}>Method</a></small></div>;
 }
 
 type View = "overview" | "products" | "cost" | "expand" | "value" | "governance" | "activation" | "costValue" | "leaders" | Product;
@@ -220,7 +221,7 @@ function Band({ row, view }: { row: SummaryRow; view: View }) {
             <Metric value={number("Consumers")} title="Consuming people" detail="Positive credits" /></>,
         copilot: <>{copilot}{actions}{hours}</>,
         expand: <>{copilot}{actions}{cowork}</>,
-        value: <>{hours}<Scenario row={row} />{attributed}{cowork}</>,
+        value: <><Scenario row={row} /><ValueMetrics /></>,
         agents: <>{agents}{agentUsers}{attributed}</>,
         governance: <>{agents}{agentUsers}{attributed}</>,
         cowork: <>{cowork}<Metric value={number("Tasks")} title="Completed tasks" detail="Not distinct people" />
@@ -364,7 +365,7 @@ const notes = [
     ["Coverage", "Filters select reporting dates, not individual events. A weekly record is not spread across its days. A dash means missing or withheld, not zero."],
     ["Activity", "Picks the product a page shows rather than filtering people. Autopilot has no export yet."],
     ["Credit cost", "Recorded daily USD cost only. Billing, session, Azure and entitlement views must not be added to it."],
-    ["Assisted hours", "Copilot hours come from the export. For agents, each use case’s sessions × completion rate × AI contribution × minutes ÷ 60 yields assisted hours; Assumptions sets the minutes. Multiply by the hourly rate to estimate value."],
+    ["Assisted hours", "Copilot modelled hours + agent assisted hours + Cowork assisted hours. Copilot uses researched minutes per feature action. Agents and Cowork use Agent 365’s own minutes, completion and AI share per use case. Assumptions can change any minutes. Multiply by the hourly rate to estimate value."],
     ["Expand", "The same identifier must appear in both activity sources. Unknown licence status is not an unlicensed person. A missing match is not evidence of non-use."],
     ["Governance", "Configuration and activity have separate scopes. An inventory row does not prove usage, compliance or inactivity."],
 ];

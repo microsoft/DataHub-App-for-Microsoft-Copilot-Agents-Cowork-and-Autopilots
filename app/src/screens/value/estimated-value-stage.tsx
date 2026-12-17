@@ -46,9 +46,9 @@ const scenarios = SCENARIOS.map((id) => ({ id, label: id }));
 
 /** How the Viva Insights exports are valued: Microsoft's own methods. Task times change on Assumptions. */
 export const A365_VALUE_METHOD =
-    "Copilot: 6 minutes per Copilot Chat prompt and feature action, plus meeting hours recapped, as Microsoft's " +
-    "Copilot assisted hours count them. Agents and Cowork: Agent 365's method, sessions × time per use case " +
-    "(195 minutes) × 46% AI contribution, × 85% completion for agents. Sessions with no use case carry no value.";
+    "Copilot: researched minutes per Copilot action, in the scenario's band, plus meeting hours recapped. " +
+    "Agents and Cowork: Agent 365's own minutes, measured completion and AI share per use case. " +
+    "Sessions with no use case carry no value.";
 
 const clampRate = (value: number): number => Math.min(1000, Math.max(0, value));
 

@@ -222,7 +222,7 @@ function ValueStage() {
         <Section
             id={stageAnchor("a365-value")}
             title="Agent use cases"
-            description="Agent sessions by Agent 365 use case. Assisted hours use Agent 365's method at its defaults: 195 minutes × 46% AI contribution × 85% completion. Other carries no value. The Cowork export has no use cases."
+            description="Agent sessions by Agent 365 use case. Assisted hours use Agent 365's own minutes, completion and AI share per use case. Other carries no value. The Cowork export has no use cases."
         >
             <ChartPanel
                 result={domains}

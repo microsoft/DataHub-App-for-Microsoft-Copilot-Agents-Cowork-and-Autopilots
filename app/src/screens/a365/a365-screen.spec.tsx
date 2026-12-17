@@ -57,7 +57,7 @@ describe("A365Screen", () => {
         useTableQuery.mockReturnValue({ table: { rows: [{ Domain: "Sales" }] }, error: undefined, isLoading: false, refetch: vi.fn() });
         render(<A365Screen />);
         expect(screen.getByText("Use-case sessions by domain")).toBeTruthy();
-        expect(screen.getByText(/195 minutes × 46% AI contribution × 85% completion/)).toBeTruthy();
+        expect(screen.getByText(/Agent 365's own minutes, completion and AI share per use case/)).toBeTruthy();
     });
 
     it("leaves assisted hours out of the overview", () => {

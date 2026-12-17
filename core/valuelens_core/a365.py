@@ -409,26 +409,87 @@ INTERACTION_COLUMNS = [
     ('Task_Engagement_Mode', 'text'), ('Session_Model_Tier', 'text'), ('Session_Model_Tier_Sort', 'long'),
     ('Expertise_Role_All_Cohorts', 'text'), ('Organization', 'text'), ('FunctionType', 'text'),
     ('UseCase_Id', 'text'), ('UseCase_Name', 'text'), ('UseCase_Domain', 'text'), ('UseCase_Category', 'text'),
-    ('UseCase_Subcategory', 'text'), ('Meeting_Hours', 'number'),
+    ('UseCase_Subcategory', 'text'), ('Meeting_Hours', 'number'), ('A365_Assisted_Hours', 'number'),
 ]
 
 # --- Value method ----------------------------------------------------------------------------
-# Microsoft's own methods, so the DataHub App values work as Viva Insights and Agent 365 do.
-# Copilot: Copilot assisted hours count 6 minutes per Copilot Chat prompt and per feature action below,
-#   plus one hour per meeting hour Copilot recapped or summarised. The rows reproduce the export's
-#   Copilot_assisted_hours exactly.
-# Agents and Cowork: AI assisted hours = use-case frequency x completion rate x AI contribution x time
-#   per use case. The export carries the use case, but not its time, AI contribution or completion, so
-#   the white paper's public figures are the defaults; admins change the time in the app, as in Agent 365.
+# Copilot: each feature action and Copilot Chat prompt takes the researched minutes of the task it stands in
+#   for (COPILOT_BANDS: Low / Typical / High by effort scenario). Meeting recaps and summaries carry the meeting
+#   hours they recapped. The export's Copilot_assisted_hours (6 minutes an action) stays as Microsoft's figure.
+# Agents and Cowork: Agent 365's own method, per use case. Hours = completed tasks x human minutes per use case
+#   / 60 x AI contribution; value = hours x the use case's hourly wage. The exports carry neither the minutes nor
+#   completion, so scripts/Pull-A365-UseCase-Value.py reads them from Agent 365 into USECASE_VALUE. Each agent
+#   session and Cowork task row carries its hours in A365_Assisted_Hours. There is no default: without
+#   USECASE_VALUE they are blank.
 COPILOT_MINUTES = 6
 COPILOT_SOURCE = "Microsoft WorkLab: how Copilot assisted hours are counted"
 COPILOT_URL = 'https://www.microsoft.com/en-us/worklab/how-we-measure-the-value-of-ai-at-work'
-# The median of the white paper's published use-case times (3 h 15 min), with the spread its examples show.
-USE_CASE_MINUTES = (150, 195, 240)
-AI_CONTRIBUTION = 0.46  # median AI contribution across use cases
-AGENT_COMPLETION = 0.85  # completion rate assumed where it isn't observed
-A365_SOURCE = 'Microsoft Agent 365 AI value method (white paper defaults)'
+A365_SOURCE = 'Microsoft Agent 365: minutes, AI contribution and completion per use case'
 A365_URL = 'https://learn.microsoft.com/microsoft-agent-365/business-analytics/reference/ai-value'
+
+USECASE_VALUE = 'a365_usecase_value'
+USECASE_VALUE_FILE = 'Files/a365_usecase/a365_usecase_value.csv'
+USECASE_VALUE_COLUMNS = [
+    ('UseCaseId', 'text'), ('UseCaseName', 'text'), ('Domain', 'text'), ('Category', 'text'),
+    ('Subcategory', 'text'), ('HumanMinutes', 'number'), ('AIMaxAgents', 'number'), ('AIMaxCowork', 'number'),
+    ('HourlyWage', 'number'), ('AgentSessions', 'number'), ('AgentCompletions', 'number'),
+    ('CompletionRate', 'number'), ('CompletionSource', 'text'), ('AgentHoursPerSession', 'number'),
+    ('AgentValuePerSession', 'number'), ('CoworkTasks', 'number'), ('CoworkHoursPerTask', 'number'),
+    ('CoworkValuePerTask', 'number'),
+]
+
+# Researched time bands (docs/METHODOLOGY.md appendix): band -> (low, typical, high, confidence, source, URL).
+_MGI = ('McKinsey Global Institute (2012)',
+        'https://www.mckinsey.com/industries/technology-media-and-telecommunications/our-insights/the-social-economy')
+_NOY = ('Noy & Zhang (Science 2023)', 'https://www.science.org/doi/10.1126/science.adh2586')
+_HBS = ("Dell'Acqua et al. (HBS Working Paper 24-013, 2023)",
+        'https://aiinstitute.hbs.edu/navigating-the-jagged-technological-frontier/')
+TIME_BANDS = {
+    'Email Thread Summary': (2, 5, 9, 'Medium', 'Mark, Iqbal & Czerwinski (CHI 2016, Microsoft Research)',
+                             'https://doi.org/10.1145/2858036.2858262'),
+    'Email Summarising': (2, 4, 7, 'Medium', 'Dabbish & Kraut (CSCW 2006); Mark et al. (CHI 2012)',
+                          'https://doi.org/10.1145/1180875.1180941'),
+    'Email Drafting': (3, 8, 12, 'Medium', 'Brynjolfsson, Li & Raymond (NBER 2023)', 'https://www.nber.org/papers/w31161'),
+    'Teams Messaging': (4, 8, 11, 'Medium', 'Cutrell, Czerwinski & Horvitz (Microsoft Research 2001)',
+                        'https://www.microsoft.com/en-us/research/publication/'
+                        'effects-of-instant-messaging-interruptions-on-computing-tasks-2/'),
+    'Document Drafting': (21, 42, 42, 'High', *_NOY),
+    'Document Summarising': (10, 20, 35, 'Medium-High', *_HBS),
+    'Content Generation': (12, 25, 42, 'Medium-High', *_NOY),
+    'Presentation Creation': (21, 42, 42, 'Medium', *_HBS),
+    'Presentation Summarising': (6, 12, 21, 'Medium', 'Brysbaert (J. Mem. Lang. 2019)',
+                                 'https://doi.org/10.1016/j.jml.2019.104047'),
+    'Spreadsheet Analysis': (18, 40, 55, 'Low', 'Provisional estimate', None),
+    'Excel Assistance': (13, 30, 41, 'Low', 'Provisional estimate', None),
+    'Enterprise Searching': (8, 18, 25, 'Medium', *_MGI),
+    'General Chat & Q&A': (3, 8, 8, 'Medium', 'Dillon et al. (Microsoft, arXiv 2025)', 'https://arxiv.org/abs/2504.11443'),
+}
+# Copilot behaviour -> the time band of the task it stands in for.
+COPILOT_BANDS = {
+    'Chat: Ask and find': 'Enterprise Searching', 'Chat: Catch up': 'Document Summarising',
+    'Chat: Draft and brainstorm': 'Content Generation', 'Chat: Other prompts': 'General Chat & Q&A',
+    'Word: Copilot chat': 'Document Summarising', 'Excel: Copilot chat': 'Excel Assistance',
+    'PowerPoint: Copilot chat': 'Presentation Summarising', 'Teams: Compose a message': 'Teams Messaging',
+    'Teams: Summarise a chat': 'Teams Messaging', 'Outlook: Summarise a thread': 'Email Thread Summary',
+    'Outlook: Draft an email': 'Email Drafting', 'Outlook: Email coaching': 'Email Drafting',
+    'Outlook: Rewrite an email': 'Email Summarising', 'Outlook: Suggested reply': 'Email Summarising',
+    'Word: Draft a document': 'Document Drafting', 'Word: Summarise a document': 'Document Summarising',
+    'Word: Rewrite text': 'Content Generation', 'Word: Document coaching': 'Content Generation',
+    'Word: Visualise as a table': 'Content Generation', 'PowerPoint: Create a presentation': 'Presentation Creation',
+    'PowerPoint: Add content': 'Presentation Creation', 'PowerPoint: Summarise a presentation': 'Presentation Summarising',
+    'PowerPoint: Rewrite': 'Content Generation', 'PowerPoint: Translate': 'Content Generation',
+    'PowerPoint: Suggestions': 'Content Generation', 'Excel: Analyse data': 'Spreadsheet Analysis',
+    'Excel: Create a formula': 'Excel Assistance', 'Excel: Chat helper': 'Excel Assistance',
+    'Excel: Clean data': 'Excel Assistance', 'Excel: Format data': 'Excel Assistance',
+    'Excel: Formula by example': 'Excel Assistance',
+}
+
+COPILOT_FEATURE_TABLE = 'a365_copilot_feature_person_week'
+COPILOT_FEATURE_COLUMNS = [
+    ('PersonId', 'text'), ('PeopleHistoricalId', 'text'), ('MetricDate', 'date'), ('Feature', 'text'),
+    ('App', 'text'), ('Band', 'text'), ('Licensed', 'bool'), ('Actions', 'number'), ('MeetingHours', 'number'),
+    ('MinutesLow', 'number'), ('MinutesTypical', 'number'), ('MinutesHigh', 'number'),
+]
 AGENT_GROUP, COWORK_GROUP = 'Agent use cases', 'Cowork tasks'
 AGENT_USE_CASE, AGENT_NO_USE_CASE, COWORK_TASK = 'Agent use case', 'Agent session (no use case)', 'Cowork task'
 OTHER_ACTIONS = 'Other Copilot actions'
@@ -570,29 +631,25 @@ APP_RESOURCE = {'Microsoft Teams': 'TeamsMessage', 'Outlook': 'EmailMessage', 'W
 def value_rows():
     """Human Time Estimates rows for the behaviours above: minutes per row, by effort scenario.
 
-    Meeting recaps and summaries have none: they carry their meeting hours. GitHub's Code Writing keeps
-    the report's own estimate.
+    Copilot behaviours take their time band. Agent and Cowork rows take none here: their hours are Agent 365's,
+    carried per row in A365_Assisted_Hours. Meeting recaps and summaries carry their meeting hours. GitHub's
+    Code Writing keeps the report's own estimate.
     """
     meetings = {b for _, b in MEETING_RECAPS}
     rows = []
     for behaviour, (outcome, _, _, group, _) in BEHAVIOURS.items():
         if behaviour in meetings or behaviour == 'Code Writing':
             continue
-        if behaviour in (AGENT_USE_CASE, COWORK_TASK):
-            low, typical, high = USE_CASE_MINUTES
-            confidence, source = 'Medium', A365_SOURCE
-            url = A365_URL
-            if behaviour == COWORK_TASK:
-                confidence, source = 'Low', A365_SOURCE + '; the export has no Cowork use cases, so every task takes it'
-        elif behaviour == AGENT_NO_USE_CASE:
+        if behaviour in COPILOT_BANDS:
+            band = COPILOT_BANDS[behaviour]
+            low, typical, high, confidence, source, url = TIME_BANDS[band]
+            source = f'{band}: {source}'
+        elif behaviour in (AGENT_USE_CASE, AGENT_NO_USE_CASE, COWORK_TASK):
             low = typical = high = 0
-            confidence, source, url = 'High', 'Agent 365 values attributed use cases only', A365_URL
-        elif behaviour == OTHER_ACTIONS:
-            low = typical = high = 0
-            confidence, source, url = 'High', "Not counted in Copilot assisted hours", COPILOT_URL
+            confidence, source, url = 'High', A365_SOURCE + ' (A365_Assisted_Hours on each row)', A365_URL
         else:
-            low = typical = high = COPILOT_MINUTES
-            confidence, source, url = 'High', COPILOT_SOURCE, COPILOT_URL
+            low = typical = high = 0
+            confidence, source, url = 'High', 'Unnamed Copilot actions are not valued', COPILOT_URL
         rows.append({'Behavior': behaviour, 'Human Baseline (min)': typical, 'Confidence': confidence,
                      'Primary Source': source, 'Source URL': url, 'Category': group, 'Value Outcome': outcome,
                      'Cowork Category': None, 'Min Low': low, 'Min Typical': typical, 'Min High': high,
@@ -600,7 +657,92 @@ def value_rows():
     return rows
 
 
-# Resource types that count as working material, and the Office app each signals.
+def usecase_value_rows(metadata, agent_rows=(), agent_total=None, cowork_rows=()):
+    """USECASE_VALUE rows: Agent 365's minutes, AI contribution and wage per use case, with the tenant's
+    measured agent completion rate and Cowork task counts, and the hours and value they give.
+
+    `metadata` holds UseCaseId, UseCaseName, Domain, Category, Subcategory, HumanMinutes, AIMaxAgents, AIMaxCowork
+    and HourlyWage; `agent_rows` UseCaseId, Sessions and Completions; `agent_total` the tenant's Sessions and
+    Completions; `cowork_rows` UseCaseId and Tasks. Completions can exceed sessions, as in Agent 365. A use case
+    Agent 365 suppresses below the minimum group size takes the rate of all suppressed use cases together (tenant
+    total less the measured ones), or the tenant's rate when that can't be worked out.
+    """
+    def rate(sessions, completions):
+        if sessions and sessions > 0 and completions is not None:
+            return max(0.0, completions / sessions)
+        return None
+
+    total = agent_total or {}
+    tenant = rate(_f(total.get('Sessions')), _f(total.get('Completions')))
+    agents = {_text(r.get('UseCaseId')): r for r in agent_rows or [] if _text(r.get('UseCaseId'))}
+    seen = [(_f(r.get('Sessions')), _f(r.get('Completions'))) for r in agents.values()]
+    seen = [(s, c) for s, c in seen if rate(s, c) is not None]
+    rest_sessions = (_f(total.get('Sessions')) or 0) - sum(s for s, _ in seen)
+    rest_completions = (_f(total.get('Completions')) or 0) - sum(c for _, c in seen)
+    rest = rate(rest_sessions, rest_completions) if tenant is not None and rest_completions >= 0 else None
+    fallback, fallback_source = (rest, 'Smaller use cases') if rest is not None else (tenant, 'Tenant')
+    cowork = {_text(r.get('UseCaseId')): r for r in cowork_rows or [] if _text(r.get('UseCaseId'))}
+    meta = {_text(r.get('UseCaseId')): r for r in metadata or [] if _text(r.get('UseCaseId'))}
+    out = []
+    for uc in sorted(set(meta) | set(agents) | set(cowork)):
+        m, a, c = meta.get(uc, {}), agents.get(uc, {}), cowork.get(uc, {})
+        minutes, wage = _f(m.get('HumanMinutes')), _f(m.get('HourlyWage'))
+        ai_agents, ai_cowork = _f(m.get('AIMaxAgents')), _f(m.get('AIMaxCowork'))
+        sessions, completions = _f(a.get('Sessions')), _f(a.get('Completions'))
+        measured = rate(sessions, completions)
+        completion = measured if measured is not None else fallback
+        source = 'Measured' if measured is not None else fallback_source if fallback is not None else None
+        agent_hours = (completion * minutes / 60 * ai_agents
+                       if None not in (completion, minutes, ai_agents) else None)
+        cowork_hours = minutes / 60 * ai_cowork if None not in (minutes, ai_cowork) else None
+        out.append({
+            'UseCaseId': uc, 'UseCaseName': _text(m.get('UseCaseName')), 'Domain': _text(m.get('Domain')),
+            'Category': _text(m.get('Category')), 'Subcategory': _text(m.get('Subcategory')),
+            'HumanMinutes': minutes, 'AIMaxAgents': ai_agents, 'AIMaxCowork': ai_cowork, 'HourlyWage': wage,
+            'AgentSessions': sessions, 'AgentCompletions': completions, 'CompletionRate': completion,
+            'CompletionSource': source, 'AgentHoursPerSession': agent_hours,
+            'AgentValuePerSession': agent_hours * wage if None not in (agent_hours, wage) else None,
+            'CoworkTasks': _f(c.get('Tasks')), 'CoworkHoursPerTask': cowork_hours,
+            'CoworkValuePerTask': cowork_hours * wage if None not in (cowork_hours, wage) else None})
+    return out
+
+
+def cowork_rate(value_rows):
+    """(hours, value) per Cowork task across the tenant's Cowork use cases, weighted by tasks; (None, None)
+    when Agent 365 has none. The Cowork export doesn't carry a task's use case, so every task takes these."""
+    tasks = hours = value = 0.0
+    for r in value_rows or []:
+        n, h = _f(r.get('CoworkTasks')) or 0.0, _f(r.get('CoworkHoursPerTask'))
+        if n > 0 and h is not None:
+            tasks += n
+            hours += n * h
+            value += n * (_f(r.get('CoworkValuePerTask')) or 0.0)
+    return (hours / tasks, value / tasks) if tasks else (None, None)
+
+
+def copilot_feature_rows(row):
+    """COPILOT_FEATURE_TABLE rows for one person-week of the M365 Copilot export: actions per feature, app and
+    licence, from the same plan as its interaction rows, with each feature's time band."""
+    start, pid = to_date(row.get('MetricDate')), _text(row.get('PersonId'))
+    if start is None or pid is None:
+        return []
+    meetings = {b for _, b in MEETING_RECAPS}
+    totals = {}
+    for app, behaviour, _, licensed, count, hours in m365_plan(row):
+        actions, recapped = totals.get((behaviour, app, licensed), (0, 0.0))
+        totals[(behaviour, app, licensed)] = (actions + count, recapped + (hours or 0.0) * count)
+    out = []
+    for (behaviour, app, licensed), (actions, recapped) in totals.items():
+        band = COPILOT_BANDS.get(behaviour)
+        low, typical, high = TIME_BANDS[band][:3] if band else (0, 0, 0)
+        meeting = behaviour in meetings
+        out.append({'PersonId': pid, 'PeopleHistoricalId': _text(row.get('PeopleHistoricalId')), 'MetricDate': start,
+                    'Feature': behaviour, 'App': app, 'Band': band or ('Meeting hours' if meeting else 'Not valued'),
+                    'Licensed': licensed, 'Actions': float(actions), 'MeetingHours': recapped if meeting else None,
+                    'MinutesLow': float(low), 'MinutesTypical': float(typical), 'MinutesHigh': float(high)})
+    return out
+
+
 _MATERIAL = {'docx': 'Word', 'xlsx': 'Excel', 'pptx': 'PowerPoint', 'EmailMessage': 'Outlook', 'Event': 'Outlook',
              'TeamsMessage': 'Teams', 'aspx': None}
 _GRADES = {'Strong fit': 0, 'Fair fit': 1, 'Worth a look': 2, 'Unclassified': 3}
@@ -639,15 +781,40 @@ def _f(value):
     return None if number is None or number != number else number
 
 
+_TOKEN = r'(?:^|[-_. ]){}(?=$|[-_. ])'
+# Light models cost a fraction of their family's frontier model per session, so they count as mid cost.
+_LIGHT = re.compile(_TOKEN.format('(?:luna|nano|mini|haiku|flash)'))
+_FRONTIER = re.compile(r'opus|astra|fable|reasoning|gpt-6|' + _TOKEN.format('sol'))
+
+
 def model_tier(model):
     m = (model or '').lower()
     if not m or 'no model logged' in m:
         return 'Not attributed', 3
-    if 'opus' in m or 'gpt-6' in m:
+    if _LIGHT.search(m):
+        return 'Workhorse (mid cost)', 2
+    if _FRONTIER.search(m):
         return 'Frontier (premium cost)', 1
     if any(k in m for k in ('sonnet', 'claude', 'gpt-5', 'gpt-4')):
         return 'Workhorse (mid cost)', 2
     return 'Not attributed', 3
+
+
+# Work Weight Grade for an agent session, from Agent 365's human minutes for its use case: half a day or more is
+# heavy work, under an hour light. Both thresholds are design choices.
+FIT_MINUTES = ((240, 'Strong fit'), (60, 'Fair fit'))
+# Agents whose sessions write code: graded like GitHub Copilot sessions.
+CODING_AGENTS = frozenset({'copilot code'})
+
+
+def agent_grade(minutes=None, coding=False):
+    """Strong fit for coding agents; otherwise by the use case's human minutes. Unclassified (not judged) when
+    the session has no use case or Agent 365 gives it no minutes."""
+    if coding:
+        return 'Strong fit'
+    if minutes is None or minutes <= 0:
+        return 'Unclassified'
+    return next((grade for floor, grade in FIT_MINUTES if minutes >= floor), 'Worth a look')
 
 
 def agent_type(creator_type):
@@ -760,7 +927,7 @@ def _row(source, person, day, thread, index, app, behaviour, resource, licensed=
         'Session_Model_Tier': tier, 'Session_Model_Tier_Sort': tier_sort, 'Expertise_Role_All_Cohorts': expertise,
         'Organization': person.get('Organization'), 'FunctionType': person.get('FunctionType'),
         'UseCase_Id': None, 'UseCase_Name': None, 'UseCase_Domain': None, 'UseCase_Category': None,
-        'UseCase_Subcategory': None, 'Meeting_Hours': None,
+        'UseCase_Subcategory': None, 'Meeting_Hours': None, 'A365_Assisted_Hours': None,
     }
     record.update(extra)
     if record['AI_Model'] is not None:
@@ -831,16 +998,20 @@ def _usecase_fields(usecase):
         'UseCase_Subcategory': _text(usecase.get('Subcategory'))}
 
 
-def agent_interactions(person, agent_id, day, billed, conversational, agent=None, mix=None, cap=None):
+def agent_interactions(person, agent_id, day, billed, conversational, agent=None, mix=None, cap=None, hours=None,
+                       minutes=None):
     """One row per agent session for a person, agent and day.
 
     `billed` holds (service, model, sessions); conversational sessions beyond those are added without a model.
     `mix` holds (use case, sessions) from the export: that many sessions take each use case, the rest have
     none. Sessions are added when the export attributes more than it counts. `cap` limits the total, but
-    never below the attributed sessions: Agent 365 values every one.
+    never below the attributed sessions: Agent 365 values every one. `hours` maps UseCaseId to Agent 365's
+    hours per session (USECASE_VALUE); sessions without a use case get none. Without it, hours stay blank.
+    `minutes` maps UseCaseId to Agent 365's human minutes and sets each session's grade (agent_grade).
     """
     agent = agent or {}
     name, source = _text(agent.get('AgentName')), _text(agent.get('PublishingSource'))
+    coding = (name or '').lower() in CODING_AGENTS
     common = {'AgentId': agent_id, 'AgentName': name, 'Agent_LinkID': agent_id,
               'Agent_Type': agent_type(agent.get('CreatorType'))}
     attributed = sum(max(0, int(n or 0)) for _, n in mix or [])
@@ -858,15 +1029,20 @@ def agent_interactions(person, agent_id, day, billed, conversational, agent=None
             behaviour, fields = _usecase_fields(labels[i])
         else:
             behaviour, fields = AGENT_NO_USE_CASE, {'Task_Breakdown_Category': NO_USE_CASE}
+        if hours is not None:
+            fields['A365_Assisted_Hours'] = hours.get(fields.get('UseCase_Id')) if fields.get('UseCase_Id') else 0.0
+        known = (minutes or {}).get(fields.get('UseCase_Id')) if behaviour == AGENT_USE_CASE else None
+        grade = agent_grade(known, coding or (service or '').lower() in CODING_AGENTS)
         out.append(_row('agent', person, day, thread, 0, app, behaviour, None, person.get('Licensed', True),
-                        AI_Model=model, **common, **fields))
+                        AI_Model=model, grade=grade, **common, **fields))
     return out
 
 
-def cowork_interactions(person, day, tasks, with_output=0, with_plugin=0, with_skill=0):
+def cowork_interactions(person, day, tasks, with_output=0, with_plugin=0, with_skill=0, hours=None):
     """One row per completed Cowork task: tasks with output, then plugin, then skill tasks, then the rest.
 
-    Every task is valued alike (the export has no Cowork use cases); its kind only sets the task category.
+    The export has no Cowork use cases, so every task takes `hours`: Agent 365's hours per task, weighted
+    across the tenant's Cowork use cases (cowork_rate). Its kind only sets the task category.
     """
     out, left = [], tasks
     for kind, wanted in (('output', with_output), ('plugin', with_plugin), ('skill', with_skill), ('other', tasks)):
@@ -879,7 +1055,7 @@ def cowork_interactions(person, day, tasks, with_output=0, with_plugin=0, with_s
                             person.get('Licensed', True), grade=grade, Value_Outcome=outcome,
                             Usage_Mode='5 - Delegating', Cowork_Task_Category=category,
                             Task_Breakdown_Category=category, Task_Engagement_Mode=mode,
-                            Expertise_Role_All_Cohorts=expertise))
+                            Expertise_Role_All_Cohorts=expertise, A365_Assisted_Hours=hours))
     return out
 
 
@@ -917,16 +1093,22 @@ def usecase_mix(agent_usecase_rows=(), usecase_dim_rows=()):
 
 
 def build_interactions(m365_rows, agent_rows, billed_rows, cowork_rows, agent_dim_rows, person_rows,
-                       max_agent_sessions=50, github_rows=(), agent_usecase_rows=(), usecase_dim_rows=()):
+                       max_agent_sessions=50, github_rows=(), agent_usecase_rows=(), usecase_dim_rows=(),
+                       usecase_value_rows=()):
     """All audit-shaped rows from the processed tables (dicts with None for blanks).
 
     Agent sessions per person, agent and day are capped at `max_agent_sessions` so automated agents
     with hundreds of billed runs don't swamp the people-centred pages; sessions the export attributes to
-    use cases are always kept, so agent value matches Agent 365's.
+    use cases are always kept, so agent value matches Agent 365's. `usecase_value_rows` (USECASE_VALUE) gives
+    agent sessions and Cowork tasks their Agent 365 hours; without it those stay blank.
     """
     people = {r['PersonId']: r for r in person_rows if r.get('PersonId')}
     agents = {r['AgentId']: r for r in agent_dim_rows if r.get('AgentId')}
     mix = usecase_mix(agent_usecase_rows, usecase_dim_rows)
+    values = list(usecase_value_rows or [])
+    agent_hours = ({_text(r.get('UseCaseId')): _f(r.get('AgentHoursPerSession')) for r in values} if values else None)
+    minutes = {_text(r.get('UseCaseId')): _f(r.get('HumanMinutes')) for r in values}
+    cowork_hours = cowork_rate(values)[0]
 
     def person(row):
         base = people.get(row.get('PersonId'), {})
@@ -953,14 +1135,15 @@ def build_interactions(m365_rows, agent_rows, billed_rows, cowork_rows, agent_di
         pid, agent_id, day = key
         yield from agent_interactions(person(row), agent_id, day, billed.get(key, []),
                                       min(conversational.get(key, 0), max_agent_sessions), agents.get(agent_id),
-                                      mix.get((_text(pid), _text(agent_id), day)), cap=max_agent_sessions)
+                                      mix.get((_text(pid), _text(agent_id), day)), cap=max_agent_sessions,
+                                      hours=agent_hours, minutes=minutes)
     for row in cowork_rows:
         day = to_date(row.get('MetricDate'))
         if day is None or not row.get('PersonId'):
             continue
         yield from cowork_interactions(person(row), day, _n(row, 'Cowork_tasks_completed'),
                                        _n(row, 'Cowork_tasks_with_output'), _n(row, 'Cowork_tasks_with_plugin_usage'),
-                                       _n(row, 'Cowork_tasks_with_skill_usage'))
+                                       _n(row, 'Cowork_tasks_with_skill_usage'), hours=cowork_hours)
     for row in github_rows:
         day = to_date(row.get('MetricDate'))
         if day is None or not row.get('PersonId'):

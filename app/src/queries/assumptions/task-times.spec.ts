@@ -8,7 +8,7 @@
 import type { QueryTable } from "@microsoft/fabric-app-data";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as modules from "@/lib/optional-modules";
-import { A365_EXPERT_EQUIVALENT_HOURS, A365_FACTORS, HOURS_MEASURES } from "./hours-measures";
+import { A365_EXPERT_EQUIVALENT_HOURS, HOURS_MEASURES } from "./hours-measures";
 import {
     HOURS_PER_MINUTE,
     MINUTES_MAX,
@@ -71,7 +71,7 @@ describe("withTaskTimes", () => {
         expect(query).toContain("VAR _task = 'Behavior Value Map'[Behavior]");
     });
 
-    it("keeps the Agent 365 factors and meeting hours when the model reads the Viva Insights data", () => {
+    it("keeps Agent 365's own hours and meeting hours when the model reads the Viva Insights data", () => {
         const audit = withTaskTimes(value, [EMAIL]);
         expect(audit).not.toContain("[Use Case Hours]");
         expect(audit).not.toContain("[AI Contribution]");
@@ -79,9 +79,9 @@ describe("withTaskTimes", () => {
         vi.spyOn(modules, "vivaUsageOn").mockReturnValue(true);
         const viva = withTaskTimes(value, [EMAIL]);
         expect(viva).toContain(A365_EXPERT_EQUIVALENT_HOURS.trim());
-        expect(viva).toContain(A365_FACTORS);
+        expect(viva).toContain("[Agent 365 Assisted Hours]");
+        expect(viva).not.toContain("[AI Contribution]");
         expect(viva).toContain('"Email Drafting", SWITCH(');
-        expect(taskHoursPerMinute().query).toContain(A365_FACTORS);
         expect(taskHoursPerMinute().query).toContain(`[Agent Filter (Normalized)] <> "Cowork" || `);
         expect(taskHoursPerMinute().query).toContain(`[Behavior_Enriched_Full] = "Cowork task"`);
     });

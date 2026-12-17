@@ -21,8 +21,9 @@ import type { ModelMeasure } from "../consumption/rate-measures";
 /**
  * `[Expert Equivalent Hours]` in the A365 app model
  * (`scripts/Build-A365-App-Model.py`, EXPERT_HOURS): A365 Cowork tasks are
- * valued on the behaviour basis like every other row, audit-log Cowork rows
- * on their task categories, and meeting recaps at the meeting hours recapped.
+ * kept on the behaviour basis (at no minutes), audit-log Cowork rows valued on
+ * their task categories, meeting recaps at the meeting hours recapped, and
+ * agent sessions and Cowork tasks at Agent 365's own hours.
  */
 export const A365_EXPERT_EQUIVALENT_HOURS = String.raw`
 CALCULATE(
@@ -31,21 +32,18 @@ CALCULATE(
 ) + CALCULATE(
     [Cowork Hours (Task Category Basis)],
     KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Behavior_Enriched_Full] <> "Cowork task")
-) + [Meeting Recap Hours]
+) + [Meeting Recap Hours] + [Agent 365 Assisted Hours]
 `;
 
 /** The behaviour A365 Cowork rows carry: valued on the behaviour basis, not the Cowork task categories. */
 export const A365_COWORK_TASK = "Cowork task";
 
 /**
- * What the A365 app model adds to the root measure's `_mult` switch
- * (`scripts/Build-A365-App-Model.py`, A365_FACTORS), straight after
- * {@link A365_FACTOR_ANCHOR}: Agent 365's AI contribution and completion rate.
+ * `[Agent 365 Assisted Hours]` in the A365 app model (A365_HOURS_DAX): each
+ * agent session's and Cowork task's hours from Agent 365 (completion rate ×
+ * human minutes per use case × AI share), scaled by the Agents adjustment.
  */
-export const A365_FACTOR_ANCHOR = `"General Chat & Q&A", [Adj Agents],`;
-export const A365_FACTORS = String.raw`
-                "Agent use cases", [AI Contribution] * [Agent Completion Rate] * [Adj Agents],
-                "Cowork tasks", [AI Contribution] * [Adj Agents],`;
+export const A365_ASSISTED_HOURS = String.raw`SUM('Chat + Agent Interactions (Audit Logs)'[A365 Assisted Hours]) * [Adj Agents]`;
 
 export const HOURS_MEASURES: readonly ModelMeasure[] = [
     {

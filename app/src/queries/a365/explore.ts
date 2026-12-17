@@ -18,6 +18,8 @@ import orgValues from "./org-values.dax?raw";
 import readiness from "./explore-readiness.dax?raw";
 import sessions from "./explore-sessions.dax?raw";
 import cases from "./explore-use-cases.dax?raw";
+import copilotFeatureValue from "./copilot-feature-value.dax?raw";
+import coworkValue from "./cowork-value.dax?raw";
 import overview from "./overview.dax?raw";
 import trendHeatmap from "./trend-heatmap.dax?raw";
 import useCaseValue from "./use-case-value.dax?raw";
@@ -76,10 +78,23 @@ export const exportTrendHeatmap: TableSource = {
     columnMetadata: Object.fromEntries(["Org", "Week Start", "Copilot", "Agents", "Cowork", "GitHub"].map((name) => [`[${name}]`, { name, displayName: name }])),
 };
 export const exportFilterOptions = { query: filterOptions, connection: a365Connection, filters: A365_METADATA };
-/** Classified agent use cases shown at the minimum group size, plus one "rest" row for the smaller ones. */
+const plainColumns = (names: string[]): ColumnMetadataMap =>
+    Object.fromEntries(names.map((name) => [`[${name}]`, { name, displayName: name }]));
+/** Classified agent use cases shown at the minimum group size, with Agent 365's minutes, completion, AI share
+ * and hours, plus one "rest" row for the smaller ones. */
 export const exportUseCaseValue: TableSource = {
     query: useCaseValue, connection: a365Connection, filters: A365_DASHBOARD,
-    columnMetadata: Object.fromEntries(["Use case", "Domain", "Category", "People", "Sessions", "Kind"].map((name) => [`[${name}]`, { name, displayName: name }])),
+    columnMetadata: plainColumns(["Id", "Use case", "Domain", "Category", "People", "Sessions", "Minutes", "Completion", "AI share", "Wage", "Hours", "Kind"]),
+};
+/** Agent 365's Cowork tasks per use case (tenant-wide), with its minutes and hours per task, plus a "rest" row. */
+export const exportCoworkValue: TableSource = {
+    query: coworkValue, connection: a365Connection, filters: A365_METADATA,
+    columnMetadata: plainColumns(["Id", "Use case", "Domain", "Tasks", "Minutes", "AI share", "Hours per task", "Kind"]),
+};
+/** Copilot actions per feature with the researched minute bands, plus a "rest" row for the smaller features. */
+export const exportCopilotFeatureValue: TableSource = {
+    query: copilotFeatureValue, connection: a365Connection, filters: A365_DASHBOARD,
+    columnMetadata: plainColumns(["Feature", "App", "Band", "People", "Actions", "Meeting hours", "Low", "Typical", "High", "Kind"]),
 };
 
 /** Groups of at least the minimum group size people under the chosen export org attribute. */

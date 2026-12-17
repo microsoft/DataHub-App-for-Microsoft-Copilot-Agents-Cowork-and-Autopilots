@@ -1,5 +1,5 @@
 // The twenty-five agent use cases with the most sessions. Assisted hours and value follow
-// Agent 365's method at its defaults; Other and unclassified use cases carry none.
+// Agent 365's own minutes, completion and AI share; Other and unclassified use cases carry none.
 EVALUATE
 SELECTCOLUMNS (
     TOPN (

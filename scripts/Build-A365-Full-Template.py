@@ -55,6 +55,7 @@ AUDIT_RENAMES = {
     'Session_Model_Tier_Sort': 'Session Model Tier Sort',
     'Expertise_Role_All_Cohorts': 'Expertise Role (All Cohorts)',
     'Meeting_Hours': 'Meeting Hours Recapped',
+    'A365_Assisted_Hours': 'A365 Assisted Hours',
 }
 AUDIT_COLUMNS = (
     'Audit_UserId', 'CreationDate', 'InteractionDate', 'ActivityDate', 'WeekStart', 'MonthStart', 'AppHost',
@@ -306,6 +307,20 @@ MEASURES = {
         'Studio credits flow or a PPAC export.'),
     ('GitHub Usage', 'GHCP Cost Headline'): GHCP_HEADLINE,
 }
+# (table, measure) -> note appended to the base description, for measures whose A365 basis differs.
+MODELLED_NOTE = ('A365 exports: modelled, not observed. The export gives weekly counts per person, spread over '
+                 'their active days and grouped into sessions, so this is an estimate.')
+FIT_NOTE = ('A365 exports: agent sessions are graded by Agent 365 minutes per use case (240+ Strong fit, 60+ Fair '
+            'fit, else Worth a look; coding agents Strong fit; no use case Unclassified). Cowork rows carry no '
+            'model, so they are not judged.')
+DESCRIPTIONS = {
+    **{(AUDIT_TABLE, name): MODELLED_NOTE for name in (
+        'Cowork Fit: Surfaces Per Active Day', 'Cowork Readiness: Surfaces Per Day',
+        'Observed Sessions per User per Week', 'Observed Unlicensed Sessions per User per Week')},
+    **{(AUDIT_TABLE, name): FIT_NOTE for name in (
+        'Model: Over-specified Sessions', 'Model: Over-specified Share', 'Model: Under-specified Sessions',
+        'Model: Under-specified Share')},
+}
 # (table, calculated column) -> (old text, new text). The A365 GitHub export has no model, so a blank model
 # is "Not available" rather than a guessed tier.
 COLUMNS = {
@@ -314,12 +329,14 @@ COLUMNS = {
 
 
 T = AUDIT
-# The A365 value method (valuelens_core.a365). Copilot activity is timed per row at Microsoft's 6 minutes;
-# meeting recaps carry the meeting hours they recapped. Agent use cases and Cowork tasks are timed per row
-# and scaled, in the behaviour basis, by Agent 365's AI contribution (and, for agents, completion rate).
-# A365 Cowork rows are valued there too; audit-log Cowork rows keep the task-category basis, so audit-log
-# data values as before. Mirrored in `app/src/queries/assumptions/hours-measures.ts`.
+# The A365 value method (valuelens_core.a365). Copilot activity is timed per behaviour from the researched time
+# bands; meeting recaps carry the meeting hours they recapped. Agent sessions and Cowork tasks carry Agent 365's
+# own hours per row (A365 Assisted Hours: completion x minutes per use case x AI contribution), scaled by
+# [Adj Agents]. A365 Cowork rows are valued there; audit-log Cowork rows keep the task-category basis, so
+# audit-log data values as before. Mirrored in `app/src/queries/assumptions/hours-measures.ts`.
 RECAP_HOURS = 'Meeting Recap Hours'
+A365_HOURS = 'A365 Assisted Hours'
+A365_MEASURE = 'Agent 365 Assisted Hours'
 COWORK_TASK = a365.COWORK_TASK
 EXPERT_HOURS = f'''CALCULATE(
     [Human Equivalent Hours (Behaviour Basis)],
@@ -327,24 +344,17 @@ EXPERT_HOURS = f'''CALCULATE(
 ) + CALCULATE(
     [Cowork Hours (Task Category Basis)],
     KEEPFILTERS({T}[Behavior_Enriched_Full] <> "{COWORK_TASK}")
-) + [{RECAP_HOURS}]'''
+) + [{RECAP_HOURS}] + [{A365_MEASURE}]'''
+A365_HOURS_DAX = f'SUM({T}[{A365_HOURS}]) * [Adj Agents]'
 ROOT_MEASURE = 'Human Equivalent Hours (Behaviour Basis)'
-FACTOR_ANCHOR = '"General Chat & Q&A", [Adj Agents],'
-A365_FACTORS = (f'\n                "{a365.AGENT_GROUP}", [AI Contribution] * [Agent Completion Rate] * [Adj Agents],'
-                f'\n                "{a365.COWORK_GROUP}", [AI Contribution] * [Adj Agents],')
-ASSUMPTIONS = [
-    ('AI Contribution', a365.AI_CONTRIBUTION,
-     "Share of a use case's time AI contributes, scaling Agent use cases and Cowork tasks. Agent 365 white paper "
-     'median; change it to your own.'),
-    ('Agent Completion Rate', a365.AGENT_COMPLETION,
-     'Share of agent use-case sessions that complete, scaling Agent use cases. The A365 export does not carry '
-     "completion, so the Agent 365 white paper's imputed rate applies."),
-]
 # (name, data type, M type, summarize by, description)
 VALUE_COLUMNS = [
     ('Meeting Hours Recapped', 'double', 'type number', 'sum',
      'Meeting hours Copilot recapped or summarised, on meeting recap and summary rows. Valued 1:1, as '
      'Copilot assisted hours count them.'),
+    (A365_HOURS, 'double', 'type number', 'sum',
+     "Agent 365's AI assisted hours for an agent session or Cowork task: completion rate x human minutes per use "
+     'case x AI contribution. Blank until scripts/Pull-A365-UseCase-Value.py has run.'),
 ]
 PROCESSED_ANCHOR = '{"Message_Key", Int64.Type}'
 
@@ -412,28 +422,27 @@ def append_rows(table, columns, rows):
 
 
 def value_method(model, columns=()):
-    """Values A365 activity as Microsoft does: adds the meeting-hours column (and `columns`), the A365
-    behaviours and their times, Agent 365's factors and the measures that apply them."""
+    """Values A365 activity as Microsoft does: adds the meeting-hours and Agent 365 hours columns (and
+    `columns`), the A365 behaviours and their times, and the measures that apply them."""
     tables = {t['name']: t for t in model['tables']}
     table = tables[AUDIT_TABLE]
     add_columns(table, [*VALUE_COLUMNS, *columns])
     measures = {m['name']: m for m in table['measures']}
     expert = measures['Expert Equivalent Hours']
     expert['expression'] = lines(EXPERT_HOURS)
-    root = measures[ROOT_MEASURE]
-    root_text = text_of(root['expression'])
-    if root_text.count(FACTOR_ANCHOR) != 1:
-        raise ValueError(f'[{ROOT_MEASURE}] no longer scales Human Time Estimates categories as expected')
-    root['expression'] = lines(root_text.replace(FACTOR_ANCHOR, FACTOR_ANCHOR + A365_FACTORS))
+    if ROOT_MEASURE not in measures:
+        raise ValueError(f'the model has no [{ROOT_MEASURE}]')
     table['measures'].append({
         'name': RECAP_HOURS, 'expression': f'SUM({T}[Meeting Hours Recapped])', 'formatString': '#,##0.0',
         'displayFolder': expert.get('displayFolder'),
         'description': 'Meeting hours Copilot recapped or summarised, counted 1:1 as Copilot assisted hours do.',
         'lineageTag': tag(AUDIT_TABLE, RECAP_HOURS)})
-    assumptions = tables['Assumptions']
-    for name, value, description in ASSUMPTIONS:
-        assumptions['measures'].append({'name': name, 'expression': str(value), 'formatString': '0%',
-                                        'description': description, 'lineageTag': tag('Assumptions', name)})
+    table['measures'].append({
+        'name': A365_MEASURE, 'expression': A365_HOURS_DAX, 'formatString': '#,##0.0',
+        'displayFolder': expert.get('displayFolder'),
+        'description': "Agent 365's AI assisted hours for agent sessions and Cowork tasks (completion rate x human "
+                       'minutes per use case x AI contribution), scaled by the Agents adjustment.',
+        'lineageTag': tag(AUDIT_TABLE, A365_MEASURE)})
     behaviours = [{'Signal': f'Viva Insights export: {spec[3]}', 'Behavior': b, 'Use Case': spec[3],
                    'Value Outcome': spec[0], 'Description': spec[4]} for b, spec in a365.BEHAVIOURS.items()]
     append_rows(tables['Behavior Value Map'], ['Signal', 'Behavior', 'Use Case', 'Value Outcome', 'Description'],
@@ -601,7 +610,7 @@ def github_phase(model):
 
 
 def patch_measures(model):
-    """Viva-week versions of the template's complete-week measures."""
+    """Viva-week versions of the template's complete-week measures, plus A365 notes on modelled or graded ones."""
     found = {(t['name'], m['name']): m for t in model['tables'] for m in t.get('measures', [])}
     for key, change in MEASURES.items():
         if key not in found:
@@ -616,6 +625,15 @@ def patch_measures(model):
         else:
             text = change
         measure['expression'] = lines(text) if '\n' in text else text
+    for key, note in DESCRIPTIONS.items():
+        if key not in found:
+            raise ValueError(f'the base template has no measure {key[1]!r} in {key[0]!r}')
+        measure = found[key]
+        current = measure.get('description') or ''
+        if isinstance(current, list):
+            measure['description'] = current + [note]
+        else:
+            measure['description'] = f'{current} {note}'.strip()
 
 
 def open_guards(model):

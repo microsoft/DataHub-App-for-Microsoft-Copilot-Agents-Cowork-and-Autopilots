@@ -149,6 +149,7 @@ AUDIT = {
     'Use Case Category': 'i.[UseCase_Category]',
     'Use Case Subcategory': 'i.[UseCase_Subcategory]',
     'Meeting Hours Recapped': 'i.[Meeting_Hours]',
+    'A365 Assisted Hours': 'i.[A365_Assisted_Hours]',
     **{full.AUDIT_RENAMES.get(c, c): f'i.[{c}]' for c in (
         'Is_Cowork', 'AppHost_Norm', 'Agent_Filter_Normalized', 'Work_Weight_Grade', 'Work_Weight_Grade_Sort',
         'Cowork_Task_Category', 'Task_Breakdown_Category', 'Task_Breakdown_Group', 'Is_Prompt_Row',
@@ -165,7 +166,7 @@ INTERACTIONS = (
 # The value method is the full template's (`full.value_method`); the app mirrors it in
 # `app/src/queries/assumptions/hours-measures.ts`.
 EXPERT_HOURS, ROOT_MEASURE, RECAP_HOURS = full.EXPERT_HOURS, full.ROOT_MEASURE, full.RECAP_HOURS
-FACTOR_ANCHOR, A365_FACTORS, COWORK_TASK = full.FACTOR_ANCHOR, full.A365_FACTORS, full.COWORK_TASK
+A365_MEASURE, A365_HOURS_DAX, COWORK_TASK = full.A365_MEASURE, full.A365_HOURS_DAX, full.COWORK_TASK
 USECASE_COLUMNS = [
     ('Use Case Id', 'string', 'type text', 'none', 'Agent 365 use case for agent sessions. Blank otherwise.'),
     ('Use Case Name', 'string', 'type text', 'none', 'Agent 365 use case name for agent sessions. Blank otherwise.'),

@@ -172,12 +172,41 @@ def as_tuple(record):
     return tuple(record[c] for c in names)
 
 
+# Agent 365's minutes, AI contribution, wage and completion per use case. scripts/Pull-A365-UseCase-Value.py
+# uploads the CSV; without it agent and Cowork hours stay blank, and a previous table is kept.
+value_schema = T.StructType([T.StructField(c, SPARK_TYPES[k], True) for c, k in USECASE_VALUE_COLUMNS])
+if notebookutils.fs.exists(USECASE_VALUE_FILE):
+    values = spark.read.option('header', True).option('escape', '"').schema(value_schema).csv(USECASE_VALUE_FILE)
+    values.write.format('delta').mode('overwrite').option('overwriteSchema', 'true').saveAsTable(USECASE_VALUE)
+    value_status, value_detail = 'loaded', 'Agent 365 value per use case.'
+elif spark.catalog.tableExists(USECASE_VALUE):
+    value_status, value_detail = 'missing', 'No new Agent 365 value file; previous table kept.'
+else:
+    spark.createDataFrame([], value_schema).write.format('delta').mode('overwrite').saveAsTable(USECASE_VALUE)
+    value_status, value_detail = 'missing', 'Run scripts/Pull-A365-UseCase-Value.py: agent and Cowork hours stay blank.'
+usecase_values = rows_of(USECASE_VALUE)
+status.append({'TableName': USECASE_VALUE, 'Source': USECASE_VALUE_FILE, 'Status': value_status,
+               'RowCount': len(usecase_values), 'MinDate': None, 'MaxDate': None, 'LoadedAt': loaded_at,
+               'Detail': value_detail})
+
 m365 = spark.table('a365_m365_person_week') if spark.catalog.tableExists('a365_m365_person_week') else None
+feature_names = [c for c, _ in COPILOT_FEATURE_COLUMNS]
+feature_schema = T.StructType([T.StructField(c, INTERACTION_TYPES[k], True) for c, k in COPILOT_FEATURE_COLUMNS])
+features = spark.createDataFrame([], feature_schema) if m365 is None else spark.createDataFrame(
+    m365.rdd.map(lambda r: r.asDict()).flatMap(copilot_feature_rows)
+    .map(lambda r: tuple(r[c] for c in feature_names)), feature_schema)
+features.write.format('delta').mode('overwrite').option('overwriteSchema', 'true').saveAsTable(COPILOT_FEATURE_TABLE)
+status.append({'TableName': COPILOT_FEATURE_TABLE, 'Source': 'a365_m365_person_week',
+               'Status': 'loaded' if m365 is not None else 'missing',
+               'RowCount': spark.table(COPILOT_FEATURE_TABLE).count(), 'MinDate': None, 'MaxDate': None,
+               'LoadedAt': loaded_at, 'Detail': 'Copilot actions per feature, with researched minutes per action.'})
+
 parts = [] if m365 is None else [m365.rdd.map(lambda r: r.asDict()).flatMap(m365_interactions).map(as_tuple)]
 others = [as_tuple(r) for r in build_interactions(
     [], rows_of('a365_agent_person_day'), rows_of('a365_agent_billed_day'), rows_of('a365_cowork_person_day'),
     rows_of('a365_agent_dim'), person_map, github_rows=rows_of('a365_github_person_day'),
-    agent_usecase_rows=rows_of('a365_agent_usecase_person_day'), usecase_dim_rows=rows_of('a365_usecase_dim'))]
+    agent_usecase_rows=rows_of('a365_agent_usecase_person_day'), usecase_dim_rows=rows_of('a365_usecase_dim'),
+    usecase_value_rows=usecase_values)]
 interactions = spark.createDataFrame(others, interaction_schema)
 for part in parts:
     interactions = spark.createDataFrame(part, interaction_schema).unionByName(interactions)
@@ -187,7 +216,8 @@ span = interactions.agg(F.count('*'), F.min('InteractionDate'), F.max('Interacti
 status.append({'TableName': INTERACTIONS, 'Source': 'exports', 'Status': 'loaded', 'RowCount': span[0],
                'MinDate': span[1], 'MaxDate': span[2], 'LoadedAt': loaded_at,
                'Detail': 'Modelled from export counts: one row per Copilot activity, agent session, Cowork task or '
-                         'active GitHub Copilot day; agent sessions take the use cases the Agent 365 export attributes.'})
+                         'active GitHub Copilot day; agent sessions take the use cases the Agent 365 export attributes, '
+                         'and agent sessions and Cowork tasks carry Agent 365 hours.'})
 
 status_schema = T.StructType([
     T.StructField('TableName', T.StringType()), T.StructField('Source', T.StringType()),
