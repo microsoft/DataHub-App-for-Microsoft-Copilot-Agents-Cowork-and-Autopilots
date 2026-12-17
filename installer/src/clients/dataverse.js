@@ -449,14 +449,13 @@ export function dataverseApi(http, url) {
     rows: async (entitySet, select, top = 50) =>
       (await http.get(`/${entitySet}?${select ? `$select=${select}&` : ''}$top=${top}`, { headers: ODATA }))?.value ?? [],
     /**
-     * How many rows a table has, from Dataverse's snapshot count, which lags a little.
-     * @param {string} logicalName
+     * How many rows a table has. Dataverse counts up to 50,000 rows this way, and fails above that.
+     * @param {string} entitySet
      * @returns {Promise<number | undefined>}
      */
-    async rowCount(logicalName) {
-      const res = await http.get(`/RetrieveTotalRecordCount(EntityNames=${q(JSON.stringify([logicalName]))})`, { headers: ODATA });
-      const i = res?.EntityRecordCountCollection?.Keys?.indexOf(logicalName) ?? -1;
-      return i < 0 ? undefined : Number(res.EntityRecordCountCollection.Values[i]);
+    async rowCount(entitySet) {
+      const n = (await http.get(`/${entitySet}?$apply=${q('aggregate($count as n)')}`, { headers: ODATA }))?.value?.[0]?.n;
+      return n === undefined ? undefined : Number(n);
     },
 
     /**

@@ -94,7 +94,7 @@ export const TABLES = Object.freeze([
   {
     logical: 'dh_agent', set: 'dh_agents', label: 'DataHub agent', plural: 'DataHub agents', loadedBy: 'dataflow',
     description: 'Agents, from the Agent 365 export.',
-    key: { name: 'dh_agentid', label: 'Agent ID', type: 'text', max: 200 },
+    key: { name: 'dh_agentkey', label: 'Agent ID', type: 'text', max: 200 },
     columns: [
       { name: 'dh_agentname', label: 'Agent name', type: 'text', max: 400 },
       { name: 'dh_creatortype', label: 'Creator type', type: 'text', max: 100 },

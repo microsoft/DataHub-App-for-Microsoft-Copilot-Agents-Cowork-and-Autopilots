@@ -266,6 +266,8 @@ test('--target powerplatform takes only its commands and options', () => {
 
 test('table metadata has its key column as the primary name, and the key on it', () => {
   for (const t of TABLES) {
+    // Dataverse makes <table>id itself, as the row's GUID.
+    assert.ok(![t.key, ...t.columns].some((c) => c.name === `${t.logical}id`), `${t.logical} has a ${t.logical}id column`);
     const e = entityMetadata(t);
     assert.equal(e.Attributes.length, 1);
     assert.equal(e.Attributes[0].SchemaName, t.key.name);

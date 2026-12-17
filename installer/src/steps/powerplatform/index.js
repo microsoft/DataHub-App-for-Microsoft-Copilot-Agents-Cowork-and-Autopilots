@@ -418,7 +418,7 @@ export async function powerPlatformStatus(ctx) {
   }
   if (!loads.length) ui.note('No load has run yet.');
   for (const t of TABLES) {
-    const n = await dv.rowCount(t.logical).catch(() => undefined);
+    const n = await dv.rowCount(t.set).catch(() => undefined);
     ui.info(`${t.logical.padEnd(18)} ${n === undefined ? '?' : n.toLocaleString('en-GB')} rows${t.loadedBy === 'dataflow' ? ' (weekly dataflow)' : ''}`);
   }
 }
