@@ -32,7 +32,7 @@ type Row = DataTable["rows"][number];
 const defaultMetric: Record<Analysis, string> = {
     copilot: "Active people", agents: "Sessions", cases: "Attributed sessions", cowork: "Completed tasks",
     cost: "Cost USD", sessions: "Costed sessions", github: "Acceptance", models: "USD per session", readiness: "Active people",
-    licences: "Active people", costValue: "Cost USD", leaders: "Active people",
+    licences: "Active people", costValue: "Cost USD", leaders: "Active people", fit: "Judged sessions",
 };
 const fields = (table: DataTable, key: string) => table.columns.findIndex(column => column.name === key);
 
@@ -153,10 +153,12 @@ function Scatter({ table, id, select }: ComparisonProps & { select: (row: Row) =
     </div>;
 }
 
-function TaskMap({ table, rows, select }: { table: DataTable; rows: Row[]; select: (row: Row) => void }) {
+function TaskMap({ table, rows, select, title = "How are tasks completed?" }: {
+    table: DataTable; rows: Row[]; select: (row: Row) => void; title?: string;
+}) {
     const rates = table.columns.filter(col => col.format === FORMAT_PERCENT);
     return <div>
-        <h2>How are tasks completed?</h2>
+        <h2>{title}</h2>
         <small>Darker cells show a higher rate.</small>
         <div className="dh-heat">
             <span />
@@ -334,6 +336,7 @@ export function Comparison(props: ComparisonProps) {
             style={money ? "columns" : "area"} numberFormat={column.format} selected={weekStart(current)}
             onDate={time => { const week = rows.find(row => weekStart(row) === time); if (week) select(week); }} />
     </div> : id === "cowork" ? <TaskMap table={table} rows={visible} select={select} />
+        : id === "fit" ? <TaskMap table={table} rows={visible} select={select} title="Fit verdict, judged sessions only" />
         : id === "readiness" || id === "github" || id === "licences"
             ? <Share table={table} row={current} kind={id === "licences" ? page === "idle-licenses" ? "idle" : "activation" : id === "github" ? "github" : "cowork"} />
         : id === "models" || id === "agents" || id === "sessions" || id === "costValue" || id === "leaders" || (id === "cases" && page !== "value")

@@ -294,7 +294,42 @@ RETURN
             & IF( Split, "pay-as-you-go credits ", "AI credits " ) & FORMAT( Over, "$#,0" ) & "."
             & IF( Split, " The allowance absorbs about " & FORMAT( AbsorbedMonthly, "$#,0" ) & " of consumption a month." )
     )'''
-# (table, measure) -> new expression, or (old text, new text) to replace within it.
+# Model fit for A365: Light models join the judged tiers, and the matrix leans to "Lighter model may do" (premium
+# models on lighter work) over "Try stronger" (only a Light model on Strong fit work).
+_TIER = f"{AUDIT}[Session Model Tier]"
+_GRADE = f"{AUDIT}[Work Weight Grade]"
+FIT_MEASURES = {
+    'Model: Judged Sessions': ('{"Frontier (premium cost)", "Workhorse (mid cost)"}',
+                               '{"Frontier (premium cost)", "Workhorse (mid cost)", "Light (low cost)"}'),
+    'Model: Over-specified Sessions': f'''VAR _Frontier =
+    CALCULATE(
+        [Model: Sessions],
+        KEEPFILTERS({_TIER} = "Frontier (premium cost)"),
+        KEEPFILTERS({_GRADE} IN {{"Fair fit", "Worth a look"}})
+    )
+VAR _Workhorse =
+    CALCULATE(
+        [Model: Sessions],
+        KEEPFILTERS({_TIER} = "Workhorse (mid cost)"),
+        KEEPFILTERS({_GRADE} = "Worth a look")
+    )
+RETURN
+    IF(NOT ISBLANK(_Frontier) || NOT ISBLANK(_Workhorse), COALESCE(_Frontier, 0) + COALESCE(_Workhorse, 0))''',
+    'Model: Under-specified Sessions': ('= "Workhorse (mid cost)"', '= "Light (low cost)"'),
+    'Model: Main Model': ('"@n", [Model: Sessions]', '"@n", [Model: Judged Sessions]'),
+    'Model: Coverage Notice': '''VAR _s = [Model: Sessions]
+VAR _ls = [Model: Logged Session Share]
+VAR _j = COALESCE([Model: Judged Sessions], 0)
+RETURN
+    SWITCH(
+        TRUE(),
+        COALESCE(_s, 0) = 0, "No activity in this selection.",
+        COALESCE(_ls, 0) = 0, "No session here carries a model name, so model fit cannot be judged.",
+        "✓ GOOD MATCH · the model tier suits the work     ↓ LIGHTER MODEL MAY DO · a Frontier model on Fair fit or Worth a look work, or a Workhorse model on Worth a look work     ↑ TRY STRONGER · a Light model on Strong fit work.   VERDICT = the most common of the three (grey = under 5 judged). Agent sessions are graded by Agent 365 minutes per use case; coding sessions by credits per session. Shares and charts count judged sessions only: "
+            & FORMAT(_j, "#,0") & " judged, " & FORMAT(_s - _j, "#,0") & " not judged. A prompt to test, not a quality score."
+    )''',
+}
+# (table, measure) -> new expression, or (old text, new text) pairs (one or a list) to replace within it.
 MEASURES = {
     ('Settings', 'Complete Week (Audit)'): COMPLETE_WEEK,
     (AUDIT_TABLE, 'Audit Data Through Note'): THROUGH_NOTE,
@@ -306,21 +341,45 @@ MEASURES = {
         'from A365 Consumption Insights or, where your install adds the Copilot Studio ingest, the Copilot '
         'Studio credits flow or a PPAC export.'),
     ('GitHub Usage', 'GHCP Cost Headline'): GHCP_HEADLINE,
+    ('Copilot Licensed', 'License Evidence Notice'): [
+        ('"No audit activity is loaded,', '"No activity is loaded,'),
+        ('against the audit window', 'against the export window'),
+        ('Check that the audit log and the licence data', 'Check that the activity exports and the licence data'),
+    ],
+    **{(AUDIT_TABLE, name): change for name, change in FIT_MEASURES.items()},
 }
 # (table, measure) -> note appended to the base description, for measures whose A365 basis differs.
 MODELLED_NOTE = ('A365 exports: modelled, not observed. The export gives weekly counts per person, spread over '
                  'their active days and grouped into sessions, so this is an estimate.')
 FIT_NOTE = ('A365 exports: agent sessions are graded by Agent 365 minutes per use case (240+ Strong fit, 60+ Fair '
-            'fit, else Worth a look; coding agents Strong fit; no use case Unclassified). Cowork rows carry no '
-            'model, so they are not judged.')
+            'fit, else Worth a look); coding sessions by Copilot credits per session (50+ Strong fit, 10+ Fair fit, '
+            'else Worth a look); sessions without a use case are Unclassified. Cowork rows carry no model, so they '
+            'are not judged.')
 DESCRIPTIONS = {
     **{(AUDIT_TABLE, name): MODELLED_NOTE for name in (
         'Cowork Fit: Surfaces Per Active Day', 'Cowork Readiness: Surfaces Per Day',
         'Observed Sessions per User per Week', 'Observed Unlicensed Sessions per User per Week')},
-    **{(AUDIT_TABLE, name): FIT_NOTE for name in (
-        'Model: Over-specified Sessions', 'Model: Over-specified Share', 'Model: Under-specified Sessions',
-        'Model: Under-specified Share')},
 }
+# (table, measure) -> description replacing the base one, where the A365 fit matrix differs from the audit one.
+_LIGHTER = ('a Frontier model on Fair fit or Worth a look work, or a Workhorse model on Worth a look work')
+FIT_DESCRIPTIONS = {(AUDIT_TABLE, name): text for name, text in {
+    'Model: Judged Sessions': 'Sessions where model fit can be judged: a graded session on a Frontier, Workhorse or '
+                              'Light model. Every share and chart on Model Fit counts these only, so Good match + '
+                              'Lighter model may do + Try stronger = 100%.',
+    'Model: Well-matched Sessions': 'GOOD MATCH: Frontier on Strong fit work; Workhorse on Strong or Fair fit; Light '
+                                    'on Fair fit or Worth a look. ' + FIT_NOTE,
+    'Model: Well-matched Share': 'GOOD MATCH share of judged sessions.',
+    'Model: Over-specified Sessions': f'LIGHTER MODEL MAY DO (heuristic, not a verdict): {_LIGHTER}. Worth testing '
+                                      'on a lighter model; nothing here measures answer quality. ' + FIT_NOTE,
+    'Model: Over-specified Share': 'LIGHTER MODEL MAY DO share of judged sessions.',
+    'Model: Under-specified Sessions': 'TRY STRONGER (heuristic, not a failure): a Light model on Strong fit work. '
+                                       'Worth testing on a Workhorse or Frontier model. ' + FIT_NOTE,
+    'Model: Under-specified Share': 'TRY STRONGER share of judged sessions.',
+    'Model: Main Model': '"Main model" on the Model Fit table: the most-used model among the row\'s judged sessions '
+                         '(name trimmed at its first bracket) and its share of them.',
+    'Model: Coverage Notice': 'The "how to read" box on Model Fit: the three outcomes, the Verdict rule, how A365 '
+                              'sessions are graded and the judged and not-judged session counts.',
+}.items()}
 # (table, calculated column) -> (old text, new text). The A365 GitHub export has no model, so a blank model
 # is "Not available" rather than a guessed tier.
 COLUMNS = {
@@ -617,14 +676,18 @@ def patch_measures(model):
             raise ValueError(f'the base template has no measure {key[1]!r} in {key[0]!r}')
         measure = found[key]
         text = text_of(measure['expression'])
-        if isinstance(change, tuple):
-            old, new = change
-            if old not in text:
-                raise ValueError(f'measure {key[1]!r} no longer contains {old!r}')
-            text = text.replace(old, new)
+        if isinstance(change, (tuple, list)):
+            for old, new in [change] if isinstance(change, tuple) else change:
+                if old not in text:
+                    raise ValueError(f'measure {key[1]!r} no longer contains {old!r}')
+                text = text.replace(old, new)
         else:
             text = change
         measure['expression'] = lines(text) if '\n' in text else text
+    for key, text in FIT_DESCRIPTIONS.items():
+        if key not in found:
+            raise ValueError(f'the base template has no measure {key[1]!r} in {key[0]!r}')
+        found[key]['description'] = text
     for key, note in DESCRIPTIONS.items():
         if key not in found:
             raise ValueError(f'the base template has no measure {key[1]!r} in {key[0]!r}')
@@ -1120,6 +1183,89 @@ def github_chart(v, title, alt, y, tooltip):
     return v
 
 
+# Model Fit shows judged (matched) sessions only: a model and a fit grade. Not judged is the count in the notice.
+FIT_PAGE = 'modelfit'
+FIT_CARD, FIT_BY_MODEL, FIT_BY_GROUP, FIT_TABLE = (
+    '577fc7c6188d59aea291', '818e83bde6795334b768', 'bcb5570ac155562bb40a', '86e4194d8e10595e95cc')
+FIT_GUIDE = f'{PAGES}guide/visuals/f3f7ebddba505ea3b353/visual.json'
+FIT_GUIDE_TEXT = [
+    'Good match: Frontier on Strong fit work; Workhorse on Strong or Fair fit; Light on Fair fit or Worth a look.',
+    'Lighter model may do: Frontier on Fair fit or Worth a look work; Workhorse on Worth a look work.',
+    'Try stronger: a Light model on Strong fit work.',
+    'Shares and charts count judged sessions only: a billed model and a fit grade.',
+]
+
+
+def judged_only(v):
+    """Drop the Not judged series, and its colour, from a fit chart."""
+    body = v['visual']
+    y = body['query']['queryState']['Y']
+    y['projections'] = [p for p in y['projections'] if p['nativeQueryRef'] != 'Model: Not Judged Sessions']
+    points = body.get('objects', {}).get('dataPoint', [])
+    points[:] = [e for e in points if 'Model: Not Judged Sessions' not in e.get('selector', {}).get('metadata', '')]
+    return v
+
+
+def set_alt(v, text):
+    v['visual'].setdefault('visualContainerObjects', {}).setdefault('general', [{'properties': {}}])[0][
+        'properties']['altText'] = literal(text)
+
+
+def fit_visual(key, v):
+    body = v['visual']
+    if key == FIT_CARD:
+        for p in body['query']['queryState']['Data']['projections']:
+            if p['nativeQueryRef'] == 'Model: Sessions':
+                p.update(field(AUDIT_TABLE, 'Model: Judged Sessions', 'Judged sessions'))
+        return v
+    if key == FIT_BY_MODEL:
+        model = field(AUDIT_TABLE, 'AI_Model', 'Model', 'Column')
+        body['query']['queryState']['Category'] = {'projections': [model]}
+        body['visualContainerObjects']['title'][0]['properties']['text'] = literal('Model fit by model')
+        set_alt(v, 'Model fit by model: Good match, Lighter model may do and Try stronger as shares of each '
+                   "model's judged sessions.")
+        filters = v.get('filterConfig', {}).get('filters', [])
+        for f in filters:
+            f['field'] = model['field']
+            f['filter']['Where'][0]['Condition']['Not']['Expression']['In']['Expressions'][0]['Column'][
+                'Property'] = 'AI_Model'
+        return judged_only(v)
+    if key == FIT_BY_GROUP:
+        set_alt(v, 'Model fit by group: Good match, Lighter model may do and Try stronger as shares of each '
+                   "group's judged sessions.")
+        return judged_only(v)
+    if key == FIT_TABLE:
+        v = json.loads(json.dumps(v).replace('"Model: Sessions"', '"Model: Judged Sessions"')
+                       .replace('.Model: Sessions"', '.Model: Judged Sessions"'))
+        for p in v['visual']['query']['queryState']['Values']['projections']:
+            if p['nativeQueryRef'] == 'Model: Judged Sessions':
+                p['displayName'] = 'Judged sessions'
+        v.setdefault('filterConfig', {}).setdefault('filters', []).append({
+            'name': uuid.uuid5(TAG, f'{FIT_PAGE}/{key}/judged').hex[:20],
+            'field': {'Measure': {'Expression': {'SourceRef': {'Entity': AUDIT_TABLE}},
+                                  'Property': 'Model: Judged Sessions'}},
+            'type': 'Advanced',
+            'filter': {'Version': 2, 'From': [{'Name': 'a', 'Entity': AUDIT_TABLE, 'Type': 0}],
+                       'Where': [{'Condition': {'Comparison': {
+                           'ComparisonKind': 1,
+                           'Left': {'Measure': {'Expression': {'SourceRef': {'Source': 'a'}},
+                                                'Property': 'Model: Judged Sessions'}},
+                           'Right': {'Literal': {'Value': '0L'}}}}}]},
+            'howCreated': 'User'})
+        set_alt(v, 'Model fit by work type: the verdict, main model and judged sessions for each work type.')
+        return v
+    raise ValueError(f'no fit patch for visual {key}')
+
+
+def fit_guide(v):
+    paragraphs = v['visual']['objects']['general'][0]['properties']['paragraphs']
+    if len(paragraphs) != 6 or not paragraphs[2]['textRuns'][0]['value'].startswith('Good match:'):
+        raise ValueError('the Model Fit guide text has changed')
+    for paragraph, text in zip(paragraphs[2:], FIT_GUIDE_TEXT):
+        paragraph['textRuns'] = [{**paragraph['textRuns'][0], 'value': text}]
+    return v
+
+
 def sentences(runs):
     return ''.join(r + ('' if i == len(runs) - 1 else ' ' if r[-1] in '.?!:' else '. ') for i, r in enumerate(runs))
 
@@ -1183,6 +1329,10 @@ def report_page(payloads):
     for key, chart in GITHUB_CHARTS.items():
         path = f'{PAGES}{GITHUB_PAGE}/visuals/{key}/visual.json'
         files[path] = save(github_chart(load(path), *chart))
+    for key in (FIT_CARD, FIT_BY_MODEL, FIT_BY_GROUP, FIT_TABLE):
+        path = f'{PAGES}{FIT_PAGE}/visuals/{key}/visual.json'
+        files[path] = save(fit_visual(key, load(path)))
+    files[FIT_GUIDE] = save(fit_guide(load(FIT_GUIDE)))
     # Some inherited headers kept the alt text of the page they were copied from.
     for path in [n for n in payloads if n.startswith(PAGES) and n.endswith('/visual.json')]:
         v = json.loads(files[path]) if path in files else load(path)

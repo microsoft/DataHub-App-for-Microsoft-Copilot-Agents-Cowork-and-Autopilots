@@ -13,8 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'core'))
 from valuelens_core.a365 import (COPILOT_FEATURE_COLUMNS, COPILOT_FEATURE_TABLE, LOAD_STATUS,  # noqa: E402
-                                 LOAD_STATUS_COLUMNS, OUTPUTS, PERSON_MAP, PERSON_MAP_COLUMNS, UNCLASSIFIED_NAMES,
-                                 USECASE_VALUE, USECASE_VALUE_COLUMNS)
+                                 LOAD_STATUS_COLUMNS, MODEL_FIT, MODEL_FIT_COLUMNS, OUTPUTS, PERSON_MAP,
+                                 PERSON_MAP_COLUMNS, UNCLASSIFIED_NAMES, USECASE_VALUE, USECASE_VALUE_COLUMNS)
 
 MODEL = ROOT / 'fabric' / 'Add A365 Core' / 'model.bim'
 NS = uuid.UUID('6f1c2f0e-6a36-4f43-9c55-a365c0e00001')
@@ -49,12 +49,18 @@ OPTIONAL = {
                      ('environment_name', T), ('billed_credit', N), ('non_billed_credit', N)],
     'defender_ai_agents': [('SnapshotDate', D), ('AgentId', T), ('AgentName', T), ('Platform', T),
                            ('AuthenticationType', T), ('SignInRequired', T), ('PublishedStatus', T), ('Availability', T)],
+    'defender_ai_watchlist': [('Tool', T), ('Category', T), ('Vendor', T), ('Posture', T)],
     'defender_shadow_ai_daily': [('Day', D), ('Window', T), ('Layer', T), ('Tool', T), ('Devices', I), ('Users', I),
                                  ('Events', I)],
+    'defender_shadow_ai_totals_daily': [('Day', D), ('Window', T), ('Layer', T), ('Devices', I), ('Users', I),
+                                        ('Events', I)],
     'arg_environments': [('SnapshotDate', D), ('EnvironmentId', T), ('EnvironmentName', T), ('EnvironmentType', T),
                          ('Region', T)],
     'arg_agent_config': [('SnapshotDate', D), ('AgentName', T), ('EnvironmentId', T), ('Authentication', T),
-                         ('Orchestration', T), ('Model', T), ('ConnectorCount', I), ('SharedUsers', I)],
+                         ('Orchestration', T), ('Model', T), ('ConnectorCount', I), ('SharedUsers', I),
+                         ('NoSignIn', 'bool'), ('IsQuarantined', 'bool'), ('WebSearchEnabled', 'bool'),
+                         ('McpConnectorCount', I), ('KnowledgeConnectorCount', I), ('SharedEntireTenant', 'bool'),
+                         ('LastPublishedAt', 'isodate')],
     'arg_foundry_resources': [('SnapshotDate', D), ('ResourceId', T), ('ResourceName', T), ('ResourceType', T),
                               ('Kind', T), ('Location', T), ('Sku', T), ('PublicNetworkAccess', T)],
     'agent_catalogue': [('agent_schema', T), ('agent_display_name', T), ('agent_class', T)],
@@ -150,6 +156,8 @@ def output_tables():
     tables.append(lakehouse_table(USECASE_VALUE, USECASE_VALUE, USECASE_VALUE_COLUMNS, unique='UseCaseId'))
     tables.append(lakehouse_table(COPILOT_FEATURE_TABLE, COPILOT_FEATURE_TABLE, COPILOT_FEATURE_COLUMNS,
                                   hidden={'PersonId', 'PeopleHistoricalId'}))
+    tables.append(lakehouse_table(MODEL_FIT, MODEL_FIT, [(c, 'int' if k == 'long' else k) for c, k in MODEL_FIT_COLUMNS],
+                                  hidden={'PersonId', 'AgentId'}))
     tables += [lakehouse_table(name, name, columns, unique=OPTIONAL_UNIQUE.get(name)) for name, columns in OPTIONAL.items()]
     return tables
 
@@ -431,8 +439,16 @@ def measure_specs():
         ('Session cost', 'Costed Sessions', x, f"SUM('{x}'[Sessions])", '#,0'),
         ('Session cost', 'Costed Session Users', x, f"DISTINCTCOUNTNOBLANK('{x}'[PersonId])", '#,0'),
         ('Session cost', 'Costed Agents', x, f"DISTINCTCOUNTNOBLANK('{x}'[AgentId])", '#,0'),
+        ('Model fit', 'Judged Sessions', MODEL_FIT, f"SUM('{MODEL_FIT}'[Sessions])", '#,0'),
+        *[('Model fit', f'{label} Sessions', MODEL_FIT,
+           f"CALCULATE(SUM('{MODEL_FIT}'[Sessions]), '{MODEL_FIT}'[Fit_Verdict] = \"{verdict}\")", '#,0')
+          for label, verdict in FIT_VERDICTS],
     ]
     return rows
+
+
+# Model fit verdicts (a365.fit_verdict), as measure labels.
+FIT_VERDICTS = (('Good Match', 'Good match'), ('Lighter Model', 'Lighter model may do'), ('Try Stronger', 'Try stronger'))
 
 
 def ratio_specs():
@@ -452,6 +468,8 @@ def ratio_specs():
         ('GitHub', 'GitHub Cost per User', 'DIVIDE([GitHub Copilot Cost], [GitHub Copilot Users])', '#,0.00'),
         ('Session cost', 'Included Credit Share', 'DIVIDE([Included Credits], [Session Credits])', '0.0%'),
         ('Session cost', 'Cost per Costed Session', 'DIVIDE([Session Cost (USD)], [Costed Sessions])', '#,0.000'),
+        *[('Model fit', f'{label} Share', f'DIVIDE([{label} Sessions], [Judged Sessions])', '0.0%')
+          for label, _ in FIT_VERDICTS],
     ]
 
 
@@ -484,25 +502,59 @@ def stage_measures():
 
 
 def optional_measure_specs():
-    """Measures over optional-module tables; blank when the module isn't installed."""
+    """Measures over optional-module tables; blank when the module isn't installed. Snapshot tables read their
+    latest snapshot and Defender activity reads its last 30-day window, so neither sums repeated rows."""
     tokens = "'azure_ai_tokens'[Metric] IN {\"InputTokens\", \"OutputTokens\"}"
+    agents = "'defender_ai_agents'"
+    daily, totals, watchlist = "'defender_shadow_ai_daily'", "'defender_shadow_ai_totals_daily'", "'defender_ai_watchlist'"
+    config, environments = "'arg_agent_config'", "'arg_environments'"
+
+    def latest(table, expression, *filters):
+        conditions = ''.join(f', {f}' for f in filters)
+        return (f"VAR LastSnapshot = MAX({table}[SnapshotDate])\n"
+                f"RETURN CALCULATE({expression}, {table}[SnapshotDate] = LastSnapshot{conditions})")
+
+    def shadow(column):
+        return (f"VAR LastDay = CALCULATE(MAX({totals}[Day]), {totals}[Window] = \"30d\")\n"
+                f"RETURN CALCULATE(SUM({totals}[{column}]), {totals}[Window] = \"30d\", {totals}[Layer] = \"Any\", "
+                f"{totals}[Day] = LastDay)")
+
+    shadow_tools = (
+        f"VAR LastDay = CALCULATE(MAX({daily}[Day]), {daily}[Window] = \"30d\")\n"
+        f"VAR Sanctioned = CALCULATETABLE(VALUES({watchlist}[Tool]), {watchlist}[Posture] = \"Sanctioned\")\n"
+        f"VAR Seen = CALCULATETABLE(DISTINCT({daily}[Tool]), {daily}[Window] = \"30d\", {daily}[Day] = LastDay, "
+        f"{daily}[Devices] > 0)\n"
+        "RETURN COUNTROWS(EXCEPT(Seen, Sanctioned))")
     return [
-        ('Azure AI', 'Azure AI Cost', "SUM('azure_ai_spend'[Cost])", '#,0.00'),
+        ('Azure AI', 'Azure AI Cost', "IF(DISTINCTCOUNT('azure_ai_spend'[Currency]) <= 1, SUM('azure_ai_spend'[Cost]))", '#,0.00'),
         ('Azure AI', 'Azure AI Tokens', f"CALCULATE(SUM('azure_ai_tokens'[Value]), {tokens})", '#,0'),
-        ('Azure AI', 'Foundry Resources', "DISTINCTCOUNT('arg_foundry_resources'[ResourceId])", '#,0'),
+        ('Azure AI', 'Foundry Resources', latest("'arg_foundry_resources'", "DISTINCTCOUNT('arg_foundry_resources'[ResourceId])"), '#,0'),
         ('Copilot Studio', 'Studio Credits Used',
          "SUM('studio_tenant_daily'[prepaid_consumed]) + SUM('studio_tenant_daily'[payg_consumed])", '#,0'),
         ('Copilot Studio', 'Studio Credits Entitled', "SUM('studio_tenant_daily'[entitled_quantity])", '#,0'),
         ('Copilot Studio', 'Studio Agent Billed Credits', "SUM('studio_agent'[billed_credit])", '#,0'),
-        ('Governance', 'Defender AI Agents', "DISTINCTCOUNT('defender_ai_agents'[AgentId])", '#,0'),
-        ('Governance', 'Shadow AI Tools', "DISTINCTCOUNT('defender_shadow_ai_daily'[Tool])", '#,0'),
-        ('Governance', 'Shadow AI Events', "SUM('defender_shadow_ai_daily'[Events])", '#,0'),
-        ('Governance', 'Power Platform Environments', "DISTINCTCOUNT('arg_environments'[EnvironmentId])", '#,0'),
-        ('Governance', 'Configured Agents', "DISTINCTCOUNT('arg_agent_config'[AgentName])", '#,0'),
+        ('Governance', 'Defender AI Agents', latest(agents, f"DISTINCTCOUNT({agents}[AgentId])"), '#,0'),
+        ('Governance', 'Agents Without Sign-in', latest(agents, f"DISTINCTCOUNT({agents}[AgentId])",
+                                                        f"{agents}[SignInRequired] = \"No\""), '#,0'),
+        ('Governance', 'Shadow AI Tools', shadow_tools, '#,0'),
+        ('Governance', 'Shadow AI Users', shadow('Users'), '#,0'),
+        ('Governance', 'Shadow AI Devices', shadow('Devices'), '#,0'),
+        ('Governance', 'Shadow AI Events', shadow('Events'), '#,0'),
+        ('Governance', 'Power Platform Environments', latest(environments, f"DISTINCTCOUNT({environments}[EnvironmentId])"), '#,0'),
+        ('Governance', 'Configured Agents', latest(config, f"DISTINCTCOUNT({config}[AgentName])"), '#,0'),
+        ('Governance', 'Quarantined Agents', latest(config, f"DISTINCTCOUNT({config}[AgentName])",
+                                                    f"{config}[IsQuarantined] = TRUE()"), '#,0'),
+        ('Governance', 'Agents Shared Tenant-wide', latest(config, f"DISTINCTCOUNT({config}[AgentName])",
+                                                           f"{config}[SharedEntireTenant] = TRUE()"), '#,0'),
         ('Governance', 'Registered Agents', "COUNTROWS('agents_365')", '#,0'),
         ('Agent Evaluator', 'Evaluated Sessions', "COUNTROWS('agent_sessions')", '#,0'),
         ('Agent Evaluator', 'Session Error Rate',
          "DIVIDE(CALCULATE(COUNTROWS('agent_sessions'), 'agent_sessions'[error_count] > 0), COUNTROWS('agent_sessions'))", '0.0%'),
+        ('Agent Evaluator', 'Sessions With Feedback',
+         "CALCULATE(COUNTROWS('agent_sessions'), 'agent_sessions'[feedback_verdict] IN {\"Positive\", \"Negative\"})", '#,0'),
+        ('Agent Evaluator', 'Positive Feedback Rate',
+         "DIVIDE(CALCULATE(COUNTROWS('agent_sessions'), 'agent_sessions'[feedback_verdict] = \"Positive\"), "
+         "[Sessions With Feedback])", '0.0%'),
         ('Feedback', 'Feedback Items', "DISTINCTCOUNT('user_feedback'[Feedback Id])", '#,0'),
         ('Commercial terms', 'Credit Rate', "MAX('commercial_terms'[credit_rate])", '#,0.0000'),
     ]
@@ -535,6 +587,22 @@ def measures_table():
         'Credit Users With a Limit': 'Distinct credit-consuming people with a positive recorded user limit. A person is counted once across policies, services and dates. Blank when no qualifying people are observed.',
         'Credit Users With Observed Exceedance': 'Distinct people whose selected-service credits on at least one day and spending policy exceed its recorded positive user limit. Uses the latest policy metadata, not historical limits. This is an observed comparison, not a policy breach or remaining allowance: reset cadence is not supplied. Blank when no qualifying limits are observed.',
         'Blended Credit Rate': 'Consumption Insights cost in USD divided by its credits in the same context. An observed effective rate, not a contract price. Never includes agent-billed, Cowork activity or Studio totals again.',
+        'Judged Sessions': 'Agent sessions with both a model tier (Frontier, Workhorse or Light) and a fit grade (Strong, Fair or Worth a look). Sessions without either are not judged.',
+        'Good Match Share': 'Judged sessions whose model tier suits the work: Frontier or Workhorse on Strong fit work, Workhorse or Light on Fair, Light on Worth a look.',
+        'Lighter Model Share': 'Judged sessions where a cheaper model may do: Frontier on Fair fit or Worth a look work, Workhorse on Worth a look. Lower cost does not establish equal quality.',
+        'Try Stronger Share': 'Judged sessions where a Light model ran Strong fit work.',
+        'Azure AI Cost': 'Azure AI resource cost from Cost Management, in its billing currency; blank when currencies are mixed. Separate from Copilot credit cost; never add the two.',
+        'Shadow AI Tools': 'Watched AI tools not marked Sanctioned that ran or were reached on a device in the last 30 days of Defender data. Not date or org filtered.',
+        'Shadow AI Users': 'Distinct people who ran or reached an AI tool not marked Sanctioned in the last 30 days of Defender data. A floor, not a census.',
+        'Shadow AI Devices': 'Distinct devices that ran or reached an AI tool not marked Sanctioned in the last 30 days of Defender data. A floor, not a census.',
+        'Shadow AI Events': 'Process and network events for AI tools not marked Sanctioned in the last 30 days of Defender data.',
+        'Defender AI Agents': 'AI agents in the latest Defender snapshot.',
+        'Agents Without Sign-in': 'AI agents in the latest Defender snapshot whose authentication needs no sign-in.',
+        'Configured Agents': 'Copilot Studio agents in the latest Resource Graph snapshot.',
+        'Quarantined Agents': 'Copilot Studio agents quarantined in the latest Resource Graph snapshot.',
+        'Agents Shared Tenant-wide': 'Copilot Studio agents shared with the entire tenant in the latest Resource Graph snapshot.',
+        'Sessions With Feedback': 'Parsed agent transcript sessions with a thumbs up or down.',
+        'Positive Feedback Rate': 'Thumbs up ÷ sessions with feedback, from parsed agent transcripts.',
     }
     for item in measures:
         item['lineageTag'] = tag(MEASURES, item['name'])
@@ -563,6 +631,9 @@ def relationships():
     rels.append(relationship(PERSON_MAP, 'UPN_Normalized', ORG_TABLE, 'PersonId_Normalized'))
     rels.append(relationship(COPILOT_FEATURE_TABLE, 'PersonId', PERSON_MAP, 'PersonId'))
     rels.append(relationship(COPILOT_FEATURE_TABLE, 'MetricDate', 'Calendar', 'Date'))
+    rels.append(relationship(MODEL_FIT, 'PersonId', PERSON_MAP, 'PersonId'))
+    rels.append(relationship(MODEL_FIT, 'MetricDate', 'Calendar', 'Date'))
+    rels.append(relationship(MODEL_FIT, 'AgentId', 'a365_agent_dim', 'AgentId'))
     rels.append(relationship('agent_sessions', 'primary_agent_schema', 'agent_catalogue', 'agent_schema'))
     return rels
 

@@ -681,10 +681,16 @@ Value         = hours × hourly rate
 - On **Assumptions**, every minutes value, per use case or per feature, can be overridden. Reset
   restores Agent 365's values.
 - **Fit grades.** Agent sessions are graded by their use case's minutes: 240 or more is Strong fit,
-  60 or more Fair fit, otherwise Worth a look. Coding agents are Strong fit. Sessions without a use
+  60 or more Fair fit, otherwise Worth a look. Coding sessions are graded by Copilot credits per
+  session: 50 or more Strong fit, 10 or more Fair fit, otherwise Worth a look. Sessions without a use
   case are Unclassified and not judged. Cowork rows carry no model, so Model Fit doesn't judge them.
+  Both thresholds are design choices.
 - **Modelled, not observed.** The export gives weekly counts per person. Surfaces per day, sessions
   per week and prompts per session spread those counts over active days, so they are estimates.
+- **Optional modules.** Azure AI cost (Cost Management and Azure Monitor), agent configuration
+  (Resource Graph), Defender and shadow AI, and agent quality add data the exports lack. Each tab
+  shows only when its module is installed. They aren't keyed by person, so the dashboard filters
+  don't apply. Azure cost stays in its billing currency and is never added to credit cost.
 
 ---
 
@@ -919,12 +925,19 @@ the licensed-only restriction applies to the prioritisation list.
 | Sonnet, other Claude, GPT-5, GPT-4 | Workhorse (mid cost) |
 | None logged | Not attributed |
 
-On A365 exports, light variants (Luna, nano, mini, Haiku, Flash) are Workhorse, and Sol, Fable and
-reasoning models are Frontier. Grades there come from minutes per use case
-([§5.3](#53-agent-365-exports)).
+On A365 exports, light variants (Luna, nano, mini, Haiku, Flash) are a third tier, Light (low cost),
+and Sol, Fable and reasoning models are Frontier. Grades there come from minutes per use case or,
+for coding, credits per session ([§5.3](#53-agent-365-exports)). The A365 matrix leans towards
+"Lighter model may do", and its Model Fit visuals show judged sessions only:
 
-A session takes the most premium tier it used. Sessions with a Cowork Fit grade and a known tier
-are **judged**:
+| Tier | Strong fit | Fair fit | Worth a look |
+|---|---|---|---|
+| Frontier | Good match | Lighter model may do | Lighter model may do |
+| Workhorse | Good match | Good match | Lighter model may do |
+| Light | Try stronger | Good match | Good match |
+
+On the audit log, a session takes the most premium tier it used. Sessions with a Cowork Fit grade
+and a known tier are **judged**:
 
 - **Lighter model may do:** a Frontier model on a session graded Worth a look.
 - **Try stronger:** a Workhorse model on a session graded Strong fit.

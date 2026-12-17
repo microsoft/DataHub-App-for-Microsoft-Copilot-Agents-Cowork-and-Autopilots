@@ -1422,6 +1422,81 @@
         ]
       },
       {
+        "name": "a365_model_fit_day",
+        "lineageTag": "7dd0831c-64cd-5378-be18-c33c63c13dbf",
+        "columns": [
+          {
+            "name": "PersonId",
+            "dataType": "string",
+            "sourceColumn": "PersonId",
+            "lineageTag": "bb55d3c6-cc86-5f16-9f22-76913bd98172",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "MetricDate",
+            "dataType": "dateTime",
+            "sourceColumn": "MetricDate",
+            "lineageTag": "300e52fd-4a7e-5246-925b-e6487ad204c3",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "AgentId",
+            "dataType": "string",
+            "sourceColumn": "AgentId",
+            "lineageTag": "2875f167-a03d-5521-93fe-c67399a8fbec",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "AI_Model",
+            "dataType": "string",
+            "sourceColumn": "AI_Model",
+            "lineageTag": "a2600b60-b769-589a-8027-7efe0d679203",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Session_Model_Tier",
+            "dataType": "string",
+            "sourceColumn": "Session_Model_Tier",
+            "lineageTag": "029712f4-62de-5838-9b8d-2790ffa2b557",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Work_Weight_Grade",
+            "dataType": "string",
+            "sourceColumn": "Work_Weight_Grade",
+            "lineageTag": "2581207e-4b2f-5c01-b355-9d41002c490b",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Fit_Verdict",
+            "dataType": "string",
+            "sourceColumn": "Fit_Verdict",
+            "lineageTag": "b1ac8afe-7993-54a0-9e95-d4386f186733",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Sessions",
+            "dataType": "int64",
+            "sourceColumn": "Sessions",
+            "lineageTag": "8185dd33-b0fa-5634-89ee-1582a96beb7e",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "a365_model_fit_day",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"a365_model_fit_day\"]}[Data] otherwise #table(type table [#\"PersonId\" = text, #\"MetricDate\" = date, #\"AgentId\" = text, #\"AI_Model\" = text, #\"Session_Model_Tier\" = text, #\"Work_Weight_Grade\" = text, #\"Fit_Verdict\" = text, #\"Sessions\" = Int64.Type], {}),\n    Selected = Table.SelectColumns(Data, {\"PersonId\", \"MetricDate\", \"AgentId\", \"AI_Model\", \"Session_Model_Tier\", \"Work_Weight_Grade\", \"Fit_Verdict\", \"Sessions\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"PersonId\", type text}, {\"MetricDate\", type date}, {\"AgentId\", type text}, {\"AI_Model\", type text}, {\"Session_Model_Tier\", type text}, {\"Work_Weight_Grade\", type text}, {\"Fit_Verdict\", type text}, {\"Sessions\", Int64.Type}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
         "name": "azure_ai_spend",
         "lineageTag": "b1a338e5-12c9-5d38-aa77-b720cf0a14ed",
         "columns": [
@@ -1752,6 +1827,50 @@
         ]
       },
       {
+        "name": "defender_ai_watchlist",
+        "lineageTag": "38a1a8ff-fd7b-56af-892d-e6cf6f4af7e7",
+        "columns": [
+          {
+            "name": "Tool",
+            "dataType": "string",
+            "sourceColumn": "Tool",
+            "lineageTag": "adeca89e-7c49-575b-b2c4-292145600a83",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Category",
+            "dataType": "string",
+            "sourceColumn": "Category",
+            "lineageTag": "b3bd7fd3-5d68-5891-82a0-e30c20d02f08",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Vendor",
+            "dataType": "string",
+            "sourceColumn": "Vendor",
+            "lineageTag": "85b1a72d-48c1-5e2c-9749-f9b202f5b7db",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Posture",
+            "dataType": "string",
+            "sourceColumn": "Posture",
+            "lineageTag": "2c91de8b-645a-52d2-8a9d-d99094784020",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "defender_ai_watchlist",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"defender_ai_watchlist\"]}[Data] otherwise #table(type table [#\"Tool\" = text, #\"Category\" = text, #\"Vendor\" = text, #\"Posture\" = text], {}),\n    Selected = Table.SelectColumns(Data, {\"Tool\", \"Category\", \"Vendor\", \"Posture\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"Tool\", type text}, {\"Category\", type text}, {\"Vendor\", type text}, {\"Posture\", type text}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
         "name": "defender_shadow_ai_daily",
         "lineageTag": "440f0693-ca24-5236-a6a1-9787bfe1cbe2",
         "columns": [
@@ -1813,6 +1932,65 @@
             "source": {
               "type": "m",
               "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"defender_shadow_ai_daily\"]}[Data] otherwise #table(type table [#\"Day\" = date, #\"Window\" = text, #\"Layer\" = text, #\"Tool\" = text, #\"Devices\" = Int64.Type, #\"Users\" = Int64.Type, #\"Events\" = Int64.Type], {}),\n    Selected = Table.SelectColumns(Data, {\"Day\", \"Window\", \"Layer\", \"Tool\", \"Devices\", \"Users\", \"Events\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"Day\", type date}, {\"Window\", type text}, {\"Layer\", type text}, {\"Tool\", type text}, {\"Devices\", Int64.Type}, {\"Users\", Int64.Type}, {\"Events\", Int64.Type}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "defender_shadow_ai_totals_daily",
+        "lineageTag": "a21f801b-7756-548d-a91b-e2bea5fb8ba5",
+        "columns": [
+          {
+            "name": "Day",
+            "dataType": "dateTime",
+            "sourceColumn": "Day",
+            "lineageTag": "2df86868-633d-5dee-8f1e-3f751ee52a5b",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "Window",
+            "dataType": "string",
+            "sourceColumn": "Window",
+            "lineageTag": "ee13eb4d-1f24-5242-ae7e-e2873d352925",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Layer",
+            "dataType": "string",
+            "sourceColumn": "Layer",
+            "lineageTag": "933c7635-7702-5faf-9fb6-77f04d9e7970",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Devices",
+            "dataType": "int64",
+            "sourceColumn": "Devices",
+            "lineageTag": "e2d990ef-55f8-5319-bc32-bb803da5e73e",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Users",
+            "dataType": "int64",
+            "sourceColumn": "Users",
+            "lineageTag": "f4ff0ee8-deff-5332-b436-2e2301c27b4c",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Events",
+            "dataType": "int64",
+            "sourceColumn": "Events",
+            "lineageTag": "d2ebc6c9-7d9e-54a9-bec5-cb3533d827f1",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "defender_shadow_ai_totals_daily",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"defender_shadow_ai_totals_daily\"]}[Data] otherwise #table(type table [#\"Day\" = date, #\"Window\" = text, #\"Layer\" = text, #\"Devices\" = Int64.Type, #\"Users\" = Int64.Type, #\"Events\" = Int64.Type], {}),\n    Selected = Table.SelectColumns(Data, {\"Day\", \"Window\", \"Layer\", \"Devices\", \"Users\", \"Events\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"Day\", type date}, {\"Window\", type text}, {\"Layer\", type text}, {\"Devices\", Int64.Type}, {\"Users\", Int64.Type}, {\"Events\", Int64.Type}})\nin\n    Typed"
             }
           }
         ]
@@ -1929,6 +2107,55 @@
             "sourceColumn": "SharedUsers",
             "lineageTag": "c3ba3bf4-284f-5142-b36c-1a52596b28cf",
             "summarizeBy": "none"
+          },
+          {
+            "name": "NoSignIn",
+            "dataType": "boolean",
+            "sourceColumn": "NoSignIn",
+            "lineageTag": "8d459158-c880-5d9e-bffd-cc9860bf2380",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "IsQuarantined",
+            "dataType": "boolean",
+            "sourceColumn": "IsQuarantined",
+            "lineageTag": "3e15b7fa-aa2e-5db7-b534-f357ceb4ee5e",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "WebSearchEnabled",
+            "dataType": "boolean",
+            "sourceColumn": "WebSearchEnabled",
+            "lineageTag": "ee8718ce-6c39-5e1e-ac27-94e1dfb0d5f1",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "McpConnectorCount",
+            "dataType": "int64",
+            "sourceColumn": "McpConnectorCount",
+            "lineageTag": "594226b6-2d22-5dc7-98d9-88c87a2c00f3",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "KnowledgeConnectorCount",
+            "dataType": "int64",
+            "sourceColumn": "KnowledgeConnectorCount",
+            "lineageTag": "3c1488f3-4d00-5fe6-be50-373cf332653e",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "SharedEntireTenant",
+            "dataType": "boolean",
+            "sourceColumn": "SharedEntireTenant",
+            "lineageTag": "db9586b1-888d-5431-bc8a-3c2a92407029",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "LastPublishedAt",
+            "dataType": "dateTime",
+            "sourceColumn": "LastPublishedAt",
+            "lineageTag": "099f1e73-7c1f-5585-b4d7-05bcccd415d9",
+            "summarizeBy": "none"
           }
         ],
         "partitions": [
@@ -1937,7 +2164,7 @@
             "mode": "import",
             "source": {
               "type": "m",
-              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"arg_agent_config\"]}[Data] otherwise #table(type table [#\"SnapshotDate\" = date, #\"AgentName\" = text, #\"EnvironmentId\" = text, #\"Authentication\" = text, #\"Orchestration\" = text, #\"Model\" = text, #\"ConnectorCount\" = Int64.Type, #\"SharedUsers\" = Int64.Type], {}),\n    Selected = Table.SelectColumns(Data, {\"SnapshotDate\", \"AgentName\", \"EnvironmentId\", \"Authentication\", \"Orchestration\", \"Model\", \"ConnectorCount\", \"SharedUsers\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"SnapshotDate\", type date}, {\"AgentName\", type text}, {\"EnvironmentId\", type text}, {\"Authentication\", type text}, {\"Orchestration\", type text}, {\"Model\", type text}, {\"ConnectorCount\", Int64.Type}, {\"SharedUsers\", Int64.Type}})\nin\n    Typed"
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"arg_agent_config\"]}[Data] otherwise #table(type table [#\"SnapshotDate\" = date, #\"AgentName\" = text, #\"EnvironmentId\" = text, #\"Authentication\" = text, #\"Orchestration\" = text, #\"Model\" = text, #\"ConnectorCount\" = Int64.Type, #\"SharedUsers\" = Int64.Type, #\"NoSignIn\" = logical, #\"IsQuarantined\" = logical, #\"WebSearchEnabled\" = logical, #\"McpConnectorCount\" = Int64.Type, #\"KnowledgeConnectorCount\" = Int64.Type, #\"SharedEntireTenant\" = logical, #\"LastPublishedAt\" = text], {}),\n    Selected = Table.SelectColumns(Data, {\"SnapshotDate\", \"AgentName\", \"EnvironmentId\", \"Authentication\", \"Orchestration\", \"Model\", \"ConnectorCount\", \"SharedUsers\", \"NoSignIn\", \"IsQuarantined\", \"WebSearchEnabled\", \"McpConnectorCount\", \"KnowledgeConnectorCount\", \"SharedEntireTenant\", \"LastPublishedAt\"}, MissingField.UseNull),\n    Dated = Table.TransformColumns(Selected, {{\"LastPublishedAt\", each try Date.From(Text.Start(Text.From(_), 10)) otherwise null, type date}}),\n    Typed = Table.TransformColumnTypes(Dated, {{\"SnapshotDate\", type date}, {\"AgentName\", type text}, {\"EnvironmentId\", type text}, {\"Authentication\", type text}, {\"Orchestration\", type text}, {\"Model\", type text}, {\"ConnectorCount\", Int64.Type}, {\"SharedUsers\", Int64.Type}, {\"NoSignIn\", type logical}, {\"IsQuarantined\", type logical}, {\"WebSearchEnabled\", type logical}, {\"McpConnectorCount\", Int64.Type}, {\"KnowledgeConnectorCount\", Int64.Type}, {\"SharedEntireTenant\", type logical}})\nin\n    Typed"
             }
           }
         ]
@@ -2893,6 +3120,35 @@
             "lineageTag": "89adf0ee-3ab2-5859-b93d-519ac9c9405b"
           },
           {
+            "name": "Judged Sessions",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = SUM('a365_model_fit_day'[Sessions])\nVAR people = DISTINCTCOUNTNOBLANK('a365_model_fit_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Model fit",
+            "lineageTag": "a7bd26f9-4a14-5e7b-8b1c-8b575a4d04a9",
+            "description": "Agent sessions with both a model tier (Frontier, Workhorse or Light) and a fit grade (Strong, Fair or Worth a look). Sessions without either are not judged."
+          },
+          {
+            "name": "Good Match Sessions",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = CALCULATE(SUM('a365_model_fit_day'[Sessions]), 'a365_model_fit_day'[Fit_Verdict] = \"Good match\")\nVAR people = DISTINCTCOUNTNOBLANK('a365_model_fit_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Model fit",
+            "lineageTag": "708c96e7-c643-51f2-ae29-e6df1769b279"
+          },
+          {
+            "name": "Lighter Model Sessions",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = CALCULATE(SUM('a365_model_fit_day'[Sessions]), 'a365_model_fit_day'[Fit_Verdict] = \"Lighter model may do\")\nVAR people = DISTINCTCOUNTNOBLANK('a365_model_fit_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Model fit",
+            "lineageTag": "673a2ac0-d60a-56c3-bd73-05e6bf7cf4d3"
+          },
+          {
+            "name": "Try Stronger Sessions",
+            "expression": "VAR n = [Min Group Size Value]\nVAR v = CALCULATE(SUM('a365_model_fit_day'[Sessions]), 'a365_model_fit_day'[Fit_Verdict] = \"Try stronger\")\nVAR people = DISTINCTCOUNTNOBLANK('a365_model_fit_day'[PersonId])\nRETURN IF(n > 0 && people > 0 && people < n, BLANK(), v)",
+            "formatString": "#,0",
+            "displayFolder": "Model fit",
+            "lineageTag": "9817eb02-e18d-568a-acaa-a5d9b16dde79"
+          },
+          {
             "name": "Copilot Usage Rate",
             "expression": "DIVIDE([Copilot Active Users], [Copilot Enabled Users])",
             "formatString": "0.0%",
@@ -2990,6 +3246,30 @@
             "formatString": "#,0.000",
             "displayFolder": "Session cost",
             "lineageTag": "2ba45648-509c-5c24-9790-a26481d72302"
+          },
+          {
+            "name": "Good Match Share",
+            "expression": "DIVIDE([Good Match Sessions], [Judged Sessions])",
+            "formatString": "0.0%",
+            "displayFolder": "Model fit",
+            "lineageTag": "aacbc867-be74-520b-8df0-7517e577cae3",
+            "description": "Judged sessions whose model tier suits the work: Frontier or Workhorse on Strong fit work, Workhorse or Light on Fair, Light on Worth a look."
+          },
+          {
+            "name": "Lighter Model Share",
+            "expression": "DIVIDE([Lighter Model Sessions], [Judged Sessions])",
+            "formatString": "0.0%",
+            "displayFolder": "Model fit",
+            "lineageTag": "f8632a74-1853-5ed0-b265-71a82546d426",
+            "description": "Judged sessions where a cheaper model may do: Frontier on Fair fit or Worth a look work, Workhorse on Worth a look. Lower cost does not establish equal quality."
+          },
+          {
+            "name": "Try Stronger Share",
+            "expression": "DIVIDE([Try Stronger Sessions], [Judged Sessions])",
+            "formatString": "0.0%",
+            "displayFolder": "Model fit",
+            "lineageTag": "4e1af856-3cf6-5cfd-8278-9a3d15dcf0c2",
+            "description": "Judged sessions where a Light model ran Strong fit work."
           },
           {
             "name": "Copilot Stage Users (Context)",
@@ -3132,10 +3412,11 @@
           },
           {
             "name": "Azure AI Cost",
-            "expression": "SUM('azure_ai_spend'[Cost])",
+            "expression": "IF(DISTINCTCOUNT('azure_ai_spend'[Currency]) <= 1, SUM('azure_ai_spend'[Cost]))",
             "formatString": "#,0.00",
             "displayFolder": "Optional\\Azure AI",
-            "lineageTag": "b74d09a5-7ce0-55a8-856e-5fb13bb862cf"
+            "lineageTag": "b74d09a5-7ce0-55a8-856e-5fb13bb862cf",
+            "description": "Azure AI resource cost from Cost Management, in its billing currency; blank when currencies are mixed. Separate from Copilot credit cost; never add the two."
           },
           {
             "name": "Azure AI Tokens",
@@ -3146,7 +3427,7 @@
           },
           {
             "name": "Foundry Resources",
-            "expression": "DISTINCTCOUNT('arg_foundry_resources'[ResourceId])",
+            "expression": "VAR LastSnapshot = MAX('arg_foundry_resources'[SnapshotDate])\nRETURN CALCULATE(DISTINCTCOUNT('arg_foundry_resources'[ResourceId]), 'arg_foundry_resources'[SnapshotDate] = LastSnapshot)",
             "formatString": "#,0",
             "displayFolder": "Optional\\Azure AI",
             "lineageTag": "b7514733-a069-5cbb-b81a-7340a6e907eb"
@@ -3174,38 +3455,82 @@
           },
           {
             "name": "Defender AI Agents",
-            "expression": "DISTINCTCOUNT('defender_ai_agents'[AgentId])",
+            "expression": "VAR LastSnapshot = MAX('defender_ai_agents'[SnapshotDate])\nRETURN CALCULATE(DISTINCTCOUNT('defender_ai_agents'[AgentId]), 'defender_ai_agents'[SnapshotDate] = LastSnapshot)",
             "formatString": "#,0",
             "displayFolder": "Optional\\Governance",
-            "lineageTag": "1f44e24a-509f-5f35-ad42-a4f6ec1106a4"
+            "lineageTag": "1f44e24a-509f-5f35-ad42-a4f6ec1106a4",
+            "description": "AI agents in the latest Defender snapshot."
+          },
+          {
+            "name": "Agents Without Sign-in",
+            "expression": "VAR LastSnapshot = MAX('defender_ai_agents'[SnapshotDate])\nRETURN CALCULATE(DISTINCTCOUNT('defender_ai_agents'[AgentId]), 'defender_ai_agents'[SnapshotDate] = LastSnapshot, 'defender_ai_agents'[SignInRequired] = \"No\")",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Governance",
+            "lineageTag": "3bd0c941-48b3-51f8-a6b6-3d3556777708",
+            "description": "AI agents in the latest Defender snapshot whose authentication needs no sign-in."
           },
           {
             "name": "Shadow AI Tools",
-            "expression": "DISTINCTCOUNT('defender_shadow_ai_daily'[Tool])",
+            "expression": "VAR LastDay = CALCULATE(MAX('defender_shadow_ai_daily'[Day]), 'defender_shadow_ai_daily'[Window] = \"30d\")\nVAR Sanctioned = CALCULATETABLE(VALUES('defender_ai_watchlist'[Tool]), 'defender_ai_watchlist'[Posture] = \"Sanctioned\")\nVAR Seen = CALCULATETABLE(DISTINCT('defender_shadow_ai_daily'[Tool]), 'defender_shadow_ai_daily'[Window] = \"30d\", 'defender_shadow_ai_daily'[Day] = LastDay, 'defender_shadow_ai_daily'[Devices] > 0)\nRETURN COUNTROWS(EXCEPT(Seen, Sanctioned))",
             "formatString": "#,0",
             "displayFolder": "Optional\\Governance",
-            "lineageTag": "8b8982e6-1b87-5c2e-b36a-371c427765a8"
+            "lineageTag": "8b8982e6-1b87-5c2e-b36a-371c427765a8",
+            "description": "Watched AI tools not marked Sanctioned that ran or were reached on a device in the last 30 days of Defender data. Not date or org filtered."
+          },
+          {
+            "name": "Shadow AI Users",
+            "expression": "VAR LastDay = CALCULATE(MAX('defender_shadow_ai_totals_daily'[Day]), 'defender_shadow_ai_totals_daily'[Window] = \"30d\")\nRETURN CALCULATE(SUM('defender_shadow_ai_totals_daily'[Users]), 'defender_shadow_ai_totals_daily'[Window] = \"30d\", 'defender_shadow_ai_totals_daily'[Layer] = \"Any\", 'defender_shadow_ai_totals_daily'[Day] = LastDay)",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Governance",
+            "lineageTag": "16882766-9f6c-59ee-b92f-869c7a5d4333",
+            "description": "Distinct people who ran or reached an AI tool not marked Sanctioned in the last 30 days of Defender data. A floor, not a census."
+          },
+          {
+            "name": "Shadow AI Devices",
+            "expression": "VAR LastDay = CALCULATE(MAX('defender_shadow_ai_totals_daily'[Day]), 'defender_shadow_ai_totals_daily'[Window] = \"30d\")\nRETURN CALCULATE(SUM('defender_shadow_ai_totals_daily'[Devices]), 'defender_shadow_ai_totals_daily'[Window] = \"30d\", 'defender_shadow_ai_totals_daily'[Layer] = \"Any\", 'defender_shadow_ai_totals_daily'[Day] = LastDay)",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Governance",
+            "lineageTag": "5b2fee58-2554-5ac2-bb4d-38ef99513a25",
+            "description": "Distinct devices that ran or reached an AI tool not marked Sanctioned in the last 30 days of Defender data. A floor, not a census."
           },
           {
             "name": "Shadow AI Events",
-            "expression": "SUM('defender_shadow_ai_daily'[Events])",
+            "expression": "VAR LastDay = CALCULATE(MAX('defender_shadow_ai_totals_daily'[Day]), 'defender_shadow_ai_totals_daily'[Window] = \"30d\")\nRETURN CALCULATE(SUM('defender_shadow_ai_totals_daily'[Events]), 'defender_shadow_ai_totals_daily'[Window] = \"30d\", 'defender_shadow_ai_totals_daily'[Layer] = \"Any\", 'defender_shadow_ai_totals_daily'[Day] = LastDay)",
             "formatString": "#,0",
             "displayFolder": "Optional\\Governance",
-            "lineageTag": "8cc93814-2f7e-5e02-aaad-3054cb629ad0"
+            "lineageTag": "8cc93814-2f7e-5e02-aaad-3054cb629ad0",
+            "description": "Process and network events for AI tools not marked Sanctioned in the last 30 days of Defender data."
           },
           {
             "name": "Power Platform Environments",
-            "expression": "DISTINCTCOUNT('arg_environments'[EnvironmentId])",
+            "expression": "VAR LastSnapshot = MAX('arg_environments'[SnapshotDate])\nRETURN CALCULATE(DISTINCTCOUNT('arg_environments'[EnvironmentId]), 'arg_environments'[SnapshotDate] = LastSnapshot)",
             "formatString": "#,0",
             "displayFolder": "Optional\\Governance",
             "lineageTag": "553e0103-7d32-5de9-abe2-41c3967e24be"
           },
           {
             "name": "Configured Agents",
-            "expression": "DISTINCTCOUNT('arg_agent_config'[AgentName])",
+            "expression": "VAR LastSnapshot = MAX('arg_agent_config'[SnapshotDate])\nRETURN CALCULATE(DISTINCTCOUNT('arg_agent_config'[AgentName]), 'arg_agent_config'[SnapshotDate] = LastSnapshot)",
             "formatString": "#,0",
             "displayFolder": "Optional\\Governance",
-            "lineageTag": "e26e97c7-995a-5b9a-9df1-8765200ea91b"
+            "lineageTag": "e26e97c7-995a-5b9a-9df1-8765200ea91b",
+            "description": "Copilot Studio agents in the latest Resource Graph snapshot."
+          },
+          {
+            "name": "Quarantined Agents",
+            "expression": "VAR LastSnapshot = MAX('arg_agent_config'[SnapshotDate])\nRETURN CALCULATE(DISTINCTCOUNT('arg_agent_config'[AgentName]), 'arg_agent_config'[SnapshotDate] = LastSnapshot, 'arg_agent_config'[IsQuarantined] = TRUE())",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Governance",
+            "lineageTag": "ba2cd1f0-753f-5874-850a-036c08a9bcf9",
+            "description": "Copilot Studio agents quarantined in the latest Resource Graph snapshot."
+          },
+          {
+            "name": "Agents Shared Tenant-wide",
+            "expression": "VAR LastSnapshot = MAX('arg_agent_config'[SnapshotDate])\nRETURN CALCULATE(DISTINCTCOUNT('arg_agent_config'[AgentName]), 'arg_agent_config'[SnapshotDate] = LastSnapshot, 'arg_agent_config'[SharedEntireTenant] = TRUE())",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Governance",
+            "lineageTag": "51349328-0df1-5ff6-86ee-b527df6384d0",
+            "description": "Copilot Studio agents shared with the entire tenant in the latest Resource Graph snapshot."
           },
           {
             "name": "Registered Agents",
@@ -3227,6 +3552,22 @@
             "formatString": "0.0%",
             "displayFolder": "Optional\\Agent Evaluator",
             "lineageTag": "62cdb918-8d5e-5a7b-a047-be227d5c1322"
+          },
+          {
+            "name": "Sessions With Feedback",
+            "expression": "CALCULATE(COUNTROWS('agent_sessions'), 'agent_sessions'[feedback_verdict] IN {\"Positive\", \"Negative\"})",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Agent Evaluator",
+            "lineageTag": "2d9e6f9b-d30f-57df-8314-480eeba5216f",
+            "description": "Parsed agent transcript sessions with a thumbs up or down."
+          },
+          {
+            "name": "Positive Feedback Rate",
+            "expression": "DIVIDE(CALCULATE(COUNTROWS('agent_sessions'), 'agent_sessions'[feedback_verdict] = \"Positive\"), [Sessions With Feedback])",
+            "formatString": "0.0%",
+            "displayFolder": "Optional\\Agent Evaluator",
+            "lineageTag": "8da533dd-82f4-55a1-9fb2-534396170178",
+            "description": "Thumbs up ÷ sessions with feedback, from parsed agent transcripts."
           },
           {
             "name": "Feedback Items",
@@ -3427,6 +3768,27 @@
         "fromColumn": "MetricDate",
         "toTable": "Calendar",
         "toColumn": "Date"
+      },
+      {
+        "name": "56d674e6-309e-5845-a78d-0995fb187bd6",
+        "fromTable": "a365_model_fit_day",
+        "fromColumn": "PersonId",
+        "toTable": "a365_person_map",
+        "toColumn": "PersonId"
+      },
+      {
+        "name": "ab372b42-415f-5952-80e2-97d388691b9c",
+        "fromTable": "a365_model_fit_day",
+        "fromColumn": "MetricDate",
+        "toTable": "Calendar",
+        "toColumn": "Date"
+      },
+      {
+        "name": "a935407a-0b80-5a31-9fcd-ecdbeae8d6f3",
+        "fromTable": "a365_model_fit_day",
+        "fromColumn": "AgentId",
+        "toTable": "a365_agent_dim",
+        "toColumn": "AgentId"
       },
       {
         "name": "1039bc46-99ee-5dc3-82cd-08b1e0212c8a",

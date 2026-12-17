@@ -415,19 +415,20 @@ def test_model_tier_keeps_light_models_out_of_frontier():
                                            'claude-opus-5-5', 'gpt-6-astra', 'prod-gpt-61-sol', 'gpt-6.2-sol-substrate',
                                            'anthropic-claude-fable-5-1', 'gpt-5-5-reasoning', 'claude-sonnet-5',
                                            'gemini-pro', None)}
-    frontier, mid = 'Frontier (premium cost)', 'Workhorse (mid cost)'
-    assert tiers == {'gpt-6-luna': mid, 'gpt-5-chat-mini': mid, 'claude-haiku-5-5': mid, 'gpt-5-nano': mid,
+    frontier, mid, light = 'Frontier (premium cost)', 'Workhorse (mid cost)', 'Light (low cost)'
+    assert tiers == {'gpt-6-luna': light, 'gpt-5-chat-mini': light, 'claude-haiku-5-5': light, 'gpt-5-nano': light,
                      'claude-opus-5-5': frontier, 'gpt-6-astra': frontier, 'prod-gpt-61-sol': frontier,
                      'gpt-6.2-sol-substrate': frontier, 'anthropic-claude-fable-5-1': frontier,
                      'gpt-5-5-reasoning': frontier, 'claude-sonnet-5': mid, 'gemini-pro': 'Not attributed',
                      None: 'Not attributed'}
 
 
-def test_agent_sessions_are_graded_by_use_case_minutes_or_coding():
+def test_agent_sessions_are_graded_by_use_case_minutes_or_coding_credits():
     from valuelens_core.a365 import agent_grade, build_interactions
     assert [agent_grade(m) for m in (480, 240, 239, 60, 59, 0, None)] == \
         ['Strong fit', 'Strong fit', 'Fair fit', 'Fair fit', 'Worth a look', 'Unclassified', 'Unclassified']
-    assert agent_grade(None, coding=True) == 'Strong fit'
+    assert [agent_grade(None, True, c) for c in (None, 50, 49, 10, 9.9, 0)] == \
+        ['Strong fit', 'Strong fit', 'Fair fit', 'Fair fit', 'Worth a look', 'Worth a look']
     day = date(2026, 12, 2)
     agent = [{'PersonId': 'p1', 'AgentId': a, 'MetricDate': day, 'Conversational_agent_sessions': 1}
              for a in ('a1', 'a2', 'a3')]
@@ -436,16 +437,29 @@ def test_agent_sessions_are_graded_by_use_case_minutes_or_coding():
     dim = [{'UseCaseId': u, 'UseCaseName': n, 'Domain': 'IT', 'Category': 'C', 'Subcategory': 'S'}
            for u, n in (('u1', 'Build a report'), ('u2', 'Look up a fact'))]
     value = [{'UseCaseId': 'u1', 'HumanMinutes': 300}, {'UseCaseId': 'u2', 'HumanMinutes': 30}]
+    # Coding sessions take their credits per session: 2 sessions on 120 credits is 60 each.
     billed = [{'PersonId': 'p1', 'AgentId': 'a3', 'MetricDate': day, 'ServiceName': 'Copilot Code',
-               'Model': 'claude-haiku-5-5', 'AgentSessions': 1}]
+               'Model': 'claude-opus-5-5', 'AgentSessions': 2, 'CreditsUsed': 120},
+              {'PersonId': 'p1', 'AgentId': 'a3', 'MetricDate': day, 'ServiceName': 'Copilot Code',
+               'Model': 'claude-haiku-5-5', 'AgentSessions': 1, 'CreditsUsed': 0}]
     rows = list(build_interactions([], agent, billed, [], [{'AgentId': 'a2', 'AgentName': 'Copilot Code'}], [],
                                    agent_usecase_rows=export, usecase_dim_rows=dim, usecase_value_rows=value))
     got = [(r['AgentId'], r['UseCase_Id'], r['Work_Weight_Grade']) for r in rows]
-    assert got == [('a3', None, 'Strong fit'), ('a1', 'u1', 'Strong fit'), ('a1', 'u2', 'Worth a look'),
-                   ('a2', None, 'Strong fit')]
+    assert got == [('a3', None, 'Strong fit'), ('a3', None, 'Strong fit'), ('a3', None, 'Worth a look'),
+                   ('a1', 'u1', 'Strong fit'), ('a1', 'u2', 'Worth a look'), ('a2', None, 'Strong fit')]
     # Without Agent 365's minutes, use cases stay ungraded rather than taking a default.
     bare = list(build_interactions([], agent[:1], [], [], [], [], agent_usecase_rows=export, usecase_dim_rows=dim))
     assert {r['Work_Weight_Grade'] for r in bare} == {'Unclassified'}
+
+
+def test_fit_verdict_leans_to_lighter_models():
+    from valuelens_core.a365 import fit_verdict
+    tiers = ('Frontier (premium cost)', 'Workhorse (mid cost)', 'Light (low cost)')
+    grades = ('Strong fit', 'Fair fit', 'Worth a look')
+    good, lighter, stronger = 'Good match', 'Lighter model may do', 'Try stronger'
+    assert [[fit_verdict(t, g) for g in grades] for t in tiers] == [
+        [good, lighter, lighter], [good, good, lighter], [stronger, good, good]]
+    assert fit_verdict('Not attributed', 'Strong fit') is None and fit_verdict(tiers[0], 'Unclassified') is None
 
 
 def test_build_interactions_adds_one_code_session_per_active_github_day():
@@ -506,6 +520,20 @@ def test_full_template_builder_routes_a365_tables_and_is_current(full_template):
             github_refs |= {p['queryRef'] for s in json.loads(chart)['visual']['query']['queryState'].values()
                             for p in s['projections']}
             changed.add(path)
+        # Model Fit counts judged sessions only, and the model chart splits by model.
+        fit = {}
+        for key in (builder.FIT_CARD, builder.FIT_BY_MODEL, builder.FIT_BY_GROUP, builder.FIT_TABLE):
+            path = f'{builder.PAGES}{builder.FIT_PAGE}/visuals/{key}/visual.json'
+            fit[key] = new.read(path).decode()
+            assert 'Model: Not Judged Sessions' not in fit[key] and '"Model: Sessions"' not in fit[key]
+            github_refs |= {p['queryRef'] for s in json.loads(fit[key])['visual']['query']['queryState'].values()
+                            for p in s['projections']}
+            changed.add(path)
+        assert 'Agent Filter' not in fit[builder.FIT_BY_MODEL] and '"AI_Model"' in fit[builder.FIT_BY_MODEL]
+        assert '"ComparisonKind": 1' in fit[builder.FIT_TABLE]
+        guide = json.loads(new.read(builder.FIT_GUIDE))['visual']['objects']['general'][0]['properties']['paragraphs']
+        assert [p['textRuns'][0]['value'] for p in guide[2:]] == builder.FIT_GUIDE_TEXT
+        changed.add(builder.FIT_GUIDE)
         # Inherited headers keep their design; only alt text that no longer matches the header changes.
         textboxes = [n for n in old.namelist() if n.startswith(builder.PAGES) and n.endswith('/visual.json')
                      and json.loads(old.read(n).decode('utf-8-sig')).get('visual', {}).get('visualType') == 'textbox']
@@ -563,6 +591,10 @@ def test_full_template_builder_routes_a365_tables_and_is_current(full_template):
     assert '"Not available"' in query and query.rstrip().endswith('in\n    Phased')
     assert "'Phase ' + NULLIF(CAST([AI_adoption_phase]" in builder.CREDIT_ROUTES['github_ai_usage'][1]
     assert 'IF( Split, "pay-as-you-go credits ", "AI credits " )' in measures['GHCP Cost Headline']
+    assert '"Light (low cost)"' in measures['Model: Judged Sessions']
+    assert '= "Light (low cost)"' in measures['Model: Under-specified Sessions']
+    assert 'IN {"Fair fit", "Worth a look"}' in measures['Model: Over-specified Sessions']
+    assert 'export window' in measures['License Evidence Notice'] and 'audit' not in measures['License Evidence Notice']
 
 
 def test_full_report_keeps_the_base_design_and_lays_out_the_a365_pages(full_template):

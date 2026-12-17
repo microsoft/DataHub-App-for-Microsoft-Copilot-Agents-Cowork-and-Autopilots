@@ -41,6 +41,10 @@ const insightColumns: ColumnMetadataMap = {
     "[Included Share]": column("Included Share", "Credits included in a licence or plan", FORMAT_PERCENT),
     "[Overage Credits]": column("Overage Credits", "Overage credits", FORMAT_CREDITS),
     "[Costed Agents]": column("Costed Agents", "Agents with cost", FORMAT_WHOLE),
+    "[Judged Sessions]": column("Judged Sessions", "Judged sessions", FORMAT_WHOLE),
+    "[Good Match Share]": column("Good Match Share", "Good match", FORMAT_PERCENT),
+    "[Lighter Model Share]": column("Lighter Model Share", "Lighter model may do", FORMAT_PERCENT),
+    "[Try Stronger Share]": column("Try Stronger Share", "Try stronger", FORMAT_PERCENT),
 };
 
 /** One row of the figures only the A365 exports support. */

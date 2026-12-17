@@ -1,0 +1,27 @@
+// Optional-module figures. Module tables stand alone, so date and org filters
+// don't reach them. A figure is blank when its module isn't installed.
+EVALUATE
+ROW (
+    "Azure Cost", [Azure AI Cost],
+    "Azure Currency", IF ( DISTINCTCOUNT ( 'azure_ai_spend'[Currency] ) = 1, MAX ( 'azure_ai_spend'[Currency] ) ),
+    "Azure Tokens", [Azure AI Tokens],
+    "Azure From", MIN ( 'azure_ai_spend'[UsageDate] ),
+    "Azure To", MAX ( 'azure_ai_spend'[UsageDate] ),
+    "Foundry Resources", [Foundry Resources],
+    "Configured Agents", [Configured Agents],
+    "Quarantined Agents", [Quarantined Agents],
+    "Shared Tenant-wide", [Agents Shared Tenant-wide],
+    "Environments", [Power Platform Environments],
+    "Config Snapshot", MAX ( 'arg_agent_config'[SnapshotDate] ),
+    "Shadow Tools", [Shadow AI Tools],
+    "Shadow Users", [Shadow AI Users],
+    "Shadow Devices", [Shadow AI Devices],
+    "Shadow Events", [Shadow AI Events],
+    "Shadow Through", CALCULATE ( MAX ( 'defender_shadow_ai_totals_daily'[Day] ), 'defender_shadow_ai_totals_daily'[Window] = "30d" ),
+    "Defender Agents", [Defender AI Agents],
+    "No Sign-in", [Agents Without Sign-in],
+    "Evaluated Sessions", [Evaluated Sessions],
+    "Error Rate", [Session Error Rate],
+    "With Feedback", [Sessions With Feedback],
+    "Positive Rate", [Positive Feedback Rate]
+)

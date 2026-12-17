@@ -782,7 +782,7 @@ def _f(value):
 
 
 _TOKEN = r'(?:^|[-_. ]){}(?=$|[-_. ])'
-# Light models cost a fraction of their family's frontier model per session, so they count as mid cost.
+# Light models cost a fraction of their family's frontier model per session.
 _LIGHT = re.compile(_TOKEN.format('(?:luna|nano|mini|haiku|flash)'))
 _FRONTIER = re.compile(r'opus|astra|fable|reasoning|gpt-6|' + _TOKEN.format('sol'))
 
@@ -790,31 +790,60 @@ _FRONTIER = re.compile(r'opus|astra|fable|reasoning|gpt-6|' + _TOKEN.format('sol
 def model_tier(model):
     m = (model or '').lower()
     if not m or 'no model logged' in m:
-        return 'Not attributed', 3
+        return 'Not attributed', 4
     if _LIGHT.search(m):
-        return 'Workhorse (mid cost)', 2
+        return 'Light (low cost)', 3
     if _FRONTIER.search(m):
         return 'Frontier (premium cost)', 1
     if any(k in m for k in ('sonnet', 'claude', 'gpt-5', 'gpt-4')):
         return 'Workhorse (mid cost)', 2
-    return 'Not attributed', 3
+    return 'Not attributed', 4
 
 
 # Work Weight Grade for an agent session, from Agent 365's human minutes for its use case: half a day or more is
 # heavy work, under an hour light. Both thresholds are design choices.
 FIT_MINUTES = ((240, 'Strong fit'), (60, 'Fair fit'))
-# Agents whose sessions write code: graded like GitHub Copilot sessions.
+# Coding sessions have no use case: graded by Copilot credits per session instead (design choice; a typical
+# session uses about 13).
+CODING_CREDITS = ((50, 'Strong fit'), (10, 'Fair fit'))
+# Agents whose sessions write code.
 CODING_AGENTS = frozenset({'copilot code'})
 
 
-def agent_grade(minutes=None, coding=False):
-    """Strong fit for coding agents; otherwise by the use case's human minutes. Unclassified (not judged) when
-    the session has no use case or Agent 365 gives it no minutes."""
+def agent_grade(minutes=None, coding=False, credits=None):
+    """Coding sessions by credits per session (Strong fit when none are billed); others by the use case's human
+    minutes. Unclassified (not judged) when the session has no use case or Agent 365 gives it no minutes."""
     if coding:
-        return 'Strong fit'
+        if credits is None:
+            return 'Strong fit'
+        return next((grade for floor, grade in CODING_CREDITS if credits >= floor), 'Worth a look')
     if minutes is None or minutes <= 0:
         return 'Unclassified'
     return next((grade for floor, grade in FIT_MINUTES if minutes >= floor), 'Worth a look')
+
+
+# Model fit per person, day, agent and model, for the app: judged sessions only (a model tier and a fit grade).
+MODEL_FIT = 'a365_model_fit_day'
+MODEL_FIT_COLUMNS = [
+    ('PersonId', 'text'), ('MetricDate', 'date'), ('AgentId', 'text'), ('AI_Model', 'text'),
+    ('Session_Model_Tier', 'text'), ('Work_Weight_Grade', 'text'), ('Fit_Verdict', 'text'), ('Sessions', 'long'),
+]
+JUDGED_TIERS = ('Frontier (premium cost)', 'Workhorse (mid cost)', 'Light (low cost)')
+JUDGED_GRADES = ('Strong fit', 'Fair fit', 'Worth a look')
+# Leans to "Lighter model may do": premium models on lighter work. Only a Light model on Strong fit work tries stronger.
+_LIGHTER = {('Frontier (premium cost)', 'Fair fit'), ('Frontier (premium cost)', 'Worth a look'),
+            ('Workhorse (mid cost)', 'Worth a look')}
+
+
+def fit_verdict(tier, grade):
+    """Good match, Lighter model may do or Try stronger for a judged session; None when it can't be judged."""
+    if tier not in JUDGED_TIERS or grade not in JUDGED_GRADES:
+        return None
+    if (tier, grade) in _LIGHTER:
+        return 'Lighter model may do'
+    if tier == 'Light (low cost)' and grade == 'Strong fit':
+        return 'Try stronger'
+    return 'Good match'
 
 
 def agent_type(creator_type):
@@ -1002,12 +1031,13 @@ def agent_interactions(person, agent_id, day, billed, conversational, agent=None
                        minutes=None):
     """One row per agent session for a person, agent and day.
 
-    `billed` holds (service, model, sessions); conversational sessions beyond those are added without a model.
-    `mix` holds (use case, sessions) from the export: that many sessions take each use case, the rest have
+    `billed` holds (service, model, sessions, credits); conversational sessions beyond those are added without a
+    model. `mix` holds (use case, sessions) from the export: that many sessions take each use case, the rest have
     none. Sessions are added when the export attributes more than it counts. `cap` limits the total, but
     never below the attributed sessions: Agent 365 values every one. `hours` maps UseCaseId to Agent 365's
     hours per session (USECASE_VALUE); sessions without a use case get none. Without it, hours stay blank.
-    `minutes` maps UseCaseId to Agent 365's human minutes and sets each session's grade (agent_grade).
+    `minutes` maps UseCaseId to Agent 365's human minutes and sets each session's grade (agent_grade); coding
+    sessions take their billed credits per session instead.
     """
     agent = agent or {}
     name, source = _text(agent.get('AgentName')), _text(agent.get('PublishingSource'))
@@ -1015,14 +1045,19 @@ def agent_interactions(person, agent_id, day, billed, conversational, agent=None
     common = {'AgentId': agent_id, 'AgentName': name, 'Agent_LinkID': agent_id,
               'Agent_Type': agent_type(agent.get('CreatorType'))}
     attributed = sum(max(0, int(n or 0)) for _, n in mix or [])
-    sessions = [((service or 'Agent'), model) for service, model, n in billed for _ in range(max(0, int(n or 0)))]
+    sessions = []
+    for service, model, n, *rest in billed:
+        n = max(0, int(n or 0))
+        credits = rest[0] if rest else None
+        per_session = credits / n if credits is not None and n else None
+        sessions += [((service or 'Agent'), model, per_session)] * n
     host = 'Copilot Studio' if (source or '').lower() == 'copilot studio' else 'Microsoft365Chat'
-    sessions += [(host, None)] * max(0, max(int(conversational or 0), attributed) - len(sessions))
+    sessions += [(host, None, None)] * max(0, max(int(conversational or 0), attributed) - len(sessions))
     if cap is not None:
         sessions = sessions[:max(cap, attributed)]
     labels = [uc for uc, n in split_counts(min(attributed, len(sessions)), mix or []) for _ in range(n)]
     out = []
-    for i, (service, model) in enumerate(sessions):
+    for i, (service, model, credits) in enumerate(sessions):
         app = 'Microsoft Scout' if service == 'Scout' else service
         thread = f'agent|{person["PersonId"]}|{agent_id}|{day}|{i}'
         if i < len(labels):
@@ -1032,7 +1067,7 @@ def agent_interactions(person, agent_id, day, billed, conversational, agent=None
         if hours is not None:
             fields['A365_Assisted_Hours'] = hours.get(fields.get('UseCase_Id')) if fields.get('UseCase_Id') else 0.0
         known = (minutes or {}).get(fields.get('UseCase_Id')) if behaviour == AGENT_USE_CASE else None
-        grade = agent_grade(known, coding or (service or '').lower() in CODING_AGENTS)
+        grade = agent_grade(known, coding or (service or '').lower() in CODING_AGENTS, credits)
         out.append(_row('agent', person, day, thread, 0, app, behaviour, None, person.get('Licensed', True),
                         AI_Model=model, grade=grade, **common, **fields))
     return out
@@ -1122,7 +1157,7 @@ def build_interactions(m365_rows, agent_rows, billed_rows, cowork_rows, agent_di
     for row in billed_rows:
         key = (row.get('PersonId'), row.get('AgentId'), to_date(row.get('MetricDate')))
         billed.setdefault(key, []).append((_text(row.get('ServiceName')), _text(row.get('Model')),
-                                           _n(row, 'AgentSessions')))
+                                           _n(row, 'AgentSessions'), _f(row.get('CreditsUsed'))))
     for row in agent_rows:
         key = (row.get('PersonId'), row.get('AgentId'), to_date(row.get('MetricDate')))
         conversational[key] = conversational.get(key, 0) + _n(row, 'Conversational_agent_sessions')

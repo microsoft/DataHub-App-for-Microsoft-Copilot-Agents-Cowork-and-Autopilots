@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as queries from "@/hooks/use-table-query";
 import * as modelQueries from "@/hooks/use-semantic-model-query";
+import * as runtime from "@/lib/runtime-config";
 import { ThemeContext } from "@/hooks/theme.context";
 import { useCssTheme } from "@microsoft/fabric-visuals";
 import type { DataTable } from "@microsoft/fabric-visuals-core";
@@ -64,6 +65,21 @@ describe("Export dashboard", () => {
         expect(dashboardFilters("appendix", "all")).toEqual([]);
         expect(dashboardFilters("governance", "all")).not.toContain("audience");
         expect(dashboardFilters("health", "all")).toEqual([]);
+    });
+
+    it("adds a stage for each installed optional module and keeps dashboard filters off it", () => {
+        expect(dashboardLocation("#/dashboard/governance/defender").stage).toBe("");
+        expect(dashboardLocation("#/dashboard/consumption/azure-ai").stage).toBe("consumption-overview");
+        const config = runtime.runtimeConfig();
+        const modules = { m365Activity: false, agent365: true, productFeedback: false, consumption: false, agentEvaluator: false, azureAi: true, defender: true };
+        vi.spyOn(runtime, "runtimeConfig").mockReturnValue({ ...config, modules });
+        expect(dashboardLocation("#/dashboard/governance").stage).toBe("agents");
+        expect(dashboardLocation("#/dashboard/governance/defender").stage).toBe("defender");
+        expect(dashboardLocation("#/dashboard/governance/configuration").stage).toBe("agents");
+        expect(dashboardLocation("#/dashboard/consumption/azure-ai").stage).toBe("azure-ai");
+        expect(dashboardFilters("governance", "all", "agents")).toContain("agentNames");
+        expect(dashboardFilters("governance", "all", "defender")).toEqual([]);
+        expect(dashboardFilters("consumption", "all", "azure-ai")).toEqual([]);
     });
     it("moves between stage tabs with the arrow, Home and End keys and keeps the filters", () => {
         vi.spyOn(modelQueries, "useSemanticModelQuery").mockReturnValue({ data: undefined, error: undefined, isLoading: false, refetch: vi.fn() } as never);
@@ -147,6 +163,10 @@ describe("Export dashboard", () => {
         const query = exploreQuery("models", "Week").query;
         expect(query).toContain(`"Group", 'Calendar'[Week Start]`);
         expect(query).not.toContain("'a365_agent_billed_day'[Model]");
+        const fit = exploreQuery("fit", "AI model").query;
+        expect(fit).toContain(`"Group", 'a365_model_fit_day'[AI_Model]`);
+        expect(fit).not.toContain("'a365_model_fit_day'[Session_Model_Tier]");
+        expect(exploreQuery("fit", "Organisation").query).toContain(`"Group", 'a365_person_map'[Organization]`);
     });
 
     it("opens with chart rankings, keeps the whole table available and only plots publishable dates", () => {

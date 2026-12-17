@@ -21,5 +21,9 @@ ROW (
     "Session Cost", [Session Cost (USD)],
     "Included Share", [Included Credit Share],
     "Overage Credits", [Overage Credits],
-    "Costed Agents", [Costed Agents]
+    "Costed Agents", [Costed Agents],
+    "Judged Sessions", [Judged Sessions],
+    "Good Match Share", [Good Match Share],
+    "Lighter Model Share", [Lighter Model Share],
+    "Try Stronger Share", [Try Stronger Share]
 )

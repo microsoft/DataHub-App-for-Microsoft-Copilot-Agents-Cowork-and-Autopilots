@@ -10,7 +10,6 @@ import { FilterContext, useFilterContext } from "@/hooks/filter.context";
 import { useSemanticModelQuery } from "@/hooks/use-semantic-model-query";
 import { useSummaryQuery, useTableQuery, type TableResult } from "@/hooks/use-table-query";
 import { useThemeContext } from "@/hooks/theme.context";
-import { isConnectionConfigured } from "@/lib/connections";
 import { A365_DASHBOARD, notApplied, withRules } from "@/lib/filter-profiles";
 import { isTenantDefaultRange, type Audience, type FilterKey, type FilterState } from "@/lib/filters";
 import { formatKpi } from "@/lib/format-kpi";
@@ -21,8 +20,9 @@ import { runtimeConfig } from "@/lib/runtime-config";
 import { readNumber, readText, type SummaryRow } from "@/lib/summary-row";
 import { downloadTableCsv } from "@/lib/table-csv";
 import { toFilterOptions, toOrgValues } from "@/queries/filters";
-import { a365Concentration, a365DailyCost, a365Insights, a365Sources, a365SpendCap, a365Stages, a365Weekly, analyses,
-    exportFilterOptions, exportInventory, exportOrgValues, exportSummary, observations, type Analysis, type Dimension } from "@/queries/a365";
+import { a365AgentConfiguration, a365AgentQuality, a365AzureResources, a365Concentration, a365DailyCost, a365Insights,
+    a365OptionalSummary, a365ShadowAiTools, a365Sources, a365SpendCap, a365Stages, a365Weekly, analyses,
+    exportFilterOptions, exportOrgValues, exportSummary, observations, type Analysis, type Dimension } from "@/queries/a365";
 import { Breakdown, DisplayTable } from "./explorer";
 import { AssumptionsPage, hourlyRate, rateInput, useAssistedHours, UseCaseBand, useValueSettings, ValueMetrics,
     ValueSettingsProvider } from "./dashboard-assumptions";
@@ -50,6 +50,8 @@ const stages: Partial<Record<Page, Record<string, string>>> = {
     assumptions: { "time-per-use-case": "Time per use case", "copilot-minutes": "Copilot features", "other-assumptions": "Other assumptions" },
     appendix: { glossary: "Glossary", notes: "How to read" },
 };
+// Optional-module stages, shown only when the install records the module.
+const moduleStages = ["azure-ai", "configuration", "defender", "agent-quality"];
 // Earlier page names still open, on the page that replaced them.
 const redirects: Record<string, [Page, string?]> = {
     cost: ["consumption"], fit: ["optimise", "model-fit"], readiness: ["expand"], definitions: ["appendix", "glossary"],
@@ -69,6 +71,7 @@ const detailAnchors: Record<string, string> = {
     "habit-formation": "adoption", "trend-heatmap": "trend", "budget-runway": "spend-cap", forecast: "cost",
     "consumption-overview": "cost", chargeback: "orgs", "a365-credits": "session-cost", "model-fit": "session-cost",
     leaderboard: "orgs", expand: "orgs", agents: "agents", governance: "agents", "cowork-fit": "cowork",
+    "azure-ai": "cost", configuration: "agents", defender: "agents", "agent-quality": "agents",
     "task-breakdown": "value", "estimated-value": "value", "cost-vs-value": "value", activation: "highlights",
     "idle-licenses": "highlights", health: "sources",
 };
@@ -101,17 +104,31 @@ const WITH_AGENTS: readonly FilterKey[] = [...BASE, "agentTypes", "agentNames"];
 const ACTIVITY_AND_AGENTS: readonly FilterKey[] = [...WITH_ACTIVITY, "agentTypes", "agentNames"];
 const NONE: readonly FilterKey[] = [];
 
+/** A page's stages, with a stage for each optional module the install records. */
+function stagesFor(page: Page): Record<string, string> | undefined {
+    const modules = runtimeConfig().modules;
+    if (page === "consumption" && modules?.azureAi) return { ...stages.consumption, "azure-ai": "Azure AI" };
+    if (page !== "governance") return stages[page];
+    const extra: Record<string, string> = {
+        ...(modules?.resourceGraph ? { configuration: "Configuration" } : {}),
+        ...(modules?.defender ? { defender: "Defender & shadow AI" } : {}),
+        ...(modules?.agentEvaluator ? { "agent-quality": "Agent quality" } : {}),
+    };
+    return Object.keys(extra).length ? { agents: "Agent activity", ...extra } : undefined;
+}
+
 function stageList(page: Page) {
-    return Object.entries(stages[page] ?? {});
+    return Object.entries(stagesFor(page) ?? {});
 }
 
 function validStage(page: Page, stage: string) {
-    const list = stages[page];
+    const list = stagesFor(page);
     return list && Object.hasOwn(list, stage) ? stage : stageList(page)[0]?.[0] ?? "";
 }
 
 /** The filters a page and stage take, as in the rest of the app: Activity only where it picks a product. */
 export function dashboardFilters(page: Page, audience: Audience, stage = validStage(page, "")): readonly FilterKey[] {
+    if (moduleStages.includes(stage)) return NONE;
     switch (page) {
         case "overview": return WITH_ACTIVITY;
         case "adoption":
@@ -240,8 +257,8 @@ function Band({ row, view }: { row: SummaryRow; view: View }) {
 
 const insights = { ...a365Insights(), filters: A365_DASHBOARD };
 
-/** Forecast and session figures that only the Agent 365 exports hold. */
-function InsightBand({ view }: { view: "forecast" | "sessions" }) {
+/** Forecast, session and model-fit figures that only the Agent 365 exports hold. */
+function InsightBand({ view }: { view: "forecast" | "sessions" | "fit" }) {
     const result = useSummaryQuery(insights);
     if (result.error) return <QueryError message={result.error} onRetry={result.refetch} />;
     const row = result.row;
@@ -251,11 +268,75 @@ function InsightBand({ view }: { view: "forecast" | "sessions" }) {
         <Metric value={number("Run Rate")} unit="money" title="Daily run rate" detail={`Last 7 days with data · through ${prettyDate(row["[Data Through]"])}`} />
         <Metric value={number("Projected Month")} unit="money" title="Projected month" detail="Month to date plus the run rate" />
         <Metric value={number("Change 7 Days")} unit="percent" title="Change" detail="Average daily cost against the prior 7 days" />
-    </> : <>
+    </> : view === "sessions" ? <>
         <Metric value={number("Session Cost")} unit="money" title="Session-level cost" detail="Attribution, not extra spend" />
         <Metric value={number("Included Share")} unit="percent" title="Included credits" detail="Credits included in a licence or plan" />
         <Metric value={number("Overage Credits")} title="Overage credits" detail="Above included credits" />
+    </> : <>
+        <Metric value={number("Judged Sessions")} title="Judged sessions" detail="Model tier and work grade both known" />
+        <Metric value={number("Lighter Model Share")} unit="percent" title="Lighter model may do" detail="A cheaper model may suit the work" />
+        <Metric value={number("Good Match Share")} unit="percent" title="Good match"
+            detail={`${format(number("Try Stronger Share"), "percent")} try stronger`} />
     </>}</section>;
+}
+
+type ModuleView = "azure" | "configuration" | "defender" | "quality";
+const moduleSummary = a365OptionalSummary();
+const moduleTables = {
+    azure: { source: a365AzureResources(), title: "Azure AI resources", sort: 2 },
+    configuration: { source: a365AgentConfiguration(), title: "Agent configuration", sort: 0 },
+    defender: { source: a365ShadowAiTools(), title: "AI tools not marked Sanctioned", sort: 3 },
+    quality: { source: a365AgentQuality(), title: "Agent quality", sort: 1 },
+} as const;
+const MODULE_NOTE = "Module-wide snapshot. Date, organisation and agent filters don’t apply.";
+
+/** Figures from an optional module. Its tables stand alone, so dashboard filters don't reach them. */
+function ModuleBand({ view }: { view: ModuleView }) {
+    const result = useSummaryQuery(moduleSummary);
+    if (result.error) return <QueryError message={result.error} onRetry={result.refetch} />;
+    const row = result.row;
+    if (!row) return result.loaded ? <p role="status">No module figures returned.</p> : <QueryLoading className="min-h-[96px]" />;
+    const number = (key: string) => readNumber(row, `[${key}]`);
+    const date = (key: string) => prettyDate(row[`[${key}]`]);
+    const currency = readText(row, "[Azure Currency]");
+    const bands: Record<ModuleView, ReactNode> = {
+        azure: <>
+            <Metric value={number("Azure Cost")} unit={currency === "USD" ? "money" : "whole"} title="Azure AI cost"
+                detail={row["[Azure From]"] == null ? "No Azure cost loaded" : number("Azure Cost") == null ? "Mixed currencies · see the table"
+                    : `${currency} · ${date("Azure From")} – ${date("Azure To")}`} />
+            <Metric value={number("Azure Tokens")} title="Azure AI tokens" detail="Input and output tokens" />
+            <Metric value={number("Foundry Resources")} title="Foundry resources"
+                detail={number("Foundry Resources") == null ? "Needs the Resource Graph module" : "Latest Resource Graph snapshot"} />
+        </>,
+        configuration: <>
+            <Metric value={number("Configured Agents")} title="Configured agents"
+                detail={`${format(number("Environments"))} environments · ${date("Config Snapshot")}`} />
+            <Metric value={number("Quarantined Agents")} title="Quarantined agents" detail="Blocked in the latest snapshot" />
+            <Metric value={number("Shared Tenant-wide")} title="Shared tenant-wide" detail="Shared with the whole organisation" />
+        </>,
+        defender: <>
+            <Metric value={number("Shadow Tools")} title="Shadow AI tools" detail={`${format(number("Shadow Devices"))} devices · last 30 days`} />
+            <Metric value={number("Shadow Users")} title="Shadow AI users" detail={`A floor, not a census · through ${date("Shadow Through")}`} />
+            <Metric value={number("No Sign-in")} title="Agents without sign-in" detail={`Of ${format(number("Defender Agents"))} agents Defender lists`} />
+        </>,
+        quality: <>
+            <Metric value={number("Evaluated Sessions")} title="Evaluated sessions" detail="Parsed agent transcripts" />
+            <Metric value={number("Error Rate")} unit="percent" title="Session error rate" detail="Sessions with at least one error" />
+            <Metric value={number("Positive Rate")} unit="percent" title="Positive feedback rate"
+                detail={`${format(number("With Feedback"))} sessions with feedback`} />
+        </>,
+    };
+    return <section className="dh-band" data-size={3} aria-label="Key figures">{bands[view]}</section>;
+}
+
+function ModuleTable({ view }: { view: ModuleView }) {
+    const { source, title, sort } = moduleTables[view];
+    const result = useTableQuery(source);
+    return <section>
+        <h2>{title}</h2>
+        <DisplayTable result={result} title={title} initialSort={sort} />
+        <small>{MODULE_NOTE}</small>
+    </section>;
 }
 
 const stagesSource = {
@@ -352,11 +433,11 @@ function Overview({ row, product }: { row?: SummaryRow; product?: Product }) {
     </>;
 }
 
-function SourceTable({ inventory }: { inventory: boolean }) {
-    const result = useTableQuery(inventory ? exportInventory : a365Sources());
+function SourceTable() {
+    const result = useTableQuery(a365Sources());
     return <section>
-        <h2>{inventory ? "Agent configuration · latest snapshot" : "Business Analytics exports"}</h2>
-        <DisplayTable result={result} title={inventory ? "Agent configuration" : "Load history"} />
+        <h2>Business Analytics exports</h2>
+        <DisplayTable result={result} title="Load history" />
     </section>;
 }
 
@@ -368,6 +449,7 @@ const notes = [
     ["Assisted hours", "Copilot modelled hours + agent assisted hours + Cowork assisted hours. Copilot uses researched minutes per feature action. Agents and Cowork use Agent 365’s own minutes, completion and AI share per use case. Assumptions can change any minutes. Multiply by the hourly rate to estimate value."],
     ["Expand", "The same identifier must appear in both activity sources. Unknown licence status is not an unlicensed person. A missing match is not evidence of non-use."],
     ["Governance", "Configuration and activity have separate scopes. An inventory row does not prove usage, compliance or inactivity."],
+    ["Optional modules", "Azure AI, Configuration, Defender and Agent quality appear only when installed. Each is a module-wide snapshot that dashboard filters don’t reach. Azure AI cost stays in its billing currency and is never added to credit cost."],
 ];
 
 function Notes({ items }: { items: readonly (readonly [string, string])[] }) {
@@ -436,11 +518,16 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
         "value/cost-vs-value": () => [band("costValue"), breakdown("costValue")],
         "optimise/idle-licenses": () => [band("activation"), breakdown("licences", { metric: "Idle licences" })],
         "optimise/cowork-fit": () => [band("cowork"), breakdown("cowork")],
-        "optimise/model-fit": () => [band("agents"), breakdown("models")],
+        "optimise/model-fit": () => [<InsightBand view="fit" />, breakdown("fit")],
         "leaderboards/leaderboard": () => [band("leaders"), breakdown("leaders")],
         "leaderboards/agents": () => [band("agents"), breakdown("agents", { group: "Agent" })],
         expand: () => [band("expand"), breakdown("readiness")],
         governance: () => [band("governance"), breakdown("agents", { group: "Publisher" })],
+        "governance/agents": () => [band("governance"), breakdown("agents", { group: "Publisher" })],
+        "governance/configuration": () => [<ModuleBand view="configuration" />, <ModuleTable view="configuration" />],
+        "governance/defender": () => [<ModuleBand view="defender" />, <ModuleTable view="defender" />],
+        "governance/agent-quality": () => [<ModuleBand view="quality" />, <ModuleTable view="quality" />],
+        "consumption/azure-ai": () => [<ModuleBand view="azure" />, <ModuleTable view="azure" />],
         explore: () => [null, breakdown("copilot", { page: "explore" })],
     };
     const [top, main] = content[stage ? `${page}/${stage}` : page]?.() ?? [null, null];
@@ -459,11 +546,7 @@ export default function Dashboard({ hash }: { hash: string }) {
     const { page, stage, term, filters } = dashboardLocation(hash);
     const product = audienceProducts[filters.audience];
     const shown = page === "adoption" || page === "overview" || page === "value" ? product : undefined;
-    const config = runtimeConfig();
-    const inventory = config.modules?.resourceGraph && isConnectionConfigured(config.semanticModels, "vl");
-    const [showInventory, setShowInventory] = useState(false);
-    const snapshot = page === "governance" && inventory && showInventory;
-    const global = page === "health" || page === "assumptions" || page === "appendix" || snapshot;
+    const global = page === "health" || page === "assumptions" || page === "appendix";
     const applicable = global ? NONE : dashboardFilters(page, filters.audience, stage);
     const tabs = stageList(page).length > 1;
     const nav = (items: Partial<Record<Page, string>>) => Object.keys(items).map(id => {
@@ -472,7 +555,7 @@ export default function Dashboard({ hash }: { hash: string }) {
     });
     const body = page === "appendix" ? stage === "glossary" ? <GlossaryStage target={term ?? ""} /> : <Notes items={notes as [string, string][]} />
         : page === "assumptions" ? <AssumptionsPage stage={stage} />
-        : global ? <SourceTable inventory={!!snapshot} />
+        : global ? <SourceTable />
         : <Activity page={page} stage={stage} product={shown} />;
     return <DashboardFilters page={page} stage={stage} state={filters} applicable={applicable}>
         <ValueSettingsProvider>
@@ -494,9 +577,8 @@ export default function Dashboard({ hash }: { hash: string }) {
                     <FilterBar destinationLabel={pages[page]} omit={["audience"]} />
                 </div>}
                 {tabs && <Tabs page={page} stage={stage} filters={filters} />}
-                {page === "governance" && <div className="dh-notice">{inventory ? <button className="dh-switch" onClick={() => setShowInventory(!showInventory)}>
-                    {snapshot ? "Return to filtered activity" : "View workspace configuration (unfiltered)"}</button> :
-                    <p>Agent configuration isn’t connected. Only export activity is shown.</p>}</div>}
+                {page === "governance" && !tabs && <div className="dh-notice">
+                    <p>No governance module is installed. Only export activity is shown.</p></div>}
                 {tabs ? <div role="tabpanel" id="dh-stage" aria-labelledby={`dh-tab-${stage}`}>{body}</div> : body}
             </main>
         </div>

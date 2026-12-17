@@ -2,17 +2,17 @@
 import type { TableSource } from "@/hooks/use-table-query";
 import { A365_DASHBOARD, A365_METADATA } from "@/lib/filter-profiles";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
-import { a365Connection, connection, FORMAT_HOURS, FORMAT_MONEY, FORMAT_PERCENT, FORMAT_RATE, FORMAT_WHOLE } from "../shared";
+import { a365Connection, FORMAT_HOURS, FORMAT_MONEY, FORMAT_PERCENT, FORMAT_RATE, FORMAT_WHOLE } from "../shared";
 import agents from "./explore-agents.dax?raw";
 import copilot from "./explore-copilot.dax?raw";
 import cost from "./explore-cost.dax?raw";
 import costValue from "./explore-cost-value.dax?raw";
 import cowork from "./explore-cowork.dax?raw";
 import github from "./explore-github.dax?raw";
-import inventory from "./explore-inventory.dax?raw";
 import leaders from "./explore-leaders.dax?raw";
 import licences from "./explore-licences.dax?raw";
 import filterOptions from "./filter-options.dax?raw";
+import fit from "./explore-fit.dax?raw";
 import models from "./explore-models.dax?raw";
 import orgValues from "./org-values.dax?raw";
 import readiness from "./explore-readiness.dax?raw";
@@ -30,6 +30,7 @@ const formats: Record<string, string> = {
     "Plugin use": FORMAT_PERCENT, "Skill use": FORMAT_PERCENT, "Output rate": FORMAT_PERCENT,
     "Activation rate": FORMAT_PERCENT, "Idle share": FORMAT_PERCENT, "Cost per hour": FORMAT_MONEY,
     "Actions per person": FORMAT_RATE, "Hours per person": FORMAT_RATE,
+    "Good match": FORMAT_PERCENT, "Lighter model may do": FORMAT_PERCENT, "Try stronger": FORMAT_PERCENT,
 };
 
 const dimensions = {
@@ -40,6 +41,8 @@ const dimensions = {
     Domain: "'a365_usecase_dim'[Domain]", Category: "'a365_usecase_dim'[Category]",
     Service: "'a365_consumption_person_day'[ServiceName]", Policy: "'a365_spending_policy_dim'[SpendingPolicyName]",
     "Session service": "'a365_session_cost_day'[ServiceName]",
+    "Model tier": "'a365_model_fit_day'[Session_Model_Tier]", "AI model": "'a365_model_fit_day'[AI_Model]",
+    "Work grade": "'a365_model_fit_day'[Work_Weight_Grade]",
 };
 export type Dimension = keyof typeof dimensions;
 const common: Dimension[] = ["Organisation", "Function", "Week"];
@@ -55,6 +58,8 @@ export const analyses = {
     cost: view("Daily credits", cost, ["People", "Cost USD", "Credits", "With a limit", "Above limit"], ["Service", "Policy"]),
     sessions: view("Session attribution", sessions, ["People", "Costed sessions", "Cost USD", "Included", "Billable", "Overage"], ["Session service"]),
     models: view("Billed models", models, ["People", "Billed sessions", "Credits", "Cost USD", "USD per session"], ["Model", "Billing service"]),
+    fit: view("Model fit (judged sessions)", fit, ["People", "Judged sessions", "Good match", "Lighter model may do", "Try stronger"],
+        ["Model tier", "AI model", "Work grade", "Agent"]),
     cases: view("Agent use cases", cases, ["People", "Attributed sessions"], ["Use case", "Domain", "Category", "Agent"]),
     readiness: view("Licence & Cowork signals", readiness, ["Active people", "Enabled people", "Also active in Cowork"]),
     licences: view("Licences", licences, ["Enabled people", "Active people", "Idle licences", "Activation rate", "Idle share"]),
@@ -101,10 +106,3 @@ export const exportCopilotFeatureValue: TableSource = {
 export function exportOrgValues(attribute: string) {
     return { query: orgValues.replaceAll("'a365_person_map'[Organization]", `'a365_person_map'[${attribute}]`), connection: a365Connection, filters: A365_METADATA };
 }
-export const exportInventory: TableSource = {
-    query: inventory, connection,
-    columnMetadata: Object.fromEntries(
-        ["Agent", "Authentication", "Sharing", "Quarantined", "Connectors", "MCP", "Knowledge", "Web search", "Model", "Published", "Snapshot"]
-            .map((name) => [`[${name}]`, { name, displayName: name }]),
-    ),
-};

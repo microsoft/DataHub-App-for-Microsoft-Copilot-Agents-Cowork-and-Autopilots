@@ -1,0 +1,25 @@
+// Azure AI cost per resource, in its billing currency. Separate from credit
+// cost: never add the two.
+EVALUATE
+SELECTCOLUMNS (
+    SUMMARIZECOLUMNS (
+        'azure_ai_spend'[ResourceName],
+        'azure_ai_spend'[Currency],
+        "@Service", CONCATENATEX ( VALUES ( 'azure_ai_spend'[ServiceName] ), 'azure_ai_spend'[ServiceName], ", " ),
+        "@Cost", SUM ( 'azure_ai_spend'[Cost] ),
+        "@Tokens", CALCULATE (
+            SUM ( 'azure_ai_tokens'[Value] ),
+            'azure_ai_tokens'[Metric] IN { "InputTokens", "OutputTokens" },
+            TREATAS ( VALUES ( 'azure_ai_spend'[ResourceName] ), 'azure_ai_tokens'[ResourceName] )
+        ),
+        "@From", MIN ( 'azure_ai_spend'[UsageDate] ),
+        "@To", MAX ( 'azure_ai_spend'[UsageDate] )
+    ),
+    "Resource", 'azure_ai_spend'[ResourceName],
+    "Service", [@Service],
+    "Cost", [@Cost],
+    "Currency", 'azure_ai_spend'[Currency],
+    "Tokens", [@Tokens],
+    "From", [@From],
+    "To", [@To]
+)

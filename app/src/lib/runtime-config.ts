@@ -77,6 +77,8 @@ export interface RuntimeModules {
     defender?: boolean;
     /** Azure Resource Graph. Absent from configs written before it was a choice. */
     resourceGraph?: boolean;
+    /** Azure AI cost and tokens from Cost Management and Azure Monitor. Absent from configs written before it was recorded. */
+    azureAi?: boolean;
     /** ValueLens and the Purview audit it reads. Absent from installs made before it was optional, where it is always on. */
     core?: boolean;
     /** The cross-vendor view. Absent unless the installer recorded it as chosen. */
@@ -368,6 +370,7 @@ export function parseModules(json: unknown): RuntimeModules | undefined {
         ...parsed,
         ...(typeof modules.defender === "boolean" ? { defender: modules.defender } : {}),
         ...(typeof modules.resourceGraph === "boolean" ? { resourceGraph: modules.resourceGraph } : {}),
+        ...(typeof modules.azureAi === "boolean" ? { azureAi: modules.azureAi } : {}),
         ...(typeof modules.core === "boolean" ? { core: modules.core } : {}),
         ...(typeof modules.crossVendor === "boolean" ? { crossVendor: modules.crossVendor } : {}),
         ...(typeof modules.vivaUsage === "boolean" ? { vivaUsage: modules.vivaUsage } : {}),

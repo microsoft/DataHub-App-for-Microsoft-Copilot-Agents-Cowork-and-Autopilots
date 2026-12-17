@@ -103,6 +103,7 @@ const descriptions: Record<Analysis, string> = {
     licences: "Enabled and active people come from the Copilot export. Idle means enabled with no Copilot activity in the period, not an unassigned licence.",
     costValue: "Cost is recorded daily credit cost. Assisted hours come from the Copilot export. Cost per hour divides one by the other and is not a return on investment.",
     leaders: "Per-person rates divide each group’s Copilot actions and assisted hours by its active people. Small groups are withheld.",
+    fit: "Judged sessions only: model tier and work grade both known. Unattributed models and Unclassified work are left out.",
 };
 
 interface BreakdownProps {

@@ -12,7 +12,7 @@ import { a365UsageOn } from '../catalog.js';
 import { HttpError } from '../http.js';
 import { inCloudShell } from '../launch.js';
 import { publicAccess } from './access.js';
-import { a365CoreModelDeployed, agentEvaluatorModelDeployed, clearPending, consumptionModelDeployed, createItem, noteRenamed } from './fabric.js';
+import { a365CoreModelDeployed, agentEvaluatorModelDeployed, azureAiOn, clearPending, consumptionModelDeployed, createItem, noteRenamed } from './fabric.js';
 import { BUSINESS_OUTCOMES_ALIAS, parseBusinessOutcomes } from '../business-outcomes.js';
 
 /** @typedef {import('../install.js').Ctx} Ctx */
@@ -586,6 +586,7 @@ export function fabricConfigFile(config, ws, models) {
         ['m365Activity', 'agent365', 'productFeedback', 'consumption', 'agentEvaluator', 'defender'].map((id) => [id, Boolean(config.modules[id])]),
       ),
       resourceGraph: config.dataSources?.resourceGraph === 'api',
+      azureAi: azureAiOn(config),
       // The main model reads the A365 tables; the app words its pages for that.
       ...(a365UsageOn(config) ? { vivaUsage: true } : {}),
     };

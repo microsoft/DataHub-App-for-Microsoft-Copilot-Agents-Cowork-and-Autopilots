@@ -61,6 +61,17 @@ A365 stages show them: Highlights, Concentration, Cowork, Run rate, Session cost
 A365 Full Report adds a **Credit scenarios** page with the same figures, filtered by service. Set
 each export to Group by **Daily**, a rolling time period and Auto-refresh.
 
+**A365 exports version: Model Fit leans to lighter models.** Light models (Luna, nano, mini, Haiku, Flash)
+are now their own tier. Frontier models on Fair fit or Worth a look work, and Workhorse models on Worth a
+look work, read **Lighter model may do**; only a Light model on Strong fit work reads **Try stronger**.
+Coding sessions are graded by credits per session (50 Strong fit, 10 Fair fit). Model Fit visuals in the
+app and the Full report show judged sessions only.
+
+**A365 exports version: optional modules.** Azure AI cost, agent configuration (Resource Graph), Defender
+and shadow AI, and agent quality each add a tab to DataHub App when installed: Azure AI on Cost &
+consumption, the rest on Governance. Azure cost stays in its billing currency. The Full report keeps Azure
+AI cost on the Cost page's service buttons. The licence notice says "export window", not "audit window".
+
 **Fix: large A365 exports no longer fail the refresh.** Optional exports were buffered whole to check
 they could be read, which ran out of memory on a multi-million-row export. The Dataflow now checks only
 the first row, then streams the rest.

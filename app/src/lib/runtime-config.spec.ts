@@ -479,6 +479,12 @@ describe("parseSemanticModels", () => {
             expect(parseModules(deployedModels)).not.toHaveProperty("resourceGraph");
         });
 
+        it("reads the Azure AI choice only when the config states it", () => {
+            expect(parseModules({ modules: { ...deployedModels.modules, azureAi: true } })?.azureAi).toBe(true);
+            expect(parseModules({ modules: { ...deployedModels.modules, azureAi: "yes" } })).toEqual(deployedModels.modules);
+            expect(parseModules(deployedModels)).not.toHaveProperty("azureAi");
+        });
+
         it("reads the ValueLens and cross-vendor choices only when the config states them", () => {
             expect(parseModules({ modules: { ...deployedModels.modules, core: false, crossVendor: true } })).toEqual({
                 ...deployedModels.modules,

@@ -219,6 +219,23 @@ status.append({'TableName': INTERACTIONS, 'Source': 'exports', 'Status': 'loaded
                          'active GitHub Copilot day; agent sessions take the use cases the Agent 365 export attributes, '
                          'and agent sessions and Cowork tasks carry Agent 365 hours.'})
 
+# Model fit: judged sessions (a model tier and a fit grade) per person, day, agent and model, for the app.
+fit_schema = T.StructType([T.StructField(c, INTERACTION_TYPES[k], True) for c, k in MODEL_FIT_COLUMNS])
+judged = (interactions
+          .where(F.col('Session_Model_Tier').isin(*JUDGED_TIERS) & F.col('Work_Weight_Grade').isin(*JUDGED_GRADES))
+          .groupBy(F.col('Audit_UserId').alias('PersonId'), F.col('InteractionDate').alias('MetricDate'),
+                   'AgentId', 'AI_Model', 'Session_Model_Tier', 'Work_Weight_Grade')
+          .agg(F.countDistinct('Thread_Key').alias('Sessions')).collect())
+fit_rows = [(r['PersonId'], r['MetricDate'], r['AgentId'], r['AI_Model'], r['Session_Model_Tier'],
+             r['Work_Weight_Grade'], fit_verdict(r['Session_Model_Tier'], r['Work_Weight_Grade']), r['Sessions'])
+            for r in judged]
+(spark.createDataFrame(fit_rows, fit_schema).write.format('delta').mode('overwrite')
+    .option('overwriteSchema', 'true').saveAsTable(MODEL_FIT))
+status.append({'TableName': MODEL_FIT, 'Source': INTERACTIONS, 'Status': 'loaded', 'RowCount': len(fit_rows),
+               'MinDate': min((r[1] for r in fit_rows), default=None),
+               'MaxDate': max((r[1] for r in fit_rows), default=None), 'LoadedAt': loaded_at,
+               'Detail': 'Judged agent sessions per model and fit grade, with their verdict.'})
+
 status_schema = T.StructType([
     T.StructField('TableName', T.StringType()), T.StructField('Source', T.StringType()),
     T.StructField('Status', T.StringType()), T.StructField('RowCount', T.LongType()),

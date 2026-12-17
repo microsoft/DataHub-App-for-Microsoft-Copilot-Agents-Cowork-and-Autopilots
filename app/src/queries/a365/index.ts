@@ -8,3 +8,4 @@ export * from "./a365";
 export * from "./insights";
 export * from "./explore";
 export * from "./dashboard-charts";
+export * from "./optional";
