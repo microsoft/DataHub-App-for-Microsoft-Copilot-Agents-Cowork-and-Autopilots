@@ -20,6 +20,12 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+- **Session Model Tier.** Turns with no model logged no longer pull a session down to "Not
+  attributed", and sessions on a model with no tier read "Unclassified" (sort 3, before "Not
+  attributed"). Applies to the processor, notebook and every ValueLens and DataHub PowerBI template.
+- **Agent Evaluator.** Blank LLM_Model, billable feature, product, channel and environment in
+  Credit Consumption (Agent) read "Not provided", as in Consumption Central.
+
 ## 2026-12-17 — DataHub App installer 0.8.1
 
 **What changed since 0.8.0:** optional extra apps, the AI model shown as logged, and Cowork credits

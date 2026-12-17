@@ -181,6 +181,13 @@ class ModelRefreshFixes(unittest.TestCase):
                 columns = {c.get("sourceColumn", c["name"]) for c in table["columns"] if c.get("type") != "calculated"}
                 self.assertLessEqual(columns, renamed, table["name"])
 
+    def test_agent_credit_blanks_read_not_provided(self):
+        for member, queries in both_copies(AGENT_EVALUATOR):
+            text = queries["Credit Consumption (Agent)"]
+            self.assertIn('"LLM_Model", "AI_Feature_Billable_Feature", "Product", "Channel", "Environment_Name"}', text, member)
+            self.assertIn('if _ = null or _ = "" then "Not provided" else _', text, member)
+            self.assertTrue(text.rstrip().endswith("in\n    Final"), member)
+
     def test_agent_name_map_reads_credit_names_in_fabric(self):
         for member, queries in both_copies(AGENT_EVALUATOR):
             text = queries["Agent Name Map"]
