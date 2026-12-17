@@ -7,10 +7,10 @@ import { after, test } from 'node:test';
 import { emptyConfig } from '../src/config.js';
 import { parseCli } from '../src/cli.js';
 import { dailyLoadClientData, dailyLoadDefinition, TRIGGER } from '../src/steps/powerplatform/flows.js';
-import { installPowerPlatform, otherTargetInRecord, powerPlatformCommand, powerPlatformStatus, uninstallPowerPlatform } from '../src/steps/powerplatform/index.js';
+import { DATAVERSE_APP_ID, installPowerPlatform, KV_SECRET_NAME, otherTargetInRecord, powerPlatformCommand, powerPlatformStatus, uninstallPowerPlatform } from '../src/steps/powerplatform/index.js';
 import { DATAFLOW_FOLDER, DATAFLOW_QUERIES, dataflowQuery } from '../src/steps/powerplatform/dataflow.js';
 import { LITE_MODEL, LITE_TABLES, LITE_WORKSPACE, liteModel } from '../src/steps/powerplatform/model.js';
-import { ENV_VARS, entityMetadata, keyMetadata, loaderPrivileges, TABLES } from '../src/steps/powerplatform/schema.js';
+import { ENV_VARS, entityMetadata, keyMetadata, KV_SECRET_VAR, loaderPrivileges, TABLES } from '../src/steps/powerplatform/schema.js';
 import { loadA365CoreModel } from '../src/transform/model.js';
 import { fakeUi, realSources } from './fakes.js';
 
@@ -132,7 +132,7 @@ function fakeEnv(o = { admin: true, pro: true }) {
     },
     ensureRequiredAccess: async () => false,
     addOwner: async () => {},
-    findServicePrincipal: async () => null,
+    findServicePrincipal: async (/** @type {string} */ appId) => (appId === DATAVERSE_APP_ID ? { id: 'sp-dataverse' } : null),
     createServicePrincipal: async () => ({ id: 'sp-lite' }),
     appRoleAssignments: async () => [...grants],
     myDirectoryRoles: async () => (o.admin ? [{ roleTemplateId: '62e90394-69f5-4237-9190-012177145e10' }] : []),
@@ -189,18 +189,44 @@ function fakeEnv(o = { admin: true, pro: true }) {
     refreshes: async () => refreshes.slice(-1),
   };
   const discovery = { instances: async () => [{ Url: `${ORG}/`, EnvironmentId: 'env-1', FriendlyName: 'Dev', UniqueName: 'org' }] };
-  return { dv, graph, flow, discovery, fabric, powerBi, calls, tables, envVars, flows, held, userRoles, passwords, grants, models, bound };
+  const VAULT_ID = '/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.KeyVault/vaults/kv-1';
+  /** @type {Map<string, string>} */
+  const vaultSecrets = new Map();
+  /** @type {string[]} */
+  const vaultAccess = [];
+  const arm = {
+    listSubscriptions: async () => [{ subscriptionId: 'sub-1', displayName: 'Sub', state: 'Enabled' }],
+    listVaults: async () => [{ id: VAULT_ID, name: 'kv-1', properties: { tenantId: 'tenant-1', vaultUri: 'https://kv-1.vault.azure.net/', enableRbacAuthorization: true } }],
+    ensureProvider: async (/** @type {string} */ _s, /** @type {string} */ ns) => log(`ensureProvider ${ns}`),
+    assignRole: async (/** @type {string} */ _scope, /** @type {string} */ _role, /** @type {string} */ principal) => vaultAccess.push(principal),
+    addAccessPolicy: async () => {},
+    setSecret: async (/** @type {string} */ _v, /** @type {string} */ name, /** @type {string} */ value) => (log(`setSecret ${name}`), vaultSecrets.set(name, value)),
+  };
+  /** @type {Map<string, any>} */
+  const conns = new Map();
+  const connections = {
+    create: async (/** @type {string} */ _e, /** @type {string} */ _api, /** @type {any} */ o) => {
+      const c = { name: id('conn'), properties: { statuses: [{ status: 'Connected' }] }, secret: o.parameterSet?.values['token:clientSecret'] };
+      log(`createConnection ${c.name}`);
+      conns.set(c.name, c);
+      return c;
+    },
+    get: async (/** @type {string} */ _e, /** @type {string} */ _api, /** @type {string} */ name) => conns.get(name),
+    remove: async (/** @type {string} */ _e, /** @type {string} */ _api, /** @type {string} */ name) => (log(`removeConnection ${name}`), conns.delete(name)),
+  };
+  const keyVault = { secretValue: async (/** @type {string} */ _u, /** @type {string} */ name) => vaultSecrets.get(name) };
+  return { dv, graph, flow, discovery, fabric, powerBi, arm, connections, keyVault, calls, tables, envVars, flows, held, userRoles, passwords, grants, models, bound, vaultSecrets, vaultAccess, conns, VAULT_ID };
 }
 
 /** @type {string[]} */
 const tempDirs = [];
 after(() => tempDirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
-/** @param {ReturnType<typeof fakeEnv>} env @param {{ answers?: any[] }} [o] */
+/** @param {ReturnType<typeof fakeEnv>} env @param {{ answers?: any[], yes?: boolean }} [o] */
 function ctxFor(env, o = {}) {
   const config = emptyConfig();
   config.target = 'powerplatform';
-  const ui = fakeUi({ answers: o.answers });
+  const ui = fakeUi({ answers: o.answers, yes: o.yes });
   const dir = mkdtempSync(join(tmpdir(), 'dh-pp-'));
   tempDirs.push(dir);
   const ctx = /** @type {import('../src/install.js').Ctx} */ (/** @type {unknown} */ ({
@@ -212,7 +238,7 @@ function ctxFor(env, o = {}) {
     sleep: async () => {},
     user: { tenantId: 'tenant-1', id: 'me' },
     sources: { a365CoreModelFile: realSources().a365CoreModelFile },
-    api: { dataverse: () => env.dv, graph: env.graph, flow: env.flow, discovery: env.discovery, fabric: env.fabric, powerBi: env.powerBi },
+    api: { dataverse: () => env.dv, graph: env.graph, flow: env.flow, discovery: env.discovery, fabric: env.fabric, powerBi: env.powerBi, arm: env.arm, connections: env.connections, keyVault: env.keyVault },
   }));
   return { ctx, ui, config };
 }
@@ -306,6 +332,67 @@ test('uninstall removes what install made, flow first, and clears the record', a
   assert.equal(config.powerPlatform, undefined);
 });
 
+test('with --key-vault the secret goes in the vault, and the flow reads it on a Dataverse connection that signs in as the app', async () => {
+  const env = fakeEnv();
+  const { ctx, config, ui } = ctxFor(env);
+  ctx.useKeyVault = true;
+  assert.equal(await installPowerPlatform(ctx, { wait: false }), true);
+  const pp = /** @type {any} */ (config.powerPlatform);
+  assert.equal(pp.keyVault.name, 'kv-1');
+  assert.equal(pp.app.secretStore, 'keyVault');
+  const secret = String(env.vaultSecrets.get(KV_SECRET_NAME));
+  assert.match(secret, /^secret-key-/);
+  assert.equal(env.envVars.get(KV_SECRET_VAR.schemaName)?.value, `${env.VAULT_ID}/secrets/${KV_SECRET_NAME}`);
+  assert.equal(env.envVars.has(ENV_VARS.clientSecret.schemaName), false, 'no text copy of the secret');
+  assert.deepEqual(env.vaultAccess, ['sp-dataverse', 'me']);
+  assert.ok(env.calls.includes('ensureProvider Microsoft.PowerPlatform'));
+  assert.equal(env.conns.get(pp.connectionId)?.secret, secret);
+  assert.deepEqual([...env.held].sort(), loaderPrivileges(undefined, { keyVault: true }).map((p) => `p-${p}`).sort());
+  const props = JSON.parse(/** @type {any} */ (env.flows.get(pp.flowId)).clientdata).properties;
+  assert.ok(props.definition.actions.Get_secret);
+  assert.equal(props.connectionReferences.shared_commondataserviceforapps.connection.name, pp.connectionId);
+  assert.match(env.bound[0].credentialDetails.credentials, new RegExp(secret), 'the model signs in with the secret');
+  assert.doesNotMatch(ui.text(), /secret-key-/);
+
+  // Again: nothing changes. Then rotate: a new secret and connection, and the old ones go once the flow has them.
+  env.calls.length = 0;
+  await installPowerPlatform(ctx, { wait: false });
+  assert.deepEqual(env.calls.filter((c) => !c.startsWith('runTrigger') && !c.startsWith('~')), []);
+  const old = { key: pp.app.secretKeyId, conn: pp.connectionId };
+  env.calls.length = 0;
+  await powerPlatformCommand(ctx, 'rotate-secret', { wait: false });
+  assert.notEqual(pp.connectionId, old.conn);
+  assert.deepEqual(env.calls.filter((c) => !c.startsWith('~')), [
+    `setSecret ${KV_SECRET_NAME}`, `createConnection ${pp.connectionId}`, 'turnOffFlow', 'updateFlow', 'turnOnFlow', `removePassword ${old.key}`, `removeConnection ${old.conn}`,
+  ]);
+
+  env.calls.length = 0;
+  ctx.ui = { ...ctx.ui, confirm: async () => true };
+  assert.equal(await uninstallPowerPlatform(ctx), true);
+  assert.ok(env.calls.includes(`removeConnection ${pp.connectionId}`));
+  assert.equal(env.envVars.size, 0);
+  assert.match(ui.text(), /stays in the Key Vault kv-1/);
+});
+
+test('an install with the secret in an environment variable moves it to Key Vault with --key-vault', async () => {
+  const env = fakeEnv();
+  const { ctx, config } = ctxFor(env);
+  await installPowerPlatform(ctx, { wait: false });
+  ctx.useKeyVault = true;
+  await installPowerPlatform(ctx, { wait: false });
+  const pp = /** @type {any} */ (config.powerPlatform);
+  assert.equal(pp.app.secretStore, 'keyVault');
+  assert.ok(env.vaultSecrets.get(KV_SECRET_NAME));
+  assert.equal(env.envVars.has(ENV_VARS.clientSecret.schemaName), false);
+  assert.equal(env.passwords.size, 1, 'the old secret is removed');
+});
+
+test('--key-vault with --yes needs the vault chosen once first', async () => {
+  const { ctx } = ctxFor(fakeEnv(), { yes: true });
+  ctx.useKeyVault = true;
+  await assert.rejects(installPowerPlatform(ctx, { wait: false }), /Choose the Key Vault once without --yes/);
+});
+
 test('a model that can\'t deploy leaves the tables and flow working, and install says so', async () => {
   const env = fakeEnv({ admin: true, pro: false });
   const { ctx, config, ui } = ctxFor(env);
@@ -389,7 +476,8 @@ test('--target powerplatform takes only its commands and options', () => {
   assert.equal(parseCli(['install', '--target', 'powerplatform']).target, 'powerplatform');
   assert.throws(() => parseCli(['refresh', '--target', 'powerplatform']), /isn't on the Power Platform target yet/);
   assert.throws(() => parseCli(['--ui', '--target', 'powerplatform']), /no browser page/);
-  assert.throws(() => parseCli(['install', '--target', 'powerplatform', '--key-vault']), /--key-vault isn't for the Power Platform target/);
+  assert.equal(parseCli(['install', '--target', 'powerplatform', '--key-vault']).useKeyVault, true);
+  assert.throws(() => parseCli(['install', '--target', 'powerplatform', '--no-key-vault']), /--no-key-vault isn't for the Power Platform target/);
   assert.throws(() => parseCli(['install', '--target', 'nowhere']), /"fabric", "azure" or "powerplatform"/);
 });
 

@@ -6,18 +6,24 @@
  *
  * install: the environment, a solution, the tables and their keys, the app registration and its consent,
  *   the environment variables, an application user with a loader role, the daily flow, turned on, and the model.
+ * With --key-vault, the client secret lives in Azure Key Vault: a secret environment variable points at it, and the
+ * flow reads it on a Dataverse connection that signs in as the app.
+ *
  * run: runs the flow now, then refreshes the model. status: each load's last run, row counts and the model's
  *   last refresh. uninstall: removes what install made.
  */
+import { isPrivateVault, ROLES } from '../../clients/azure.js';
+import { isConnected } from '../../clients/connections.js';
 import { CONSENT_ROLES, adminConsentUrl, apiPermissionsUrl, resolveAppRoles } from '../../clients/graph.js';
 import { orgUrl } from '../../clients/dataverse.js';
+import { HttpError } from '../../http.js';
 import { commandLine } from '../../launch.js';
 import { loadA365CoreModel } from '../../transform/model.js';
 import { ensureOwner } from '../identity.js';
 import { writeDataflowQueries } from './dataflow.js';
-import { FLOW_DESCRIPTION, FLOW_NAME, TRIGGER, dailyLoadClientData } from './flows.js';
+import { DATAVERSE_API, FLOW_DESCRIPTION, FLOW_NAME, TRIGGER, dailyLoadClientData } from './flows.js';
 import { LITE_MODEL, LITE_WORKSPACE, REFRESH_TIME, liteDefinition, refreshSchedule, servicePrincipalCredentials } from './model.js';
-import { ENV_VARS, PUBLISHER, ROLE_MARK, ROLE_NAME, SOLUTION, TABLES, attributeMetadata, entityMetadata, keyMetadata, keyName, loaderPrivileges } from './schema.js';
+import { ENV_VARS, KV_SECRET_VAR, PUBLISHER, ROLE_MARK, ROLE_NAME, SOLUTION, TABLES, attributeMetadata, entityMetadata, keyMetadata, keyName, loaderPrivileges } from './schema.js';
 
 /** @typedef {import('../../install.js').Ctx} Ctx */
 /** @typedef {import('../../clients/dataverse.js').DataverseApi} DataverseApi */
@@ -28,6 +34,11 @@ export const LITE_PERMISSIONS = Object.freeze(['Reports.Read.All', 'User.Read.Al
 /** A new client secret lasts this long. The installer makes a new one when less than ROTATE_DAYS are left. */
 export const SECRET_MONTHS = 6;
 export const ROTATE_DAYS = 30;
+/** With --key-vault: the secret's name in the vault, and the Dataverse connection the flow reads it on. */
+export const KV_SECRET_NAME = 'datahub-lite-client-secret';
+export const CONNECTION_NAME = 'DataHub App (Lite) loader';
+/** Dataverse's own app. Its service principal reads secret environment variables from Key Vault. */
+export const DATAVERSE_APP_ID = '00000007-0000-0000-c000-000000000000';
 const KEY_WAIT_MS = 10 * 60_000;
 const RUN_WAIT_MS = 60 * 60_000;
 
@@ -119,12 +130,16 @@ export async function installPowerPlatform(ctx, opts) {
   await ensureTables(ctx, dv);
   await ensureLiteApp(ctx);
   const consented = await ensureLiteConsent(ctx);
+  const vault = await chooseVault(ctx);
+  if (vault) await ensureVaultAccess(ctx, vault);
   const secret = await ensureEnvVars(ctx, dv, !!opts.rotate);
   await ensureLoader(ctx, dv);
   await ensureFlow(ctx, dv, secret.changed);
-  // The old secret goes only once the flow has the new one.
+  // The old secret and connection go only once the flow has the new ones.
   if (secret.old) await removeOldSecret(ctx, secret.old);
-  const modelled = await ensureModel(ctx, dv).then(() => true, (err) => {
+  if (secret.oldConnection) await removeConnection(ctx, secret.oldConnection);
+  if (vault) await dropTextSecret(ctx, dv);
+  const modelled = await ensureModel(ctx, dv, secret.value).then(() => true, (err) => {
     ui.warn(`The tables are ready, but the semantic model isn't: ${/** @type {Error} */ (err).message}`);
     ui.note(`Fix that, then run "${commandLine('update')}". The model needs a Power BI Pro (or Premium Per User) licence.`);
     return false;
@@ -260,44 +275,193 @@ async function ensureLiteConsent(ctx) {
 
 /**
  * The flow's environment variables. A client secret is made when there's none, it's close to expiring, or `rotate`.
- * It goes straight into the environment variable and is never printed or saved elsewhere.
+ * It goes straight into the environment variable, or with Key Vault into the vault and a new Dataverse connection,
+ * and is never printed or saved elsewhere.
  * @param {Ctx} ctx @param {DataverseApi} dv @param {boolean} rotate
- * @returns {Promise<{ changed: boolean, old?: string }>}  Whether the secret changed, so the flow must be turned off and on to read it, and the key it replaced.
+ * @returns {Promise<{ changed: boolean, old?: string, oldConnection?: string, value?: string }>}  Whether the secret
+ *   changed, so the flow must be turned off and on to read it; the key and connection it replaced; and the new secret.
  */
 async function ensureEnvVars(ctx, dv, rotate) {
   const { api, ui, user } = ctx;
-  const app = pp(ctx).app ?? {};
-  /** @param {{ schemaName: string, displayName: string, description?: string }} v */
+  const state = pp(ctx);
+  const app = state.app ?? {};
+  const vault = state.keyVault;
+  /** @param {{ schemaName: string, displayName: string, description?: string, secret?: boolean }} v */
   const find = async (v) => (await dv.findEnvVar(v.schemaName)) ?? { definitionId: await dv.createEnvVar(v, SOLUTION.uniqueName), valueId: undefined, hasValue: false };
   const tenant = await find(ENV_VARS.tenantId);
   await dv.setEnvVarValue({ ...tenant, schemaName: ENV_VARS.tenantId.schemaName }, user.tenantId, SOLUTION.uniqueName);
   const client = await find(ENV_VARS.clientId);
   await dv.setEnvVarValue({ ...client, schemaName: ENV_VARS.clientId.schemaName }, /** @type {string} */ (app.appId), SOLUTION.uniqueName);
-  const secret = await find(ENV_VARS.clientSecret);
+  const secret = await find(vault ? KV_SECRET_VAR : ENV_VARS.clientSecret);
+  if (vault) {
+    const path = vaultSecretPath(vault);
+    if ((await dv.envVarValue(KV_SECRET_VAR.schemaName)) !== path) {
+      await dv.setEnvVarValue({ ...secret, schemaName: KV_SECRET_VAR.schemaName }, path, SOLUTION.uniqueName).catch((err) => {
+        throw new Error(`Dataverse couldn't point ${KV_SECRET_VAR.schemaName} at the Key Vault ${vault.name}: ${/** @type {Error} */ (err).message} New role assignments can take a few minutes to work: run the installer again.`);
+      });
+    }
+  }
   const expires = app.secretExpires ? Date.parse(app.secretExpires) : 0;
-  const due = !secret.hasValue || !app.secretKeyId || expires - ctx.now().getTime() < ROTATE_DAYS * 86_400_000;
+  const stored = vault ? app.secretStore === 'keyVault' && (await connectionOk(ctx)) : secret.hasValue;
+  const due = !stored || !app.secretKeyId || expires - ctx.now().getTime() < ROTATE_DAYS * 86_400_000;
   if (!rotate && !due) return { changed: false };
   const end = new Date(ctx.now());
   end.setUTCMonth(end.getUTCMonth() + SECRET_MONTHS);
   const credential = await api.graph.addPassword(/** @type {string} */ (app.objectId), end, 'DataHub App (Lite) flow');
+  /** @type {string | undefined} */
+  let connectionId;
   try {
-    await dv.setEnvVarValue({ ...secret, schemaName: ENV_VARS.clientSecret.schemaName }, credential.secretText, SOLUTION.uniqueName);
+    if (vault) {
+      await api.arm.setSecret(vault.id, vault.secretName, credential.secretText, { expires: new Date(credential.endDateTime) });
+      connectionId = await createConnection(ctx, credential.secretText);
+    } else await dv.setEnvVarValue({ ...secret, schemaName: ENV_VARS.clientSecret.schemaName }, credential.secretText, SOLUTION.uniqueName);
   } catch (err) {
     await api.graph.removePassword(/** @type {string} */ (app.objectId), credential.keyId).catch(() => {});
     throw err;
   }
   const old = app.secretKeyId;
+  const oldConnection = state.connectionId;
   app.secretKeyId = credential.keyId;
   app.secretExpires = credential.endDateTime;
+  if (vault) {
+    app.secretStore = 'keyVault';
+    state.connectionId = connectionId;
+  }
   ctx.save();
-  ui.ok(`Saved a new client secret in the ${ENV_VARS.clientSecret.schemaName} environment variable (expires ${credential.endDateTime.slice(0, 10)})`);
-  return { changed: true, old };
+  const until = credential.endDateTime.slice(0, 10);
+  ui.ok(vault
+    ? `Saved a new client secret in the Key Vault ${vault.name} as ${vault.secretName} (expires ${until})`
+    : `Saved a new client secret in the ${ENV_VARS.clientSecret.schemaName} environment variable (expires ${until})`);
+  return { changed: true, old, oldConnection: vault && oldConnection !== connectionId ? oldConnection : undefined, value: credential.secretText };
 }
 
 /** @param {Ctx} ctx @param {string} keyId */
 async function removeOldSecret(ctx, keyId) {
   const objectId = /** @type {string} */ (pp(ctx).app?.objectId);
   await ctx.api.graph.removePassword(objectId, keyId).catch(() => ctx.ui.warn(`Couldn't remove the old client secret (key ${keyId}). Delete it from the app's Certificates & secrets page.`));
+}
+
+/** @param {Ctx} ctx */
+const connectionsOf = (ctx) => {
+  const c = ctx.api.connections;
+  if (!c) throw new Error('The installer has no Power Platform connections client.');
+  return c;
+};
+
+/** The flow's Dataverse connection exists and is signed in. @param {Ctx} ctx */
+async function connectionOk(ctx) {
+  const state = pp(ctx);
+  if (!state.connectionId || !state.environment) return false;
+  const c = await connectionsOf(ctx).get(state.environment.id, DATAVERSE_API, state.connectionId).catch((err) => {
+    if (err instanceof HttpError && err.status === 404) return undefined;
+    throw err;
+  });
+  return isConnected(c);
+}
+
+/**
+ * A Dataverse connection that signs in as the app with `secret`. The flow reads its Key Vault secret on it.
+ * A new client secret can take a minute to work, so it tries a few times.
+ * @param {Ctx} ctx @param {string} secret
+ */
+async function createConnection(ctx, secret) {
+  const state = pp(ctx);
+  const env = /** @type {{ id: string }} */ (state.environment).id;
+  const connections = connectionsOf(ctx);
+  for (let attempt = 1; ; attempt++) {
+    const c = await connections.create(env, DATAVERSE_API, {
+      displayName: CONNECTION_NAME,
+      parameterSet: {
+        name: 'ServicePrincipalOauth',
+        values: { 'token:clientId': /** @type {string} */ (state.app?.appId), 'token:clientSecret': secret, 'token:TenantId': ctx.user.tenantId, 'token:grantType': 'client_credentials' },
+      },
+    });
+    if (isConnected(c)) {
+      ctx.ui.ok(`Made the Dataverse connection "${CONNECTION_NAME}" for the flow`);
+      return c.name;
+    }
+    await connections.remove(env, DATAVERSE_API, c.name).catch(() => {});
+    if (attempt >= 4) throw new Error(`The flow's Dataverse connection didn't sign in as the app: ${c.properties?.statuses?.find((s) => s.error)?.error?.message ?? 'no reason given'}`);
+    await ctx.sleep(20_000);
+  }
+}
+
+/** @param {Ctx} ctx @param {string} id */
+async function removeConnection(ctx, id) {
+  const env = /** @type {{ id: string }} */ (pp(ctx).environment).id;
+  await connectionsOf(ctx).remove(env, DATAVERSE_API, id).catch(() => ctx.ui.warn(`Couldn't remove the old Dataverse connection ${id}. Delete it from Power Automate's Connections page.`));
+}
+
+/** Once the flow reads the secret from Key Vault, the text environment variable goes. @param {Ctx} ctx @param {DataverseApi} dv */
+async function dropTextSecret(ctx, dv) {
+  const found = await dv.findEnvVar(ENV_VARS.clientSecret.schemaName);
+  if (!found) return;
+  await dv.deleteEnvVar(found.definitionId);
+  ctx.ui.ok(`Removed the ${ENV_VARS.clientSecret.schemaName} environment variable: the flow reads the secret from Key Vault`);
+}
+
+/** The path a secret environment variable holds. @param {{ id: string, secretName: string }} vault */
+export const vaultSecretPath = (vault) => `${vault.id}/secrets/${vault.secretName}`;
+
+/** @typedef {NonNullable<import('../../config.js').PowerPlatformConfig['keyVault']>} KeyVaultChoice */
+
+/**
+ * With --key-vault, the vault for the client secret: the one in the install record, or one the user picks.
+ * @param {Ctx} ctx
+ * @returns {Promise<KeyVaultChoice | undefined>}
+ */
+export async function chooseVault(ctx) {
+  const { api, ui, user } = ctx;
+  const state = pp(ctx);
+  if (state.keyVault) return state.keyVault;
+  if (!ctx.useKeyVault) return undefined;
+  if (ui.yes) throw new Error('Choose the Key Vault once without --yes: run the install with --key-vault and pick it. Later runs remember it.');
+  const subs = (await api.arm.listSubscriptions()).filter((s) => s.state === 'Enabled');
+  if (!subs.length) throw new Error('You can\'t see an Azure subscription. --key-vault needs a Key Vault you can manage.');
+  const sub = subs.length === 1
+    ? subs[0].subscriptionId
+    : await ui.select('Which Azure subscription is the Key Vault in?', subs.map((s) => ({ name: `${s.displayName} (${s.subscriptionId})`, value: s.subscriptionId })), subs[0].subscriptionId);
+  const vaults = (await api.arm.listVaults(sub)).filter((v) => !v.properties?.tenantId || v.properties.tenantId === user.tenantId);
+  if (!vaults.length) throw new Error('That subscription has no Key Vault in your tenant. Create one, then run the installer again.');
+  const id = vaults.length === 1
+    ? vaults[0].id
+    : await ui.select('Which Key Vault should hold the client secret?', vaults.map((v) => ({ name: v.name, value: v.id })), vaults[0].id);
+  const v = vaults.find((x) => x.id === id);
+  if (isPrivateVault(v)) ui.warn(`The Key Vault ${v.name} blocks public network access. Power Platform can only read it if the environment uses virtual network support.`);
+  state.keyVault = { id: v.id, name: v.name, uri: v.properties?.vaultUri, subscriptionId: sub, rbac: !!v.properties?.enableRbacAuthorization, secretName: KV_SECRET_NAME };
+  ctx.save();
+  ui.ok(`Key Vault: ${v.name}`);
+  return state.keyVault;
+}
+
+/**
+ * Lets Dataverse read the client secret (Key Vault Secrets User, or a get access policy), and you, so the
+ * installer can sign the model in with it. Registers Microsoft.PowerPlatform in the vault's subscription.
+ * @param {Ctx} ctx @param {KeyVaultChoice} vault
+ */
+async function ensureVaultAccess(ctx, vault) {
+  const { api, ui, user } = ctx;
+  if (vault.access) return;
+  await api.arm.ensureProvider(vault.subscriptionId, 'Microsoft.PowerPlatform').catch((err) =>
+    ui.warn(`Couldn't register the Microsoft.PowerPlatform resource provider in the vault's subscription (${/** @type {Error} */ (err).message}). Dataverse can't read the vault until someone does.`));
+  const dataverse = await api.graph.findServicePrincipal(DATAVERSE_APP_ID);
+  if (!dataverse) throw new Error(`Your tenant has no service principal for Dataverse (app ID ${DATAVERSE_APP_ID}).`);
+  try {
+    if (vault.rbac) {
+      await api.arm.assignRole(vault.id, ROLES.keyVaultSecretsUser, dataverse.id, 'ServicePrincipal');
+      await api.arm.assignRole(vault.id, ROLES.keyVaultSecretsUser, user.id, 'User');
+    } else {
+      await api.arm.addAccessPolicy(vault.id, user.tenantId, dataverse.id, ['get']);
+      await api.arm.addAccessPolicy(vault.id, user.tenantId, user.id, ['get', 'list', 'set']);
+    }
+  } catch (err) {
+    if (!(err instanceof HttpError && err.status === 403)) throw err;
+    ui.warn(`You can't give access to the Key Vault ${vault.name}. Its owner needs to give ${vault.rbac ? 'Key Vault Secrets User' : 'a secret get access policy'} to Dataverse (app ID ${DATAVERSE_APP_ID}) and to you.`);
+    return;
+  }
+  vault.access = true;
+  ctx.save();
+  ui.ok(`Dataverse can read the client secret from the Key Vault ${vault.name}`);
 }
 
 /**
@@ -320,7 +484,7 @@ async function ensureLoader(ctx, dv) {
   const roleId = mine?.roleid ?? (await dv.createRole({ name: ROLE_NAME, businessUnitId: root, description: ROLE_MARK }));
   state.roleId = roleId;
   ctx.save();
-  const names = loaderPrivileges();
+  const names = loaderPrivileges(undefined, { keyVault: !!state.keyVault });
   const found = await dv.findPrivileges(names);
   const lost = names.filter((n) => !found.some((f) => f.name.toLowerCase() === n.toLowerCase()));
   if (lost.length) throw new Error(`Dataverse has no ${lost.join(', ')} privilege yet. Run the installer again in a few minutes.`);
@@ -341,7 +505,7 @@ async function ensureLoader(ctx, dv) {
  */
 async function ensureFlow(ctx, dv, secretChanged) {
   const state = pp(ctx);
-  const clientdata = dailyLoadClientData(dv.url);
+  const clientdata = dailyLoadClientData(dv.url, { connectionId: state.keyVault ? state.connectionId : undefined });
   const found = state.flowId ? await dv.getFlow(state.flowId) : undefined;
   if (!found) {
     state.flowId = await dv.createFlow({ name: FLOW_NAME, description: FLOW_DESCRIPTION, clientdata }, SOLUTION.uniqueName);
@@ -361,10 +525,12 @@ async function ensureFlow(ctx, dv, secretChanged) {
   ctx.ui.ok(`${changed ? 'Updated' : 'Restarted'} the flow "${FLOW_NAME}"`);
 }
 
-/** @param {string | undefined} a @param {string} b */
+/** The definition and the connections it uses. @param {string | undefined} a @param {string} b */
 const sameDefinition = (a, b) => {
+  /** @param {any} p */
+  const key = (p) => JSON.stringify([p?.definition, p?.connectionReferences ?? {}]);
   try {
-    return JSON.stringify(JSON.parse(a ?? '{}').properties?.definition) === JSON.stringify(JSON.parse(b).properties.definition);
+    return key(JSON.parse(a ?? '{}').properties) === key(JSON.parse(b).properties);
   } catch {
     return false;
   }
@@ -373,9 +539,9 @@ const sameDefinition = (a, b) => {
 /**
  * The Lite semantic model in a Pro workspace: deployed when it's missing or changed, signed in as the app
  * registration, and refreshed daily after the flow.
- * @param {Ctx} ctx @param {DataverseApi} dv
+ * @param {Ctx} ctx @param {DataverseApi} dv @param {string} [fresh]  A client secret just made.
  */
-export async function ensureModel(ctx, dv) {
+export async function ensureModel(ctx, dv, fresh) {
   const { api, ui, user } = ctx;
   const state = pp(ctx);
   const m = (state.model ??= {});
@@ -413,8 +579,8 @@ export async function ensureModel(ctx, dv) {
   m.modelId = model.id;
   m.signature = signature;
   ctx.save();
-  const secret = await dv.envVarValue(ENV_VARS.clientSecret.schemaName);
-  if (!secret) throw new Error(`The ${ENV_VARS.clientSecret.schemaName} environment variable has no value. Run "${commandLine('rotate-secret')}".`);
+  const secret = fresh ?? (state.keyVault ? await vaultSecret(ctx, state.keyVault) : await dv.envVarValue(ENV_VARS.clientSecret.schemaName));
+  if (!secret) throw new Error(`${state.keyVault ? `The Key Vault ${state.keyVault.name} has no ${state.keyVault.secretName} secret` : `The ${ENV_VARS.clientSecret.schemaName} environment variable has no value`}. Run "${commandLine('rotate-secret')}".`);
   const sources = await api.powerBi.datasources(wsId, model.id);
   if (!sources.length) throw new Error('The semantic model has no data source to sign in.');
   const body = servicePrincipalCredentials({ tenantId: user.tenantId, clientId: /** @type {string} */ (state.app?.appId), secret });
@@ -433,6 +599,17 @@ export async function ensureModel(ctx, dv) {
   ui.ok('The semantic model signs in to Dataverse as the app');
   await api.powerBi.setRefreshSchedule(wsId, model.id, refreshSchedule());
   ui.ok(`The semantic model refreshes daily at ${REFRESH_TIME} UTC`);
+}
+
+/** The client secret from Key Vault, to sign the model in. @param {Ctx} ctx @param {KeyVaultChoice} vault */
+async function vaultSecret(ctx, vault) {
+  const kv = ctx.api.keyVault;
+  if (!kv || !vault.uri) throw new Error('The installer can\'t read the Key Vault.');
+  try {
+    return (await kv.secretValue(vault.uri, vault.secretName)) ?? undefined;
+  } catch (err) {
+    throw new Error(`Couldn't read ${vault.secretName} from the Key Vault ${vault.name} (${/** @type {Error} */ (err).message}). You need Key Vault Secrets User on it, and a network path to it.`);
+  }
 }
 
 /**
@@ -531,6 +708,9 @@ export async function powerPlatformStatus(ctx) {
   ui.info(`Environment: ${state.environment.name ?? state.environment.url}`);
   const flow = state.flowId ? await dv.getFlow(state.flowId) : undefined;
   ui.info(`Flow: ${flow ? (flow.statecode === 1 ? 'on' : 'off') : 'missing'}`);
+  const kv = state.keyVault;
+  const expires = state.app?.secretExpires ? `, expires ${state.app.secretExpires.slice(0, 10)}` : '';
+  ui.info(`Client secret: ${kv ? `Key Vault ${kv.name} (${kv.secretName})` : `the ${ENV_VARS.clientSecret.schemaName} environment variable`}${expires}`);
   const loads = await dv.rows('dh_loadstatuses', 'dh_name,dh_lastrun,dh_rows,dh_status,dh_message').catch(() => []);
   for (const l of loads) {
     const line = `${l.dh_name}: ${l.dh_status} at ${String(l.dh_lastrun ?? '').slice(0, 16).replace('T', ' ')}, ${l.dh_rows ?? 0} rows`;
@@ -601,8 +781,13 @@ export async function uninstallPowerPlatform(ctx) {
       await dv.deleteFlow(id);
     })) && ok;
   }
+  if (state.connectionId) {
+    const id = state.connectionId;
+    const env = state.environment.id;
+    ok = (await step('the flow\'s Dataverse connection', () => connectionsOf(ctx).remove(env, DATAVERSE_API, id))) && ok;
+  }
   for (const t of made) ok = (await step(`the ${t} table`, () => dv.deleteTable(t))) && ok;
-  for (const v of Object.values(ENV_VARS)) {
+  for (const v of [...Object.values(ENV_VARS), KV_SECRET_VAR]) {
     const found = await dv.findEnvVar(v.schemaName);
     if (found) ok = (await step(v.schemaName, () => dv.deleteEnvVar(found.definitionId))) && ok;
   }
@@ -625,6 +810,8 @@ export async function uninstallPowerPlatform(ctx) {
     const id = state.app.objectId;
     ok = (await step('the app registration', () => api.graph.deleteApplication(id))) && ok;
   }
+  const kv = state.keyVault;
+  if (kv) ui.note(`The ${kv.secretName} secret stays in the Key Vault ${kv.name}. It doesn't work once the app registration is gone: delete it there if you like.`);
   if (ok) delete config.powerPlatform;
   ctx.save();
   return ok;

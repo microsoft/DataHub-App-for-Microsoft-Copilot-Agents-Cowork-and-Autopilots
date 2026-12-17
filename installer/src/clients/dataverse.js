@@ -20,6 +20,9 @@ export const TRANSCRIPT_READ_PRIVILEGES = Object.freeze(['prvReadconversationtra
 export const READ_ROLE_MARK = 'Created by the Analytics Hub installer';
 
 const ODATA = { 'OData-MaxVersion': '4.0', 'OData-Version': '4.0' };
+/** Environment variable types: text, and a secret whose value is a Key Vault secret's resource path. */
+const ENV_VAR_TEXT = 100000000;
+const ENV_VAR_SECRET = 100000005;
 /** Dataverse's privilege depths, in the order of their numbers. Global is Organization in the admin center. */
 const DEPTHS = ['Basic', 'Local', 'Deep', 'Global'];
 
@@ -489,14 +492,15 @@ export function dataverseApi(http, url) {
       return def?.environmentvariabledefinition_environmentvariablevalue?.[0]?.value ?? undefined;
     },
     /**
-     * Creates a text environment variable in a solution. Returns its definition ID.
-     * @param {{ schemaName: string, displayName: string, description?: string }} v
+     * Creates an environment variable in a solution: text, or a secret (its value is a Key Vault secret's path).
+     * Returns its definition ID.
+     * @param {{ schemaName: string, displayName: string, description?: string, secret?: boolean }} v
      * @param {string} solution
      */
     async createEnvVar(v, solution) {
       const res = await http.request('POST', '/environmentvariabledefinitions', {
         headers: { ...ODATA, ...inSolution(solution), Prefer: 'return=representation' },
-        body: { schemaname: v.schemaName, displayname: v.displayName, description: v.description, type: 100000000 },
+        body: { schemaname: v.schemaName, displayname: v.displayName, description: v.description, type: v.secret ? ENV_VAR_SECRET : ENV_VAR_TEXT },
         once: true,
       });
       return idFrom(res, 'environmentvariabledefinitionid', 'environment variable');

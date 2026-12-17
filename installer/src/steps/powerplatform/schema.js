@@ -161,14 +161,28 @@ export const keyName = (t) => `${t.logical}_key`;
 /** The privileges the loader role grants on each table, at organisation depth. */
 export const PRIVILEGE_VERBS = Object.freeze(['Create', 'Read', 'Write']);
 
-/** @param {readonly TableSpec[]} [tables] */
-export const loaderPrivileges = (tables = TABLES) => tables.flatMap((t) => PRIVILEGE_VERBS.map((v) => `prv${v}${t.logical}`));
+/** @param {readonly TableSpec[]} [tables] @param {{ keyVault?: boolean }} [o]  With Key Vault, the flow also reads its secret environment variable. */
+export const loaderPrivileges = (tables = TABLES, o = {}) => [
+  ...tables.flatMap((t) => PRIVILEGE_VERBS.map((v) => `prv${v}${t.logical}`)),
+  ...(o.keyVault ? ['prvReadEnvironmentVariableDefinition'] : []),
+];
 
 /** The environment variables the flow reads its sign-in from. */
 export const ENV_VARS = Object.freeze({
   tenantId: { schemaName: 'dh_TenantId', displayName: 'DataHub App: tenant ID' },
   clientId: { schemaName: 'dh_ClientId', displayName: 'DataHub App: app registration client ID' },
   clientSecret: { schemaName: 'dh_ClientSecret', displayName: 'DataHub App: client secret', description: 'The app registration\'s client secret. Environment admins and system customisers can read it.' },
+});
+
+/**
+ * With --key-vault, the secret environment variable that points at the client secret in Azure Key Vault, in place of
+ * dh_ClientSecret. A variable's type can't change, so it has its own name.
+ */
+export const KV_SECRET_VAR = Object.freeze({
+  schemaName: 'dh_ClientSecretKv',
+  displayName: 'DataHub App: client secret (Key Vault)',
+  description: 'Points at the app registration\'s client secret in Azure Key Vault. Only the flow reads the secret.',
+  secret: true,
 });
 
 /** @param {string} text */

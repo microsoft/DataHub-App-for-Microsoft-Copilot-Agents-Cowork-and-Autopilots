@@ -59,7 +59,9 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
  * @property {string} [roleId]
  * @property {string} [userId]  The app's application user.
  * @property {string} [flowId]
- * @property {{ appId?: string, objectId?: string, servicePrincipalId?: string, secretKeyId?: string, secretExpires?: string }} [app]  The app registration the flow signs in as. Separate from `app`, which belongs to the Fabric and Azure targets.
+ * @property {{ appId?: string, objectId?: string, servicePrincipalId?: string, secretKeyId?: string, secretExpires?: string, secretStore?: 'keyVault' }} [app]  The app registration the flow signs in as. Separate from `app`, which belongs to the Fabric and Azure targets.
+ * @property {string} [connectionId]  With Key Vault: the Dataverse connection the flow reads the secret on.
+ * @property {{ id: string, name: string, uri?: string, subscriptionId: string, rbac: boolean, secretName: string, access?: boolean }} [keyVault]  With --key-vault: the vault holding the client secret.
  * @property {{ workspaceId?: string, createdWorkspace?: boolean, modelId?: string, signature?: string }} [model]  The Lite semantic model and its Power BI workspace.
  */
 

@@ -32,7 +32,7 @@ const POWER_PLATFORM_COMMANDS = ['install', 'update', 'run', 'status', 'rotate-s
 const POWER_PLATFORM_REJECTS = [
   'data', 'csv', 'feedback-flow', 'studio-flow', 'flow-identity', 'viva-partition', 'viva-query', 'cowork-groups', 'arg-management-group', 'no-arg-agents',
   'no-arg-foundry', 'currency', 'exchange-rate', 'audit-source', 'backfill-days', 'graph-history', 'run', 'check-audit', 'secret-in-notebook', 'no-key-vault',
-  'key-vault', 'sql-scale-up', 'sql-free-offer', 'secret-days', 'allow-model-reset',
+  'sql-scale-up', 'sql-free-offer', 'secret-days', 'allow-model-reset',
 ];
 
 /** The `--help` text, naming the command the way it was started. */
@@ -138,6 +138,8 @@ Options:
                        read it. Same as --secret-in-notebook.
   --key-vault          With install: keep the client secret in Azure Key Vault instead, so workspace
                        roles don't expose it. Needed with --yes to choose Key Vault for a new install.
+                       Power Platform: the flow reads it through a secret environment variable.
+                       Choose the vault once without --yes
   --sql-scale-up       With install, Azure: let Azure SQL carry on past the free offer's monthly
                        allowance and scale up to ${AZURE_LARGE_TENANT_SQL_VCORES} vCores (about ${SQL_SCALE_UP_COST} a month). Needed with
                        --yes for a new install of a large organisation. Later runs keep the choice
