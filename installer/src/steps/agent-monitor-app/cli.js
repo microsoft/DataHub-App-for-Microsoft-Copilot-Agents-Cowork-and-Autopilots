@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Adapted from Agent Monitor's installer (MIT, https://github.com/ai-datalab/Agent-Monitor).
+ * Adapted from Agent Monitor's installer (MIT, https://github.com/Keithland89/Agent-Monitor).
  * Runs the Copilot managed apps CLI (`ms`) the installer download bundles, never a global one, so every
  * install runs the version this code was tested with. It runs as `node <cli>/dist/Bin.js`: no shell and
  * no npx. Off screen it adds --non-interactive --json --no-color and reads the JSON the CLI prints. On

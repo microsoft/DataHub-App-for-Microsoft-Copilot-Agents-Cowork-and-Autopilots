@@ -22,5 +22,5 @@ Use the installer: turn on **Agent configuration and Foundry** (Azure Resource G
 - **Shadow AI** pages need the Defender source.
 - **Last used**: Resource Graph's agent resources don't carry it, so no agent is judged unused.
 
-Source: [ai-datalab/Agent-Monitor](https://github.com/ai-datalab/Agent-Monitor) at `4140ba3`, under
+Source: [Keithland89/Agent-Monitor](https://github.com/Keithland89/Agent-Monitor) at `4140ba3`, under
 the MIT licence. See [NOTICE](NOTICE).

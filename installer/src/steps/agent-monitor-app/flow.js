@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Adapted from Agent Monitor's installer (MIT, https://github.com/ai-datalab/Agent-Monitor).
+ * Adapted from Agent Monitor's installer (MIT, https://github.com/Keithland89/Agent-Monitor).
  * Putting the Agent Monitor app live in a Power Platform environment, from its built files: sign the
  * CLI in, copy dist into a work folder, make the folder an app (once), add its four data sources,
  * deploy, and share it. A re-run deploys only when the build changed. When an admin setting is off,

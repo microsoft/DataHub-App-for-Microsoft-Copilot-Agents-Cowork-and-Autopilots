@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Adapted from Agent Monitor's installer (MIT, https://github.com/ai-datalab/Agent-Monitor).
+ * Adapted from Agent Monitor's installer (MIT, https://github.com/Keithland89/Agent-Monitor).
  * Each step of putting the app live, as one CLI command. Every step takes the runner from cli.js and
  * returns what happened, and none of them asks anything: flow.js asks, then calls these. A failed step
  * says who fixes it (errors.js).
