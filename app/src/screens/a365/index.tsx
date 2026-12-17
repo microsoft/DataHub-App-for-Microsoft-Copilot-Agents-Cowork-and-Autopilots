@@ -8,6 +8,7 @@
 import { DataGrid, type GridColumnDef } from "@microsoft/fabric-datagrid";
 import { stageAnchor } from "@/components/destinations";
 import { KpiCard, KpiStat } from "@/components/kpi-card";
+import { QueryEmpty } from "@/components/query-states";
 import { ChartPanel, KpiRowState, Panel } from "@/components/report-panels";
 import { Section } from "@/components/section";
 import { SourceError } from "@/components/source-states";
@@ -15,6 +16,7 @@ import { useStageFilter } from "@/hooks/stage-filter.context";
 import { useThemeContext } from "@/hooks/theme.context";
 import { useSummaryQuery, useTableQuery, type SummaryResult } from "@/hooks/use-table-query";
 import { gridHeight } from "@/lib/chart-height";
+import { liteOn } from "@/lib/optional-modules";
 import { isBusyMessage } from "@/lib/query-scheduler";
 import { readNumber } from "@/lib/summary-row";
 import { formatCell } from "@/lib/tree-grid";
@@ -45,10 +47,13 @@ const USE_CASE_DETAIL = a365UseCaseDetail();
 const CREDITS = a365CreditsByService();
 const POLICIES = a365Policies();
 const SOURCES = a365Sources();
-const SOURCE = { anchor: stageAnchor("a365-overview"), page: "A365 Core", model: "DataHub App A365 Core" };
+const source = () => ({ anchor: stageAnchor("a365-overview"), page: "A365 Core", model: liteOn() ? "DataHub App (Lite)" : "DataHub App A365 Core" });
 
 const KPI_GRID = "grid gap-300 md:grid-cols-2 xl:grid-cols-5";
-const EMPTY = "Load the Viva Insights exports into the A365 Core lakehouse and refresh its model.";
+const emptyText = () =>
+    liteOn()
+        ? "Run the weekly Agent 365 dataflow, then refresh the DataHub App (Lite) model."
+        : "Load the Viva Insights exports into the A365 Core lakehouse and refresh its model.";
 
 /**
  * The A365 Core model: Microsoft 365 Copilot, agents, Cowork, credits and
@@ -61,7 +66,7 @@ export function A365Screen() {
     const { show } = useStageFilter();
 
     if (summary.error !== undefined && !isBusyMessage(summary.error)) {
-        return <SourceError {...SOURCE} alias={a365Connection} message={summary.error} onRetry={summary.refetch} />;
+        return <SourceError {...source()} alias={a365Connection} message={summary.error} onRetry={summary.refetch} />;
     }
 
     return (
@@ -88,7 +93,7 @@ function OverviewStage({ summary }: { summary: SummaryResult }) {
             title="Overview"
             description={`Who uses Microsoft 365 Copilot, agents, Cowork and GitHub Copilot, and what the credits cost. From the Viva Insights exports${loaded ? `, last loaded ${loaded}` : ""}.`}
         >
-            <KpiRowState summary={summary} count={5} className={KPI_GRID} emptyTitle="No A365 exports yet" emptyDescription={EMPTY}>
+            <KpiRowState summary={summary} count={5} className={KPI_GRID} emptyTitle="No A365 exports yet" emptyDescription={emptyText()}>
                 <KpiCard
                     label="Copilot active people"
                     value={readNumber(row, "[Copilot Active Users]")}
@@ -151,7 +156,7 @@ function AdoptionStage() {
                 title="People by adoption stage"
                 subtitle="Hover for each stage's share"
                 emptyTitle="No adoption stages"
-                emptyDescription={EMPTY}
+                emptyDescription={emptyText()}
             />
         </Section>
     );
@@ -168,7 +173,7 @@ function TrendStage() {
                 title="Active people by week"
                 subtitle="One line per product"
                 emptyTitle="No weekly activity"
-                emptyDescription={EMPTY}
+                emptyDescription={emptyText()}
             />
         </Section>
     );
@@ -185,7 +190,7 @@ function AgentsStage() {
                 title="Sessions by agent"
                 subtitle="Hover for how many people used each"
                 emptyTitle="No agent sessions"
-                emptyDescription={EMPTY}
+                emptyDescription={emptyText()}
             />
         </Section>
     );
@@ -207,8 +212,20 @@ const USE_CASE_COLUMNS: GridColumnDef[] = [
 /**
  * Use cases from the Agent 365 use-case exports, classified by the task taxonomy.
  * Falls back to the older agent use-case table when those exports aren't loaded.
+ * Lite has no use-case source, so it says so rather than querying.
  */
 function ValueStage() {
+    if (liteOn()) {
+        return (
+            <Section id={stageAnchor("a365-value")} title="Use cases" description="What agents and Cowork are used for, by task taxonomy.">
+                <QueryEmpty title="Needs Fabric or Azure" description="Use cases come from the Agent 365 use-case exports, which Lite doesn't load." />
+            </Section>
+        );
+    }
+    return <UseCaseStage />;
+}
+
+function UseCaseStage() {
     const domains = useTableQuery(USE_CASE_DOMAINS);
     const detail = useTableQuery(USE_CASE_DETAIL);
     const legacy = useTableQuery(USE_CASES);
@@ -228,7 +245,7 @@ function ValueStage() {
                     title="Sessions by use case"
                     subtitle="The fifteen busiest; hover for hours saved"
                     emptyTitle="No use cases in the export"
-                    emptyDescription={EMPTY}
+                    emptyDescription={emptyText()}
                 />
             </Section>
         );
@@ -246,9 +263,9 @@ function ValueStage() {
                 title="Use-case sessions by domain"
                 subtitle="Agents and Cowork"
                 emptyTitle="No use cases in the export"
-                emptyDescription={EMPTY}
+                emptyDescription={emptyText()}
             />
-            <Panel result={detail} height={gridHeight(detail.table?.rows.length ?? 10)} emptyTitle="No use cases in the export" emptyDescription={EMPTY}>
+            <Panel result={detail} height={gridHeight(detail.table?.rows.length ?? 10)} emptyTitle="No use cases in the export" emptyDescription={emptyText()}>
                 {(table) => (
                     <DataGrid
                         columns={USE_CASE_COLUMNS}
@@ -289,13 +306,13 @@ function CreditsStage() {
                 title="Cost by service"
                 subtitle="Hover for credits and people"
                 emptyTitle="No credits in the export"
-                emptyDescription={EMPTY}
+                emptyDescription={emptyText()}
             />
             <Panel
                 result={policies}
                 height={gridHeight(policies.table?.rows.length ?? 4)}
                 emptyTitle="No spending policies"
-                emptyDescription={EMPTY}
+                emptyDescription={emptyText()}
             >
                 {(table) => (
                     <DataGrid
@@ -325,7 +342,7 @@ function OrgsStage() {
                 title="Copilot active people by organisation"
                 subtitle="The fifteen largest"
                 emptyTitle="No organisations in the export"
-                emptyDescription={EMPTY}
+                emptyDescription={emptyText()}
             />
         </Section>
     );
@@ -354,7 +371,7 @@ function SourcesStage() {
                 result={sources}
                 height={gridHeight(sources.table?.rows.length ?? 8)}
                 emptyTitle="Nothing loaded yet"
-                emptyDescription={EMPTY}
+                emptyDescription={emptyText()}
             >
                 {(table) => (
                     <DataGrid

@@ -1,6 +1,6 @@
 # DataHub App (Lite) on Dataverse
 
-> **Preview: backend only.** This install loads the data and deploys the Lite model. The app on top of it comes next.
+> **Preview.** This install loads the data and deploys the Lite model. The app can show it (see [The app on Lite](#the-app-on-lite)), but no Lite app host ships yet.
 
 Lite is for organisations without Fabric or Azure. Everything runs in one Power Platform environment plus a Power BI Pro workspace.
 
@@ -40,6 +40,13 @@ The Viva Insights connector only signs in as a person, so the installer can't ma
 6. Publish, then set the refresh to **weekly**.
 
 The person IDs in the exports must be UPNs or Entra object IDs to join to `dh_person` (for org data). De-identified exports load, but they don't join.
+
+## The app on Lite
+
+Point the app's `dh` model at the **DataHub App (Lite)** model, and set `"modules": { "lite": true }` in its config. Then:
+
+- It shows only the **A365** page. The sidebar lists every other page as **Needs Fabric or Azure.**
+- The A365 page's empty states say to run the weekly dataflow, and its use-case stage says use cases need Fabric or Azure.
 
 ## Check and remove
 

@@ -477,6 +477,11 @@ describe("parseSemanticModels", () => {
             expect(parseModules({ modules: { ...deployedModels.modules, vivaUsage: true } })?.vivaUsage).toBe(true);
             expect(parseModules({ modules: { ...deployedModels.modules, vivaUsage: "yes" } })).toEqual(deployedModels.modules);
         });
+
+        it("reads the Lite flag only when the config states it", () => {
+            expect(parseModules({ modules: { ...deployedModels.modules, lite: true } })?.lite).toBe(true);
+            expect(parseModules({ modules: { ...deployedModels.modules, lite: "yes" } })).toEqual(deployedModels.modules);
+        });
     });
 
     describe("parseReporting", () => {

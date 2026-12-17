@@ -80,6 +80,8 @@ export interface RuntimeModules {
     crossVendor?: boolean;
     /** ValueLens reads the Viva Insights (Agent 365) exports instead of the Purview audit log. Absent means the audit log. */
     vivaUsage?: boolean;
+    /** DataHub App (Lite): the A365 Core model over Dataverse, with no Fabric or Azure. Only the A365 page has data. */
+    lite?: boolean;
 }
 
 export class RuntimeConfigError extends Error {
@@ -364,6 +366,7 @@ export function parseModules(json: unknown): RuntimeModules | undefined {
         ...(typeof modules.core === "boolean" ? { core: modules.core } : {}),
         ...(typeof modules.crossVendor === "boolean" ? { crossVendor: modules.crossVendor } : {}),
         ...(typeof modules.vivaUsage === "boolean" ? { vivaUsage: modules.vivaUsage } : {}),
+        ...(typeof modules.lite === "boolean" ? { lite: modules.lite } : {}),
     };
 }
 
