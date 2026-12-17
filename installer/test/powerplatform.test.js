@@ -507,6 +507,20 @@ test('the install asks for the Viva ids once, and binds the app only to Datavers
   assert.match(ui.text(), /reads Microsoft 365 Copilot from Viva Insights\. Its refresh fails until an Insights Analyst signs in/);
 });
 
+test('a refresh that fails only for the missing Viva Insights sign-in is a note, not a failure', async () => {
+  const noCredential = { status: 'Failed', serviceExceptionJson: '{"errorCode":"DMTS_DatasourceHasNoCredentialError"}' };
+  const env = fakeEnv();
+  env.powerBi.refresh = async () => 'req-1';
+  env.powerBi.getRefresh = async () => noCredential;
+  const { ctx, ui } = ctxFor(env, { answers: [VIVA.partitionId, VIVA.queries.m365, '', '', ''] });
+  assert.equal(await installPowerPlatform(ctx, { wait: true }), true);
+  assert.match(ui.text(), /didn't refresh because it has no Viva Insights sign-in yet/);
+  const without = fakeEnv();
+  without.powerBi.getRefresh = async () => noCredential;
+  const bare = ctxFor(without, { answers: [''] });
+  assert.equal(await installPowerPlatform(bare.ctx, { wait: true }), false, 'without Viva ids it\'s a real failure');
+});
+
 test('commands the Power Platform target lacks say so', async () => {
   const { ctx } = ctxFor(fakeEnv());
   await assert.rejects(powerPlatformCommand(ctx, 'refresh', { wait: false }), /isn't on the Power Platform target yet/);

@@ -45,8 +45,8 @@ Tested: the connection signs in as the app, and the flow calls the action. Not y
 The model reads the Agent 365 exports (Microsoft 365 Copilot, Agent 365, Cowork, and credits) straight from Viva Insights. Power Apps dataflows can't use the Viva Insights connector, so nothing goes to Dataverse.
 
 1. On `install` or `update`, give the Viva Insights partition ID and the four export query IDs. Leave one blank to skip it.
-2. An **Insights Analyst** signs the model in once: in Power BI, open the workspace, then the model's **Settings** > **Data source credentials**. For each Viva Insights source, choose **Edit credentials**, then **OAuth2** and **Organizational**, and sign in.
-3. Run `run --target powerplatform`.
+2. An **Insights Analyst** signs the model in once: in Power BI, open the workspace, then the model's **Settings** > **Data source credentials**. For the Viva Insights source, choose **Edit credentials**, then **OAuth2** and **Organizational**, and sign in. There's one source for all six tables.
+3. Run `run --target powerplatform`. Until step 2, `install` and `update` say the model can't refresh yet.
 
 - The refresh uses the analyst's sign-in. If it expires, or they lose access, the Agent 365 tables stop refreshing until someone signs in again.
 - The Agent 365 data covers only the weeks Viva keeps. Lite keeps no older history.

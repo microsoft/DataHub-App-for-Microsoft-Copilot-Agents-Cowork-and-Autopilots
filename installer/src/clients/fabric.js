@@ -208,7 +208,7 @@ export function fabricApi(http) {
     /** @param {string} workspaceId @param {string} displayName @param {any} definition @param {ItemRef} [ref] */
     createSemanticModel: (workspaceId, displayName, definition, ref) =>
       http.requestLro('POST', `/workspaces/${workspaceId}/semanticModels`, {
-        body: { displayName, description: withRef('ValueLens: Copilot usage and value. Deployed by the DataHub App installer.', ref), definition },
+        body: { displayName, description: withRef('DataHub App: Copilot usage and value. Deployed by the DataHub App installer.', ref), definition },
         onAccepted: accepted(ref), once: true,
         lroResult: true,
       }),

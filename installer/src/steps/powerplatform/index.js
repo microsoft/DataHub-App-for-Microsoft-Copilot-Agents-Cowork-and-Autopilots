@@ -210,8 +210,10 @@ function vivaNote(ctx) {
     ui.note(`The Agent 365 pages stay empty until you give the Viva Insights export query IDs: run "${commandLine('update')}". See docs/DATAVERSE-LITE.md.`);
     return;
   }
-  ui.note(`The model reads ${exports.map((id) => A365_EXPORTS[id].label).join(', ')} from Viva Insights. Its refresh fails until an Insights Analyst signs in once: Power BI > workspace "${LITE_WORKSPACE}" > ${LITE_MODEL} > Settings > Data source credentials > each Viva Insights source > Edit credentials (OAuth2, Organizational). Then run "${commandLine('run')}". See docs/DATAVERSE-LITE.md.`);
+  ui.note(`The model reads ${exports.map((id) => A365_EXPORTS[id].label).join(', ')} from Viva Insights. Its refresh fails until ${vivaSignIn()}`);
 }
+
+const vivaSignIn = () => `an Insights Analyst signs in once: Power BI > workspace "${LITE_WORKSPACE}" > ${LITE_MODEL} > Settings > Data source credentials > the Viva Insights source > Edit credentials (OAuth2, Organizational). Then run "${commandLine('run')}". See docs/DATAVERSE-LITE.md.`;
 
 /** @param {Ctx} ctx @param {DataverseApi} dv */
 async function ensureSolution(ctx, dv) {
@@ -692,6 +694,11 @@ export async function refreshModel(ctx, opts) {
       p.done();
       if (r.status === 'Completed') {
         ui.ok('The semantic model refreshed');
+        return true;
+      }
+      // Expected until the analyst signs in: the installer binds only the Dataverse source.
+      if (vivaExports(vivaIds(ctx)).length && /DatasourceHasNoCredential/i.test(JSON.stringify(r))) {
+        ui.note(`The semantic model didn't refresh because it has no Viva Insights sign-in yet. It refreshes once ${vivaSignIn()}`);
         return true;
       }
       ui.warn(`The semantic model refresh ${String(r.status).toLowerCase()}: ${refreshError(r)}`);
