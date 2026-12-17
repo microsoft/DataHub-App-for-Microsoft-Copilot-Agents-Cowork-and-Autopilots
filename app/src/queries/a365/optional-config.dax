@@ -1,0 +1,29 @@
+// Copilot Studio agent configuration from the latest Resource Graph snapshot.
+// A current snapshot, not usage.
+EVALUATE
+VAR LastSnapshot = MAX ( 'arg_agent_config'[SnapshotDate] )
+VAR LastEnvironments = MAX ( 'arg_environments'[SnapshotDate] )
+VAR Environments =
+    CALCULATETABLE (
+        SELECTCOLUMNS ( 'arg_environments', "Env", 'arg_environments'[EnvironmentId], "EnvName", 'arg_environments'[EnvironmentName] ),
+        'arg_environments'[SnapshotDate] = LastEnvironments
+    )
+RETURN
+    SELECTCOLUMNS (
+        FILTER ( 'arg_agent_config', 'arg_agent_config'[SnapshotDate] = LastSnapshot && NOT ISBLANK ( 'arg_agent_config'[AgentName] ) ),
+        "Agent", 'arg_agent_config'[AgentName],
+        "Environment",
+            VAR EnvKey = 'arg_agent_config'[EnvironmentId]
+            RETURN COALESCE ( MAXX ( FILTER ( Environments, [Env] = EnvKey ), [EnvName] ), EnvKey ),
+        "Authentication", 'arg_agent_config'[Authentication],
+        "No sign-in", 'arg_agent_config'[NoSignIn],
+        "Quarantined", 'arg_agent_config'[IsQuarantined],
+        "Shared tenant-wide", 'arg_agent_config'[SharedEntireTenant],
+        "Shared users", 'arg_agent_config'[SharedUsers],
+        "Connectors", 'arg_agent_config'[ConnectorCount],
+        "MCP", 'arg_agent_config'[McpConnectorCount],
+        "Knowledge", 'arg_agent_config'[KnowledgeConnectorCount],
+        "Web search", 'arg_agent_config'[WebSearchEnabled],
+        "Model", 'arg_agent_config'[Model],
+        "Published", 'arg_agent_config'[LastPublishedAt]
+    )

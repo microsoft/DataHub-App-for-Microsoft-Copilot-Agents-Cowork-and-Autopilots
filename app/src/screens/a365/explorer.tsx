@@ -1,0 +1,158 @@
+// Copyright (c) Microsoft Corporation. Licensed under the MIT license.
+import { Fragment, useState } from "react";
+import { Download, X } from "lucide-react";
+import type { DataTable } from "@microsoft/fabric-visuals-core";
+import { QueryError, QueryLoading } from "@/components/query-states";
+import { SegmentedControl } from "@/components/segmented-control";
+import { useTableQuery, type TableResult } from "@/hooks/use-table-query";
+import { downloadTableCsv } from "@/lib/table-csv";
+import { analyses, exploreQuery, type Analysis, type Dimension } from "@/queries/a365";
+import { cell } from "./dashboard-format";
+import { Comparison } from "./dashboard-visuals";
+
+const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+export function orderRows(table: DataTable, sort: number, desc: boolean, search: string) {
+    const term = search.trim().toLowerCase();
+    return table.rows.filter(row => !term || cell(row[0], table.columns[0]).toLowerCase().includes(term)).sort((a, b) => {
+        const x = a[sort], y = b[sort];
+        if (x == null || y == null) return Number(x == null) - Number(y == null);
+        const comparison = typeof x === "number" && typeof y === "number" ? x - y : collator.compare(String(x), String(y));
+        return (desc ? -1 : 1) * comparison;
+    });
+}
+
+interface TableProps {
+    result: TableResult;
+    title: string;
+    onGroup?: (org: string) => void;
+    initialSort?: number;
+}
+
+export function DisplayTable({ result, title, onGroup, initialSort = 0 }: TableProps) {
+    const [sort, setSort] = useState(initialSort);
+    const [desc, setDesc] = useState(initialSort > 0);
+    const [search, setSearch] = useState("");
+    const [page, setPage] = useState(0);
+    const [selected, setSelected] = useState<number>();
+    const { error, refetch, table } = result;
+    if (error) return <QueryError message={error} onRetry={refetch} />;
+    if (!table) return <QueryLoading />;
+    if (!table.rows.length) return <p role="status">No publishable rows. Check the source, reporting dates or group size in Data health.</p>;
+    const rows = orderRows(table, sort, desc, search);
+    const size = 10, offset = page * size;
+    function reset() { setPage(0); setSelected(undefined); }
+    return <>
+        <div className="dh-line dh-search">
+            <input type="search" aria-label="Search rows" placeholder={`Find ${table.columns[0].displayName?.toLowerCase() ?? "a row"}`}
+                value={search} onChange={e => { setSearch(e.target.value); reset(); }} />
+            <small aria-live="polite">{rows.length ? `${offset + 1}–${Math.min(offset + size, rows.length)} of ${rows.length}` : "No matching rows"}</small>
+            <button disabled={!rows.length} onClick={() => downloadTableCsv({ ...table, rows }, title)}>
+                <Download size={15} aria-hidden /> Export CSV
+            </button>
+        </div>
+        <div className="dh-scroll"><table aria-label={title}>
+            <thead><tr>{table.columns.map(({ name, displayName }, index) =>
+                <th key={name} aria-sort={sort !== index ? undefined : desc ? "descending" : "ascending"}>
+                    <button onClick={() => { setSort(index); setDesc(sort === index ? !desc : index !== 0); reset(); }}>
+                        {displayName ?? name}{sort === index && (desc ? " ↓" : " ↑")}
+                    </button>
+                </th>)}</tr></thead>
+            <tbody>{rows.slice(offset, offset + size).map((row, i) => {
+                const expanded = selected === offset + i;
+                const group = row[0];
+                return <Fragment key={i}>
+                    <tr className={expanded ? "dh-selected" : undefined}>
+                        {table.columns.map((column, j) => j === 0 ? <th key={column.name} scope="row">
+                            <button aria-expanded={expanded} onClick={() => setSelected(expanded ? undefined : offset + i)}>
+                                {cell(group, column)}
+                            </button>
+                        </th> : <td key={column.name}>{cell(row[j], column)}</td>)}
+                    </tr>
+                    {expanded && <tr><td colSpan={table.columns.length}>
+                        <div className="dh-detail" role="region" aria-label="Row detail">
+                            <div className="dh-line"><h2>{cell(group, table.columns[0])}</h2>
+                                {onGroup && typeof group === "string" && group &&
+                                    <button onClick={() => onGroup(group)}>Filter dashboard to this group</button>}
+                                <button aria-label="Close detail" onClick={() => setSelected(undefined)}><X size={16} /></button>
+                            </div>
+                            <dl>{table.columns.slice(1).map((column, index) => <div key={column.name}>
+                                <dt>{column.displayName ?? column.name}</dt><dd>{cell(row[index + 1], column)}</dd>
+                            </div>)}</dl>
+                        </div>
+                    </td></tr>}
+                </Fragment>;
+            })}</tbody>
+        </table></div>
+        {rows.length > size && <div className="dh-line dh-pager">
+            <button disabled={!page} onClick={() => { setPage(page - 1); setSelected(undefined); }}>Previous</button>
+            <button disabled={offset + size >= rows.length} onClick={() => { setPage(page + 1); setSelected(undefined); }}>Next</button>
+        </div>}
+    </>;
+}
+
+const descriptions: Record<Analysis, string> = {
+    copilot: "Active means at least one day with Copilot use. Chat prompts are part of actions.",
+    agents: "Activity by export label. Several agents can share a label. Unmatched activity stays under Not mapped.",
+    cowork: "Scheduled share uses scheduled and user-initiated tasks. Output, plugin and skill rates use completed tasks.",
+    github: "People represent the GitHub export population. AI credits are not additional daily credit cost.",
+    cases: "Attribution, not completions. Agent and Cowork assisted hours use Agent 365's minutes per use case on Assumptions.",
+    cost: "Limits compare daily person-policy credits with a recorded user limit, not a monthly allowance. A service split only includes that service.",
+    sessions: "Attribution only. Included, billable and overage credits can overlap. Coverage may differ from daily consumption.",
+    models: "USD per session divides recorded agent cost by billed sessions. There is no observed prompt-to-model quality link.",
+    readiness: "Overlap counts the same export identifier active in both products in the selected period. Different identifiers can understate it.",
+    licences: "Enabled and active people come from the Copilot export. Idle means enabled with no Copilot activity in the period, not an unassigned licence.",
+    costValue: "Cost is recorded daily credit cost. Assisted hours come from the Copilot export. Cost per hour divides one by the other and is not a return on investment.",
+    leaders: "Per-person rates divide each group’s Copilot actions and assisted hours by its active people. Small groups are withheld.",
+    fit: "Judged sessions only: model tier and work grade both known. Unattributed models and Unclassified work are left out.",
+};
+
+interface BreakdownProps {
+    initial: Analysis;
+    group: Dimension;
+    page: string;
+    /** Filters the dashboard to one value of an org column. */
+    onGroup: (value: string, column: string) => void;
+    threshold?: number;
+    /** The datasets on offer, when more than the initial one. */
+    choices?: readonly Analysis[];
+    /** The metric to rank by first. */
+    metric?: string;
+}
+
+const groupColumns: Partial<Record<Dimension, string>> = { Organisation: "Organization", Function: "FunctionType" };
+
+// A different dataset or dimension must never display the previous query's columns during a refresh.
+function Results({ initial: id, group, page, threshold, onGroup, view, metric }: BreakdownProps & { view: string }) {
+    const result = useTableQuery(exploreQuery(id, group));
+    const column = groupColumns[group];
+    const filter = column ? (value: string) => onGroup(value, column) : undefined;
+    if (view === "table" || result.error || !result.table?.rows.length) {
+        return <DisplayTable title={`${analyses[id].title} by ${group}`} result={result}
+            initialSort={group === "Week" ? 0 : 2} onGroup={filter} />;
+    }
+    return <Comparison id={id} group={group} table={result.table} page={page} onGroup={filter} threshold={threshold} metric={metric} />;
+}
+
+const views = [{ id: "charts", label: "Charts" }, { id: "table", label: "Table" }] as const;
+
+export function Breakdown(props: BreakdownProps) {
+    const [id, setId] = useState(props.initial);
+    const [group, setGroup] = useState(props.group);
+    const [view, setView] = useState<(typeof views)[number]["id"]>("charts");
+    const choices = props.choices ?? (props.page === "explore" ? Object.keys(analyses) as Analysis[] : [props.initial]);
+    return <section className="dh-analysis">
+        <div className="dh-line">
+            <SegmentedControl label="View" options={views} value={view} onChange={setView} className="dh-toggle" />
+            {choices.length > 1 && <select value={id} aria-label="Dataset" onChange={e => {
+                const next = e.target.value as Analysis;
+                setId(next);
+                setGroup(analyses[next].groups[0]);
+            }}>{choices.map(key => <option key={key} value={key}>{analyses[key].title}</option>)}</select>}
+            <label>By<select aria-label="Break down by" value={group} onChange={e => setGroup(e.target.value as Dimension)}>
+                {analyses[id].groups.map(key => <option key={key}>{key}</option>)}
+            </select></label>
+        </div>
+        <Results key={`${id}-${group}`} {...props} initial={id} group={group} view={view} />
+        <small className="dh-guidance">{descriptions[id]}</small>
+    </section>;
+}

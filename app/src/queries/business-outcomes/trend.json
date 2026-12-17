@@ -1,0 +1,16 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "width": "container",
+  "height": "container",
+  "transform": [
+    { "calculate": "toDate(datum['Month'])", "as": "Date" },
+    { "filter": "isValid(datum.Rate)" }
+  ],
+  "mark": { "type": "line", "point": true },
+  "encoding": {
+    "x": { "field": "Date", "type": "temporal", "title": null, "axis": { "labelExpr": "timeFormat(datum.value, '%b %y')" } },
+    "y": { "field": "Rate", "type": "quantitative", "title": "Outcome rate", "scale": { "zero": false } },
+    "color": { "field": "Cohort", "type": "nominal", "title": null, "legend": { "orient": "top" } },
+    "tooltip": [{ "field": "Month" }, { "field": "Period" }, { "field": "Cohort" }, { "field": "Rate", "format": ",.2f" }]
+  }
+}

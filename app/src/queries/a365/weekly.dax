@@ -1,5 +1,6 @@
 // Active people each week, one row per product, for the weekly trend.
-DEFINE
+EVALUATE
+    VAR minimumPeople = MAX ( 5, [Min Group Size Value] )
     VAR weeks =
         SUMMARIZECOLUMNS (
             'Calendar'[Week Start],
@@ -15,6 +16,5 @@ DEFINE
             SELECTCOLUMNS ( weeks, "Week Start", 'Calendar'[Week Start], "Product", "Cowork", "Users", [Cowork] ),
             SELECTCOLUMNS ( weeks, "Week Start", 'Calendar'[Week Start], "Product", "GitHub Copilot", "Users", [GitHub Copilot] )
         )
-EVALUATE
-    FILTER ( byProduct, NOT ISBLANK ( [Users] ) )
+    RETURN FILTER ( byProduct, [Users] >= minimumPeople )
 ORDER BY [Week Start], [Product]

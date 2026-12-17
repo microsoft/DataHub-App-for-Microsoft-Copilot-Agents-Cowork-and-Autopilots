@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ClientSecretCredential } from '@azure/identity';
 import { APP_CATALOG_SCOPE, APP_GRAPH_SCOPE, checkTokens, createCredential, createTokenProvider, decodeJwt, GRAPH_CLI_APP_ID } from './auth.js';
-import { MANAGEMENT_API_ROLE, auditSource, notebooksFor, permissionsFor, needsManagementFeed } from './catalog.js';
+import { MANAGEMENT_API_ROLE, a365UsageOn, auditSource, notebooksFor, permissionsFor, needsManagementFeed } from './catalog.js';
 import { armApi, keyVaultApi } from './clients/azure.js';
 import { auditSourcesApi } from './clients/audit-sources.js';
 import { connectionsApi, POWERAPPS_URL } from './clients/connections.js';
@@ -28,6 +28,7 @@ import { appDeployedSince, deployApp, ensureAppName, ensureFabricApp } from './s
 import { COWORK_DATAFLOW_NAME, connectCowork, consumptionModelWanted, consumptionSummary, ensureAzureAiAccess, ensureConsumptionModel, ensureLandingFolders } from './steps/consumption.js';
 import { ensureM365UsageModel, m365UsageSummary, validateM365UsageTarget } from './steps/m365-usage.js';
 import { a365CoreSummary, connectA365, ensureA365CoreModel, ensureA365FullModel, validateA365CoreTarget } from './steps/a365-core.js';
+import { mainModelFile } from './sources.js';
 import { checkAuditAccess, checkAuditCommand } from './steps/audit-check.js';
 import { dataHubModelWanted, ensureDataHubModel } from './steps/datahub.js';
 import { agentMonitorModelWanted, ensureAgentMonitorModel, validateAgentMonitorTarget } from './steps/agent-monitor.js';
@@ -546,7 +547,8 @@ export async function install(ctx, opts) {
         // A run completes even when a load in it failed.
         if (result.counted?.length) stepsOk = false;
         if ((await runDataCheck(ctx)) === false) stepsOk = false;
-        if (modelDeployed(config)) ok = (await verifyModel(ctx)).ok;
+        // With A365 as the usage source, a skipped A365 lane left the main model unrefreshed: nothing to verify yet.
+        if (modelDeployed(config) && !(skipA365 && a365UsageOn(config))) ok = (await verifyModel(ctx)).ok;
       }
       if (opts.wait && config.firstRun?.status !== 'Completed') ok = false;
     }
@@ -1195,7 +1197,9 @@ export function preview(o) {
   const fake = (/** @type {number} */ n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
   const f = config.fabric;
   const sm = config.semanticModel;
-  const withModel = sm.enabled !== false && !!sources.modelFile;
+  const a365Usage = a365UsageOn(config);
+  const mainFile = mainModelFile(config, sources);
+  const withModel = sm.enabled !== false && !!mainFile;
   const cc = config.consumption;
   const withConsumptionModel = withModel && !!config.modules.consumption && !!sources.consumptionModelFile;
   const withM365UsageModel = withModel && !!config.modules.m365Usage;
@@ -1208,7 +1212,7 @@ export function preview(o) {
   const a365 = config.a365;
   const withA365Model = withModel && !!config.modules.a365Core && !!sources.a365CoreModelFile;
   const withA365FullModel = withModel && !!config.modules.a365Core && !!sources.a365FullModelFile;
-  const withDataHubModel = withModel && !!sm.reports && config.target !== 'azure' && !rlsOn(config) && !!sources.dataHubModelFile;
+  const withDataHubModel = withModel && !!sm.reports && config.target !== 'azure' && !rlsOn(config) && !!sources.dataHubModelFile && !a365Usage;
   const withAgentMonitorModel = withModel && !!sm.reports && config.target !== 'azure' && !!config.modules.agentMonitor;
   if (withAgentMonitorModel && !(sources.agentMonitorModelFile && sources.agentMonitorReportDir)) throw new Error('Missing fabric/Add Agent Monitor; preview requires the complete source package.');
   const withA365Dataflow = !!config.modules.a365Core && config.dataSources.a365Core === 'api' && isVivaId(a365.partitionId) && isVivaId(a365.queries.m365) && isVivaId(a365.queries.agent365);
@@ -1238,7 +1242,7 @@ export function preview(o) {
 
   mkdirSync(join(out, 'notebooks'), { recursive: true });
   let n = 10;
-  for (const nb of notebooksFor(config.modules, { semanticModel: withModel, azureAi: withAzureAi, dataverse: withTranscripts, access: rlsOn(ctx.config), dataSources: config.dataSources })) {
+  for (const nb of notebooksFor(config.modules, { semanticModel: withModel, azureAi: withAzureAi, dataverse: withTranscripts, access: rlsOn(ctx.config), a365Usage, dataSources: config.dataSources })) {
     const prepared = prepareNotebook(sources.notebooks[nb.key], notebookSettings(ctx, nb));
     writeFileSync(join(out, 'notebooks', `${nb.displayName}.ipynb`), serialiseNotebook(prepared), 'utf8');
     ctx.config.fabric.notebooks[nb.key] = ctx.config.fabric.notebooks[nb.key] ?? fake(n++);
@@ -1262,6 +1266,7 @@ export function preview(o) {
     agentMonitorModelId: withAgentMonitorModel ? ctx.config.agentMonitor.model.id : undefined,
     resourceGraph: config.dataSources.resourceGraph === 'api',
     access: rlsOn(ctx.config),
+    ...(a365Usage ? { a365Usage } : {}),
   });
   writeFileSync(join(out, 'pipeline-content.json'), `${JSON.stringify(pipeline, null, 2)}\n`, 'utf8');
   if (withDataflow) {
@@ -1290,17 +1295,18 @@ export function preview(o) {
   writeFileSync(join(out, 'schedule.json'), `${JSON.stringify(scheduleBody(config.schedule, o.now), null, 2)}\n`, 'utf8');
   writeFileSync(
     join(out, 'graph-permissions.txt'),
-    `Microsoft Graph application permissions for the app registration:\n${permissionsFor(config.modules, config.dataSources, auditSource(config)).map((p) => `  ${p}\n`).join('')}` +
+    `Microsoft Graph application permissions for the app registration:\n${permissionsFor(config.modules, config.dataSources, auditSource(config), a365UsageOn(config)).map((p) => `  ${p}\n`).join('')}` +
       (needsManagementFeed(config) ? `\nOffice 365 Management APIs application permissions:\n  ${MANAGEMENT_API_ROLE}\n` : ''),
     'utf8',
   );
   if (withModel) {
-    const bim = buildModel(loadTemplateModel(/** @type {string} */ (sources.modelFile)), {
+    const bim = buildModel(loadTemplateModel(/** @type {string} */ (mainFile)), {
       server: sm.server ?? 'your-endpoint.datawarehouse.fabric.microsoft.com',
       database: /** @type {string} */ (ctx.config.fabric.lakehouseName),
       modules: config.modules,
       resourceGraph: config.dataSources.resourceGraph === 'api',
       access: rlsSettings(ctx.config),
+      ...(a365Usage ? { a365Lakehouse: /** @type {string} */ (ctx.config.fabric.lakehouseName) } : {}),
     });
     writeFileSync(join(out, 'model.bim'), `${JSON.stringify(bim, null, 2)}\n`, 'utf8');
   }

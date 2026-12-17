@@ -39,6 +39,8 @@ export const FORMAT_RATE = "0.0";
 export const FORMAT_HOURS = "#,0.0";
 /** Billed amounts, to the cent. */
 export const FORMAT_MONEY = "#,0.00";
+/** Amounts in a currency the row names, so no dollar sign. */
+export const FORMAT_AMOUNT = "#,##0.00";
 /** Credits, which the products report to fractions nobody bills by. */
 export const FORMAT_CREDITS = "#,0";
 

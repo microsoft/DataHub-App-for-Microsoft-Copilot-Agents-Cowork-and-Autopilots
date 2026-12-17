@@ -6,10 +6,12 @@
 //-----------------------------------------------------------------------
 
 import type { DataTable } from "@microsoft/fabric-visuals-core";
+import { vivaUsageOn } from "@/lib/optional-modules";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { connection } from "../shared";
 import query from "./signal-impact.dax?raw";
 import taskDescriptions from "./task-descriptions.json";
+import a365TaskDescriptions from "./a365-task-descriptions.json";
 
 const columnMetadata: ColumnMetadataMap = {
     "[Signal]": { name: "Signal", displayName: "Signal" },
@@ -28,6 +30,8 @@ const columnMetadata: ColumnMetadataMap = {
 };
 
 const descriptions = new Map<string, string>(Object.entries(taskDescriptions));
+// Audit-log tasks match the Fabric templates' Behavior Value Map; A365 tasks are added by the A365 builders.
+const a365Descriptions = new Map<string, string>([...descriptions, ...Object.entries(a365TaskDescriptions)]);
 
 /**
  * Adds a plain-language Description of each Task Breakdown. The text ships with
@@ -36,12 +40,13 @@ const descriptions = new Map<string, string>(Object.entries(taskDescriptions));
  */
 export function withTaskDescriptions(table: DataTable): DataTable {
     const index = table.columns.findIndex((column) => column.name === "AI Tasks");
+    const known = vivaUsageOn() ? a365Descriptions : descriptions;
     return {
         ...table,
         columns: [...table.columns, { name: "Description", displayName: "Description" }],
         rows: table.rows.map((row) => {
             const task = index < 0 ? undefined : row[index];
-            return [...row, (typeof task === "string" && descriptions.get(task)) || null];
+            return [...row, (typeof task === "string" && known.get(task)) || null];
         }),
     };
 }

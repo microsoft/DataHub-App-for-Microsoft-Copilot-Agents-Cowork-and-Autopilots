@@ -5,7 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 import type { VisualizationSpec } from "@microsoft/fabric-visuals";
-import { A365_CORE as filters } from "@/lib/filter-profiles";
+import { A365_CORE as filters, notApplied, unfiltered, withRules } from "@/lib/filter-profiles";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { a365Connection as connection, FORMAT_CREDITS, FORMAT_HOURS, FORMAT_MONEY, FORMAT_PERCENT, FORMAT_WHOLE } from "../shared";
 import byOrgQuery from "./by-org.dax?raw";
@@ -22,8 +22,6 @@ import topAgentsSpec from "./top-agents.json";
 import useCaseDetailQuery from "./use-case-detail.dax?raw";
 import useCaseDomainsQuery from "./use-case-domains.dax?raw";
 import useCaseDomainsSpec from "./use-case-domains.json";
-import useCasesQuery from "./use-cases.dax?raw";
-import useCasesSpec from "./use-cases.json";
 import weeklyQuery from "./weekly.dax?raw";
 import weeklySpec from "./weekly.json";
 
@@ -33,7 +31,6 @@ const summaryColumns: ColumnMetadataMap = {
     "[Copilot Active Users]": column("Copilot Active Users", "Copilot active people", FORMAT_WHOLE),
     "[Copilot Enabled Users]": column("Copilot Enabled Users", "Copilot enabled people", FORMAT_WHOLE),
     "[Copilot Actions]": column("Copilot Actions", "Copilot actions", FORMAT_WHOLE),
-    "[Copilot Assisted Hours]": column("Copilot Assisted Hours", "Assisted hours", FORMAT_HOURS),
     "[Agent Users]": column("Agent Users", "Agent users", FORMAT_WHOLE),
     "[Agents Used]": column("Agents Used", "Agents used", FORMAT_WHOLE),
     "[Agent Sessions]": column("Agent Sessions", "Agent sessions", FORMAT_WHOLE),
@@ -97,29 +94,16 @@ const stagesColumns: ColumnMetadataMap = {
 
 /** Microsoft 365 Copilot people by adoption stage in the last full month. */
 export function a365Stages() {
-    return { connection, filters, query: stagesQuery, columnMetadata: stagesColumns, vegaLiteSpec: stagesSpec as VisualizationSpec };
-}
-
-const useCasesColumns: ColumnMetadataMap = {
-    "[Use Case]": column("Use Case", "Use case"),
-    "[Category]": column("Category", "Category"),
-    "[Sessions]": column("Sessions", "Sessions", FORMAT_WHOLE),
-    "[Hours Saved]": column("Hours Saved", "Hours saved", FORMAT_HOURS),
-    "[Value]": column("Value", "Value", FORMAT_MONEY),
-};
-
-/** The fifteen agent use cases with the most sessions. */
-export function a365UseCases() {
-    return { connection, filters, query: useCasesQuery, columnMetadata: useCasesColumns, vegaLiteSpec: useCasesSpec as VisualizationSpec };
+    return { connection, filters: withRules(filters, { dateRange: notApplied("adoption stages use the last full month in the source model.") }), query: stagesQuery, columnMetadata: stagesColumns, vegaLiteSpec: stagesSpec as VisualizationSpec };
 }
 
 const useCaseDomainsColumns: ColumnMetadataMap = {
     "[Domain]": column("Domain", "Domain"),
-    "[Source]": column("Source", "Source"),
     "[Sessions]": column("Sessions", "Use-case sessions", FORMAT_WHOLE),
+    "[Hours]": column("Hours", "Assisted hours", FORMAT_HOURS),
 };
 
-/** Agent and Cowork use-case sessions by taxonomy domain. */
+/** Agent use-case sessions by Agent 365 domain. */
 export function a365UseCaseDomains() {
     return {
         connection,
@@ -134,16 +118,13 @@ const useCaseDetailColumns: ColumnMetadataMap = {
     "[Use Case]": column("Use Case", "Use case"),
     "[Domain]": column("Domain", "Domain"),
     "[Category]": column("Category", "Category"),
-    "[Agent Sessions]": column("Agent Sessions", "Agent sessions", FORMAT_WHOLE),
-    "[Agent Completion]": column("Agent Completion", "Agent completion", FORMAT_PERCENT),
-    "[Cowork Sessions]": column("Cowork Sessions", "Cowork sessions", FORMAT_WHOLE),
-    "[Cowork Success]": column("Cowork Success", "Cowork success", FORMAT_PERCENT),
-    "[Cowork Cost]": column("Cowork Cost", "Cowork cost (USD)", FORMAT_MONEY),
-    "[Hours]": column("Hours", "Modelled hours", FORMAT_HOURS),
-    "[Value]": column("Value", "Modelled value", FORMAT_MONEY),
+    "[Sessions]": column("Sessions", "Sessions", FORMAT_WHOLE),
+    "[Users]": column("Users", "People", FORMAT_WHOLE),
+    "[Hours]": column("Hours", "Assisted hours", FORMAT_HOURS),
+    "[Value]": column("Value", "Assisted value", FORMAT_MONEY),
 };
 
-/** The twenty-five busiest use cases across agents and Cowork, with completion, cost and modelled value. */
+/** The twenty-five agent use cases with the most sessions, with Agent 365's assisted hours and value. */
 export function a365UseCaseDetail() {
     return { connection, filters, query: useCaseDetailQuery, columnMetadata: useCaseDetailColumns };
 }
@@ -193,5 +174,5 @@ const sourcesColumns: ColumnMetadataMap = {
 
 /** The latest load of each A365 Core table from the Viva Insights exports. */
 export function a365Sources() {
-    return { connection, filters, query: sourcesQuery, columnMetadata: sourcesColumns };
+    return { connection, filters: unfiltered("load status describes the whole export, not the current selection."), query: sourcesQuery, columnMetadata: sourcesColumns };
 }

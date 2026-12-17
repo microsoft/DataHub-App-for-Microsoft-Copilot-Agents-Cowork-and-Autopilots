@@ -1,0 +1,20 @@
+EVALUATE
+FILTER (
+    SELECTCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_agent_billed_day'[Model],
+            "@users", DISTINCTCOUNTNOBLANK ( 'a365_agent_billed_day'[PersonId] ),
+            "@sessions", [Billed Agent Sessions],
+            "@credits", [Agent Credits Used],
+            "@cost", [Agent Cost],
+            "@unit", [Cost per Agent Session]
+        ),
+        "Group", 'a365_agent_billed_day'[Model],
+        "People", [@users],
+        "Billed sessions", [@sessions],
+        "Credits", [@credits],
+        "Cost USD", [@cost],
+        "USD per session", [@unit]
+    ),
+    [People] >= MAX ( 5, [Min Group Size Value] )
+)

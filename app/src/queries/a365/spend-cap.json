@@ -1,0 +1,23 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+  "width": "container",
+  "height": "container",
+  "transform": [{ "calculate": "'$' + format(datum['Cap'], ',')", "as": "Cap Label" }],
+  "mark": { "type": "bar" },
+  "encoding": {
+    "x": {
+      "field": "Cap Label",
+      "type": "ordinal",
+      "title": "Monthly cap per person",
+      "sort": { "field": "Cap", "op": "min", "order": "ascending" },
+      "axis": { "labelAngle": 0 }
+    },
+    "y": { "field": "Saved", "type": "quantitative", "title": "Cost above the cap (USD)" },
+    "tooltip": [
+      { "field": "Cap Label", "type": "nominal", "title": "Monthly cap" },
+      { "field": "Saved", "type": "quantitative", "title": "Cost above the cap (USD)", "format": "$,.0f" },
+      { "field": "Share", "type": "quantitative", "title": "Share of cost", "format": ".1%" },
+      { "field": "People", "type": "quantitative", "title": "People above the cap", "format": ",.0f" }
+    ]
+  }
+}

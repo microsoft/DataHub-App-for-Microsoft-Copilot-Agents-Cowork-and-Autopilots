@@ -1,0 +1,14 @@
+EVALUATE
+FILTER (
+    SELECTCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_usecase_dim'[UseCaseName],
+            "@users", [Use Case Users],
+            "@sessions", [Use Case Sessions]
+        ),
+        "Group", 'a365_usecase_dim'[UseCaseName],
+        "People", [@users],
+        "Attributed sessions", [@sessions]
+    ),
+    [People] >= MAX ( 5, [Min Group Size Value] )
+)

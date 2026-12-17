@@ -49,7 +49,8 @@ def build(output, frame):
     plan = reconcile_kinds(column_plan(output, frame.columns if frame is not None else [], identified),
                            existing_kinds(output))
     if frame is None:
-        schema = T.StructType([T.StructField(p['name'], SPARK_TYPES[p['kind']], True) for p in plan])
+        cols = [(c['name'], c['kind']) for c in spec['columns']] if 'aggregate' in spec else [(p['name'], p['kind']) for p in plan]
+        schema = T.StructType([T.StructField(n, SPARK_TYPES[k], True) for n, k in cols])
         return plan, spark.createDataFrame([], schema)
     infer = [p for p in plan if p['kind'] == 'infer']
     if infer:
@@ -63,7 +64,16 @@ def build(output, frame):
     columns = [(F.expr(SQL[p['kind']](p['source'])) if p['source'] else F.lit(None))
                .cast(SPARK_TYPES[p['kind']]).alias(p['name']) for p in plan]
     required = [spec['keys'][0]] + (['MetricDate'] if spec['kind'] == 'fact' else [])
-    return plan, frame.select(*columns).dropna(subset=required).dropDuplicates(spec['keys'])
+    df = frame.select(*columns).dropna(subset=required)
+    if 'aggregate' not in spec:
+        return plan, df.dropDuplicates(spec['keys'])
+    # Session-level rows: roll up to the output's keys before writing.
+    agg, keys = spec['aggregate'], spec['keys']
+    counts, sums = agg.get('count', {}), agg.get('sum', [])
+    names = [c['name'] for c in spec['columns']]
+    exprs = [F.sum(n).alias(n) if n in sums else F.countDistinct(counts[n]).cast('double').alias(n) if n in counts
+             else F.max(n).alias(n) for n in names if n not in keys]
+    return plan, df.groupBy(*keys).agg(*exprs).select(*names)
 
 
 def write(output, df, fresh):
@@ -82,18 +92,6 @@ def write(output, df, fresh):
             (df.write.format('delta').mode('overwrite').option('replaceWhere', predicate)
                 .option('mergeSchema', 'true').saveAsTable(output))
 
-
-# Use-case CSVs (optional): files in USECASE_CSV_FOLDER replace their raw table on each run.
-try:
-    csv_names = [f.name for f in notebookutils.fs.ls(USECASE_CSV_FOLDER)]
-except Exception:
-    csv_names = []
-for raw, files in usecase_csv_files(csv_names).items():
-    frame = (spark.read.option('header', True).option('multiLine', True).option('escape', '"')
-             .csv([f'{USECASE_CSV_FOLDER}/{name}' for name in files]))
-    frame = frame.toDF(*[sanitise(c) for c in frame.columns])
-    frame.write.format('delta').mode('overwrite').option('overwriteSchema', 'true').saveAsTable(raw)
-    print(f'{raw}: loaded from {len(files)} CSV file(s)')
 
 status = []
 
@@ -174,14 +172,41 @@ def as_tuple(record):
     return tuple(record[c] for c in names)
 
 
+# Agent 365's minutes, AI contribution, wage and completion per use case. scripts/Pull-A365-UseCase-Value.py
+# uploads the CSV; without it agent and Cowork hours stay blank, and a previous table is kept.
+value_schema = T.StructType([T.StructField(c, SPARK_TYPES[k], True) for c, k in USECASE_VALUE_COLUMNS])
+if notebookutils.fs.exists(USECASE_VALUE_FILE):
+    values = spark.read.option('header', True).option('escape', '"').schema(value_schema).csv(USECASE_VALUE_FILE)
+    values.write.format('delta').mode('overwrite').option('overwriteSchema', 'true').saveAsTable(USECASE_VALUE)
+    value_status, value_detail = 'loaded', 'Agent 365 value per use case.'
+elif spark.catalog.tableExists(USECASE_VALUE):
+    value_status, value_detail = 'missing', 'No new Agent 365 value file; previous table kept.'
+else:
+    spark.createDataFrame([], value_schema).write.format('delta').mode('overwrite').saveAsTable(USECASE_VALUE)
+    value_status, value_detail = 'missing', 'Run scripts/Pull-A365-UseCase-Value.py: agent and Cowork hours stay blank.'
+usecase_values = rows_of(USECASE_VALUE)
+status.append({'TableName': USECASE_VALUE, 'Source': USECASE_VALUE_FILE, 'Status': value_status,
+               'RowCount': len(usecase_values), 'MinDate': None, 'MaxDate': None, 'LoadedAt': loaded_at,
+               'Detail': value_detail})
+
 m365 = spark.table('a365_m365_person_week') if spark.catalog.tableExists('a365_m365_person_week') else None
+feature_names = [c for c, _ in COPILOT_FEATURE_COLUMNS]
+feature_schema = T.StructType([T.StructField(c, INTERACTION_TYPES[k], True) for c, k in COPILOT_FEATURE_COLUMNS])
+features = spark.createDataFrame([], feature_schema) if m365 is None else spark.createDataFrame(
+    m365.rdd.map(lambda r: r.asDict()).flatMap(copilot_feature_rows)
+    .map(lambda r: tuple(r[c] for c in feature_names)), feature_schema)
+features.write.format('delta').mode('overwrite').option('overwriteSchema', 'true').saveAsTable(COPILOT_FEATURE_TABLE)
+status.append({'TableName': COPILOT_FEATURE_TABLE, 'Source': 'a365_m365_person_week',
+               'Status': 'loaded' if m365 is not None else 'missing',
+               'RowCount': spark.table(COPILOT_FEATURE_TABLE).count(), 'MinDate': None, 'MaxDate': None,
+               'LoadedAt': loaded_at, 'Detail': 'Copilot actions per feature, with researched minutes per action.'})
+
 parts = [] if m365 is None else [m365.rdd.map(lambda r: r.asDict()).flatMap(m365_interactions).map(as_tuple)]
 others = [as_tuple(r) for r in build_interactions(
     [], rows_of('a365_agent_person_day'), rows_of('a365_agent_billed_day'), rows_of('a365_cowork_person_day'),
-    rows_of('a365_agent_dim'), person_map, usecase_rows=rows_of('a365_usecase_activity_day'),
-    taxonomy_rows=rows_of('a365_task_taxonomy_dim'), cowork_usecase_rows=rows_of('a365_cowork_usecase_day'),
-    agent_impact_rows=rows_of('a365_agent_impact_session'), github_rows=rows_of('a365_github_person_day'),
-    agent_usecase_rows=rows_of('a365_agent_usecase_person_day'), usecase_dim_rows=rows_of('a365_usecase_dim'))]
+    rows_of('a365_agent_dim'), person_map, github_rows=rows_of('a365_github_person_day'),
+    agent_usecase_rows=rows_of('a365_agent_usecase_person_day'), usecase_dim_rows=rows_of('a365_usecase_dim'),
+    usecase_value_rows=usecase_values)]
 interactions = spark.createDataFrame(others, interaction_schema)
 for part in parts:
     interactions = spark.createDataFrame(part, interaction_schema).unionByName(interactions)
@@ -190,8 +215,26 @@ interactions = spark.table(INTERACTIONS)
 span = interactions.agg(F.count('*'), F.min('InteractionDate'), F.max('InteractionDate')).first()
 status.append({'TableName': INTERACTIONS, 'Source': 'exports', 'Status': 'loaded', 'RowCount': span[0],
                'MinDate': span[1], 'MaxDate': span[2], 'LoadedAt': loaded_at,
-               'Detail': 'Modelled from export counts: one row per action, agent session, Cowork task or active '
-                         'GitHub Copilot day; use-case categories and modelled hours come from the use-case exports when loaded.'})
+               'Detail': 'Modelled from export counts: one row per Copilot activity, agent session, Cowork task or '
+                         'active GitHub Copilot day; agent sessions take the use cases the Agent 365 export attributes, '
+                         'and agent sessions and Cowork tasks carry Agent 365 hours.'})
+
+# Model fit: judged sessions (a model tier and a fit grade) per person, day, agent and model, for the app.
+fit_schema = T.StructType([T.StructField(c, INTERACTION_TYPES[k], True) for c, k in MODEL_FIT_COLUMNS])
+judged = (interactions
+          .where(F.col('Session_Model_Tier').isin(*JUDGED_TIERS) & F.col('Work_Weight_Grade').isin(*JUDGED_GRADES))
+          .groupBy(F.col('Audit_UserId').alias('PersonId'), F.col('InteractionDate').alias('MetricDate'),
+                   'AgentId', 'AI_Model', 'Session_Model_Tier', 'Work_Weight_Grade')
+          .agg(F.countDistinct('Thread_Key').alias('Sessions')).collect())
+fit_rows = [(r['PersonId'], r['MetricDate'], r['AgentId'], r['AI_Model'], r['Session_Model_Tier'],
+             r['Work_Weight_Grade'], fit_verdict(r['Session_Model_Tier'], r['Work_Weight_Grade']), r['Sessions'])
+            for r in judged]
+(spark.createDataFrame(fit_rows, fit_schema).write.format('delta').mode('overwrite')
+    .option('overwriteSchema', 'true').saveAsTable(MODEL_FIT))
+status.append({'TableName': MODEL_FIT, 'Source': INTERACTIONS, 'Status': 'loaded', 'RowCount': len(fit_rows),
+               'MinDate': min((r[1] for r in fit_rows), default=None),
+               'MaxDate': max((r[1] for r in fit_rows), default=None), 'LoadedAt': loaded_at,
+               'Detail': 'Judged agent sessions per model and fit grade, with their verdict.'})
 
 status_schema = T.StructType([
     T.StructField('TableName', T.StringType()), T.StructField('Source', T.StringType()),

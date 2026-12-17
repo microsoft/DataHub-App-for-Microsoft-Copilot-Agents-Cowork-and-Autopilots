@@ -1,0 +1,12 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "width": "container",
+  "height": "container",
+  "transform": [{ "filter": "isValid(datum.Cost)" }],
+  "mark": { "type": "bar", "cornerRadiusEnd": 4 },
+  "encoding": {
+    "y": { "field": "Kind", "type": "nominal", "title": null },
+    "x": { "field": "Cost", "type": "quantitative", "title": "Study cost (USD)" },
+    "tooltip": [{ "field": "Kind" }, { "field": "Cost", "format": "$,.0f" }]
+  }
+}

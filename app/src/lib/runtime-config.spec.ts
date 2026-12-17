@@ -132,6 +132,21 @@ afterEach(() => {
 });
 
 describe("runtimeConfig", () => {
+    it.each(["fabric", "azure"])("retains a guided measurement plan from the %s deployment", async (host) => {
+        const businessOutcomes = {
+            version: 1, enabled: true, preset: "custom", processName: "Service resolution",
+            sourceSystem: "ITSM", ownerRole: "Process owner", kpiId: "", agentIds: [],
+            unitMapping: "not-mapped", method: "observed", baselineMonths: 6, followupMonths: 3, minGroupSize: 5,
+        };
+        stubFiles({
+            [host === "azure" ? APP_CONFIG_PATH : FABRIC_CONFIG_PATH]: {
+                body: JSON.stringify({ ...(host === "azure" ? azureTab : deployedModels), businessOutcomes }),
+            },
+        });
+        await loadRuntimeConfig();
+        expect(runtimeConfig().businessOutcomes).toEqual(businessOutcomes);
+        expect(runtimeConfig().semanticModels).not.toHaveProperty("bo");
+    });
     it("uses the build's models until the deployed config has loaded", () => {
         expect(runtimeConfig().semanticModels).toEqual({ vl: { workspaceId: "build-ws", itemId: "build-vl" } });
     });
@@ -462,6 +477,12 @@ describe("parseSemanticModels", () => {
             expect(parseModules({ modules: { ...deployedModels.modules, resourceGraph: false } })?.resourceGraph).toBe(false);
             expect(parseModules({ modules: { ...deployedModels.modules, resourceGraph: "yes" } })).toEqual(deployedModels.modules);
             expect(parseModules(deployedModels)).not.toHaveProperty("resourceGraph");
+        });
+
+        it("reads the Azure AI choice only when the config states it", () => {
+            expect(parseModules({ modules: { ...deployedModels.modules, azureAi: true } })?.azureAi).toBe(true);
+            expect(parseModules({ modules: { ...deployedModels.modules, azureAi: "yes" } })).toEqual(deployedModels.modules);
+            expect(parseModules(deployedModels)).not.toHaveProperty("azureAi");
         });
 
         it("reads the ValueLens and cross-vendor choices only when the config states them", () => {

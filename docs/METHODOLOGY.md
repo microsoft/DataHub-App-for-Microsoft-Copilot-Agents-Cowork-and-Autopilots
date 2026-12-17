@@ -656,6 +656,42 @@ hours = units × minutes (Low / Typical / High) × category adjustment ÷ 60
 - **Category adjustment** is a multiplier that defaults to 1. It is set in five groups: Comms,
   Meetings, Content, Search and Agents ([§7](#7-settings-you-can-change)).
 
+### 5.3 Agent 365 exports
+
+The A365 dashboard values work from the Agent 365 Business Analytics exports, not audit records.
+
+```
+Agent hours   = Σ use cases (sessions × completion rate × AI share × minutes ÷ 60)
+Cowork hours  = tasks × task-weighted (AI share × minutes ÷ 60)
+Copilot hours = Σ features (actions × feature minutes ÷ 60) + meeting hours recapped
+Value         = hours × hourly rate
+```
+
+- **Minutes, AI share and wage per use case** are Agent 365's own values.
+  `scripts/Pull-A365-UseCase-Value.py` reads them into `a365_usecase_value`. There's no fallback:
+  without that table, agent and Cowork hours are blank.
+- **Completion rate** is measured per use case from Agent 365. Use cases below the minimum group
+  size share the rate of all such use cases together.
+- **Cowork** tasks carry no use case, so each task takes the tenant's task-weighted rate across its
+  Cowork use cases.
+- **Copilot** features take the researched band of the task they stand in for
+  ([appendix](#appendix-time-bands-and-sources)). Low, Typical or High sets the scenario. Meeting
+  recaps and summaries count the meeting hours they cover.
+- **Hourly rate** is the rate you type, else the model's rate, else Agent 365's wage.
+- On **Assumptions**, every minutes value, per use case or per feature, can be overridden. Reset
+  restores Agent 365's values.
+- **Fit grades.** Agent sessions are graded by their use case's minutes: 240 or more is Strong fit,
+  60 or more Fair fit, otherwise Worth a look. Coding sessions are graded by Copilot credits per
+  session: 50 or more Strong fit, 10 or more Fair fit, otherwise Worth a look. Sessions without a use
+  case are Unclassified and not judged. Cowork rows carry no model, so Model Fit doesn't judge them.
+  Both thresholds are design choices.
+- **Modelled, not observed.** The export gives weekly counts per person. Surfaces per day, sessions
+  per week and prompts per session spread those counts over active days, so they are estimates.
+- **Optional modules.** Azure AI cost (Cost Management and Azure Monitor), agent configuration
+  (Resource Graph), Defender and shadow AI, and agent quality add data the exports lack. Each tab
+  shows only when its module is installed. They aren't keyed by person, so the dashboard filters
+  don't apply. Azure cost stays in its billing currency and is never added to credit cost.
+
 ---
 
 ## 6. Page by page
@@ -889,8 +925,19 @@ the licensed-only restriction applies to the prioritisation list.
 | Sonnet, other Claude, GPT-5, GPT-4 | Workhorse (mid cost) |
 | None logged | Not attributed |
 
-A session takes the most premium tier it used. Sessions with a Cowork Fit grade and a known tier
-are **judged**:
+On A365 exports, light variants (Luna, nano, mini, Haiku, Flash) are a third tier, Light (low cost),
+and Sol, Fable and reasoning models are Frontier. Grades there come from minutes per use case or,
+for coding, credits per session ([§5.3](#53-agent-365-exports)). The A365 matrix leans towards
+"Lighter model may do", and its Model Fit visuals show judged sessions only:
+
+| Tier | Strong fit | Fair fit | Worth a look |
+|---|---|---|---|
+| Frontier | Good match | Lighter model may do | Lighter model may do |
+| Workhorse | Good match | Good match | Lighter model may do |
+| Light | Try stronger | Good match | Good match |
+
+On the audit log, a session takes the most premium tier it used. Sessions with a Cowork Fit grade
+and a known tier are **judged**:
 
 - **Lighter model may do:** a Frontier model on a session graded Worth a look.
 - **Try stronger:** a Workhorse model on a session graded Strong fit.

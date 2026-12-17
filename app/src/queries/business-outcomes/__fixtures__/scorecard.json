@@ -1,0 +1,89 @@
+{
+  "columns": [
+    {
+      "name": "[KPI Id]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[KPI]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Unit]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Direction]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Scope]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Value Basis]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Agent Rate]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Peer Rate]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Uplift]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Estimated Value]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Protected]",
+      "dataType": "unknown"
+    }
+  ],
+  "rows": [
+    [
+      "leads_created",
+      "Leads created",
+      "leads",
+      "higher",
+      "test",
+      "Shown, not valued",
+      3.229166666666667,
+      1.9583333333333335,
+      1.395833333333333,
+      0,
+      false
+    ],
+    [
+      "opps_created",
+      "Opportunities created",
+      "opps",
+      "higher",
+      "test",
+      "Average estimated value after go-live × peers' win rate (28%)",
+      1.791666666666667,
+      1.8333333333333333,
+      0.21875,
+      773386.005,
+      false
+    ],
+    [
+      "pipeline_value",
+      "Pipeline created",
+      "USD",
+      "higher",
+      "test",
+      "Shown, not valued (opportunities carry the value)",
+      456270.8333333334,
+      504937.5,
+      -14281.250000000007,
+      0,
+      false
+    ]
+  ]
+}

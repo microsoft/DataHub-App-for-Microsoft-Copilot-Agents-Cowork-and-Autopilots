@@ -306,6 +306,29 @@ export function PersonaHours() {
     );
 }
 
+/** The A365 exports version: each persona's business outcome, with hours left to the Value page. */
+export function PersonaOutcomes() {
+    const colours = useHueColors(EVIDENCE_VARS) ?? EVIDENCE_FALLBACK;
+    const rows = useMemo(() => personas.map(p => ({
+        Persona: p.name, Change: improvement(p, attributableChange(p)) / p.baseline, Evidence: p.evidence,
+        Outcome: `${p.kpi}: ${delta(attributableChange(p), p.unit)}` + (isConclusive(p) ? "" : " · not conclusive"),
+    })).sort((a, b) => b.Change - a.Change), []);
+    const y = { field: "Persona", type: "nominal", title: null, sort: null, axis: { labelLimit: 200 } };
+    const x = { field: "Change", type: "quantitative", title: "Improvement beyond comparison, share of baseline", axis: { format: ".0%" } };
+    return (
+        <Chart
+            title="Business outcome change by persona"
+            subtitle="Each persona's own KPI, beyond the comparison group. Colour is evidence strength."
+            rows={rows}
+            height={400}
+            spec={{
+                mark: { type: "bar", cornerRadiusEnd: 2 },
+                encoding: { y, x, color: { field: "Evidence", type: "nominal", title: null, sort: EVIDENCE_LEVELS, scale: { domain: EVIDENCE_LEVELS, range: colours }, legend: { orient: "top" } }, tooltip: [{ field: "Persona" }, { field: "Outcome" }, { field: "Change", title: "Share of baseline", type: "quantitative", format: ".1%" }, { field: "Evidence" }] },
+            }}
+        />
+    );
+}
+
 // ---- Processes ------------------------------------------------------------------------------------
 
 const processNames = [...new Set(processScorecard.map(m => m.process))];

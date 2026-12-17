@@ -32,6 +32,11 @@ export function vivaUsageOn(): boolean {
     return runtimeConfig().modules?.vivaUsage === true;
 }
 
+export function exportDashboardOn(): boolean {
+    const config = runtimeConfig();
+    return vivaUsageOn() && !config.demo && !config.access?.rlsOrgAttribute && isConnectionConfigured(config.semanticModels, "dh");
+}
+
 /** "the audit log", or "the Viva Insights data" when ValueLens reads those instead. */
 export function usageSource(): string {
     return vivaUsageOn() ? "the Viva Insights data" : "the audit log";

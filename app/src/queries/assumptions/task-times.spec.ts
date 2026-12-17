@@ -71,13 +71,19 @@ describe("withTaskTimes", () => {
         expect(query).toContain("VAR _task = 'Behavior Value Map'[Behavior]");
     });
 
-    it("keeps taxonomy use-case hours when the model reads the Viva Insights data", () => {
+    it("keeps Agent 365's own hours and meeting hours when the model reads the Viva Insights data", () => {
         const audit = withTaskTimes(value, [EMAIL]);
         expect(audit).not.toContain("[Use Case Hours]");
+        expect(audit).not.toContain("[AI Contribution]");
+        expect(audit).not.toContain("[Meeting Recap Hours]");
         vi.spyOn(modules, "vivaUsageOn").mockReturnValue(true);
         const viva = withTaskTimes(value, [EMAIL]);
         expect(viva).toContain(A365_EXPERT_EQUIVALENT_HOURS.trim());
-        expect(defines(viva, ROOT)).toBe(true);
+        expect(viva).toContain("[Agent 365 Assisted Hours]");
+        expect(viva).not.toContain("[AI Contribution]");
+        expect(viva).toContain('"Email Drafting", SWITCH(');
+        expect(taskHoursPerMinute().query).toContain(`[Agent Filter (Normalized)] <> "Cowork" || `);
+        expect(taskHoursPerMinute().query).toContain(`[Behavior_Enriched_Full] = "Cowork task"`);
     });
 
     it("falls back to the model's minutes for every other task", () => {
@@ -151,6 +157,8 @@ describe("taskHoursPerMinute", () => {
         expect(query).toMatch(/VAR _min =\s*1\s*\n\s*VAR _mult/);
         expect(query).toContain("'Behavior Value Map'[Behavior]");
         expect(query).toContain(`[Agent Filter (Normalized)] <> "Cowork"`);
+        expect(query).not.toContain("[Behavior_Enriched_Full]");
+        expect(query).not.toContain("[AI Contribution]");
         expect(query).toContain(`"${HOURS_PER_MINUTE}"`);
     });
 

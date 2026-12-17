@@ -1,0 +1,36 @@
+EVALUATE
+VAR __AgentTypes =
+    SELECTCOLUMNS (
+        FILTER ( ALL ( 'a365_agent_dim'[CreatorType] ), NOT ISBLANK ( 'a365_agent_dim'[CreatorType] ) ),
+        "Kind", "agentType",
+        "Value", 'a365_agent_dim'[CreatorType]
+    )
+VAR __AgentNames =
+    SELECTCOLUMNS (
+        FILTER ( ALL ( 'a365_agent_dim'[AgentName] ), NOT ISBLANK ( 'a365_agent_dim'[AgentName] ) ),
+        "Kind", "agentName",
+        "Value", 'a365_agent_dim'[AgentName]
+    )
+VAR __Activities =
+    FILTER (
+        {
+            ( "activity", IF ( CALCULATE ( COUNTROWS ( 'a365_m365_person_week' ), REMOVEFILTERS () ) > 0, "Copilot" ) ),
+            ( "activity", IF ( CALCULATE ( COUNTROWS ( 'a365_agent_person_day' ), REMOVEFILTERS () ) > 0, "Agents" ) ),
+            ( "activity", IF ( CALCULATE ( COUNTROWS ( 'a365_cowork_person_day' ), REMOVEFILTERS () ) > 0, "Cowork" ) ),
+            ( "activity", IF ( CALCULATE ( COUNTROWS ( 'a365_github_person_day' ), REMOVEFILTERS () ) > 0, "Code" ) )
+        },
+        NOT ISBLANK ( [Value2] )
+    )
+VAR __Tenant =
+    {
+        ( "firstDate", FORMAT ( CALCULATE ( MIN ( 'Calendar'[Date] ), REMOVEFILTERS () ), "yyyy-MM-dd" ) ),
+        ( "lastDate", FORMAT ( CALCULATE ( MAX ( 'Calendar'[Date] ), REMOVEFILTERS () ), "yyyy-MM-dd" ) ),
+        ( "people", FORMAT ( CALCULATE ( DISTINCTCOUNTNOBLANK ( 'a365_person_map'[PersonId] ), REMOVEFILTERS () ), "0" ) )
+    }
+RETURN
+    SELECTCOLUMNS (
+        UNION ( __AgentTypes, __AgentNames, __Activities, __Tenant ),
+        "Kind", [Kind],
+        "Value", [Value]
+    )
+ORDER BY [Kind], [Value]

@@ -1,0 +1,16 @@
+// Consumption Insights cost and people each day: the base of the run rate.
+EVALUATE
+SELECTCOLUMNS (
+    FILTER (
+        SUMMARIZECOLUMNS (
+            'Calendar'[Date],
+            "@Cost", [Credits Cost (USD)],
+            "@Users", [Credit Users]
+        ),
+        NOT ISBLANK ( [@Cost] )
+    ),
+    "Date", 'Calendar'[Date],
+    "Cost", [@Cost],
+    "Users", [@Users]
+)
+ORDER BY [Date] ASC

@@ -9,6 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { AUDIT_SOURCES, normaliseModules } from './catalog.js';
 import { normaliseReporting } from './currency.js';
 import { normaliseDataSources } from './uploads.js';
+import { parseBusinessOutcomes } from './business-outcomes.js';
 
 export const CONFIG_VERSION = 1;
 export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
@@ -38,6 +39,7 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
  * @property {AgentEvaluatorConfig} agentEvaluator
  * @property {{ graphHistory: boolean, model: ModelConfig, lastRun?: { jobId: string, mode: string, days: number, graphHistory: boolean }, repairedInputs?: { jobId: string, activities: string[] } }} m365Usage
  * @property {A365Config} a365  A365 Core (preview): the Viva Insights exports, their Dataflow and model.
+ * @property {import('./business-outcomes.js').BusinessOutcomesConfig} [businessOutcomes] Optional business measurement plan and a read-only existing source model. Absent means off.
  * @property {{ model: ModelConfig }} dataHub  The DataHub PowerBI report's own model, on the same Lakehouse tables as ValueLens and Consumption Central.
  * @property {{ model: ModelConfig }} agentMonitor  The optional Agent Monitor report's model, on the Resource Graph and Defender tables.
  * @property {ResourceGraphConfig} resourceGraph
@@ -61,6 +63,8 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
  * @property {string} [dataflowSignature]
  * @property {ModelConfig} model
  * @property {ModelConfig} fullModel The main DataHub App template, reading the A365 Core tables.
+ * @property {boolean} [replaceAudit]  The A365 exports version: no audit load, and the main model, report and app
+ *   read the A365 tables. Chosen on a new install only; the version is fixed after that.
  */
 
 /**
@@ -294,6 +298,7 @@ export const flowIdentity = (config) => (config.target !== 'azure' && config.upl
  *   deploy it again. Records from before 0.6.8 have none.
  * @property {import('./currency.js').ReportingConfig} [reporting]  The Value page currency a prebuilt app was deployed with.
  * @property {Record<string, string | boolean>} [access]  The viewer access the app was deployed with, so a change offers a redeploy.
+ * @property {import('./business-outcomes.js').BusinessOutcomesConfig} [businessOutcomes] Measurement configuration last deployed, so a changed plan or model offers a redeploy.
  * @property {string} [signature]  Consumption Central: the settings it was deployed with, so a change redeploys it.
  * @property {{ deployments: any, env?: string }} [rayfin]  Rayfin's `.deployments.json` and `.env` for the prebuilt app, which each installer version unpacks afresh.
  */
@@ -417,7 +422,6 @@ export const AGENT_EVALUATOR_MODEL_NAME = 'Analytics Hub Agent Evaluator Model';
 export const M365_USAGE_MODEL_NAME = 'Analytics Hub M365 Usage Model';
 export const M365_USAGE_REPORT_NAME = 'M365 Usage Analytics';
 export const A365_CORE_MODEL_NAME = 'DataHub App A365 Core Model';
-export const A365_CORE_REPORT_NAME = 'DataHub App A365 Core Report';
 export const A365_FULL_MODEL_NAME = 'DataHub App A365 Full Model';
 export const A365_FULL_REPORT_NAME = 'DataHub App A365 Full Report';
 export const A365_DATAFLOW_NAME = 'DataHub_A365_Exports';
@@ -567,6 +571,9 @@ function normaliseConfig(raw, file) {
     },
   };
   if (!config.reporting) delete config.reporting;
+  const outcomes = parseBusinessOutcomes(raw.businessOutcomes);
+  if (outcomes) config.businessOutcomes = outcomes;
+  else delete config.businessOutcomes;
   assertNoSecrets(config);
   return config;
 }
@@ -708,10 +715,14 @@ function pause(ms) {
  */
 export function saveConfig(file, config, io = {}) {
   assertNoSecrets(config);
+  parseBusinessOutcomes(config.businessOutcomes);
   const { rename = renameSync, wait = pause, tries = 8, read = (/** @type {string} */ f) => readFileSync(f, 'utf8') } = io;
   const last = lastSeen.get(config)?.get(resolve(file));
   const merge = last ? mergeTheirs(file, config, last, wait) : undefined;
-  if (merge) assertNoSecrets(merge.merged);
+  if (merge) {
+    assertNoSecrets(merge.merged);
+    parseBusinessOutcomes(merge.merged.businessOutcomes);
+  }
   const text = `${JSON.stringify(merge ? merge.merged : config, null, 2)}\n`;
   const tmp = `${file}.tmp`;
   writeFileSync(tmp, text, 'utf8');

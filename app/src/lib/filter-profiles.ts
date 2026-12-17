@@ -13,6 +13,8 @@ import {
     isFilterActive,
     isFilterInEffect,
     isTenantDefaultRange,
+    LARGE_TENANT_PEOPLE,
+    TENANT_DEFAULT_DAYS,
     type DateRange,
     type FilterKey,
     type FilterState,
@@ -371,7 +373,52 @@ const OTHER_MODEL: FilterProfile = unfiltered("this model has no matching column
 export const EVALUATOR_METADATA: FilterProfile = unfiltered("it describes what the Agent Evaluator model holds.");
 
 /** The A365 Core model, built from the Viva Insights exports rather than the audit log. */
-export const A365_CORE: FilterProfile = unfiltered("A365 Core reads the Viva Insights exports, which the filter bar doesn't reach yet.");
+export const A365_CORE: FilterProfile = {
+    ...unfiltered("A365 Core uses export products and metadata, not audit activity classifications."),
+    dateRange: ownDates("A365 Core", (range) => dateBetween("'Calendar'[Date]", range.from, range.to)),
+    organizations: (state) => {
+        if (state.orgAttribute !== "Organization" && state.orgAttribute !== "FunctionType") {
+            return notApplied("A365 Core has Organization and FunctionType only; no other org attribute is inferred.");
+        }
+        return treatAs(`'a365_person_map'[${state.orgAttribute}]`, state.organizations);
+    },
+};
+
+/** The export model's filter choices, rather than its activity. */
+export const A365_METADATA: FilterProfile = unfiltered("it lists the choices the export model's filters offer.");
+
+const A365_LICENSED = "'a365_person_map'[IsCopilotLicensed]";
+// The same flags as is_flag_set in the export ingest; people metadata passes its raw value through.
+const A365_LICENSED_VALUES = `{"true", "1", "yes", "y"}`;
+
+/**
+ * The tenant's default dates on the export model: the last 12 weeks to its
+ * last reporting date when more than 10,000 people appear, every date otherwise.
+ */
+export const A365_TENANT_DEFAULT_DATES = [
+    "VAR __TenantLastDate = CALCULATE(MAX('Calendar'[Date]), REMOVEFILTERS())",
+    `VAR __TenantIsLarge = CALCULATE(DISTINCTCOUNTNOBLANK('a365_person_map'[PersonId]), REMOVEFILTERS()) > ${LARGE_TENANT_PEOPLE}`,
+    `RETURN FILTER(ALL('Calendar'[Date]), NOT __TenantIsLarge || ('Calendar'[Date] > __TenantLastDate - ${TENANT_DEFAULT_DAYS} && 'Calendar'[Date] <= __TenantLastDate))`,
+].join(" ");
+
+/**
+ * The export dashboard: the filter bar as in the rest of the app. Activity
+ * picks the product each page shows rather than filtering rows. Unknown
+ * licence status counts as neither licensed nor unlicensed.
+ */
+export const A365_DASHBOARD: FilterProfile = {
+    dateRange: (state) => {
+        const range = state.dateRange!;
+        return isTenantDefaultRange(range) ? A365_TENANT_DEFAULT_DATES : dateBetween("'Calendar'[Date]", range.from, range.to);
+    },
+    organizations: A365_CORE.organizations,
+    licence: (state) => state.licence === "licensed"
+        ? `FILTER(ALL(${A365_LICENSED}), ${A365_LICENSED} IN ${A365_LICENSED_VALUES})`
+        : `FILTER(ALL(${A365_LICENSED}), NOT ISBLANK(${A365_LICENSED}) && NOT (${A365_LICENSED} IN ${A365_LICENSED_VALUES}))`,
+    audience: notApplied("Activity picks the product shown."),
+    agentTypes: (state) => treatAs("'a365_agent_dim'[CreatorType]", state.agentTypes),
+    agentNames: (state) => treatAs("'a365_agent_dim'[AgentName]", state.agentNames),
+};
 
 /** The profile a query without its own takes: every filter on ValueLens, none elsewhere. */
 export function defaultProfile(connection: string, valueLensConnection: string): FilterProfile {

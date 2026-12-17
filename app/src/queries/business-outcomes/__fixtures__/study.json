@@ -1,0 +1,53 @@
+{
+  "columns": [
+    {
+      "name": "[Study]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Source]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Data Kind]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Go Live]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Baseline Months]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Followup Months]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Observed Months]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Studies]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[KPIs]",
+      "dataType": "unknown"
+    }
+  ],
+  "rows": [
+    [
+      "Sales · Dynamics 365",
+      "Dynamics 365 Sales",
+      "sample",
+      "2026-06-01",
+      12,
+      6,
+      6,
+      1,
+      3
+    ]
+  ]
+}

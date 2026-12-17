@@ -13,7 +13,7 @@ import { Section } from "@/components/section";
 import { SourceError } from "@/components/source-states";
 import { useStageFilter } from "@/hooks/stage-filter.context";
 import { useThemeContext } from "@/hooks/theme.context";
-import { useSummaryQuery, useTableQuery, type SummaryResult } from "@/hooks/use-table-query";
+import { useSummaryQuery, useTableQuery } from "@/hooks/use-table-query";
 import { gridHeight } from "@/lib/chart-height";
 import { isBusyMessage } from "@/lib/query-scheduler";
 import { readNumber } from "@/lib/summary-row";
@@ -21,15 +21,18 @@ import { formatCell } from "@/lib/tree-grid";
 import { BODY } from "@/lib/type-scale";
 import {
     a365ByOrg,
-    a365CreditsByService,
-    a365Policies,
+    a365Concentration,
+    a365DailyCost,
+    a365Insights,
+    a365SessionAgents,
+    a365SessionServices,
     a365Sources,
+    a365SpendCap,
     a365Stages,
     a365Summary,
     a365TopAgents,
     a365UseCaseDetail,
     a365UseCaseDomains,
-    a365UseCases,
     a365Weekly,
 } from "@/queries/a365";
 import { a365Connection } from "@/queries/shared";
@@ -39,46 +42,55 @@ const WEEKLY = a365Weekly();
 const TOP_AGENTS = a365TopAgents();
 const BY_ORG = a365ByOrg();
 const STAGES = a365Stages();
-const USE_CASES = a365UseCases();
 const USE_CASE_DOMAINS = a365UseCaseDomains();
 const USE_CASE_DETAIL = a365UseCaseDetail();
-const CREDITS = a365CreditsByService();
-const POLICIES = a365Policies();
 const SOURCES = a365Sources();
+const INSIGHTS = a365Insights();
+const DAILY_COST = a365DailyCost();
+const SESSION_SERVICES = a365SessionServices();
+const SESSION_AGENTS = a365SessionAgents();
+const SPEND_CAP = a365SpendCap();
+const CONCENTRATION = a365Concentration();
 const SOURCE = { anchor: stageAnchor("a365-overview"), page: "A365 Core", model: "DataHub App A365 Core" };
 
 const KPI_GRID = "grid gap-300 md:grid-cols-2 xl:grid-cols-5";
+const KPI_GRID_4 = "grid gap-300 md:grid-cols-2 xl:grid-cols-4";
 const EMPTY = "Load the Viva Insights exports into the A365 Core lakehouse and refresh its model.";
+const EMPTY_SESSIONS = "Add the Consumption Insights session-level export to the A365 dataflow, then refresh the dataflow, notebook and model.";
 
 /**
  * The A365 Core model: Microsoft 365 Copilot, agents, Cowork, credits and
  * GitHub Copilot from the Viva Insights exports. It reads its own model, so
- * the filter bar doesn't reach it, and the model blanks any figure below its
- * minimum group size.
+ * date and supported org filters reach it. The model blanks figures below its
+ * minimum group size; unsupported dimensions are never inferred.
  */
 export function A365Screen() {
-    const summary = useSummaryQuery(SUMMARY);
     const { show } = useStageFilter();
-
-    if (summary.error !== undefined && !isBusyMessage(summary.error)) {
-        return <SourceError {...SOURCE} alias={a365Connection} message={summary.error} onRetry={summary.refetch} />;
-    }
 
     return (
         <div className="flex flex-col gap-800">
-            {show("a365-overview") && <OverviewStage summary={summary} />}
+            {show("a365-overview") && <OverviewStage />}
+            {show("a365-highlights") && <HighlightsStage />}
             {show("a365-adoption") && <AdoptionStage />}
             {show("a365-trend") && <TrendStage />}
+            {show("a365-concentration") && <ConcentrationStage />}
+            {show("a365-cowork") && <CoworkStage />}
             {show("a365-agents") && <AgentsStage />}
             {show("a365-value") && <ValueStage />}
-            {show("a365-credits") && <CreditsStage />}
+            {show("a365-cost") && <RunRateStage />}
+            {show("a365-session-cost") && <SessionCostStage />}
+            {show("a365-spend-cap") && <SpendCapStage />}
             {show("a365-orgs") && <OrgsStage />}
             {show("a365-sources") && <SourcesStage />}
         </div>
     );
 }
 
-function OverviewStage({ summary }: { summary: SummaryResult }) {
+function OverviewStage() {
+    const summary = useSummaryQuery(SUMMARY);
+    if (summary.error !== undefined && !isBusyMessage(summary.error)) {
+        return <SourceError {...SOURCE} alias={a365Connection} message={summary.error} onRetry={summary.refetch} />;
+    }
     const row = summary.row;
     const linked = readNumber(row, "[People Linked]");
     const loaded = dateTimeText(row?.["[Last Loaded]"]);
@@ -96,7 +108,7 @@ function OverviewStage({ summary }: { summary: SummaryResult }) {
                     detail={
                         <div className="flex flex-col gap-100">
                             <KpiStat label="Enabled" value={readNumber(row, "[Copilot Enabled Users]")} />
-                            <KpiStat label="Assisted hours" value={readNumber(row, "[Copilot Assisted Hours]")} format="hours" />
+                            <KpiStat label="Actions" value={readNumber(row, "[Copilot Actions]")} />
                         </div>
                     }
                 />
@@ -192,59 +204,32 @@ function AgentsStage() {
 }
 
 const USE_CASE_COLUMNS: GridColumnDef[] = [
-    { id: "Use Case", header: "Use case", width: 240 },
+    { id: "Use Case", header: "Use case", width: 260 },
     { id: "Domain", header: "Domain", width: 160 },
     { id: "Category", header: "Category", width: 180 },
-    { id: "Agent Sessions", header: "Agent sessions", width: 116, numericStyling: true, cellRenderer: formatCell("whole") },
-    { id: "Agent Completion", header: "Agent completion", width: 120, numericStyling: true, cellRenderer: formatCell("percent") },
-    { id: "Cowork Sessions", header: "Cowork sessions", width: 120, numericStyling: true, cellRenderer: formatCell("whole") },
-    { id: "Cowork Success", header: "Cowork success", width: 116, numericStyling: true, cellRenderer: formatCell("percent") },
-    { id: "Cowork Cost", header: "Cowork cost", width: 108, numericStyling: true, cellRenderer: formatCell("money") },
-    { id: "Hours", header: "Modelled hours", width: 120, numericStyling: true, cellRenderer: formatCell("hours") },
-    { id: "Value", header: "Modelled value", width: 120, numericStyling: true, cellRenderer: formatCell("money") },
+    { id: "Sessions", header: "Sessions", width: 100, numericStyling: true, cellRenderer: formatCell("whole") },
+    { id: "Users", header: "People", width: 96, numericStyling: true, cellRenderer: formatCell("whole") },
+    { id: "Hours", header: "Assisted hours", width: 120, numericStyling: true, cellRenderer: formatCell("hours") },
+    { id: "Value", header: "Assisted value", width: 120, numericStyling: true, cellRenderer: formatCell("money") },
 ];
 
-/**
- * Use cases from the Agent 365 use-case exports, classified by the task taxonomy.
- * Falls back to the older agent use-case table when those exports aren't loaded.
- */
+/** Agent sessions by the Agent 365 export's own use cases, valued by Agent 365's method. */
 function ValueStage() {
     const domains = useTableQuery(USE_CASE_DOMAINS);
     const detail = useTableQuery(USE_CASE_DETAIL);
-    const legacy = useTableQuery(USE_CASES);
     const { theme } = useThemeContext();
-    const noTaxonomy = !domains.isLoading && (domains.error !== undefined || (domains.table?.rows.length ?? 0) === 0);
-    if (noTaxonomy) {
-        return (
-            <Section
-                id={stageAnchor("a365-value")}
-                title="Value by use case"
-                description="Agent sessions by use case, from the Agent 365 export. Hours saved and value show when the export includes minutes per use case."
-            >
-                <ChartPanel
-                    result={legacy}
-                    spec={USE_CASES.vegaLiteSpec}
-                    height={480}
-                    title="Sessions by use case"
-                    subtitle="The fifteen busiest; hover for hours saved"
-                    emptyTitle="No use cases in the export"
-                    emptyDescription={EMPTY}
-                />
-            </Section>
-        );
-    }
     return (
         <Section
             id={stageAnchor("a365-value")}
-            title="Use cases"
-            description="What agents and Cowork are used for, by task taxonomy. Sessions count each use case in a session. Hours and value are modelled estimates, not realised savings."
+            title="Agent use cases"
+            description="Agent sessions by Agent 365 use case. Assisted hours use Agent 365's own minutes, completion and AI share per use case. Other carries no value. The Cowork export has no use cases."
         >
             <ChartPanel
                 result={domains}
                 spec={USE_CASE_DOMAINS.vegaLiteSpec}
                 height={420}
                 title="Use-case sessions by domain"
-                subtitle="Agents and Cowork"
+                subtitle="Hover for assisted hours"
                 emptyTitle="No use cases in the export"
                 emptyDescription={EMPTY}
             />
@@ -254,7 +239,7 @@ function ValueStage() {
                         columns={USE_CASE_COLUMNS}
                         data={table}
                         theme={theme}
-                        header={{ title: "Top use cases", subtitle: "Completion, Cowork cost and modelled value; Other carries no value" }}
+                        header={{ title: "Top use cases", subtitle: "The twenty-five with the most sessions" }}
                     />
                 )}
             </Panel>
@@ -262,50 +247,191 @@ function ValueStage() {
     );
 }
 
-const POLICY_COLUMNS: GridColumnDef[] = [
-    { id: "Policy", header: "Spending policy", width: 220 },
-    { id: "Status", header: "Status", width: 96 },
-    { id: "Plan Limit", header: "Plan limit", width: 108, numericStyling: true, cellRenderer: formatCell("whole") },
-    { id: "User Limit", header: "User limit", width: 108, numericStyling: true, cellRenderer: formatCell("whole") },
-    { id: "Credits", header: "Credits used", width: 120, numericStyling: true, cellRenderer: formatCell("whole") },
-    { id: "Cost", header: "Cost", width: 108, numericStyling: true, cellRenderer: formatCell("money") },
-    { id: "Users", header: "People", width: 88, numericStyling: true, cellRenderer: formatCell("whole") },
-];
-
-function CreditsStage() {
-    const credits = useTableQuery(CREDITS);
-    const policies = useTableQuery(POLICIES);
-    const { theme } = useThemeContext();
+/** Figures only the exports support: one cost and one reach across products, the run rate and concentration. */
+function HighlightsStage() {
+    const insights = useSummaryQuery(INSIGHTS);
+    const row = insights.row;
+    const through = dateText(row?.["[Data Through]"]);
     return (
         <Section
-            id={stageAnchor("a365-credits")}
-            title="Credits and policies"
-            description="Copilot credit cost by service, and the spending policies the credits are charged to."
+            id={stageAnchor("a365-highlights")}
+            title="Highlights"
+            description={`Cost and reach across Microsoft 365 Copilot, agents, Cowork and GitHub Copilot.${through ? ` Credits run to ${through}; the exports run about three days behind.` : ""}`}
+        >
+            <KpiRowState summary={insights} count={4} className={KPI_GRID_4} emptyTitle="No A365 exports yet" emptyDescription={EMPTY}>
+                <KpiCard
+                    label="AI cost"
+                    value={readNumber(row, "[AI Cost]")}
+                    format="money"
+                    prefix="$"
+                    emphasis
+                    detail={
+                        <div className="flex flex-col gap-100">
+                            <KpiStat label="Copilot credits" value={readNumber(row, "[Credits Cost]")} format="money" prefix="$" />
+                            <KpiStat label="GitHub Copilot" value={readNumber(row, "[GitHub Copilot Cost]")} format="money" prefix="$" />
+                        </div>
+                    }
+                />
+                <KpiCard label="People using AI" value={readNumber(row, "[AI Users]")} />
+                <KpiCard
+                    label="Credits per day"
+                    value={readNumber(row, "[Run Rate]")}
+                    format="money"
+                    prefix="$"
+                    detail={
+                        <div className="flex flex-col gap-100">
+                            <KpiStat label="Projected month" value={readNumber(row, "[Projected Month]")} format="money" prefix="$" />
+                            <KpiStat label="Change on prior 7 days" value={readNumber(row, "[Change 7 Days]")} format="percent" />
+                        </div>
+                    }
+                />
+                <KpiCard
+                    label="Top 10% share of credit cost"
+                    value={readNumber(row, "[Top Cost Share]")}
+                    format="percent"
+                    detail={<KpiStat label="Of Copilot actions" value={readNumber(row, "[Top Actions Share]")} format="percent" />}
+                />
+            </KpiRowState>
+        </Section>
+    );
+}
+
+function ConcentrationStage() {
+    const concentration = useTableQuery(CONCENTRATION);
+    return (
+        <Section
+            id={stageAnchor("a365-concentration")}
+            title="Concentration"
+            description="How much of each export's total comes from its heaviest users. A high share means a few people drive the cost or use."
         >
             <ChartPanel
-                result={credits}
-                spec={CREDITS.vegaLiteSpec}
+                result={concentration}
+                spec={CONCENTRATION.vegaLiteSpec}
                 height={360}
-                title="Cost by service"
-                subtitle="Hover for credits and people"
-                emptyTitle="No credits in the export"
+                title="Share from the top 10%, 25% and 50% of people"
+                subtitle="People ranked separately for each measure"
+                emptyTitle="Not enough people to rank"
                 emptyDescription={EMPTY}
             />
-            <Panel
-                result={policies}
-                height={gridHeight(policies.table?.rows.length ?? 4)}
-                emptyTitle="No spending policies"
+        </Section>
+    );
+}
+
+function CoworkStage() {
+    const insights = useSummaryQuery(INSIGHTS);
+    const row = insights.row;
+    return (
+        <Section
+            id={stageAnchor("a365-cowork")}
+            title="Cowork behaviour"
+            description="How people use Cowork: completed tasks that produced an output, ran on a schedule, or used a plugin or skill."
+        >
+            <KpiRowState summary={insights} count={5} className={KPI_GRID} emptyTitle="No Cowork export yet" emptyDescription={EMPTY}>
+                <KpiCard label="Tasks with an output" value={readNumber(row, "[Cowork Output Rate]")} format="percent" emphasis />
+                <KpiCard label="Scheduled tasks" value={readNumber(row, "[Cowork Scheduled Share]")} format="percent" />
+                <KpiCard label="Tasks using a plugin" value={readNumber(row, "[Cowork Plugin Share]")} format="percent" />
+                <KpiCard label="Tasks using a skill" value={readNumber(row, "[Cowork Skill Share]")} format="percent" />
+                <KpiCard label="Tasks per person" value={readNumber(row, "[Cowork Tasks per User]")} />
+            </KpiRowState>
+        </Section>
+    );
+}
+
+function RunRateStage() {
+    const daily = useTableQuery(DAILY_COST);
+    return (
+        <Section
+            id={stageAnchor("a365-cost")}
+            title="Credit run rate"
+            description="Consumption Insights cost each day. Highlights projects the month from the last seven days with data."
+        >
+            <ChartPanel
+                result={daily}
+                spec={DAILY_COST.vegaLiteSpec}
+                height={360}
+                title="Credit cost by day"
+                subtitle="Hover for people using credits"
+                emptyTitle="No Consumption Insights cost"
                 emptyDescription={EMPTY}
+            />
+        </Section>
+    );
+}
+
+const SESSION_AGENT_COLUMNS: GridColumnDef[] = [
+    { id: "Agent", header: "Agent", width: 260 },
+    { id: "Instances", header: "Instances", width: 96, numericStyling: true, cellRenderer: formatCell("whole") },
+    { id: "Sessions", header: "Sessions", width: 100, numericStyling: true, cellRenderer: formatCell("whole") },
+    { id: "Users", header: "People", width: 96, numericStyling: true, cellRenderer: formatCell("whole") },
+    { id: "Credits", header: "Credits", width: 110, numericStyling: true, cellRenderer: formatCell("whole") },
+    { id: "Cost", header: "Cost", width: 110, numericStyling: true, cellRenderer: formatCell("money") },
+    { id: "Included Share", header: "Included", width: 96, numericStyling: true, cellRenderer: formatCell("percent") },
+];
+
+/** The session-level export: cost by service and agent, and how much a licence or plan already covers. */
+function SessionCostStage() {
+    const insights = useSummaryQuery(INSIGHTS);
+    const services = useTableQuery(SESSION_SERVICES);
+    const agents = useTableQuery(SESSION_AGENTS);
+    const { theme } = useThemeContext();
+    const row = insights.row;
+    return (
+        <Section
+            id={stageAnchor("a365-session-cost")}
+            title="Cost by service and agent"
+            description="From the session-level Consumption Insights export. Included credits are covered by a licence or plan; billable and overage credits are charged."
+        >
+            <KpiRowState summary={insights} count={4} className={KPI_GRID_4} emptyTitle="No session-level export yet" emptyDescription={EMPTY_SESSIONS}>
+                <KpiCard label="Session-level cost" value={readNumber(row, "[Session Cost]")} format="money" prefix="$" emphasis />
+                <KpiCard label="Credits included" value={readNumber(row, "[Included Share]")} format="percent" />
+                <KpiCard label="Overage credits" value={readNumber(row, "[Overage Credits]")} />
+                <KpiCard label="Agents with cost" value={readNumber(row, "[Costed Agents]")} />
+            </KpiRowState>
+            <ChartPanel
+                result={services}
+                spec={SESSION_SERVICES.vegaLiteSpec}
+                height={420}
+                title="Credits by service"
+                subtitle="Billable, included and overage; hover for cost and sessions"
+                emptyTitle="No session-level export yet"
+                emptyDescription={EMPTY_SESSIONS}
+            />
+            <Panel
+                result={agents}
+                height={gridHeight(agents.table?.rows.length ?? 10)}
+                emptyTitle="No agent cost yet"
+                emptyDescription={EMPTY_SESSIONS}
             >
                 {(table) => (
                     <DataGrid
-                        columns={POLICY_COLUMNS}
+                        columns={SESSION_AGENT_COLUMNS}
                         data={table}
                         theme={theme}
-                        header={{ title: "Spending policies", subtitle: "Limits and the credits charged to each" }}
+                        header={{ title: "Agents by cost", subtitle: "The fifteen with the most session-level cost" }}
                     />
                 )}
             </Panel>
+        </Section>
+    );
+}
+
+function SpendCapStage() {
+    const caps = useTableQuery(SPEND_CAP);
+    return (
+        <Section
+            id={stageAnchor("a365-spend-cap")}
+            title="Spending cap what-if"
+            description="Consumption Insights cost above a monthly cap per person, in the months loaded: what each cap would have held back, before any change in behaviour."
+        >
+            <ChartPanel
+                result={caps}
+                spec={SPEND_CAP.vegaLiteSpec}
+                height={360}
+                title="Cost above each monthly cap"
+                subtitle="Hover for the share of cost and people affected"
+                emptyTitle="No Consumption Insights cost"
+                emptyDescription={EMPTY}
+            />
         </Section>
     );
 }

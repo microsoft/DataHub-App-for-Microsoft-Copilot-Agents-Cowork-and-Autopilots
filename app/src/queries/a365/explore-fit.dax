@@ -1,0 +1,20 @@
+EVALUATE
+FILTER (
+    SELECTCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_model_fit_day'[Session_Model_Tier],
+            "@users", DISTINCTCOUNTNOBLANK ( 'a365_model_fit_day'[PersonId] ),
+            "@judged", [Judged Sessions],
+            "@good", [Good Match Share],
+            "@lighter", [Lighter Model Share],
+            "@stronger", [Try Stronger Share]
+        ),
+        "Group", 'a365_model_fit_day'[Session_Model_Tier],
+        "People", [@users],
+        "Judged sessions", [@judged],
+        "Good match", [@good],
+        "Lighter model may do", [@lighter],
+        "Try stronger", [@stronger]
+    ),
+    [People] >= MAX ( 5, [Min Group Size Value] )
+)

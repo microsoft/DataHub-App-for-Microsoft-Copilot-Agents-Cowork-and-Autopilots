@@ -134,7 +134,7 @@ export const DATA_SOURCES = [
   {
     id: 'studioCredits',
     label: 'Copilot Studio credits',
-    description: 'Copilot Studio credits: the entitlement and environment allocations from the Power Platform licensing API, or credits by agent and environment from the reports preview. Per-user credits come only from the admin center Users export.',
+    description: 'Copilot Studio credits: the entitlement and environment allocations from the Power Platform licensing API, or credits by agent and environment from the reports preview. Per-user credits come only from the admin center Users export. Optional with A365 Core, which already reports credits by day and person; this adds environments and the entitlement.',
     modes: ['reports', 'api', 'csv', 'skip'],
     defaultMode: 'skip',
     optInMode: 'reports',

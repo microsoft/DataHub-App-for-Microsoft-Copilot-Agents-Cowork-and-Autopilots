@@ -71,7 +71,7 @@ an imported snapshot does not query the lakehouse on every interaction.
 | Azure consumption | `azure_ai_spend`, `azure_ai_tokens`, `azure_solution_spend` |
 | Agent inventory and governance | `agents_365`, `defender_ai_agents`, `arg_agent_config` |
 | Feedback | `user_feedback` |
-| GitHub Copilot | `github_ai_usage`, `github_user_map` |
+| GitHub Copilot ([legacy ingest](../fabric/Legacy%20GitHub%20Ingest/README.md), not a default source) | `github_ai_usage`, `github_user_map` |
 | Commercial assumptions | `commercial_terms` |
 
 Coverage depends on which feeds you have onboarded. Every source is optional: a
