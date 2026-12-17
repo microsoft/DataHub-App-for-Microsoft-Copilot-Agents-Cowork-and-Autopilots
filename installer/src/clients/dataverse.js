@@ -299,11 +299,13 @@ export function dataverseApi(http, url) {
     },
     /**
      * Creates a cloud flow, turned off, owned by the signed-in user. Returns its workflowid.
+     * A flow made in a solution can read that solution's environment variables as parameters.
      * @param {{ name: string, description: string, clientdata: string }} flow
+     * @param {string} [solution]  The unique name of the solution to add it to.
      */
-    async createFlow(flow) {
+    async createFlow(flow, solution) {
       const res = await http.request('POST', '/workflows', {
-        headers: { ...ODATA, Prefer: 'return=representation' },
+        headers: { ...ODATA, ...inSolution(solution), Prefer: 'return=representation' },
         body: { category: 5, type: 1, primaryentity: 'none', name: flow.name, description: flow.description, clientdata: flow.clientdata },
       });
       const id = res.data?.workflowid ?? /\(([0-9a-f-]{36})\)\s*$/i.exec(res.headers.get('odata-entityid') ?? '')?.[1];
@@ -334,11 +336,196 @@ export function dataverseApi(http, url) {
      */
     turnOffFlow: (id) => http.request('PATCH', `/workflows(${id})`, { headers: ODATA, body: { statecode: 0, statuscode: 1 } }),
     /**
+     * Turns a flow on. One that only calls HTTP actions needs no connections signed in to first.
+     * @param {string} id
+     */
+    turnOnFlow: (id) => http.request('PATCH', `/workflows(${id})`, { headers: ODATA, body: { statecode: 1, statuscode: 2 } }),
+    /**
      * Deletes a flow. Dataverse won't delete one that's on, so turn it off first.
      * @param {string} id
      */
     deleteFlow: (id) => http.request('DELETE', `/workflows(${id})`, { headers: ODATA }),
+
+    /**
+     * @param {string} uniqueName
+     * @returns {Promise<{ publisherid: string, customizationprefix: string } | undefined>}
+     */
+    findPublisher: async (uniqueName) =>
+      (await http.get(`/publishers?$select=publisherid,customizationprefix&$filter=${q(`uniquename eq ${literal(uniqueName)}`)}`, { headers: ODATA }))?.value?.[0],
+    /**
+     * @param {{ uniqueName: string, friendlyName: string, prefix: string, optionValuePrefix: number }} p
+     * @returns {Promise<string>}  Its publisherid.
+     */
+    async createPublisher(p) {
+      const res = await http.request('POST', '/publishers', {
+        headers: { ...ODATA, Prefer: 'return=representation' },
+        body: { uniquename: p.uniqueName, friendlyname: p.friendlyName, customizationprefix: p.prefix, customizationoptionvalueprefix: p.optionValuePrefix },
+        once: true,
+      });
+      return idFrom(res, 'publisherid', 'publisher');
+    },
+    /**
+     * @param {string} uniqueName
+     * @returns {Promise<{ solutionid: string, version?: string } | undefined>}
+     */
+    findSolution: async (uniqueName) =>
+      (await http.get(`/solutions?$select=solutionid,version&$filter=${q(`uniquename eq ${literal(uniqueName)}`)}`, { headers: ODATA }))?.value?.[0],
+    /**
+     * Creates an unmanaged solution.
+     * @param {{ uniqueName: string, friendlyName: string, publisherId: string, description?: string }} s
+     * @returns {Promise<string>}  Its solutionid.
+     */
+    async createSolution(s) {
+      const res = await http.request('POST', '/solutions', {
+        headers: { ...ODATA, Prefer: 'return=representation' },
+        body: { uniquename: s.uniqueName, friendlyname: s.friendlyName, description: s.description, version: '1.0.0.0', 'publisherid@odata.bind': `/publishers(${s.publisherId})` },
+        once: true,
+      });
+      return idFrom(res, 'solutionid', 'solution');
+    },
+    /**
+     * Deletes an unmanaged solution. Its components stay in the environment.
+     * @param {string} id
+     */
+    deleteSolution: (id) => http.request('DELETE', `/solutions(${id})`, { headers: ODATA }),
+
+    /**
+     * A table's metadata, with its columns' and keys' logical names, or undefined when there's no such table.
+     * @param {string} logicalName
+     * @returns {Promise<{ MetadataId: string, EntitySetName: string, columns: string[], keys: { SchemaName: string, EntityKeyIndexStatus: string }[] } | undefined>}
+     */
+    async findTable(logicalName) {
+      try {
+        const t = await http.get(
+          `/EntityDefinitions(LogicalName=${literal(logicalName)})?$select=MetadataId,EntitySetName&$expand=Attributes($select=LogicalName),Keys($select=SchemaName,EntityKeyIndexStatus)`,
+          { headers: ODATA },
+        );
+        if (!t?.MetadataId) return undefined;
+        return {
+          MetadataId: t.MetadataId,
+          EntitySetName: t.EntitySetName,
+          columns: (t.Attributes ?? []).map((/** @type {any} */ a) => String(a.LogicalName)),
+          keys: (t.Keys ?? []).map((/** @type {any} */ k) => ({ SchemaName: String(k.SchemaName), EntityKeyIndexStatus: String(k.EntityKeyIndexStatus) })),
+        };
+      } catch (err) {
+        if (/** @type {any} */ (err).status === 404) return undefined;
+        throw err;
+      }
+    },
+    /**
+     * Creates a table (EntityMetadata, with its primary name column in Attributes) in a solution.
+     * @param {any} entity
+     * @param {string} solution
+     */
+    createTable: (entity, solution) =>
+      http.request('POST', '/EntityDefinitions', { headers: { ...ODATA, ...inSolution(solution) }, body: entity, once: true }),
+    /**
+     * @param {string} logicalName
+     * @param {any} attribute  An AttributeMetadata, with its @odata.type.
+     * @param {string} solution
+     */
+    addColumn: (logicalName, attribute, solution) =>
+      http.request('POST', `/EntityDefinitions(LogicalName=${literal(logicalName)})/Attributes`, { headers: { ...ODATA, ...inSolution(solution) }, body: attribute, once: true }),
+    /**
+     * Adds an alternate key. Dataverse builds its index in the background: findTable shows when it's Active.
+     * @param {string} logicalName
+     * @param {{ SchemaName: string, DisplayName: any, KeyAttributes: string[] }} key
+     * @param {string} solution
+     */
+    addKey: (logicalName, key, solution) =>
+      http.request('POST', `/EntityDefinitions(LogicalName=${literal(logicalName)})/Keys`, { headers: { ...ODATA, ...inSolution(solution) }, body: key, once: true }),
+    /**
+     * Deletes a table and its rows.
+     * @param {string} logicalName
+     */
+    deleteTable: (logicalName) => http.request('DELETE', `/EntityDefinitions(LogicalName=${literal(logicalName)})`, { headers: ODATA }),
+    /**
+     * Rows of a table, up to `top`.
+     * @param {string} entitySet
+     * @param {string} [select]
+     * @param {number} [top]
+     * @returns {Promise<any[]>}
+     */
+    rows: async (entitySet, select, top = 50) =>
+      (await http.get(`/${entitySet}?${select ? `$select=${select}&` : ''}$top=${top}`, { headers: ODATA }))?.value ?? [],
+    /**
+     * How many rows a table has, from Dataverse's snapshot count, which lags a little.
+     * @param {string} logicalName
+     * @returns {Promise<number | undefined>}
+     */
+    async rowCount(logicalName) {
+      const res = await http.get(`/RetrieveTotalRecordCount(EntityNames=${q(JSON.stringify([logicalName]))})`, { headers: ODATA });
+      const i = res?.EntityRecordCountCollection?.Keys?.indexOf(logicalName) ?? -1;
+      return i < 0 ? undefined : Number(res.EntityRecordCountCollection.Values[i]);
+    },
+
+    /**
+     * An environment variable's definition and current value, if there is one.
+     * @param {string} schemaName
+     * @returns {Promise<{ definitionId: string, valueId?: string, hasValue: boolean } | undefined>}
+     */
+    async findEnvVar(schemaName) {
+      const def = (await http.get(
+        `/environmentvariabledefinitions?$select=environmentvariabledefinitionid&$filter=${q(`schemaname eq ${literal(schemaName)}`)}`,
+        { headers: ODATA },
+      ))?.value?.[0];
+      if (!def) return undefined;
+      const value = (await http.get(
+        `/environmentvariablevalues?$select=environmentvariablevalueid&$filter=${q(`_environmentvariabledefinitionid_value eq ${def.environmentvariabledefinitionid}`)}`,
+        { headers: ODATA },
+      ))?.value?.[0];
+      return { definitionId: def.environmentvariabledefinitionid, valueId: value?.environmentvariablevalueid, hasValue: !!value };
+    },
+    /**
+     * Creates a text environment variable in a solution. Returns its definition ID.
+     * @param {{ schemaName: string, displayName: string, description?: string }} v
+     * @param {string} solution
+     */
+    async createEnvVar(v, solution) {
+      const res = await http.request('POST', '/environmentvariabledefinitions', {
+        headers: { ...ODATA, ...inSolution(solution), Prefer: 'return=representation' },
+        body: { schemaname: v.schemaName, displayname: v.displayName, description: v.description, type: 100000000 },
+        once: true,
+      });
+      return idFrom(res, 'environmentvariabledefinitionid', 'environment variable');
+    },
+    /**
+     * Sets an environment variable's current value, adding the value row when it has none.
+     * @param {{ schemaName: string, definitionId: string, valueId?: string }} v
+     * @param {string} value
+     * @param {string} solution
+     */
+    setEnvVarValue: (v, value, solution) =>
+      v.valueId
+        ? http.request('PATCH', `/environmentvariablevalues(${v.valueId})`, { headers: { ...ODATA, 'If-Match': '*' }, body: { value } })
+        : http.request('POST', '/environmentvariablevalues', {
+          headers: { ...ODATA, ...inSolution(solution) },
+          body: { schemaname: `${v.schemaName}_value`, value, 'EnvironmentVariableDefinitionId@odata.bind': `/environmentvariabledefinitions(${v.definitionId})` },
+          once: true,
+        }),
+    /**
+     * Deletes an environment variable and its value.
+     * @param {string} definitionId
+     */
+    deleteEnvVar: (definitionId) => http.request('DELETE', `/environmentvariabledefinitions(${definitionId})`, { headers: ODATA }),
   };
+}
+
+/**
+ * The header that adds what a request creates to a solution.
+ * @param {string} [solution]
+ * @returns {Record<string, string>}
+ */
+const inSolution = (solution) => (solution ? { 'MSCRM.SolutionUniqueName': solution } : {});
+
+/**
+ * The ID a create returned, in its body or its OData-EntityId header.
+ * @param {{ data?: any, headers: Headers }} res @param {string} field @param {string} what
+ */
+function idFrom(res, field, what) {
+  const id = res.data?.[field] ?? /\(([0-9a-f-]{36})\)\s*$/i.exec(res.headers.get('odata-entityid') ?? '')?.[1];
+  if (!id) throw new Error(`Dataverse created the ${what} but returned no ID.`);
+  return /** @type {string} */ (id);
 }
 
 /** @typedef {ReturnType<typeof dataverseApi>} DataverseApi */

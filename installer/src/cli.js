@@ -18,6 +18,7 @@ import { recordWorkspaceGone, staleRecordMessage } from './steps/fabric.js';
 import { SQL_SCALE_UP_COST, sqlFlagFabricError } from './steps/azure/index.js';
 import { AZURE_LARGE_TENANT_SQL_VCORES } from './seats.js';
 import { isResumeLater, MAX_SECRET_DAYS, NOTEBOOK_SECRET_DAYS } from './steps/identity.js';
+import { notOnPowerPlatform, otherTargetInRecord } from './steps/powerplatform/index.js';
 import { isManagementGroupId, managementGroupId } from './steps/resource-graph.js';
 import { isVivaId } from './transform/dataflow.js';
 import { buildSupportFiles, collectSupport, loadRecord, recordRun, writeSupportFile } from './support.js';
@@ -27,6 +28,12 @@ import { CURRENCIES, DEFAULT_CURRENCY, parseRate, toCurrencyCode } from './curre
 import { DATA_SOURCE_IDS, modulesFromSources, parseDataFlags } from './uploads.js';
 
 const COMMANDS = ['install', 'update', 'run', 'rerun-failed', 'load-cowork', 'check', 'check-audit', 'refresh', 'deploy-app', 'deploy-apps', 'status', 'rotate-secret', 'access', 'upload', 'uninstall', 'prereqs', 'preview'];
+const POWER_PLATFORM_COMMANDS = ['install', 'update', 'run', 'status', 'rotate-secret', 'uninstall'];
+const POWER_PLATFORM_REJECTS = [
+  'data', 'csv', 'feedback-flow', 'studio-flow', 'flow-identity', 'viva-partition', 'viva-query', 'cowork-groups', 'arg-management-group', 'no-arg-agents',
+  'no-arg-foundry', 'currency', 'exchange-rate', 'audit-source', 'backfill-days', 'graph-history', 'run', 'check-audit', 'secret-in-notebook', 'no-key-vault',
+  'key-vault', 'sql-scale-up', 'sql-free-offer', 'secret-days', 'allow-model-reset',
+];
 
 /** The `--help` text, naming the command the way it was started. */
 export const help = () => `Sets up DataHub App in Microsoft Fabric: the data pipeline, the semantic model and the app.
@@ -65,7 +72,9 @@ Options:
   --config <file>      Install record (default ./${DEFAULT_CONFIG_FILE})
   --source <dir>       The repo folder to deploy from (default: this checkout)
   --tenant <id>        Tenant ID or domain to sign in to
-  --target <target>    Where DataHub App runs: fabric (default) or azure
+  --target <target>    Where DataHub App runs: fabric (default), azure, or powerplatform (preview:
+                       Dataverse Lite, the small sources in Dataverse tables loaded by a cloud flow;
+                       install, update, run, status, rotate-secret and uninstall)
   --device-code        Sign in with a code on another device instead of a browser. The default
                        in Azure Cloud Shell
   --use-az             Use the account you are signed in to with the Azure CLI. In Azure Cloud
@@ -88,7 +97,8 @@ Options:
   --studio-flow        With install: same as --data studioCredits=api, the daily flow that reads
                        Copilot Studio credits from the licensing API
   --flow-environment <url>
-                       With install: the Power Platform environment to create the flows in
+                       With install: the Power Platform environment to create the flows in. With
+                       --target powerplatform: the environment for the Dataverse tables too
   --flow-identity <user|app>
                        With install: who the flows write to OneLake as. user (default): a person
                        signs in to an HTTP with Microsoft Entra ID connection; no Key Vault.
@@ -285,7 +295,17 @@ export function parseCli(argv, env = process.env) {
   if (values['device-code'] && values['use-az']) throw new Error('Choose one of --device-code and --use-az.');
   const cloudShell = inCloudShell(env);
   if (values.ui && cloudShell) throw new Error('Azure Cloud Shell can\'t open the installer\'s page in your browser. Leave out --ui to answer in the terminal.');
-  if (values.target !== undefined && values.target !== 'fabric' && values.target !== 'azure') throw new Error('--target must be "fabric" or "azure".');
+  if (values.target !== undefined && values.target !== 'fabric' && values.target !== 'azure' && values.target !== 'powerplatform') throw new Error('--target must be "fabric", "azure" or "powerplatform".');
+  // Options the Power Platform target doesn't use. Checked again in main, when the target comes from the install record.
+  const fabricOnlyFlags = POWER_PLATFORM_REJECTS.filter((k) => {
+    const v = values[/** @type {'data'} */ (k)];
+    return Array.isArray(v) ? v.length > 0 : v !== undefined && v !== false;
+  });
+  if (values.target === 'powerplatform') {
+    if (values.ui) throw new Error('The Power Platform target has no browser page yet. Leave out --ui.');
+    if (fabricOnlyFlags.length) throw new Error(`--${fabricOnlyFlags[0]} isn't for the Power Platform target.`);
+    if (!POWER_PLATFORM_COMMANDS.includes(command)) throw new Error(`"${command}" isn't on the Power Platform target yet. It has ${POWER_PLATFORM_COMMANDS.join(', ')}.`);
+  }
   if (values.ui && (positionals.length || values['dry-run'])) throw new Error('--ui opens a home page where you choose what to do. Leave out the command.');
   if (values.ui && values.yes) throw new Error('Choose one of --ui and --yes.');
   if (values.ui && (values.currency !== undefined || values['exchange-rate'] !== undefined)) throw new Error('With --ui, choose the currency under Advanced settings.');
@@ -312,7 +332,7 @@ export function parseCli(argv, env = process.env) {
     configFile: resolve(values.config ?? DEFAULT_CONFIG_FILE),
     sourceDir: values.source,
     tenantId: values.tenant,
-    target: /** @type {'fabric' | 'azure' | undefined} */ (values.target),
+    target: /** @type {'fabric' | 'azure' | 'powerplatform' | undefined} */ (values.target),
     // Cloud Shell has no browser to sign in with.
     method: /** @type {'browser' | 'device-code' | 'azure-cli'} */ (values['use-az'] ? 'azure-cli' : values['device-code'] || cloudShell ? 'device-code' : 'browser'),
     cloudShell,
@@ -350,6 +370,7 @@ export function parseCli(argv, env = process.env) {
     sqlScaleUp: values['sql-scale-up'] ? true : values['sql-free-offer'] ? false : undefined,
     secretDays,
     allowModelReset: !!values['allow-model-reset'],
+    fabricOnlyFlags,
     help: !!values.help,
     version: !!values.version,
   };
@@ -493,8 +514,16 @@ export async function main(argv) {
     const loaded = loadConfig(args.configFile);
     let config = loaded.config;
     const existed = loaded.existed;
+    if (args.target === 'powerplatform' && existed && config.target !== 'powerplatform') {
+      const why = otherTargetInRecord(config);
+      if (why) throw new Error(why);
+    }
     if (args.target) config.target = args.target;
-    rec?.setRoute(config.target === 'azure' ? 'azure' : 'fabric');
+    if (config.target === 'powerplatform') {
+      if (args.fabricOnlyFlags.length) throw new Error(`--${args.fabricOnlyFlags[0]} isn't for the Power Platform target.`);
+      if (!['install', 'update', 'run', 'status', 'rotate-secret', 'uninstall'].includes(args.command)) throw notOnPowerPlatform(args.command);
+    }
+    rec?.setRoute(config.target === 'azure' || config.target === 'powerplatform' ? config.target : 'fabric');
     if (args.csvFiles.length && config.target === 'azure') throw azureUploadError(config, '--csv');
     if (args.sqlScaleUp !== undefined && config.target === 'fabric') throw new Error(sqlFlagFabricError(args.sqlScaleUp));
     const sources = loadSources(args.sourceDir);
@@ -521,7 +550,7 @@ export async function main(argv) {
       checkTokens: args.cloudShell && args.method === 'azure-cli',
     });
     rec?.setUser(user);
-    if (existed && args.command !== 'prereqs' && (await startFresh({ ui, config, file: args.configFile, fabric: api.fabric, tenantId: user.tenantId, command: args.command }))) {
+    if (existed && args.command !== 'prereqs' && config.target !== 'powerplatform' && (await startFresh({ ui, config, file: args.configFile, fabric: api.fabric, tenantId: user.tenantId, command: args.command }))) {
       config = loadConfig(args.configFile).config;
       if (args.target) config.target = args.target;
       applyDataFlags(config, args);
