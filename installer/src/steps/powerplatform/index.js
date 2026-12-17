@@ -12,6 +12,7 @@
 import { CONSENT_ROLES, adminConsentUrl, apiPermissionsUrl, resolveAppRoles } from '../../clients/graph.js';
 import { orgUrl } from '../../clients/dataverse.js';
 import { commandLine } from '../../launch.js';
+import { loadA365CoreModel } from '../../transform/model.js';
 import { ensureOwner } from '../identity.js';
 import { writeDataflowQueries } from './dataflow.js';
 import { FLOW_DESCRIPTION, FLOW_NAME, TRIGGER, dailyLoadClientData } from './flows.js';
@@ -388,7 +389,9 @@ export async function ensureModel(ctx, dv) {
   m.workspaceId = ws.id;
   ctx.save();
   const wsId = /** @type {string} */ (m.workspaceId);
-  const { definition, signature } = liteDefinition(new URL(dv.url).host);
+  const file = ctx.sources?.a365CoreModelFile;
+  if (!file) throw new Error('No A365 Core model (fabric/Add A365 Core/model.bim) to build the Lite model from. Point --source at the root of the repo.');
+  const { definition, signature } = liteDefinition(loadA365CoreModel(file), new URL(dv.url).host, { minGroupSize: ctx.config.a365?.minGroupSize, hourlyRate: ctx.config.a365?.hourlyRate });
   /** @returns {Promise<any>} */
   const find = async () => {
     const items = await api.fabric.listItems(wsId, 'SemanticModel');

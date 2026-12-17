@@ -9,9 +9,10 @@ import { parseCli } from '../src/cli.js';
 import { dailyLoadClientData, dailyLoadDefinition, TRIGGER } from '../src/steps/powerplatform/flows.js';
 import { installPowerPlatform, otherTargetInRecord, powerPlatformCommand, powerPlatformStatus, uninstallPowerPlatform } from '../src/steps/powerplatform/index.js';
 import { DATAFLOW_FOLDER, DATAFLOW_QUERIES, dataflowQuery } from '../src/steps/powerplatform/dataflow.js';
-import { LITE_MODEL, LITE_WORKSPACE, liteModel, tableQuery } from '../src/steps/powerplatform/model.js';
+import { LITE_MODEL, LITE_TABLES, LITE_WORKSPACE, liteModel } from '../src/steps/powerplatform/model.js';
 import { ENV_VARS, entityMetadata, keyMetadata, loaderPrivileges, TABLES } from '../src/steps/powerplatform/schema.js';
-import { fakeUi } from './fakes.js';
+import { loadA365CoreModel } from '../src/transform/model.js';
+import { fakeUi, realSources } from './fakes.js';
 
 const ORG = 'https://org.crm.dynamics.com';
 const GRAPH_ROLES = [{ id: 'r-reports', value: 'Reports.Read.All' }, { id: 'r-users', value: 'User.Read.All' }];
@@ -210,6 +211,7 @@ function ctxFor(env, o = {}) {
     now: () => new Date('2026-01-01T00:00:00Z'),
     sleep: async () => {},
     user: { tenantId: 'tenant-1', id: 'me' },
+    sources: { a365CoreModelFile: realSources().a365CoreModelFile },
     api: { dataverse: () => env.dv, graph: env.graph, flow: env.flow, discovery: env.discovery, fabric: env.fabric, powerBi: env.powerBi },
   }));
   return { ctx, ui, config };
@@ -325,28 +327,34 @@ test('a changed model definition is updated in place', async () => {
   assert.equal(env.models.length, 1);
 });
 
-test('the Lite model reads every table over TDS and its relationships and measures are sound', () => {
-  const bim = liteModel('org.crm.dynamics.com');
-  const tables = bim.model.tables;
-  assert.equal(tables.length, TABLES.length + 1);
+test('the Lite model is the A365 Core model reading Dataverse, with Lite\'s tables mapped and the rest empty', () => {
+  const template = loadA365CoreModel(/** @type {string} */ (realSources().a365CoreModelFile));
+  const bim = liteModel(template, 'org.crm.dynamics.com', { minGroupSize: 5 });
+  const tables = /** @type {any[]} */ (bim.model.tables);
+  for (const t of template.model.tables) assert.ok(tables.some((x) => x.name === t.name), `keeps ${t.name}`);
+  /** @param {any} t */
+  const mText = (t) => t.partitions.filter((/** @type {any} */ p) => p.source.type === 'm').map((/** @type {any} */ p) => String(p.source.expression)).join('\n');
+  const all = tables.map(mText).join('\n');
+  assert.doesNotMatch(all, /Sql\.Database|Fabric SQL Endpoint|Lakehouse Name/);
+  assert.deepEqual(bim.model.expressions?.map((e) => e.name), ['Min Group Size', 'Hourly Rate']);
+  assert.match(String(bim.model.expressions?.[0].expression), /^"5" meta/);
+  for (const t of tables.filter((x) => /CommonDataService/.test(mText(x)))) {
+    assert.match(mText(t), /CommonDataService\.Database\("org\.crm\.dynamics\.com"\)/, t.name);
+    assert.equal(/Item="dh_/.test(mText(t)), LITE_TABLES.includes(t.name) || t.name === 'Graph Copilot Usage', `${t.name} reads Dataverse only if Lite fills it`);
+  }
+  // Every dh_ name the queries use is a Lite table or column.
+  const known = new Set(TABLES.flatMap((t) => [t.logical, t.key.name, ...t.columns.map((c) => c.name)]));
+  for (const [, name] of all.matchAll(/"(dh_[a-z0-9]+)"/g)) assert.ok(known.has(name), `${name} is in the Dataverse schema`);
   /** @param {string} t @param {string} c */
   const has = (t, c) => tables.find((x) => x.name === t)?.columns.some((/** @type {any} */ x) => x.name === c);
   for (const r of /** @type {any[]} */ (bim.model.relationships)) {
     assert.ok(has(r.fromTable, r.fromColumn), `${r.fromTable}[${r.fromColumn}]`);
     assert.ok(has(r.toTable, r.toColumn), `${r.toTable}[${r.toColumn}]`);
   }
-  const columns = new Set(tables.flatMap((t) => t.columns.map((/** @type {any} */ c) => c.name)));
   const measures = tables.flatMap((t) => (t.measures ?? []).map((/** @type {any} */ m) => m.name));
   assert.equal(new Set(measures).size, measures.length, 'measure names are unique');
-  for (const m of measures) assert.ok(!columns.has(m) && !tables.some((t) => t.name === m), `${m} clashes with a column or table`);
-  for (const t of TABLES) {
-    const m = tableQuery('org.crm.dynamics.com', t);
-    assert.match(m, /CommonDataService\.Database\("org\.crm\.dynamics\.com"\)/);
-    assert.match(m, new RegExp(`Item="${t.logical}"`));
-  }
-  assert.match(tableQuery('org.crm.dynamics.com', TABLES[0]), /Table\.Distinct\(Latest, \{"Person Key"\}\)/, 'one row per person');
+  assert.equal(bim.model.relationships?.length, (template.model.relationships?.length ?? 0) + 1);
 });
-
 test('the dataflow queries output each table\'s columns, keyed by person and week, with the install record\'s Viva ids', () => {
   const ids = { partitionId: '11111111-2222-3333-4444-555555555555', queries: { m365: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' } };
   for (const q of DATAFLOW_QUERIES) {

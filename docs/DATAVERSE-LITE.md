@@ -18,7 +18,7 @@ node bin/valuelens-install.js install --target powerplatform --flow-environment 
 | Application user + role **DataHub App Lite loader** | Lets the app write only the DataHub tables. |
 | Tables | `dh_person` and `dh_loadstatus` (loaded by the flow). `dh_copilotweek`, `dh_agentweek`, `dh_coworkweek`, `dh_creditweek`, `dh_spendingpolicy` and `dh_agent` (loaded by your dataflow). |
 | Flow **DataHub App: daily load** | Each day, it loads people, org data, licences and 28-day Copilot use from Graph into `dh_person`. |
-| Workspace + model **DataHub App (Lite)** | Import model over the tables, refreshed daily with the app's sign-in. |
+| Workspace + model **DataHub App (Lite)** | The A365 Core model, reading these tables instead of a Lakehouse. It refreshes daily with the app's sign-in. Tables Lite has no source for (use cases, outcomes, Azure, Defender) stay empty. It adds a **Graph Copilot Usage** table for the daily 28-day figures. |
 | Dataflow queries | One `.pq` file per Agent 365 table, in `datahub-lite-dataflow` next to the install record. |
 
 ## You need
@@ -39,7 +39,7 @@ The Viva Insights connector only signs in as a person, so the installer can't ma
 5. In **Map tables**, load each query to the **existing table** of the same name. Map the columns by name, and set the key. Leave **Delete rows that no longer exist in the query output** off, because Viva keeps only recent weeks.
 6. Publish, then set the refresh to **weekly**.
 
-The person IDs in the exports must be Entra object IDs to join to `dh_person`. De-identified exports load, but they don't join.
+The person IDs in the exports must be UPNs or Entra object IDs to join to `dh_person` (for org data). De-identified exports load, but they don't join.
 
 ## Check and remove
 
