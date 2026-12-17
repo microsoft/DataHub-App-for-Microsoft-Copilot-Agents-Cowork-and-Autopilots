@@ -1183,7 +1183,7 @@ Optional and off by default. On **Data sources** set **Agent Monitor (Fabric onl
 use `--data agentMonitor=api`. With models and reports selected, the installer publishes the
 `Agent Monitor` report and `Agent Monitor Model` from
 [`fabric/Add Agent Monitor/`](../fabric/Add%20Agent%20Monitor/), a copy of the MIT-licensed
-[Agent Monitor](https://github.com/ai-datalab/Agent-Monitor). The model reads only the Lakehouse
+[Agent Monitor](https://github.com/Keithland89/Agent-Monitor). The model reads only the Lakehouse
 (the `arg_*`, `defender_*` and `copilot_org_data` tables), and the pipeline refreshes it last.
 
 It needs:
