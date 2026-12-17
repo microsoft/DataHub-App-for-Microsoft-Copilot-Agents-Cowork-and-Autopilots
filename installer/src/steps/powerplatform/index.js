@@ -9,6 +9,9 @@
  * With --key-vault, the client secret lives in Azure Key Vault: a secret environment variable points at it, and the
  * flow reads it on a Dataverse connection that signs in as the app.
  *
+ * The model reads the Agent 365 exports from Viva Insights itself, with an Insights Analyst's sign-in: Power Apps
+ * dataflows can't use the Viva Insights connector, so that data never lands in Dataverse.
+ *
  * run: runs the flow now, then refreshes the model. status: each load's last run, row counts and the model's
  *   last refresh. uninstall: removes what install made.
  */
@@ -18,11 +21,13 @@ import { CONSENT_ROLES, adminConsentUrl, apiPermissionsUrl, resolveAppRoles } fr
 import { orgUrl } from '../../clients/dataverse.js';
 import { HttpError } from '../../http.js';
 import { commandLine } from '../../launch.js';
+import { A365_EXPORTS } from '../../transform/a365-dataflow.js';
+import { isVivaId } from '../../transform/dataflow.js';
 import { loadA365CoreModel } from '../../transform/model.js';
 import { ensureOwner } from '../identity.js';
-import { writeDataflowQueries } from './dataflow.js';
 import { DATAVERSE_API, FLOW_DESCRIPTION, FLOW_NAME, TRIGGER, dailyLoadClientData } from './flows.js';
 import { LITE_MODEL, LITE_WORKSPACE, REFRESH_TIME, liteDefinition, refreshSchedule, servicePrincipalCredentials } from './model.js';
+import { LITE_EXPORTS, vivaExports } from './viva.js';
 import { ENV_VARS, KV_SECRET_VAR, PUBLISHER, ROLE_MARK, ROLE_NAME, SOLUTION, TABLES, attributeMetadata, entityMetadata, keyMetadata, keyName, loaderPrivileges } from './schema.js';
 
 /** @typedef {import('../../install.js').Ctx} Ctx */
@@ -139,14 +144,14 @@ export async function installPowerPlatform(ctx, opts) {
   if (secret.old) await removeOldSecret(ctx, secret.old);
   if (secret.oldConnection) await removeConnection(ctx, secret.oldConnection);
   if (vault) await dropTextSecret(ctx, dv);
+  await chooseVivaIds(ctx);
   const modelled = await ensureModel(ctx, dv, secret.value).then(() => true, (err) => {
     ui.warn(`The tables are ready, but the semantic model isn't: ${/** @type {Error} */ (err).message}`);
     ui.note(`Fix that, then run "${commandLine('update')}". The model needs a Power BI Pro (or Premium Per User) licence.`);
     return false;
   });
   ui.ok('DataHub App (Lite) is installed. The flow loads people, licences and Copilot usage every day.');
-  const queries = writeDataflowQueries(ctx);
-  ui.note(`Agent 365 usage, credits and agents load weekly from a Power Platform dataflow you make once${queries ? ` from the queries in ${queries}` : ''}: see docs/DATAVERSE-LITE.md.`);
+  if (modelled) vivaNote(ctx);
   if (!consented) {
     ui.warn(`The flow can't read Microsoft Graph until an admin grants consent. Then run "${commandLine('run')}".`);
     return false;
@@ -156,6 +161,56 @@ export async function installPowerPlatform(ctx, opts) {
     return modelled;
   }
   return (await runLoad(ctx, opts)) && modelled;
+}
+
+/** The Viva Insights ids the model reads the Agent 365 exports with. @param {Ctx} ctx */
+const vivaIds = (ctx) => ({ partitionId: ctx.config.a365?.partitionId, queries: ctx.config.a365?.queries });
+
+/**
+ * Asks for the Viva Insights partition and the Agent 365 export query IDs, the first time and whenever asked to
+ * change them. Without them the A365 tables stay empty.
+ * @param {Ctx} ctx
+ */
+export async function chooseVivaIds(ctx) {
+  const { ui, config } = ctx;
+  const a = (config.a365 ??= /** @type {any} */ ({ queries: {} }));
+  const set = isVivaId(a.partitionId ?? '');
+  if (ui.yes || (set && !(await ui.confirm('Change the Viva Insights export query IDs the model reads?', false)))) return;
+  const guid = 'It looks like 00000000-0000-0000-0000-000000000000.';
+  const tenant = config.tenantId ?? ctx.user?.tenantId;
+  const partition = (await ui.input('Viva Insights partition ID (usually your tenant ID). Leave blank to skip the Agent 365 pages.', {
+    default: a.partitionId ?? (isVivaId(tenant ?? '') ? tenant : ''),
+    validate: (v) => !v.trim() || isVivaId(v) || guid,
+  })).trim();
+  if (!partition) {
+    a.partitionId = undefined;
+    ctx.save();
+    return;
+  }
+  /** @type {Record<string, string>} */
+  const queries = { ...(a.queries ?? {}) };
+  for (const id of LITE_EXPORTS) {
+    const q = (await ui.input(`${A365_EXPORTS[id].label} export query ID (leave blank to leave it out)`, {
+      default: a.queries?.[id] ?? '',
+      validate: (v) => !v.trim() || isVivaId(v) || guid,
+    })).trim();
+    if (q) queries[id] = q;
+    else delete queries[id];
+  }
+  a.partitionId = partition;
+  a.queries = queries;
+  ctx.save();
+}
+
+/** What the Viva Insights data needs before the model refreshes. @param {Ctx} ctx */
+function vivaNote(ctx) {
+  const { ui } = ctx;
+  const exports = vivaExports(vivaIds(ctx));
+  if (!exports.length) {
+    ui.note(`The Agent 365 pages stay empty until you give the Viva Insights export query IDs: run "${commandLine('update')}". See docs/DATAVERSE-LITE.md.`);
+    return;
+  }
+  ui.note(`The model reads ${exports.map((id) => A365_EXPORTS[id].label).join(', ')} from Viva Insights. Its refresh fails until an Insights Analyst signs in once: Power BI > workspace "${LITE_WORKSPACE}" > ${LITE_MODEL} > Settings > Data source credentials > each Viva Insights source > Edit credentials (OAuth2, Organizational). Then run "${commandLine('run')}". See docs/DATAVERSE-LITE.md.`);
 }
 
 /** @param {Ctx} ctx @param {DataverseApi} dv */
@@ -557,7 +612,7 @@ export async function ensureModel(ctx, dv, fresh) {
   const wsId = /** @type {string} */ (m.workspaceId);
   const file = ctx.sources?.a365CoreModelFile;
   if (!file) throw new Error('No A365 Core model (fabric/Add A365 Core/model.bim) to build the Lite model from. Point --source at the root of the repo.');
-  const { definition, signature } = liteDefinition(loadA365CoreModel(file), new URL(dv.url).host, { minGroupSize: ctx.config.a365?.minGroupSize, hourlyRate: ctx.config.a365?.hourlyRate });
+  const { definition, signature } = liteDefinition(loadA365CoreModel(file), new URL(dv.url).host, { minGroupSize: ctx.config.a365?.minGroupSize, hourlyRate: ctx.config.a365?.hourlyRate, viva: vivaIds(ctx) });
   /** @returns {Promise<any>} */
   const find = async () => {
     const items = await api.fabric.listItems(wsId, 'SemanticModel');
@@ -572,7 +627,7 @@ export async function ensureModel(ctx, dv, fresh) {
     if (!model?.id) throw new Error('Fabric created the semantic model but doesn\'t list it yet. Run the installer again.');
     ui.ok(`Deployed the semantic model "${LITE_MODEL}"`);
   } else if (m.signature !== signature) {
-    // Its data all comes from Dataverse, and the refresh below reloads it.
+    // Its data comes from Dataverse and Viva Insights, and the refresh below reloads it.
     await api.fabric.updateSemanticModel(wsId, model.id, definition, { allowPurgeData: true });
     ui.ok(`Updated the semantic model "${LITE_MODEL}"`);
   } else ui.ok(`The semantic model "${LITE_MODEL}" is up to date`);
@@ -581,8 +636,9 @@ export async function ensureModel(ctx, dv, fresh) {
   ctx.save();
   const secret = fresh ?? (state.keyVault ? await vaultSecret(ctx, state.keyVault) : await dv.envVarValue(ENV_VARS.clientSecret.schemaName));
   if (!secret) throw new Error(`${state.keyVault ? `The Key Vault ${state.keyVault.name} has no ${state.keyVault.secretName} secret` : `The ${ENV_VARS.clientSecret.schemaName} environment variable has no value`}. Run "${commandLine('rotate-secret')}".`);
-  const sources = await api.powerBi.datasources(wsId, model.id);
-  if (!sources.length) throw new Error('The semantic model has no data source to sign in.');
+  // Viva Insights takes only an analyst's sign-in, which the installer leaves alone.
+  const sources = (await api.powerBi.datasources(wsId, model.id)).filter((/** @type {any} */ s) => !isViva(s));
+  if (!sources.length) throw new Error('The semantic model has no Dataverse data source to sign in.');
   const body = servicePrincipalCredentials({ tenantId: user.tenantId, clientId: /** @type {string} */ (state.app?.appId), secret });
   for (const s of sources) {
     // A new secret can take a minute to work everywhere.
@@ -600,6 +656,9 @@ export async function ensureModel(ctx, dv, fresh) {
   await api.powerBi.setRefreshSchedule(wsId, model.id, refreshSchedule());
   ui.ok(`The semantic model refreshes daily at ${REFRESH_TIME} UTC`);
 }
+
+/** @param {any} s  A Power BI data source. */
+const isViva = (s) => /viva/i.test(`${s?.datasourceType ?? ''} ${JSON.stringify(s?.connectionDetails ?? {})}`);
 
 /** The client secret from Key Vault, to sign the model in. @param {Ctx} ctx @param {KeyVaultChoice} vault */
 async function vaultSecret(ctx, vault) {
@@ -720,8 +779,10 @@ export async function powerPlatformStatus(ctx) {
   if (!loads.length) ui.note('No load has run yet.');
   for (const t of TABLES) {
     const n = await dv.rowCount(t.set).catch(() => undefined);
-    ui.info(`${t.logical.padEnd(18)} ${n === undefined ? '?' : n.toLocaleString('en-GB')} rows${t.loadedBy === 'dataflow' ? ' (weekly dataflow)' : ''}`);
+    ui.info(`${t.logical.padEnd(18)} ${n === undefined ? '?' : n.toLocaleString('en-GB')} rows`);
   }
+  const exports = vivaExports(vivaIds(ctx));
+  ui.info(`Viva Insights: ${exports.length ? exports.map((id) => A365_EXPORTS[id].label).join(', ') : `not set up. Run "${commandLine('update')}" to add the export query IDs.`}`);
   const m = state.model;
   if (!m?.modelId || !m.workspaceId) {
     ui.warn(`Semantic model: not deployed. Run "${commandLine('update')}".`);

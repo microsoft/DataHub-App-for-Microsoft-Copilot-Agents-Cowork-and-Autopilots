@@ -1,11 +1,11 @@
 // @ts-check
 /**
  * Dataverse Lite: the solution, tables and environment variables the Power Platform target makes.
- * Every table has a text primary column that is also its alternate key, so flows and dataflows upsert by it.
+ * Every table has a text primary column that is also its alternate key, so the flow upserts by it.
  */
 
 export const PUBLISHER = Object.freeze({ uniqueName: 'datahub', friendlyName: 'DataHub App', prefix: 'dh', optionValuePrefix: 47310 });
-export const SOLUTION = Object.freeze({ uniqueName: 'DataHubLite', friendlyName: 'DataHub App (Lite)', description: 'DataHub App on Dataverse: Graph usage, licences, org data and weekly Agent 365 exports.' });
+export const SOLUTION = Object.freeze({ uniqueName: 'DataHubLite', friendlyName: 'DataHub App (Lite)', description: 'DataHub App on Dataverse: Graph usage, licences, org data and load status. The model reads the Agent 365 exports from Viva Insights.' });
 export const ROLE_NAME = 'DataHub App Lite loader';
 export const ROLE_MARK = 'Created by the DataHub App installer for the Power Platform target.';
 
@@ -20,13 +20,12 @@ export const ROLE_MARK = 'Created by the DataHub App installer for the Power Pla
  * @property {string} description
  * @property {ColumnSpec} key  The primary name column, and the alternate key on it.
  * @property {ColumnSpec[]} columns
- * @property {'flow' | 'dataflow'} loadedBy
  */
 
 /** @type {readonly TableSpec[]} */
 export const TABLES = Object.freeze([
   {
-    logical: 'dh_person', set: 'dh_persons', label: 'DataHub person', plural: 'DataHub people', loadedBy: 'flow',
+    logical: 'dh_person', set: 'dh_persons', label: 'DataHub person', plural: 'DataHub people',
     description: 'One row per person: org data from Entra, and Microsoft 365 Copilot licence and last-28-day usage from the Graph usage report.',
     key: { name: 'dh_upn', label: 'User principal name', type: 'text', max: 320 },
     columns: [
@@ -54,7 +53,7 @@ export const TABLES = Object.freeze([
     ],
   },
   {
-    logical: 'dh_loadstatus', set: 'dh_loadstatuses', label: 'DataHub load status', plural: 'DataHub load statuses', loadedBy: 'flow',
+    logical: 'dh_loadstatus', set: 'dh_loadstatuses', label: 'DataHub load status', plural: 'DataHub load statuses',
     description: 'The last run of each DataHub App load.',
     key: { name: 'dh_name', label: 'Load', type: 'text', max: 100 },
     columns: [
@@ -62,88 +61,6 @@ export const TABLES = Object.freeze([
       { name: 'dh_rows', label: 'Rows', type: 'int' },
       { name: 'dh_status', label: 'Status', type: 'text', max: 40 },
       { name: 'dh_message', label: 'Message', type: 'memo', max: 4000 },
-    ],
-  },
-  {
-    logical: 'dh_copilotweek', set: 'dh_copilotweeks', label: 'DataHub Copilot week', plural: 'DataHub Copilot weeks', loadedBy: 'dataflow',
-    description: 'Microsoft 365 Copilot use per person and week (Sunday start), from the Agent 365 Business Analytics export.',
-    key: { name: 'dh_name', label: 'Row key', type: 'text', max: 200 },
-    columns: [
-      { name: 'dh_personid', label: 'Person ID', type: 'text', max: 320 },
-      { name: 'dh_weekstart', label: 'Week start', type: 'date' },
-      { name: 'dh_assistedhours', label: 'Copilot assisted hours', type: 'decimal' },
-      { name: 'dh_actions', label: 'Copilot actions', type: 'int' },
-      { name: 'dh_activedays', label: 'Copilot active days', type: 'int' },
-      { name: 'dh_enableddays', label: 'Copilot enabled days', type: 'int' },
-      { name: 'dh_chatprompts', label: 'Copilot Chat prompts', type: 'int' },
-      { name: 'dh_meetinghours', label: 'Meeting hours recapped', type: 'decimal' },
-    ],
-  },
-  {
-    logical: 'dh_agentweek', set: 'dh_agentweeks', label: 'DataHub agent week', plural: 'DataHub agent weeks', loadedBy: 'dataflow',
-    description: 'Agent sessions per person, agent and week (Sunday start), from the Agent 365 export.',
-    key: { name: 'dh_name', label: 'Row key', type: 'text', max: 400 },
-    columns: [
-      { name: 'dh_personid', label: 'Person ID', type: 'text', max: 320 },
-      { name: 'dh_agentid', label: 'Agent ID', type: 'text', max: 200 },
-      { name: 'dh_weekstart', label: 'Week start', type: 'date' },
-      { name: 'dh_sessions', label: 'Sessions', type: 'int' },
-    ],
-  },
-  {
-    logical: 'dh_coworkweek', set: 'dh_coworkweeks', label: 'DataHub Cowork week', plural: 'DataHub Cowork weeks', loadedBy: 'dataflow',
-    description: 'Copilot Cowork use per person and week (Sunday start), from the Agent 365 Cowork export.',
-    key: { name: 'dh_name', label: 'Row key', type: 'text', max: 200 },
-    columns: [
-      { name: 'dh_personid', label: 'Person ID', type: 'text', max: 320 },
-      { name: 'dh_weekstart', label: 'Week start', type: 'date' },
-      { name: 'dh_credits', label: 'Cowork credits', type: 'decimal' },
-      { name: 'dh_tasks', label: 'Tasks completed', type: 'int' },
-      { name: 'dh_taskswithoutput', label: 'Tasks with output', type: 'int' },
-      { name: 'dh_usertasks', label: 'User-initiated tasks', type: 'int' },
-      { name: 'dh_scheduledtasks', label: 'Scheduled tasks', type: 'int' },
-      { name: 'dh_costusd', label: 'Cost (USD)', type: 'decimal' },
-      { name: 'dh_active', label: 'Active', type: 'int' },
-    ],
-  },
-  {
-    logical: 'dh_creditweek', set: 'dh_creditweeks', label: 'DataHub credit week', plural: 'DataHub credit weeks', loadedBy: 'dataflow',
-    description: 'Copilot credits per person, service, spending policy and week (Sunday start), from the Agent 365 Consumption Insights export.',
-    key: { name: 'dh_name', label: 'Row key', type: 'text', max: 400 },
-    columns: [
-      { name: 'dh_personid', label: 'Person ID', type: 'text', max: 320 },
-      { name: 'dh_peoplehistoricalid', label: 'People historical ID', type: 'text', max: 100 },
-      { name: 'dh_serviceid', label: 'Service ID', type: 'text', max: 100 },
-      { name: 'dh_servicename', label: 'Service name', type: 'text', max: 256 },
-      { name: 'dh_spendingpolicyid', label: 'Spending policy ID', type: 'text', max: 100 },
-      { name: 'dh_weekstart', label: 'Week start', type: 'date' },
-      { name: 'dh_sessions', label: 'Sessions', type: 'int' },
-      { name: 'dh_credits', label: 'Copilot credits', type: 'decimal' },
-      { name: 'dh_costusd', label: 'Cost (USD)', type: 'decimal' },
-    ],
-  },
-  {
-    logical: 'dh_spendingpolicy', set: 'dh_spendingpolicies', label: 'DataHub spending policy', plural: 'DataHub spending policies', loadedBy: 'dataflow',
-    description: 'Copilot credit spending policies, from the Agent 365 Consumption Insights export.',
-    key: { name: 'dh_policyid', label: 'Spending policy ID', type: 'text', max: 100 },
-    columns: [
-      { name: 'dh_policyname', label: 'Name', type: 'text', max: 256 },
-      { name: 'dh_status', label: 'Status', type: 'text', max: 40 },
-      { name: 'dh_planlimit', label: 'Plan limit', type: 'decimal' },
-      { name: 'dh_userlimit', label: 'User limit', type: 'decimal' },
-      { name: 'dh_includedservices', label: 'Included services', type: 'memo', max: 4000 },
-    ],
-  },
-  {
-    logical: 'dh_agent', set: 'dh_agents', label: 'DataHub agent', plural: 'DataHub agents', loadedBy: 'dataflow',
-    description: 'Agents, from the Agent 365 export.',
-    key: { name: 'dh_agentkey', label: 'Agent ID', type: 'text', max: 200 },
-    columns: [
-      { name: 'dh_agentname', label: 'Agent name', type: 'text', max: 400 },
-      { name: 'dh_creatortype', label: 'Creator type', type: 'text', max: 100 },
-      { name: 'dh_publishingsource', label: 'Publishing source', type: 'text', max: 100 },
-      { name: 'dh_version', label: 'Version', type: 'text', max: 100 },
-      { name: 'dh_description', label: 'Description', type: 'memo', max: 4000 },
     ],
   },
 ]);

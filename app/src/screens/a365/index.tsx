@@ -52,7 +52,7 @@ const source = () => ({ anchor: stageAnchor("a365-overview"), page: "A365 Core",
 const KPI_GRID = "grid gap-300 md:grid-cols-2 xl:grid-cols-5";
 const emptyText = () =>
     liteOn()
-        ? "Run the weekly Agent 365 dataflow, then refresh the DataHub App (Lite) model."
+        ? "Sign the DataHub App (Lite) model in to Viva Insights, then refresh it."
         : "Load the Viva Insights exports into the A365 Core lakehouse and refresh its model.";
 
 /**

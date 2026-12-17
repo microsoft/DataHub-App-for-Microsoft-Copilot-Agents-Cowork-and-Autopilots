@@ -1,15 +1,15 @@
 // @ts-check
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { emptyConfig } from '../src/config.js';
 import { parseCli } from '../src/cli.js';
 import { dailyLoadClientData, dailyLoadDefinition, TRIGGER } from '../src/steps/powerplatform/flows.js';
-import { DATAVERSE_APP_ID, installPowerPlatform, KV_SECRET_NAME, otherTargetInRecord, powerPlatformCommand, powerPlatformStatus, uninstallPowerPlatform } from '../src/steps/powerplatform/index.js';
-import { DATAFLOW_FOLDER, DATAFLOW_QUERIES, dataflowQuery } from '../src/steps/powerplatform/dataflow.js';
-import { LITE_MODEL, LITE_TABLES, LITE_WORKSPACE, liteModel } from '../src/steps/powerplatform/model.js';
+import { chooseVivaIds, DATAVERSE_APP_ID, installPowerPlatform, KV_SECRET_NAME, otherTargetInRecord, powerPlatformCommand, powerPlatformStatus, uninstallPowerPlatform } from '../src/steps/powerplatform/index.js';
+import { VIVA_QUERIES, VIVA_TABLES, vivaLoadStatus, vivaPersonMap, vivaQuery } from '../src/steps/powerplatform/viva.js';
+import { LITE_MODEL, LITE_TABLES, LITE_WORKSPACE, liteModel, VIVA_STATUS_PARTITION } from '../src/steps/powerplatform/model.js';
 import { ENV_VARS, entityMetadata, keyMetadata, KV_SECRET_VAR, loaderPrivileges, TABLES } from '../src/steps/powerplatform/schema.js';
 import { loadA365CoreModel } from '../src/transform/model.js';
 import { fakeUi, realSources } from './fakes.js';
@@ -274,8 +274,7 @@ test('the Power Platform install makes the tables, app, env vars, loader role an
   assert.ok(env.calls.includes('~schedule 05:00'));
   assert.ok(env.calls.indexOf('~refresh') > env.calls.findIndex((c) => c.startsWith('runTrigger')), 'the model refreshes after the load');
   assert.doesNotMatch(ui.text(), /secret-key-/, 'the secret is never printed');
-  const queries = join(/** @type {string} */ (ctx.configFile), '..', DATAFLOW_FOLDER);
-  for (const q of DATAFLOW_QUERIES) assert.ok(existsSync(join(queries, `${q.table}.pq`)), q.table);
+  assert.match(ui.text(), /Agent 365 pages stay empty until you give the Viva Insights export query IDs/);
   // The Fabric and Azure targets' app registration is untouched.
   assert.deepEqual(config.app, {});
 });
@@ -320,7 +319,8 @@ test('a changed flow definition is turned off, updated and turned on', async () 
 
 test('uninstall removes what install made, flow first, and clears the record', async () => {
   const env = fakeEnv();
-  const { ctx, config } = ctxFor(env, { answers: [true] });
+  // No Viva ids, then yes to the uninstall.
+  const { ctx, config } = ctxFor(env, { answers: ['', true] });
   await installPowerPlatform(ctx, { wait: false });
   env.calls.length = 0;
   assert.equal(await uninstallPowerPlatform(ctx), true);
@@ -442,22 +442,69 @@ test('the Lite model is the A365 Core model reading Dataverse, with Lite\'s tabl
   assert.equal(new Set(measures).size, measures.length, 'measure names are unique');
   assert.equal(bim.model.relationships?.length, (template.model.relationships?.length ?? 0) + 1);
 });
-test('the dataflow queries output each table\'s columns, keyed by person and week, with the install record\'s Viva ids', () => {
-  const ids = { partitionId: '11111111-2222-3333-4444-555555555555', queries: { m365: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' } };
-  for (const q of DATAFLOW_QUERIES) {
-    const t = /** @type {any} */ (TABLES.find((x) => x.logical === q.table));
-    const names = q.fields.map((f) => f.name);
-    if (q.rowKey) names.push('dh_name');
-    assert.deepEqual(names.sort(), [t.key.name, ...t.columns.map((/** @type {any} */ c) => c.name)].sort(), `${q.table} outputs exactly its columns`);
-    assert.equal(t.loadedBy, 'dataflow');
+const VIVA = { partitionId: '11111111-2222-3333-4444-555555555555', queries: { m365: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', agent365: 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee' } };
+
+test('with Viva ids, the A365 tables read Viva Insights, never with Dataverse, and the rest stay empty', () => {
+  const template = loadA365CoreModel(/** @type {string} */ (realSources().a365CoreModelFile));
+  const tables = /** @type {any[]} */ (liteModel(template, 'org.crm.dynamics.com', { viva: VIVA }).model.tables);
+  /** @param {any} p */
+  const text = (p) => String(p.source.expression);
+  for (const t of tables) {
+    for (const p of t.partitions.filter((/** @type {any} */ x) => x.source.type === 'm')) {
+      assert.ok(!(/VivaInsights/.test(text(p)) && /CommonDataService/.test(text(p))), `${p.name} reads one source`);
+    }
   }
-  const copilot = dataflowQuery(DATAFLOW_QUERIES[0], ids);
-  assert.match(copilot, /VivaInsights\.Data\("11111111-2222-3333-4444-555555555555", null, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"/);
-  assert.match(copilot, /Date\.StartOfWeek\(d, Day\.Sunday\)/);
-  assert.doesNotMatch(copilot, /, nullable /, 'Table.Group column types are type values, not bare type names');
-  assert.match(copilot, /Text\.Combine\(\{\[dh_personid\] \?\? "", Date\.ToText\(\[dh_weekstart\], "yyyy-MM-dd"\)\}, "\|"\)/);
-  assert.match(dataflowQuery(DATAFLOW_QUERIES[2], ids), /<Copilot Cowork export query id>/, 'a missing id is a placeholder');
-  assert.match(dataflowQuery(DATAFLOW_QUERIES[2], ids), /otherwise #table\(\{\}, \{\}\)/, 'an optional export that can\'t be read loads nothing');
+  /** @param {string} n */
+  const one = (n) => text(tables.find((x) => x.name === n).partitions[0]);
+  assert.match(one('a365_m365_person_week'), /VivaInsights\.Data\("11111111-2222-3333-4444-555555555555", null, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", \[SchemaType = "Pivoted"\]\)/);
+  assert.match(one('a365_agent_dim'), /TableName = "AgentMetadata"/);
+  assert.match(one('a365_person_map'), /VivaInsights/);
+  for (const n of ['a365_cowork_person_day', 'a365_consumption_person_day', 'a365_spending_policy_dim']) {
+    assert.match(one(n), /Data = #table\(type table/, `${n} is empty without its export`);
+    assert.doesNotMatch(one(n), /VivaInsights|CommonDataService/);
+  }
+  const status = tables.find((x) => x.name === 'a365_load_status').partitions;
+  assert.deepEqual(status.map((/** @type {any} */ p) => p.name), ['a365_load_status', VIVA_STATUS_PARTITION]);
+  assert.match(text(status[0]), /dh_loadstatus/);
+  assert.match(text(status[1]), /Row\("a365_m365_person_week", try Table\.Buffer\(/);
+  assert.match(text(status[1]), /Unset\("a365_cowork_person_day", "Copilot Cowork"\)/);
+  // Without ids, nothing reads Viva Insights.
+  const none = JSON.stringify(liteModel(template, 'org.crm.dynamics.com').model.tables);
+  assert.doesNotMatch(none, /VivaInsights\.Data/);
+});
+
+test('each Viva query outputs its A365 Core columns, by person and date, and a failed read gives no rows', () => {
+  const template = loadA365CoreModel(/** @type {string} */ (realSources().a365CoreModelFile));
+  for (const q of VIVA_QUERIES) {
+    const t = /** @type {any} */ (template.model.tables.find((x) => x.name === q.table));
+    const cols = t.columns.filter((/** @type {any} */ c) => c.type !== 'calculated').map((/** @type {any} */ c) => c.name);
+    for (const f of q.fields) assert.ok(cols.includes(f.name), `${q.table}[${f.name}]`);
+  }
+  const all = { partitionId: VIVA.partitionId, queries: { m365: VIVA.queries.m365, agent365: VIVA.queries.m365, cowork: VIVA.queries.m365, consumption: VIVA.queries.m365 } };
+  const cowork = /** @type {string} */ (vivaQuery(VIVA_QUERIES[2], all));
+  assert.match(cowork, /^let\n\s+Source = try Table\.Buffer\(try Table\.Buffer\(VivaInsights\.Data\([^)]*TableName = "PersonCoworkActivityMetrics"\]\)\) otherwise VivaInsights\.Data\([^)]*\[SchemaType = "Pivoted"\]\)\) otherwise #table\(\{\}, \{\}\)/);
+  assert.match(cowork, /Table\.Group\(Kept, \{"PersonId", "MetricDate"\}/);
+  assert.doesNotMatch(cowork, /StartOfWeek/, 'dates keep their own grain');
+  assert.equal(vivaQuery(VIVA_QUERIES[2], VIVA), null, 'no query without its export id');
+  assert.equal(vivaQuery(VIVA_QUERIES[0], { queries: VIVA.queries }), null, 'or without a partition');
+  assert.equal(vivaPersonMap({}), null);
+  assert.match(String(vivaPersonMap(VIVA)), /"identified" else "export_attributes"/);
+  assert.doesNotMatch(vivaLoadStatus(VIVA), /otherwise #table\(\{\}, \{\}\)\)\)/, 'the load status sees read errors');
+  assert.deepEqual(VIVA_TABLES.filter((n) => !LITE_TABLES.includes(n)), []);
+});
+
+test('the install asks for the Viva ids once, and binds the app only to Dataverse', async () => {
+  const env = fakeEnv();
+  const { ctx, config, ui } = ctxFor(env, { answers: [VIVA.partitionId, VIVA.queries.m365, '', '', ''] });
+  await chooseVivaIds(ctx);
+  assert.deepEqual({ partitionId: config.a365.partitionId, queries: config.a365.queries }, { partitionId: VIVA.partitionId, queries: { m365: VIVA.queries.m365 } });
+  env.powerBi.datasources = async () => [
+    { gatewayId: 'gw-1', datasourceId: 'ds-1', datasourceType: 'Extension', connectionDetails: { extensionDataSourceKind: 'CommonDataService' } },
+    { gatewayId: 'gw-1', datasourceId: 'ds-2', datasourceType: 'Extension', connectionDetails: { extensionDataSourceKind: 'VivaInsights', extensionDataSourcePath: 'VivaInsights' } },
+  ];
+  await installPowerPlatform(ctx, { wait: false });
+  assert.equal(env.bound.length, 1, 'Viva Insights keeps the analyst\'s sign-in');
+  assert.match(ui.text(), /reads Microsoft 365 Copilot from Viva Insights\. Its refresh fails until an Insights Analyst signs in/);
 });
 
 test('commands the Power Platform target lacks say so', async () => {
