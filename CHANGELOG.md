@@ -20,10 +20,19 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+## 2026-12-17 — DataHub App installer 0.8.1
+
+**What changed since 0.8.0:** optional extra apps, the AI model shown as logged, and Cowork credits
+from Viva retired for new installs.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.8.1/install.ps1 | iex`,
+or open installer 0.8.1, and choose **Update**. To add an extra app, choose **Add extra apps**.
+
 - **Extra apps (optional).** A new step after Power BI offers two more apps, both off by default:
   [Consumption Central](https://github.com/microsoft/ConsumptionCentral-for-Microsoft-Copilot), a
   Fabric App on the credit consumption model, and
-  [Agent Monitor](https://github.com/ai-datalab/Agent-Monitor), the app in a Power Platform
+  [Agent Monitor](https://github.com/Keithland89/Agent-Monitor), the app in a Power Platform
   environment. Add them later with `deploy-apps`, or **Add extra apps** in the web installer. If one
   can't go live, the rest of the install carries on.
 - The credit consumption model gains blank chargeback columns, which Consumption Central reads.
@@ -36,6 +45,8 @@ Deployment instructions do **not** live here. They live in the READMEs:
   not a family such as "Claude (Anthropic)" or "GPT-5 (Next Gen)". No model logged still gives
   "Embedded App (no model logged)". Opus models now tier as Frontier. Existing installs pick this
   up after **Update**: the next processor run rebuilds history (logic version 4).
+- Agent Monitor moved to [Keithland89/Agent-Monitor](https://github.com/Keithland89/Agent-Monitor).
+  The installer and docs point there; old links redirect.
 
 ## 2026-12-15 — DataHub App installer 0.8.0
 

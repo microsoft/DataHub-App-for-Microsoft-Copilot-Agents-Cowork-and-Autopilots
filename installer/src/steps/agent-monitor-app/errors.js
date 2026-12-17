@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Adapted from Agent Monitor's installer (MIT, https://github.com/ai-datalab/Agent-Monitor).
+ * Adapted from Agent Monitor's installer (MIT, https://github.com/Keithland89/Agent-Monitor).
  * Turns what the managed apps CLI says into who fixes it and how, in a few plain words. The CLI's
  * messages and exit codes are matched, as it prints no stable error codes everywhere. Anything it
  * doesn't recognise falls through to "run it again".
@@ -19,7 +19,7 @@ export const LINKS = {
   share: 'https://learn.microsoft.com/microsoft-365/managed-apps/developer/share-app',
   portal: 'https://managedapps.cloud.microsoft/',
   node: 'https://nodejs.org/',
-  issues: 'https://github.com/ai-datalab/Agent-Monitor/issues',
+  issues: 'https://github.com/Keithland89/Agent-Monitor/issues',
 };
 
 /**
