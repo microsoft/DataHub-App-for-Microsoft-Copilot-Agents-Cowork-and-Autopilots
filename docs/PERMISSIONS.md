@@ -154,6 +154,19 @@ covers the app on Fabric, and the jobs' managed identity on Azure.
 
 ---
 
+## DataHub App (Lite) on Dataverse
+
+Preview. See [DataHub App (Lite) on Dataverse](DATAVERSE-LITE.md).
+
+| What | Role / requirement |
+|---|---|
+| Install, update and uninstall | The installing person: **System Administrator** in the environment, and **Power BI Pro** or PPU to make the workspace |
+| The app registration | Graph application permissions **Reports.Read.All** and **User.Read.All**, with admin consent. It's an application user in the environment, with the installer's **DataHub App Lite loader** role, which holds only the DataHub tables. Its secret is in the `dh_ClientSecret` environment variable, which environment admins and system customisers can read |
+| The weekly Agent 365 dataflow | Whoever signs it in to Viva Insights needs **Insights Analyst**. Whoever makes it needs **Environment Maker** |
+| The Lite model | Signs in to Dataverse as the app registration. Refreshed by the Power BI service |
+
+---
+
 <a id="ask-paths-1-and-2"></a>
 
 ## Ask

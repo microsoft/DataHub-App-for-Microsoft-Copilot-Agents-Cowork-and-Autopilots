@@ -564,7 +564,10 @@ export async function uninstallPowerPlatform(ctx) {
     return true;
   }
   const made = state.tables ?? [];
-  if (!(await ui.confirm(`Remove DataHub App (Lite) from ${state.environment.name ?? state.environment.url}? This deletes ${made.length ? `the ${made.join(', ')} tables and their rows` : 'the flow and settings'}.`, false))) return false;
+  if (!(await ui.confirm(`Remove DataHub App (Lite) from ${state.environment.name ?? state.environment.url}? This deletes ${made.length ? `the ${made.join(', ')} tables and their rows` : 'the flow and settings'}.`, true))) {
+    ui.note('Left DataHub App (Lite) in place.');
+    return false;
+  }
   const dv = api.dataverse(state.environment.url);
   /** @param {string} what @param {() => Promise<unknown>} fn */
   const step = async (what, fn) => {

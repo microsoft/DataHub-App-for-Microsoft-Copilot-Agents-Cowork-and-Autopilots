@@ -73,8 +73,9 @@ Options:
   --source <dir>       The repo folder to deploy from (default: this checkout)
   --tenant <id>        Tenant ID or domain to sign in to
   --target <target>    Where DataHub App runs: fabric (default), azure, or powerplatform (preview:
-                       Dataverse Lite, the small sources in Dataverse tables loaded by a cloud flow;
-                       install, update, run, status, rotate-secret and uninstall)
+                       Dataverse Lite: a cloud flow and a weekly Agent 365 dataflow load Dataverse
+                       tables, and a Power BI model reads them; install, update, run, status,
+                       rotate-secret and uninstall. See docs/DATAVERSE-LITE.md)
   --device-code        Sign in with a code on another device instead of a browser. The default
                        in Azure Cloud Shell
   --use-az             Use the account you are signed in to with the Azure CLI. In Azure Cloud

@@ -1,9 +1,9 @@
 // @ts-check
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { emptyConfig } from '../src/config.js';
 import { parseCli } from '../src/cli.js';
 import { dailyLoadClientData, dailyLoadDefinition, TRIGGER } from '../src/steps/powerplatform/flows.js';
@@ -191,15 +191,21 @@ function fakeEnv(o = { admin: true, pro: true }) {
   return { dv, graph, flow, discovery, fabric, powerBi, calls, tables, envVars, flows, held, userRoles, passwords, grants, models, bound };
 }
 
+/** @type {string[]} */
+const tempDirs = [];
+after(() => tempDirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
 /** @param {ReturnType<typeof fakeEnv>} env @param {{ answers?: any[] }} [o] */
 function ctxFor(env, o = {}) {
   const config = emptyConfig();
   config.target = 'powerplatform';
   const ui = fakeUi({ answers: o.answers });
+  const dir = mkdtempSync(join(tmpdir(), 'dh-pp-'));
+  tempDirs.push(dir);
   const ctx = /** @type {import('../src/install.js').Ctx} */ (/** @type {unknown} */ ({
     ui: ui.ui,
     config,
-    configFile: join(mkdtempSync(join(tmpdir(), 'dh-pp-')), 'install.json'),
+    configFile: join(dir, 'install.json'),
     save: () => {},
     now: () => new Date('2026-01-01T00:00:00Z'),
     sleep: async () => {},
