@@ -1,17 +1,21 @@
 // @ts-check
 /**
  * The Power Platform target (Dataverse Lite): DataHub App's small sources in Dataverse tables, loaded by one
- * HTTP-only cloud flow that signs in as an app registration. No Fabric or Azure resources.
+ * HTTP-only cloud flow that signs in as an app registration, and a semantic model over them in a Pro workspace.
+ * No Fabric capacity or Azure resources.
  *
  * install: the environment, a solution, the tables and their keys, the app registration and its consent,
- *   the environment variables, an application user with a loader role, and the daily flow, turned on.
- * run: runs the flow now. status: each load's last run and row counts. uninstall: removes what install made.
+ *   the environment variables, an application user with a loader role, the daily flow, turned on, and the model.
+ * run: runs the flow now, then refreshes the model. status: each load's last run, row counts and the model's
+ *   last refresh. uninstall: removes what install made.
  */
 import { CONSENT_ROLES, adminConsentUrl, apiPermissionsUrl, resolveAppRoles } from '../../clients/graph.js';
 import { orgUrl } from '../../clients/dataverse.js';
 import { commandLine } from '../../launch.js';
 import { ensureOwner } from '../identity.js';
+import { writeDataflowQueries } from './dataflow.js';
 import { FLOW_DESCRIPTION, FLOW_NAME, TRIGGER, dailyLoadClientData } from './flows.js';
+import { LITE_MODEL, LITE_WORKSPACE, REFRESH_TIME, liteDefinition, refreshSchedule, servicePrincipalCredentials } from './model.js';
 import { ENV_VARS, PUBLISHER, ROLE_MARK, ROLE_NAME, SOLUTION, TABLES, attributeMetadata, entityMetadata, keyMetadata, keyName, loaderPrivileges } from './schema.js';
 
 /** @typedef {import('../../install.js').Ctx} Ctx */
@@ -119,13 +123,23 @@ export async function installPowerPlatform(ctx, opts) {
   await ensureFlow(ctx, dv, secret.changed);
   // The old secret goes only once the flow has the new one.
   if (secret.old) await removeOldSecret(ctx, secret.old);
+  const modelled = await ensureModel(ctx, dv).then(() => true, (err) => {
+    ui.warn(`The tables are ready, but the semantic model isn't: ${/** @type {Error} */ (err).message}`);
+    ui.note(`Fix that, then run "${commandLine('update')}". The model needs a Power BI Pro (or Premium Per User) licence.`);
+    return false;
+  });
   ui.ok('DataHub App (Lite) is installed. The flow loads people, licences and Copilot usage every day.');
-  ui.note('Agent 365 credits, spending policies and agents load weekly from a Power Platform dataflow: see docs/DATAVERSE-LITE.md.');
+  const queries = writeDataflowQueries(ctx);
+  ui.note(`Agent 365 usage, credits and agents load weekly from a Power Platform dataflow you make once${queries ? ` from the queries in ${queries}` : ''}: see docs/DATAVERSE-LITE.md.`);
   if (!consented) {
     ui.warn(`The flow can't read Microsoft Graph until an admin grants consent. Then run "${commandLine('run')}".`);
     return false;
   }
-  return opts.wait ? runLoad(ctx, opts) : true;
+  if (!opts.wait) {
+    if (modelled) await refreshModel(ctx, { wait: false }).catch(() => {});
+    return modelled;
+  }
+  return (await runLoad(ctx, opts)) && modelled;
 }
 
 /** @param {Ctx} ctx @param {DataverseApi} dv */
@@ -356,6 +370,109 @@ const sameDefinition = (a, b) => {
 };
 
 /**
+ * The Lite semantic model in a Pro workspace: deployed when it's missing or changed, signed in as the app
+ * registration, and refreshed daily after the flow.
+ * @param {Ctx} ctx @param {DataverseApi} dv
+ */
+export async function ensureModel(ctx, dv) {
+  const { api, ui, user } = ctx;
+  const state = pp(ctx);
+  const m = (state.model ??= {});
+  const groups = await api.powerBi.groups();
+  let ws = groups.find((g) => g.id === m.workspaceId) ?? (m.workspaceId ? undefined : groups.find((g) => g.name === LITE_WORKSPACE));
+  if (!ws) {
+    ws = await api.powerBi.createGroup(LITE_WORKSPACE);
+    m.createdWorkspace = true;
+    ui.ok(`Created the workspace "${LITE_WORKSPACE}"`);
+  }
+  m.workspaceId = ws.id;
+  ctx.save();
+  const wsId = /** @type {string} */ (m.workspaceId);
+  const { definition, signature } = liteDefinition(new URL(dv.url).host);
+  /** @returns {Promise<any>} */
+  const find = async () => {
+    const items = await api.fabric.listItems(wsId, 'SemanticModel');
+    return items.find((i) => i.id === m.modelId) ?? items.find((i) => i.displayName === LITE_MODEL);
+  };
+  let model = await find();
+  if (!model) {
+    const p = ui.progress(`Deploying the semantic model "${LITE_MODEL}"`);
+    const made = await api.fabric.createSemanticModel(wsId, LITE_MODEL, definition);
+    model = made?.id ? made : await find();
+    p.done();
+    if (!model?.id) throw new Error('Fabric created the semantic model but doesn\'t list it yet. Run the installer again.');
+    ui.ok(`Deployed the semantic model "${LITE_MODEL}"`);
+  } else if (m.signature !== signature) {
+    // Its data all comes from Dataverse, and the refresh below reloads it.
+    await api.fabric.updateSemanticModel(wsId, model.id, definition, { allowPurgeData: true });
+    ui.ok(`Updated the semantic model "${LITE_MODEL}"`);
+  } else ui.ok(`The semantic model "${LITE_MODEL}" is up to date`);
+  m.modelId = model.id;
+  m.signature = signature;
+  ctx.save();
+  const secret = await dv.envVarValue(ENV_VARS.clientSecret.schemaName);
+  if (!secret) throw new Error(`The ${ENV_VARS.clientSecret.schemaName} environment variable has no value. Run "${commandLine('rotate-secret')}".`);
+  const sources = await api.powerBi.datasources(wsId, model.id);
+  if (!sources.length) throw new Error('The semantic model has no data source to sign in.');
+  const body = servicePrincipalCredentials({ tenantId: user.tenantId, clientId: /** @type {string} */ (state.app?.appId), secret });
+  for (const s of sources) {
+    // A new secret can take a minute to work everywhere.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await api.powerBi.updateDatasource(s.gatewayId, s.datasourceId, body);
+        break;
+      } catch (err) {
+        if (attempt >= 4) throw err;
+        await ctx.sleep(20_000);
+      }
+    }
+  }
+  ui.ok('The semantic model signs in to Dataverse as the app');
+  await api.powerBi.setRefreshSchedule(wsId, model.id, refreshSchedule());
+  ui.ok(`The semantic model refreshes daily at ${REFRESH_TIME} UTC`);
+}
+
+/**
+ * Refreshes the semantic model now and, with wait, waits for it.
+ * @param {Ctx} ctx
+ * @param {{ wait: boolean }} opts
+ */
+export async function refreshModel(ctx, opts) {
+  const { api, ui } = ctx;
+  const m = pp(ctx).model;
+  if (!m?.workspaceId || !m.modelId) return true;
+  const id = await api.powerBi.refresh(m.workspaceId, m.modelId, { type: 'full' });
+  ui.ok('Started a refresh of the semantic model');
+  if (!opts.wait) return true;
+  const p = ui.progress('Refreshing the semantic model');
+  const until = Date.now() + RUN_WAIT_MS;
+  for (;;) {
+    await ctx.sleep(10_000);
+    const r = await api.powerBi.getRefresh(m.workspaceId, m.modelId, id);
+    if (r?.status && !['Unknown', 'NotStarted', 'InProgress'].includes(r.status)) {
+      p.done();
+      if (r.status === 'Completed') {
+        ui.ok('The semantic model refreshed');
+        return true;
+      }
+      ui.warn(`The semantic model refresh ${String(r.status).toLowerCase()}: ${refreshError(r)}`);
+      return false;
+    }
+    if (Date.now() > until) {
+      p.done();
+      ui.warn(`The semantic model is still refreshing. Check it later with "${commandLine('status')}".`);
+      return false;
+    }
+  }
+}
+
+/** @param {any} r */
+const refreshError = (r) => {
+  const msg = r?.messages?.find((/** @type {any} */ x) => x.type === 'Error')?.message ?? r?.serviceExceptionJson ?? r?.error;
+  return String(typeof msg === 'string' ? msg : JSON.stringify(msg ?? 'open the model\'s refresh history for the error.')).slice(0, 500);
+};
+
+/**
  * Runs the flow now and, with wait, waits for it.
  * @param {Ctx} ctx
  * @param {{ wait: boolean }} opts
@@ -379,8 +496,9 @@ export async function runLoad(ctx, opts) {
       p.done();
       if (status === 'Succeeded') {
         ui.ok('The load succeeded');
+        const refreshed = state.model?.modelId ? await refreshModel(ctx, opts) : true;
         await powerPlatformStatus(ctx);
-        return true;
+        return refreshed;
       }
       ui.warn(`The load ${status.toLowerCase()}: ${latest?.properties?.error?.message ?? 'open the flow\'s run history for the error.'}`);
       await powerPlatformStatus(ctx);
@@ -421,6 +539,16 @@ export async function powerPlatformStatus(ctx) {
     const n = await dv.rowCount(t.set).catch(() => undefined);
     ui.info(`${t.logical.padEnd(18)} ${n === undefined ? '?' : n.toLocaleString('en-GB')} rows${t.loadedBy === 'dataflow' ? ' (weekly dataflow)' : ''}`);
   }
+  const m = state.model;
+  if (!m?.modelId || !m.workspaceId) {
+    ui.warn(`Semantic model: not deployed. Run "${commandLine('update')}".`);
+    return;
+  }
+  const last = (await ctx.api.powerBi.refreshes(m.workspaceId, m.modelId, 1).catch(() => []))[0];
+  if (!last) ui.note('Semantic model: not refreshed yet.');
+  else if (last.status === 'Completed') ui.ok(`Semantic model: refreshed ${String(last.endTime ?? '').slice(0, 16).replace('T', ' ')}`);
+  else if (last.status === 'Unknown') ui.info('Semantic model: refreshing now');
+  else ui.warn(`Semantic model: last refresh ${String(last.status).toLowerCase()}. ${refreshError(last)}`);
 }
 
 /**
@@ -451,6 +579,15 @@ export async function uninstallPowerPlatform(ctx) {
     }
   };
   let ok = true;
+  const m = state.model;
+  if (m?.workspaceId && m.createdWorkspace) {
+    const id = m.workspaceId;
+    ok = (await step(`the workspace "${LITE_WORKSPACE}" and its semantic model`, () => api.powerBi.deleteGroup(id))) && ok;
+  } else if (m?.workspaceId && m.modelId) {
+    const ws = m.workspaceId;
+    const id = m.modelId;
+    ok = (await step('the semantic model', () => api.fabric.deleteItem(ws, id))) && ok;
+  }
   if (state.flowId) {
     const id = state.flowId;
     ok = (await step('the flow', async () => {

@@ -60,6 +60,7 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
  * @property {string} [userId]  The app's application user.
  * @property {string} [flowId]
  * @property {{ appId?: string, objectId?: string, servicePrincipalId?: string, secretKeyId?: string, secretExpires?: string }} [app]  The app registration the flow signs in as. Separate from `app`, which belongs to the Fabric and Azure targets.
+ * @property {{ workspaceId?: string, createdWorkspace?: boolean, modelId?: string, signature?: string }} [model]  The Lite semantic model and its Power BI workspace.
  */
 
 /**

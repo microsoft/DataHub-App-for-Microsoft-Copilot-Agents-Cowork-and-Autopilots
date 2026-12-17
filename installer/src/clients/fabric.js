@@ -164,6 +164,8 @@ export function fabricApi(http) {
 
     /** @param {string} workspaceId @param {string} [type] */
     listItems: (workspaceId, type) => http.list(`/workspaces/${workspaceId}/items`, { query: { type } }),
+    /** @param {string} workspaceId @param {string} id */
+    deleteItem: (workspaceId, id) => http.del(`/workspaces/${workspaceId}/items/${id}`),
     /** @param {string} workspaceId @param {string} itemId */
     getItem: (workspaceId, itemId) => http.get(`/workspaces/${workspaceId}/items/${itemId}`),
     /**

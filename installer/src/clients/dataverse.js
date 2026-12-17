@@ -476,6 +476,19 @@ export function dataverseApi(http, url) {
       return { definitionId: def.environmentvariabledefinitionid, valueId: value?.environmentvariablevalueid, hasValue: !!value };
     },
     /**
+     * An environment variable's current value, if it has one.
+     * @param {string} schemaName
+     * @returns {Promise<string | undefined>}
+     */
+    async envVarValue(schemaName) {
+      const def = (await http.get(
+        `/environmentvariabledefinitions?$select=environmentvariabledefinitionid&$filter=${q(`schemaname eq ${literal(schemaName)}`)}`
+          + `&$expand=${q('environmentvariabledefinition_environmentvariablevalue($select=value)')}`,
+        { headers: ODATA },
+      ))?.value?.[0];
+      return def?.environmentvariabledefinition_environmentvariablevalue?.[0]?.value ?? undefined;
+    },
+    /**
      * Creates a text environment variable in a solution. Returns its definition ID.
      * @param {{ schemaName: string, displayName: string, description?: string }} v
      * @param {string} solution

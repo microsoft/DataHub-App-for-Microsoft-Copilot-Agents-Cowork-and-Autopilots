@@ -12,7 +12,7 @@ export const TRIGGER = 'Daily';
 export const PAGE_SIZE = 500;
 const GRAPH = 'https://graph.microsoft.com';
 
-export const USERS_URL = `${GRAPH}/v1.0/users?$select=userPrincipalName,displayName,department,jobTitle,officeLocation,city,country,companyName&$filter=accountEnabled eq true&$top=${PAGE_SIZE}`;
+export const USERS_URL = `${GRAPH}/v1.0/users?$select=id,userPrincipalName,displayName,department,jobTitle,officeLocation,city,country,companyName&$filter=accountEnabled eq true&$top=${PAGE_SIZE}`;
 export const USAGE_URL = `${GRAPH}/beta/reports/getMicrosoft365CopilotUsageUserDetail(period='D28')?$format=application/json&$top=${PAGE_SIZE}`;
 
 /** A flow parameter that reads an environment variable. @param {string} schemaName */
@@ -140,6 +140,7 @@ function writeStatus(org, load, scope, rows, ok) {
 }
 
 const PEOPLE_COLUMNS = {
+  dh_entraid: "@item()?['id']",
   dh_displayname: "@item()?['displayName']",
   dh_department: "@item()?['department']",
   dh_jobtitle: "@item()?['jobTitle']",

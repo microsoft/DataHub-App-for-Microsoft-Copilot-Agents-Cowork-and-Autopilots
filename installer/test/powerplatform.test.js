@@ -1,18 +1,23 @@
 // @ts-check
 import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { emptyConfig } from '../src/config.js';
 import { parseCli } from '../src/cli.js';
 import { dailyLoadClientData, dailyLoadDefinition, TRIGGER } from '../src/steps/powerplatform/flows.js';
-import { installPowerPlatform, otherTargetInRecord, powerPlatformCommand, uninstallPowerPlatform } from '../src/steps/powerplatform/index.js';
+import { installPowerPlatform, otherTargetInRecord, powerPlatformCommand, powerPlatformStatus, uninstallPowerPlatform } from '../src/steps/powerplatform/index.js';
+import { DATAFLOW_FOLDER, DATAFLOW_QUERIES, dataflowQuery } from '../src/steps/powerplatform/dataflow.js';
+import { LITE_MODEL, LITE_WORKSPACE, liteModel, tableQuery } from '../src/steps/powerplatform/model.js';
 import { ENV_VARS, entityMetadata, keyMetadata, loaderPrivileges, TABLES } from '../src/steps/powerplatform/schema.js';
 import { fakeUi } from './fakes.js';
 
 const ORG = 'https://org.crm.dynamics.com';
 const GRAPH_ROLES = [{ id: 'r-reports', value: 'Reports.Read.All' }, { id: 'r-users', value: 'User.Read.All' }];
 
-/** An in-memory Dataverse, Graph and Flow API with just what the Power Platform target uses. */
-function fakeEnv(o = { admin: true }) {
+/** An in-memory Dataverse, Graph and Flow API with just what the Power Platform target uses. @param {{ admin?: boolean, pro?: boolean }} [o] */
+function fakeEnv(o = { admin: true, pro: true }) {
   /** @type {string[]} */
   const calls = [];
   const log = (/** @type {string} */ s) => calls.push(s);
@@ -60,6 +65,7 @@ function fakeEnv(o = { admin: true }) {
       /** @type {any} */ (tables.get(t)).keys.push({ SchemaName: k.SchemaName, EntityKeyIndexStatus: 'Pending' });
     },
     deleteTable: async (/** @type {string} */ t) => (log(`deleteTable ${t}`), tables.delete(t)),
+    envVarValue: async (/** @type {string} */ s) => envVars.get(s)?.value,
     findEnvVar: async (/** @type {string} */ s) => {
       const v = envVars.get(s);
       return v && { definitionId: v.definitionId, valueId: v.valueId, hasValue: v.value !== undefined };
@@ -146,8 +152,43 @@ function fakeEnv(o = { admin: true }) {
       runs.unshift({ name: id('run'), properties: { status: 'Succeeded' } });
     },
   };
+  /** @type {any[]} */
+  const groups = [];
+  /** @type {any[]} */
+  const models = [];
+  /** @type {any[]} */
+  const bound = [];
+  /** @type {any[]} */
+  const refreshes = [];
+  const fabric = {
+    listItems: async (/** @type {string} */ ws) => models.filter((m) => m.ws === ws),
+    createSemanticModel: async (/** @type {string} */ ws, /** @type {string} */ displayName, /** @type {any} */ definition) => {
+      log(`createSemanticModel ${displayName}`);
+      models.push({ id: id('model'), ws, displayName, definition });
+      return undefined;
+    },
+    updateSemanticModel: async () => log('updateSemanticModel'),
+    deleteItem: async () => log('deleteItem'),
+  };
+  const powerBi = {
+    groups: async () => [...groups],
+    createGroup: async (/** @type {string} */ name) => {
+      if (o.pro === false) throw new Error('No Power BI Pro licence');
+      log(`createGroup ${name}`);
+      const g = { id: id('ws'), name };
+      groups.push(g);
+      return g;
+    },
+    deleteGroup: async () => log('deleteGroup'),
+    datasources: async () => [{ gatewayId: 'gw-1', datasourceId: 'ds-1', datasourceType: 'Extension' }],
+    updateDatasource: async (/** @type {string} */ _g, /** @type {string} */ _d, /** @type {any} */ body) => (log('~bind'), bound.push(body)),
+    setRefreshSchedule: async (/** @type {string} */ _w, /** @type {string} */ _m, /** @type {any} */ body) => log(`~schedule ${body.value.times[0]}`),
+    refresh: async () => (log('~refresh'), refreshes.push({ status: 'Completed', endTime: '2026-01-01T05:10:00Z' }), 'req-1'),
+    getRefresh: async () => refreshes[refreshes.length - 1],
+    refreshes: async () => refreshes.slice(-1),
+  };
   const discovery = { instances: async () => [{ Url: `${ORG}/`, EnvironmentId: 'env-1', FriendlyName: 'Dev', UniqueName: 'org' }] };
-  return { dv, graph, flow, discovery, calls, tables, envVars, flows, held, userRoles, passwords, grants };
+  return { dv, graph, flow, discovery, fabric, powerBi, calls, tables, envVars, flows, held, userRoles, passwords, grants, models, bound };
 }
 
 /** @param {ReturnType<typeof fakeEnv>} env @param {{ answers?: any[] }} [o] */
@@ -158,11 +199,12 @@ function ctxFor(env, o = {}) {
   const ctx = /** @type {import('../src/install.js').Ctx} */ (/** @type {unknown} */ ({
     ui: ui.ui,
     config,
+    configFile: join(mkdtempSync(join(tmpdir(), 'dh-pp-')), 'install.json'),
     save: () => {},
     now: () => new Date('2026-01-01T00:00:00Z'),
     sleep: async () => {},
     user: { tenantId: 'tenant-1', id: 'me' },
-    api: { dataverse: () => env.dv, graph: env.graph, flow: env.flow, discovery: env.discovery },
+    api: { dataverse: () => env.dv, graph: env.graph, flow: env.flow, discovery: env.discovery, fabric: env.fabric, powerBi: env.powerBi },
   }));
   return { ctx, ui, config };
 }
@@ -189,7 +231,17 @@ test('the Power Platform install makes the tables, app, env vars, loader role an
   assert.equal(env.flows.get(pp.flowId)?.statecode, 1);
   assert.ok(env.calls.includes('createFlow in DataHubLite'));
   assert.ok(env.calls.includes(`runTrigger env-1 ${pp.flowId} ${TRIGGER}`));
+  // The model is deployed to a new Pro workspace, signs in as the app and refreshes after the load.
+  assert.ok(env.calls.includes(`createGroup ${LITE_WORKSPACE}`));
+  assert.ok(env.calls.includes(`createSemanticModel ${LITE_MODEL}`));
+  assert.equal(pp.model.modelId, env.models[0].id);
+  const creds = JSON.parse(env.bound[0].credentialDetails.credentials).credentialData;
+  assert.deepEqual(creds.map((/** @type {any} */ c) => c.value), ['tenant-1', 'app-lite', env.envVars.get(ENV_VARS.clientSecret.schemaName)?.value]);
+  assert.ok(env.calls.includes('~schedule 05:00'));
+  assert.ok(env.calls.indexOf('~refresh') > env.calls.findIndex((c) => c.startsWith('runTrigger')), 'the model refreshes after the load');
   assert.doesNotMatch(ui.text(), /secret-key-/, 'the secret is never printed');
+  const queries = join(/** @type {string} */ (ctx.configFile), '..', DATAFLOW_FOLDER);
+  for (const q of DATAFLOW_QUERIES) assert.ok(existsSync(join(queries, `${q.table}.pq`)), q.table);
   // The Fabric and Azure targets' app registration is untouched.
   assert.deepEqual(config.app, {});
 });
@@ -202,10 +254,13 @@ test('a second install changes nothing, and rotate-secret swaps the secret and r
   const firstKey = pp.app.secretKeyId;
   env.calls.length = 0;
   await installPowerPlatform(ctx, { wait: false });
-  assert.deepEqual(env.calls.filter((c) => !c.startsWith('runTrigger')), [], 'nothing is created or changed');
+  assert.deepEqual(env.calls.filter((c) => !c.startsWith('runTrigger') && !c.startsWith('~')), [], 'nothing is created or changed');
+  env.calls.length = 0;
+  env.bound.length = 0;
   await powerPlatformCommand(ctx, 'rotate-secret', { wait: false });
   assert.notEqual(pp.app.secretKeyId, firstKey);
-  assert.deepEqual(env.calls, ['turnOffFlow', 'turnOnFlow', `removePassword ${firstKey}`]);
+  assert.deepEqual(env.calls.filter((c) => !c.startsWith('~')), ['turnOffFlow', 'turnOnFlow', `removePassword ${firstKey}`]);
+  assert.match(env.bound[0].credentialDetails.credentials, new RegExp(String(env.envVars.get(ENV_VARS.clientSecret.schemaName)?.value)), 'the model signs in with the new secret');
   assert.equal(env.passwords.size, 1);
 });
 
@@ -226,7 +281,7 @@ test('a changed flow definition is turned off, updated and turned on', async () 
   /** @type {any} */ (env.flows.get(pp.flowId)).clientdata = '{"properties":{"definition":{"old":true}}}';
   env.calls.length = 0;
   await installPowerPlatform(ctx, { wait: false });
-  assert.deepEqual(env.calls.filter((c) => !c.startsWith('runTrigger')), ['turnOffFlow', 'updateFlow', 'turnOnFlow']);
+  assert.deepEqual(env.calls.filter((c) => !c.startsWith('runTrigger') && !c.startsWith('~')), ['turnOffFlow', 'updateFlow', 'turnOnFlow']);
 });
 
 test('uninstall removes what install made, flow first, and clears the record', async () => {
@@ -235,13 +290,73 @@ test('uninstall removes what install made, flow first, and clears the record', a
   await installPowerPlatform(ctx, { wait: false });
   env.calls.length = 0;
   assert.equal(await uninstallPowerPlatform(ctx), true);
-  assert.equal(env.calls[0], 'turnOffFlow');
-  assert.equal(env.calls[1], 'deleteFlow');
+  assert.deepEqual(env.calls.slice(0, 3), ['deleteGroup', 'turnOffFlow', 'deleteFlow']);
   for (const t of TABLES) assert.ok(env.calls.includes(`deleteTable ${t.logical}`));
   assert.equal(env.envVars.size, 0);
   assert.ok(env.calls.indexOf('disableUser') < env.calls.indexOf('deleteRole'));
   assert.ok(env.calls.includes('deleteApplication'));
   assert.equal(config.powerPlatform, undefined);
+});
+
+test('a model that can\'t deploy leaves the tables and flow working, and install says so', async () => {
+  const env = fakeEnv({ admin: true, pro: false });
+  const { ctx, config, ui } = ctxFor(env);
+  assert.equal(await installPowerPlatform(ctx, { wait: true }), false);
+  assert.equal(env.flows.get(/** @type {any} */ (config.powerPlatform).flowId)?.statecode, 1);
+  assert.match(ui.text(), /the semantic model isn't: No Power BI Pro licence/);
+  await powerPlatformStatus(ctx);
+  assert.match(ui.text(), /Semantic model: not deployed/);
+});
+
+test('a changed model definition is updated in place', async () => {
+  const env = fakeEnv();
+  const { ctx, config } = ctxFor(env);
+  await installPowerPlatform(ctx, { wait: false });
+  /** @type {any} */ (config.powerPlatform).model.signature = 'old';
+  env.calls.length = 0;
+  await installPowerPlatform(ctx, { wait: false });
+  assert.deepEqual(env.calls.filter((c) => !c.startsWith('~')), ['updateSemanticModel']);
+  assert.equal(env.models.length, 1);
+});
+
+test('the Lite model reads every table over TDS and its relationships and measures are sound', () => {
+  const bim = liteModel('org.crm.dynamics.com');
+  const tables = bim.model.tables;
+  assert.equal(tables.length, TABLES.length + 1);
+  /** @param {string} t @param {string} c */
+  const has = (t, c) => tables.find((x) => x.name === t)?.columns.some((/** @type {any} */ x) => x.name === c);
+  for (const r of /** @type {any[]} */ (bim.model.relationships)) {
+    assert.ok(has(r.fromTable, r.fromColumn), `${r.fromTable}[${r.fromColumn}]`);
+    assert.ok(has(r.toTable, r.toColumn), `${r.toTable}[${r.toColumn}]`);
+  }
+  const columns = new Set(tables.flatMap((t) => t.columns.map((/** @type {any} */ c) => c.name)));
+  const measures = tables.flatMap((t) => (t.measures ?? []).map((/** @type {any} */ m) => m.name));
+  assert.equal(new Set(measures).size, measures.length, 'measure names are unique');
+  for (const m of measures) assert.ok(!columns.has(m) && !tables.some((t) => t.name === m), `${m} clashes with a column or table`);
+  for (const t of TABLES) {
+    const m = tableQuery('org.crm.dynamics.com', t);
+    assert.match(m, /CommonDataService\.Database\("org\.crm\.dynamics\.com"\)/);
+    assert.match(m, new RegExp(`Item="${t.logical}"`));
+  }
+  assert.match(tableQuery('org.crm.dynamics.com', TABLES[0]), /Table\.Distinct\(Latest, \{"Person Key"\}\)/, 'one row per person');
+});
+
+test('the dataflow queries output each table\'s columns, keyed by person and week, with the install record\'s Viva ids', () => {
+  const ids = { partitionId: '11111111-2222-3333-4444-555555555555', queries: { m365: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' } };
+  for (const q of DATAFLOW_QUERIES) {
+    const t = /** @type {any} */ (TABLES.find((x) => x.logical === q.table));
+    const names = q.fields.map((f) => f.name);
+    if (q.rowKey) names.push('dh_name');
+    assert.deepEqual(names.sort(), [t.key.name, ...t.columns.map((/** @type {any} */ c) => c.name)].sort(), `${q.table} outputs exactly its columns`);
+    assert.equal(t.loadedBy, 'dataflow');
+  }
+  const copilot = dataflowQuery(DATAFLOW_QUERIES[0], ids);
+  assert.match(copilot, /VivaInsights\.Data\("11111111-2222-3333-4444-555555555555", null, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"/);
+  assert.match(copilot, /Date\.StartOfWeek\(d, Day\.Sunday\)/);
+  assert.doesNotMatch(copilot, /, nullable /, 'Table.Group column types are type values, not bare type names');
+  assert.match(copilot, /Text\.Combine\(\{\[dh_personid\] \?\? "", Date\.ToText\(\[dh_weekstart\], "yyyy-MM-dd"\)\}, "\|"\)/);
+  assert.match(dataflowQuery(DATAFLOW_QUERIES[2], ids), /<Copilot Cowork export query id>/, 'a missing id is a placeholder');
+  assert.match(dataflowQuery(DATAFLOW_QUERIES[2], ids), /otherwise #table\(\{\}, \{\}\)/, 'an optional export that can\'t be read loads nothing');
 });
 
 test('commands the Power Platform target lacks say so', async () => {
