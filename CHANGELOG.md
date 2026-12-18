@@ -20,6 +20,14 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+- **Agent job types and units of work (data only).** New tables `agent_job_types` and
+  `agent_output_day` sort agents into six job types (Answer, Self-service, Hand-over, Assist,
+  Process, Insight) and count each job's unit of work per day. Built on Fabric (audit log and A365
+  Core) and Azure. Optional `agent_job_overrides` table. Agent Evaluator now counts action steps
+  (`PluginCallCount`, `PluginSuccessCount`, previously blank) and hand-offs to a person
+  (`agent_sessions.handoff_count`). The model and app pages follow. See
+  [Methodology](docs/METHODOLOGY.md#agent-job-type-and-units-of-work).
+
 - **Session Model Tier.** Turns with no model logged no longer pull a session down to "Not
   attributed", and sessions on a model with no tier read "Unclassified" (sort 3, before "Not
   attributed"). Applies to the processor, notebook and the Fabric and DataHub PowerBI templates.

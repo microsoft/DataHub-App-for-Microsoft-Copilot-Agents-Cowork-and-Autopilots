@@ -22,6 +22,8 @@ M365_USAGE_INGESTER = "Run_M365_Usage_Ingester"
 FEEDBACK = "Conditionally_Run_Product_Feedback"
 DEFENDER = "Conditionally_Run_Defender"
 DATAVERSE = "Conditionally_Run_Dataverse_Transcripts"
+AGENT_OUTPUT = "Conditionally_Run_Agent_Output"
+AGENT_OUTPUT_BUILDER = "Run_Agent_Output_Builder"
 # Lane 2 in run order: (step, the step it waits for, the outcomes it waits for).
 LANE_2 = [
     (AGENT365, "Run_Licensed_Users_Ingester", ["Completed"]),
@@ -155,7 +157,7 @@ class PipelineTests(unittest.TestCase):
         # Lane 1 is audit, processor and optional M365 Usage; lane 2 is one load after another.
         starts = {name for name, activity in self.activities.items() if not activity["dependsOn"]}
         self.assertEqual(starts, {"Run_Audit_Log_Ingester", "Run_Licensed_Users_Ingester"})
-        self.assertEqual(self.activities.keys(), starts | {PROCESSOR, M365_USAGE} | {step for step, _, _ in LANE_2})
+        self.assertEqual(self.activities.keys(), starts | {PROCESSOR, M365_USAGE, AGENT_OUTPUT} | {step for step, _, _ in LANE_2})
         self.assertEqual(self.activities[M365_USAGE]["dependsOn"], [
             {"activity": PROCESSOR, "dependencyConditions": ["Succeeded"]},
         ])
@@ -177,8 +179,32 @@ class PipelineTests(unittest.TestCase):
                 "M365UsageMode": "incremental",
                 "M365UsageBackfillDays": 30,
                 "M365UsageGraphHistory": False,
+                "EnableAgentOutput": False,
             },
         )
+
+    def test_agent_output_runs_after_the_processor_and_lane_2_and_never_touches_core_loads(self):
+        wrapper = self.activities[AGENT_OUTPUT]
+        self.assertEqual(wrapper["dependsOn"], [
+            {"activity": PROCESSOR, "dependencyConditions": ["Succeeded"]},
+            {"activity": LANE_2[-1][0], "dependencyConditions": ["Completed"]},
+        ])
+        self.assertEqual(wrapper["typeProperties"]["expression"]["value"], "@pipeline().parameters.EnableAgentOutput")
+        (builder,) = wrapper["typeProperties"]["ifTrueActivities"]
+        self.assertEqual(builder["name"], AGENT_OUTPUT_BUILDER)
+        self.assertEqual(builder["typeProperties"]["notebookId"], "REPLACE_WITH_AGENT_OUTPUT_BUILDER_NOTEBOOK_ID")
+        self.assertTrue((ROOT / "fabric" / "notebooks" / "DataHub_Agent_Output_Builder.ipynb").is_file())
+        self.assertFalse(any(AGENT_OUTPUT in {d["activity"] for d in a["dependsOn"]} for a in self.activities.values()))
+
+        status, ok = self.simulate({AGENT_OUTPUT_BUILDER: "Failed"}, {AGENT_OUTPUT})
+        self.assertEqual(status[PROCESSOR], "Succeeded")
+        self.assertEqual(status[AGENT_OUTPUT], "Failed")
+        self.assertFalse(ok, "a failed builder shows in the run history")
+        status, _ = self.simulate({"Run_Agent_Transcript_Parser": "Failed"}, {AGENT_OUTPUT, DATAVERSE})
+        self.assertEqual(status[DATAVERSE], "Failed")
+        self.assertEqual(status[AGENT_OUTPUT], "Succeeded", "runs on whatever the transcripts left")
+        status, _ = self.simulate({PROCESSOR: "Failed"}, {AGENT_OUTPUT})
+        self.assertEqual(status[AGENT_OUTPUT], "Skipped")
 
     def test_m365_usage_never_swallows_a_core_failure_even_when_disabled(self):
         for enabled in (set(), {M365_USAGE}):

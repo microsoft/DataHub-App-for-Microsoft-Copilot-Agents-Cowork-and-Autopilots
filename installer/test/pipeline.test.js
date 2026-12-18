@@ -239,6 +239,23 @@ const deps = (doc) =>
     doc.properties.activities.map((/** @type {any} */ a) => [a.name, a.dependsOn.map((/** @type {any} */ d) => `${d.activity}:${d.dependencyConditions.join('|')}`)]),
   );
 
+test('agent output: after the processor succeeds and lane 2 finishes; later refreshes wait, nothing core does', () => {
+  const doc = buildPipeline(template, {
+    workspaceId: WS, notebookIds: { ...allIds, agentOutput: 'nb-agent-output' }, modules: allModules, semanticModelId: 'model-1',
+    azureAi: true, consumptionModelId: 'cc-1', agentTranscripts: true, agentEvaluatorModelId: 'ae-1', dataHubModelId: 'dh-1',
+  });
+  const d = deps(doc);
+  assert.deepEqual(d.Conditionally_Run_Agent_Output, ['Run_Audit_Log_Processor:Succeeded', `${AGENT_EVALUATOR_REFRESH_ACTIVITY}:Completed|Skipped`]);
+  assert.ok(d.Refresh_DataHub_Model.includes('Conditionally_Run_Agent_Output:Completed|Skipped'));
+  assert.ok(!d[REFRESH_ACTIVITY].some((x) => x.startsWith('Conditionally_Run_Agent_Output')));
+  assert.equal(findActivity(doc.properties.activities, 'Run_Agent_Output_Builder').typeProperties.notebookId, 'nb-agent-output');
+  assert.equal(doc.properties.parameters.EnableAgentOutput.defaultValue, true);
+
+  const without = buildPipeline(template, { workspaceId: WS, notebookIds: allIds, modules: allModules, azureAi: true, agentTranscripts: true });
+  assert.ok(!names(without).includes('Conditionally_Run_Agent_Output'), 'left out until its notebook is deployed');
+  assert.equal(without.properties.parameters.EnableAgentOutput, undefined);
+});
+
 test('lanes: the audit log loads in lane 1 while the other loads run one after another in lane 2', () => {
   const doc = everything();
   assert.deepEqual(deps(doc), {
@@ -330,7 +347,7 @@ test('lanes: no more than two notebooks run at once, whichever modules are on', 
   assert.equal(threeAtOnce(template), undefined, 'the Manual setup template');
   for (const semanticModelId of ['model-1', undefined]) {
     const doc = buildPipeline(template, {
-      workspaceId: WS, notebookIds: { ...allIds, m365Usage: 'nb-m365-usage' },
+      workspaceId: WS, notebookIds: { ...allIds, m365Usage: 'nb-m365-usage', agentOutput: 'nb-agent-output' },
       modules: { ...allModules, m365Usage: true }, semanticModelId,
       azureAi: true, agentTranscripts: true,
       ...(semanticModelId ? { consumptionModelId: 'cc-1', agentEvaluatorModelId: 'ae-1', m365UsageModelId: 'usage-1' } : {}),
