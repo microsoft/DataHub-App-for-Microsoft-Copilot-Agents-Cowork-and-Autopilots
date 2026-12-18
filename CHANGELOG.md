@@ -20,6 +20,12 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+- **Model refresh after a history rebuild.** When the processor rebuilds older data, the ValueLens
+  refresh now reloads every audit-log partition before the incremental refresh, not after. Upgrading
+  to 0.9.0 rebuilds history (Session Model Tier); the incremental refresh then kept older days with
+  the old tier sort, and failed with "Cannot order ... [Session Model Tier] by [Session Model Tier
+  Sort]" before the reload could run. Installs already hit: update, then run the pipeline again.
+
 ## 2026-12-18 — DataHub App installer 0.9.0
 
 **What changed since 0.8.1:** agent job types and units of work, a fairer Session Model Tier, the

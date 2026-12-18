@@ -143,8 +143,12 @@ class RefreshModelTests(unittest.TestCase):
         state, api = AuditState(), FakeApi([])
         run_notebook(api, state)
         self.assertEqual(len(api.refresh_bodies), 2)
-        self.assertFalse(api.refresh_bodies[-1]["applyRefreshPolicy"])
-        self.assertEqual(api.refresh_bodies[-1]["objects"], [{"table": "Chat + Agent Interactions (Audit Logs)"}])
+        # Reload first: the incremental refresh keeps older partitions, and old and new rows can
+        # disagree on a sort-by column, which fails the whole refresh before a later reload runs.
+        self.assertFalse(api.refresh_bodies[0]["applyRefreshPolicy"])
+        self.assertEqual(api.refresh_bodies[0]["objects"], [{"table": "Chat + Agent Interactions (Audit Logs)"}])
+        self.assertTrue(api.refresh_bodies[1]["applyRefreshPolicy"])
+        self.assertNotIn("objects", api.refresh_bodies[1])
         self.assertEqual(len(state.acknowledgements), 1)
         self.assertIn("'valuelens.audit_refreshed.model' = 'generation-2'", state.acknowledgements[0])
         self.assertNotIn("audit_data_version", state.acknowledgements[0])
