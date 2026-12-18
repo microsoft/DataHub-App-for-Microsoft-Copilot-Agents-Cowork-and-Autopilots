@@ -20,11 +20,25 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+## 2026-12-18 — DataHub App installer 0.9.1
+
+**What changed since 0.9.0:** a fix for the ValueLens model refresh after upgrading to 0.9.0, and
+browser demo data for every page.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.9.1/install.ps1 | iex`,
+or open installer 0.9.1, and choose **Update**.
+
 - **Model refresh after a history rebuild.** When the processor rebuilds older data, the ValueLens
   refresh now reloads every audit-log partition before the incremental refresh, not after. Upgrading
   to 0.9.0 rebuilds history (Session Model Tier); the incremental refresh then kept older days with
   the old tier sort, and failed with "Cannot order ... [Session Model Tier] by [Session Model Tier
   Sort]" before the reload could run. Installs already hit: update, then run the pipeline again.
+- **Browser demo (DataHub (API)).** Synthetic data now fills Microsoft 365 activity, Agent
+  Evaluation, Governance (Resource Graph and Defender), Cost Management, Cowork right-sizing and
+  the A365 Core page, so no demo page is empty. New samples in `samples/agent-evaluator/` and
+  `samples/governance/`. App fixes found on the way: the A365 weekly trend is sorted by date, and
+  whole credit amounts in the Cost Management tables show two decimals.
 
 ## 2026-12-18 — DataHub App installer 0.9.0
 
@@ -63,11 +77,6 @@ or open installer 0.9.0, and choose **Update**.
   a PPAC user export" instead of blank. Pressed workload toggles keep readable colours, a stray
   "FILTERS" label is hidden on Tasks & Value, the GitHub appendix title has the right alt text, the
   Model fit table shows all columns, and the Adoption line chart starts at zero.
-- **Browser demo (DataHub (API)).** Synthetic data now fills Microsoft 365 activity, Agent
-  Evaluation, Governance (Resource Graph and Defender), Cost Management, Cowork right-sizing and
-  the A365 Core page, so no demo page is empty. New samples in `samples/agent-evaluator/` and
-  `samples/governance/`. App fixes found on the way: the A365 weekly trend is sorted by date, and
-  whole credit amounts in the Cost Management tables show two decimals.
 
 ## 2026-12-17 — DataHub App installer 0.8.1
 
