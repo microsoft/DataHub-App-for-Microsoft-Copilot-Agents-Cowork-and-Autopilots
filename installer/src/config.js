@@ -427,6 +427,8 @@ export const A365_FULL_REPORT_NAME = 'DataHub App A365 Full Report';
 export const A365_DATAFLOW_NAME = 'DataHub_A365_Exports';
 export const DATAHUB_MODEL_NAME = 'DataHub PowerBI Model';
 export const DATAHUB_REPORT_NAME = 'DataHub PowerBI';
+/** The product name the app's build carries. The app item takes its edition's title instead. */
+export const PRODUCT_APP_NAME = 'DataHub App';
 export const AGENT_MONITOR_MODEL_NAME = 'Agent Monitor Model';
 export const AGENT_MONITOR_REPORT_NAME = 'Agent Monitor';
 /** What 0.7.6 called them. Update renames them unless the customer has. */

@@ -683,8 +683,8 @@ Value         = hours × hourly rate
 - **Fit grades.** Agent sessions are graded by their use case's minutes: 240 or more is Strong fit,
   60 or more Fair fit, otherwise Worth a look. Coding sessions are graded by Copilot credits per
   session: 50 or more Strong fit, 10 or more Fair fit, otherwise Worth a look. Sessions without a use
-  case are Unclassified and not judged. Cowork rows carry no model, so Model Fit doesn't judge them.
-  Both thresholds are design choices.
+  case, and coding sessions with no billed credits, are Unclassified and not judged. Cowork rows
+  carry no model, so Model Fit doesn't judge them. Both thresholds are design choices.
 - **Modelled, not observed.** The export gives weekly counts per person. Surfaces per day, sessions
   per week and prompts per session spread those counts over active days, so they are estimates.
 - **Optional modules.** Azure AI cost (Cost Management and Azure Monitor), agent configuration

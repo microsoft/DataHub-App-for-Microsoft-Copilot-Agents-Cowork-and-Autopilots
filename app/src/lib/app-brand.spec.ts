@@ -6,9 +6,34 @@
 //-----------------------------------------------------------------------
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { appDisplayName, appDisplayNameWithArticle } from "./app-brand";
+import { appDisplayName, appDisplayNameWithArticle, appTitle } from "./app-brand";
 
-afterEach(() => vi.unstubAllEnvs());
+const config = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
+vi.mock("@/lib/runtime-config", () => ({ runtimeConfig: () => config.current }));
+
+afterEach(() => {
+    vi.unstubAllEnvs();
+    config.current = {};
+});
+
+describe("edition title", () => {
+    it.each([
+        [{ modules: { vivaUsage: true } }, "DataHub (Viva)"],
+        [{ modules: { core: true } }, "DataHub (API version)"],
+        [{}, "DataHub (API version)"],
+        [{ demo: true, modules: { vivaUsage: true } }, "DataHub App"],
+    ])("titles %j as %s", (runtime, title) => {
+        vi.stubEnv("VITE_APP_NAME", "");
+        config.current = runtime;
+        expect(appTitle()).toBe(title);
+    });
+
+    it("keeps a deployment-specific name over the edition", () => {
+        vi.stubEnv("VITE_APP_NAME", "DataHub - Demo");
+        config.current = { modules: { vivaUsage: true } };
+        expect(appTitle()).toBe("DataHub - Demo");
+    });
+});
 
 describe("app branding", () => {
     it("keeps the current product name without the preview flag", () => {

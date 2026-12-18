@@ -24,7 +24,7 @@ import { useIsRefreshing } from "@/lib/refresh-tracker";
 import { PAGE_SOURCES, sourcesForStage } from "@/lib/freshness";
 import { earliestDate, newPackId, packFilters, packSources, stageLabel, type PackRun, type ReportPack } from "@/lib/report-pack";
 import { runtimeConfig } from "@/lib/runtime-config";
-import { appDisplayName } from "@/lib/app-brand";
+import { appTitle } from "@/lib/app-brand";
 import { cn } from "@/lib/utils";
 import { getAccessToken } from "@/services/rayfin-auth.service";
 import {
@@ -345,7 +345,7 @@ export function AppShell({ view, onNavigate, onOpenPack, children }: AppShellPro
                 <div className={cn("flex items-start", compact ? "justify-center" : "justify-between gap-200 px-200")}>
                     {!compact && (
                         <div className="flex flex-col gap-100">
-                            <span className="text-[length:var(--text-500)] leading-500 font-semibold">{appDisplayName()}</span>
+                            <span className="text-[length:var(--text-500)] leading-500 font-semibold">{appTitle()}</span>
                             <span className="text-[length:var(--text-200)] leading-200 text-muted-foreground">for Microsoft Copilot</span>
                         </div>
                     )}
@@ -486,7 +486,7 @@ export function AppShell({ view, onNavigate, onOpenPack, children }: AppShellPro
                     >
                         <Menu className="icon-size-300" aria-hidden="true" />
                     </button>
-                    <span className="text-[length:var(--text-400)] leading-400 font-semibold">{appDisplayName()}</span>
+                    <span className="text-[length:var(--text-400)] leading-400 font-semibold">{appTitle()}</span>
                 </header>
             ) : (
                 <nav

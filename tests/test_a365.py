@@ -428,7 +428,7 @@ def test_agent_sessions_are_graded_by_use_case_minutes_or_coding_credits():
     assert [agent_grade(m) for m in (480, 240, 239, 60, 59, 0, None)] == \
         ['Strong fit', 'Strong fit', 'Fair fit', 'Fair fit', 'Worth a look', 'Unclassified', 'Unclassified']
     assert [agent_grade(None, True, c) for c in (None, 50, 49, 10, 9.9, 0)] == \
-        ['Strong fit', 'Strong fit', 'Fair fit', 'Fair fit', 'Worth a look', 'Worth a look']
+        ['Unclassified', 'Strong fit', 'Fair fit', 'Fair fit', 'Worth a look', 'Worth a look']
     day = date(2026, 12, 2)
     agent = [{'PersonId': 'p1', 'AgentId': a, 'MetricDate': day, 'Conversational_agent_sessions': 1}
              for a in ('a1', 'a2', 'a3')]
@@ -446,7 +446,7 @@ def test_agent_sessions_are_graded_by_use_case_minutes_or_coding_credits():
                                    agent_usecase_rows=export, usecase_dim_rows=dim, usecase_value_rows=value))
     got = [(r['AgentId'], r['UseCase_Id'], r['Work_Weight_Grade']) for r in rows]
     assert got == [('a3', None, 'Strong fit'), ('a3', None, 'Strong fit'), ('a3', None, 'Worth a look'),
-                   ('a1', 'u1', 'Strong fit'), ('a1', 'u2', 'Worth a look'), ('a2', None, 'Strong fit')]
+                   ('a1', 'u1', 'Strong fit'), ('a1', 'u2', 'Worth a look'), ('a2', None, 'Unclassified')]
     # Without Agent 365's minutes, use cases stay ungraded rather than taking a default.
     bare = list(build_interactions([], agent[:1], [], [], [], [], agent_usecase_rows=export, usecase_dim_rows=dim))
     assert {r['Work_Weight_Grade'] for r in bare} == {'Unclassified'}

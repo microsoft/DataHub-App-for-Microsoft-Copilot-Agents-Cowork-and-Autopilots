@@ -5,7 +5,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { rlsOn } from '../transform/access.js';
-import { a365UsageOn, auditSource, collectedLabels, ESSENTIAL_MODULES, graphHistoryOn, MANAGEMENT_API_ROLE, MODULES, notebooksFor, OPTIONAL_MODULES, permissionsFor, readsFeed, needsManagementFeed } from '../catalog.js';
+import { a365UsageOn, auditSource, collectedLabels, editionAppName, ESSENTIAL_MODULES, graphHistoryOn, MANAGEMENT_API_ROLE, MODULES, notebooksFor, OPTIONAL_MODULES, permissionsFor, readsFeed, needsManagementFeed, VIVA_EDITION_NAME } from '../catalog.js';
 import { allowsAction, armLocation, validateVaultName } from '../clients/azure.js';
 import { TRANSCRIPT_ROLE } from '../clients/dataverse.js';
 import { APP_ROLES, CONSENT_ROLES } from '../clients/graph.js';
@@ -1362,7 +1362,7 @@ export function planReview(ctx, pre) {
       isNew: !sm.connectionId,
       detail: 'Lets the models read the Lakehouse, with a second client secret that only the connection holds.',
     });
-    if (fa.enabled) creates.push({ kind: 'Fabric app', name: fa.name ?? 'DataHub App', isNew: !fa.itemId, detail: `A web app in the workspace, built on the semantic model. ${describeReporting(config.reporting)}` });
+    if (fa.enabled) creates.push({ kind: 'Fabric app', name: fa.name ?? editionAppName(config), isNew: !fa.itemId, detail: `A web app in the workspace, built on the semantic model. ${describeReporting(config.reporting)}` });
     for (const w of reportsWanted(ctx)) {
       creates.push({ kind: 'Report', name: w.model.report?.name ?? w.name, isNew: !w.model.report?.id, detail: `From its Power BI template, reading ${w.model.name}.` });
     }
@@ -1550,7 +1550,7 @@ export async function confirmPlan(ctx, pre) {
   }
   if (resourceGraphOn(config)) ui.info(`Governance:  ${resourceGraphKinds(config)} from Azure Resource Graph, in ${scopeName(config)}`);
   if (config.businessOutcomes?.enabled) ui.info(`Outcomes:    ${businessOutcomesReview(config.businessOutcomes)}`);
-  if (config.target !== 'azure') ui.info(a365UsageOn(config) ? `Version:     A365 exports + APIs ${c.dim('(no audit log load)')}` : `Audit:       ${AUDIT_SOURCE_LINES[auditSource(config)]}`);
+  if (config.target !== 'azure') ui.info(a365UsageOn(config) ? `Edition:     ${VIVA_EDITION_NAME} ${c.dim('(no audit log load)')}` : `Audit:       ${AUDIT_SOURCE_LINES[auditSource(config)]}`);
   if (graphHistoryOn(config) && !a365UsageOn(config)) ui.info(`             ${c.dim('History loads read the days older than 7 from Microsoft Graph audit search')}`);
   if (ctx.runFirstLoad && a365UsageOn(config)) ui.info('First load:  the A365 exports, straight after setup');
   else if (ctx.runFirstLoad) {

@@ -53,8 +53,8 @@ const azureColumns: ColumnMetadataMap = {
     "[Cost]": column("Cost", "Cost", FORMAT_AMOUNT),
     "[Currency]": column("Currency", "Currency"),
     "[Tokens]": column("Tokens", "Tokens", FORMAT_WHOLE),
-    "[From]": column("From", "From", DATE),
-    "[To]": column("To", "To", DATE),
+    "[First Day]": column("First Day", "From", DATE),
+    "[Last Day]": column("Last Day", "To", DATE),
 };
 
 /** Azure AI cost and tokens per resource, in the billing currency. */

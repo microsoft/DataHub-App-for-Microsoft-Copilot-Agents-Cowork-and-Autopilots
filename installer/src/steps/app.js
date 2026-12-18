@@ -8,7 +8,8 @@ import { spawn } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { a365UsageOn } from '../catalog.js';
+import { a365UsageOn, editionAppName } from '../catalog.js';
+import { PRODUCT_APP_NAME } from '../config.js';
 import { HttpError } from '../http.js';
 import { inCloudShell } from '../launch.js';
 import { publicAccess } from './access.js';
@@ -148,7 +149,17 @@ export const deploymentKey = (name) =>
  */
 export function appIdentity(dir) {
   const rayfinYml = dir ? readText(join(dir, 'rayfin', 'rayfin.yml')) : null;
-  return { id: yamlValue(rayfinYml, 'id') ?? 'valuelens', name: yamlValue(rayfinYml, 'name') ?? 'DataHub App' };
+  return { id: yamlValue(rayfinYml, 'id') ?? 'valuelens', name: yamlValue(rayfinYml, 'name') ?? PRODUCT_APP_NAME };
+}
+
+/**
+ * The main app item's name: the edition's (`DataHub - Viva`), unless the app's build carries a name of its own.
+ * @param {import('../config.js').InstallConfig} config
+ * @param {string | undefined} dir
+ */
+export function mainAppName(config, dir) {
+  const { name } = appIdentity(dir);
+  return name === PRODUCT_APP_NAME ? editionAppName(config) : name;
 }
 
 /**
@@ -223,6 +234,7 @@ async function claimAppItem(ctx, dir, ws, { app, key } = mainSlot(ctx)) {
   }
 
   const identity = appIdentity(dir);
+  if (fa === config.fabricApp) identity.name = mainAppName(config, dir);
   const apps = await api.fabric.listItems(ws, 'AppBackend');
   const clash = clashingApp(apps, identity);
   const made = await createItem(ctx, key, 'AppBackend', identity.name, apps, (name, ref) => api.fabric.createItem(ws, 'AppBackend', name, ref));
@@ -248,8 +260,8 @@ export const appModels = (config) => [
 const ALIAS_PAGES = { [CONSUMPTION_ALIAS]: 'credit consumption', [EVALUATOR_ALIAS]: 'agent evaluation', [A365_ALIAS]: 'A365 credits and agents', [BUSINESS_OUTCOMES_ALIAS]: 'business outcomes' };
 
 /**
- * Gives the app item the name in `rayfin.yml` when it still has Rayfin's default (the app id) or
- * a name the app shipped under before. A name the customer chose is left alone.
+ * Gives the app item its name (see `mainAppName`) when it still has Rayfin's default (the app id), the name in
+ * `rayfin.yml` or a name the app shipped under before. A name the customer chose is left alone.
  * @param {Ctx} ctx
  * @param {string} ws
  * @param {string} itemId
@@ -259,8 +271,9 @@ const ALIAS_PAGES = { [CONSUMPTION_ALIAS]: 'credit consumption', [EVALUATOR_ALIA
 async function nameApp(ctx, ws, itemId, current) {
   const dir = ctx.sources.appDir;
   const rayfinYml = dir ? readText(join(dir, 'rayfin', 'rayfin.yml')) : null;
-  const wanted = yamlValue(rayfinYml, 'name');
-  if (!wanted || current === wanted || ![yamlValue(rayfinYml, 'id'), ...FORMER_APP_NAMES].includes(current)) return current;
+  const built = yamlValue(rayfinYml, 'name');
+  const wanted = built && mainAppName(ctx.config, dir);
+  if (!wanted || current === wanted || ![yamlValue(rayfinYml, 'id'), built, ...FORMER_APP_NAMES].includes(current)) return current;
   try {
     await ctx.api.fabric.renameItem(ws, itemId, wanted);
   } catch (err) {
@@ -387,7 +400,7 @@ export async function deployApp(ctx) {
   const { record, profile } = prebuilt ? await deployPrebuilt(ctx, dir, ws, models) : await buildAndDeploy(ctx, dir, ws, models);
 
   const item = await api.fabric.getItem(ws, record.fabricItemId).catch(() => null);
-  const name = item ? await nameApp(ctx, ws, record.fabricItemId, item.displayName) : yamlValue(readText(join(dir, 'rayfin', 'rayfin.yml')), 'name');
+  const name = item ? await nameApp(ctx, ws, record.fabricItemId, item.displayName) : mainAppName(config, dir);
   Object.assign(fa, {
     enabled: true,
     itemId: record.fabricItemId,

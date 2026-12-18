@@ -46,6 +46,16 @@ export const readsFeed = (/** @type {AuditSource} */ source) => source === 'feed
  */
 export const a365UsageOn = (config) => config.target !== 'azure' && !!config.modules?.a365Core && config.a365?.replaceAudit === true;
 
+/** Edition titles for the main report and the app: usage from the audit log and APIs, or from the Viva Insights (A365) exports. */
+export const API_EDITION_NAME = 'DataHub (API version)';
+export const VIVA_EDITION_NAME = 'DataHub (Viva)';
+
+/** The edition's title. @param {Parameters<typeof a365UsageOn>[0]} config */
+export const editionName = (config) => (a365UsageOn(config) ? VIVA_EDITION_NAME : API_EDITION_NAME);
+
+/** The edition's Fabric app item name. App items can't hold parentheses, so it's `DataHub - Viva`. @param {Parameters<typeof a365UsageOn>[0]} config */
+export const editionAppName = (config) => editionName(config).replace(/ \((.+)\)$/, ' - $1');
+
 /** Feed consent is independent of the core audit source for the Fabric-only add-on.
  * @param {{ target?: string, audit?: { source?: string }, modules?: { m365Usage?: boolean, a365Core?: boolean }, a365?: { replaceAudit?: boolean } }} config
  */

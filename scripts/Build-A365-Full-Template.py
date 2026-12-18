@@ -314,8 +314,16 @@ VAR _Workhorse =
         KEEPFILTERS({_GRADE} = "Worth a look")
     )
 RETURN
-    IF(NOT ISBLANK(_Frontier) || NOT ISBLANK(_Workhorse), COALESCE(_Frontier, 0) + COALESCE(_Workhorse, 0))''',
-    'Model: Under-specified Sessions': ('= "Workhorse (mid cost)"', '= "Light (low cost)"'),
+    IF(COALESCE([Model: Judged Sessions], 0) > 0, COALESCE(_Frontier, 0) + COALESCE(_Workhorse, 0))''',
+    # 0, not blank, wherever sessions are judged, so its share reads 0%.
+    'Model: Under-specified Sessions': f'''VAR _n =
+    CALCULATE(
+        [Model: Sessions],
+        KEEPFILTERS({_TIER} = "Light (low cost)"),
+        KEEPFILTERS({_GRADE} = "Strong fit")
+    )
+RETURN
+    IF(COALESCE([Model: Judged Sessions], 0) > 0, COALESCE(_n, 0))''',
     'Model: Main Model': ('"@n", [Model: Sessions]', '"@n", [Model: Judged Sessions]'),
     'Model: Coverage Notice': '''VAR _s = [Model: Sessions]
 VAR _ls = [Model: Logged Session Share]
@@ -353,8 +361,8 @@ MODELLED_NOTE = ('A365 exports: modelled, not observed. The export gives weekly 
                  'their active days and grouped into sessions, so this is an estimate.')
 FIT_NOTE = ('A365 exports: agent sessions are graded by Agent 365 minutes per use case (240+ Strong fit, 60+ Fair '
             'fit, else Worth a look); coding sessions by Copilot credits per session (50+ Strong fit, 10+ Fair fit, '
-            'else Worth a look); sessions without a use case are Unclassified. Cowork rows carry no model, so they '
-            'are not judged.')
+            'else Worth a look); sessions without a use case, and coding sessions with no billed credits, are '
+            'Unclassified. Cowork rows carry no model, so they are not judged.')
 DESCRIPTIONS = {
     **{(AUDIT_TABLE, name): MODELLED_NOTE for name in (
         'Cowork Fit: Surfaces Per Active Day', 'Cowork Readiness: Surfaces Per Day',

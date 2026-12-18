@@ -198,7 +198,7 @@ test('with A365 Core on, the installer ships and publishes only the A365 full re
   const on = fakeCtx({ config, ui: fakeUi().ui }).ctx;
   assert.equal(a365FullModelWanted(on), true);
   const names = reportsWanted(on).map((r) => r.name).filter((n) => /A365/.test(n));
-  assert.deepEqual(names, ['DataHub App A365 Full Report']);
+  assert.deepEqual(names, ['DataHub App A365 Full Report'], 'an add-on to the API version keeps its own name');
   const off = emptyConfig();
   off.semanticModel.enabled = true;
   off.semanticModel.reports = true;
@@ -212,13 +212,13 @@ test('with A365 Core on, the installer ships and publishes only the A365 full re
   assert.deepEqual(fullOnly.at(-1).dependsOn, [{ activity: A365_ACTIVITY, dependencyConditions: ['Succeeded'] }]);
 });
 
-test('the version is chosen once, on a new Fabric install; the audit log version is the default', async () => {
+test('the edition is chosen once, on a new Fabric install; the API version is the default', async () => {
   const choose = async (/** @type {(c: any) => void} */ edit, /** @type {any[]} */ answers = []) => {
     const config = emptyConfig();
     edit(config);
     const ui = fakeUi({ answers });
     await planVersion(fakeCtx({ config, ui: ui.ui }).ctx);
-    return { config, asked: ui.asked.includes('Which version?') };
+    return { config, asked: ui.asked.includes('Which edition?') };
   };
   const fresh = await choose(() => {});
   assert.equal(fresh.asked, true);
@@ -297,14 +297,14 @@ test('with A365 as the usage source the main model, report, app and permissions 
   Object.assign(config.a365.fullModel, { id: 'model-full', bound: true });
   const addOn = fakeCtx({ config: structuredClone(config), ui: fakeUi().ui }).ctx;
   assert.ok(reportsWanted(addOn).some((r) => r.name === 'ValueLens'));
-  assert.ok(reportsWanted(addOn).some((r) => r.name === 'DataHub PowerBI'));
+  assert.ok(reportsWanted(addOn).some((r) => r.name === 'DataHub (API version)'));
   assert.deepEqual(appModels(addOn.config), ['vl']);
   assert.equal(fabricConfigFile(addOn.config, G(1), ['vl']).modules?.vivaUsage, undefined);
   assert.equal(needsManagementFeed(addOn.config), true);
 
   config.a365.replaceAudit = true;
   const ctx = fakeCtx({ config, ui: fakeUi().ui }).ctx;
-  assert.deepEqual(reportsWanted(ctx).map((r) => r.name), ['DataHub App A365 Full Report']);
+  assert.deepEqual(reportsWanted(ctx).map((r) => r.name), ['DataHub (Viva)']);
   assert.deepEqual(appModels(config), ['vl', 'dh']);
   const body = fabricConfigFile(config, G(1), appModels(config));
   assert.equal(body.modules?.vivaUsage, true);

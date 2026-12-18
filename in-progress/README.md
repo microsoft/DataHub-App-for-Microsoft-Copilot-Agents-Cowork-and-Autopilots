@@ -6,4 +6,4 @@ Preview work for DataHub App. Each item is off by default and doesn't change the
 
 | Item | State |
 |---|---|
-| [A365 exports version](a365-core/README.md): a second DataHub App version, with usage from the Viva Insights exports instead of the Purview audit log | Preview |
+| [DataHub (Viva)](a365-core/README.md): a second DataHub App edition, with usage from the Viva Insights exports instead of the Purview audit log | Preview |

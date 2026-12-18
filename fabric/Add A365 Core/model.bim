@@ -3249,7 +3249,7 @@
           },
           {
             "name": "Good Match Share",
-            "expression": "DIVIDE([Good Match Sessions], [Judged Sessions])",
+            "expression": "DIVIDE(COALESCE([Good Match Sessions], 0), [Judged Sessions])",
             "formatString": "0.0%",
             "displayFolder": "Model fit",
             "lineageTag": "aacbc867-be74-520b-8df0-7517e577cae3",
@@ -3257,7 +3257,7 @@
           },
           {
             "name": "Lighter Model Share",
-            "expression": "DIVIDE([Lighter Model Sessions], [Judged Sessions])",
+            "expression": "DIVIDE(COALESCE([Lighter Model Sessions], 0), [Judged Sessions])",
             "formatString": "0.0%",
             "displayFolder": "Model fit",
             "lineageTag": "f8632a74-1853-5ed0-b265-71a82546d426",
@@ -3265,7 +3265,7 @@
           },
           {
             "name": "Try Stronger Share",
-            "expression": "DIVIDE([Try Stronger Sessions], [Judged Sessions])",
+            "expression": "DIVIDE(COALESCE([Try Stronger Sessions], 0), [Judged Sessions])",
             "formatString": "0.0%",
             "displayFolder": "Model fit",
             "lineageTag": "4e1af856-3cf6-5cfd-8278-9a3d15dcf0c2",

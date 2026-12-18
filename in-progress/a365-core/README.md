@@ -1,18 +1,21 @@
 # A365 Core (in progress)
 
-> **In progress. Preview, not released.** The audit log + APIs version is unchanged.
+> **In progress. Preview, not released.** DataHub (API version) is unchanged.
 
-DataHub App comes in two versions. Neither replaces the other:
+DataHub App comes in two editions. Neither replaces the other:
 
-- **Audit log + APIs:** Copilot and agent usage from the Purview audit log.
-- **A365 exports + APIs** (preview, Fabric only): usage from the Agent 365 Business Analytics exports in
+- **DataHub (API version):** Copilot and agent usage from the Purview audit log.
+- **DataHub (Viva)** (preview, Fabric only): usage from the Agent 365 Business Analytics exports in
   Viva Insights, with people joined to org data.
 
 Both can read optional APIs (org data, Microsoft 365 activity, Defender, consumption and the others).
-You choose the version once, on a new install. The audit log
+You choose the edition once, on a new install; the app and main report take its title. The API
 version can also add A365 Core alongside the audit log.
 
-The export version keeps the audit log version's sections, stage tabs and filter bar, limited to what
+Scheduled loads use the Viva Insights data export. The Business Analytics MCP suits ad hoc questions,
+not scheduled bulk pulls.
+
+The Viva edition keeps the API version's sections, stage tabs and filter bar, limited to what
 the exports hold. Use **Activity** in the filter bar to pick a product. **Explore data** charts a metric by
 breakdown; switch to **Table** to search, sort or export aggregates. **Detailed reports** opens the related
 original view. Use **Data health** to check reporting dates before comparing products. The app hides groups
@@ -26,7 +29,7 @@ keeps optional Resource Graph snapshots separate from activity; names are not id
 | In this folder | What it is |
 |---|---|
 | [`DataHub A365 Full Template.pbit`](DataHub%20A365%20Full%20Template.pbit) | The main DataHub template, with A365 data in place of the audit data. |
-| [`DataHub A365 App Model.pbit`](DataHub%20A365%20App%20Model.pbit) | The DataHub App's model, with A365 data in place of the audit data. Built by `scripts/Build-A365-App-Model.py`. The A365 exports version deploys it as the main model. |
+| [`DataHub A365 App Model.pbit`](DataHub%20A365%20App%20Model.pbit) | The DataHub App's model, with A365 data in place of the audit data. Built by `scripts/Build-A365-App-Model.py`. DataHub (Viva) deploys it as the main model. |
 
 The installer deploys the Full template's report, with the rest of A365 Core, behind the **A365 Core (preview)** option. Your
 only manual step is one Dataflow sign-in.
@@ -49,8 +52,8 @@ only manual step is one Dataflow sign-in.
 
 ## 2. Run the installer
 
-1. New installs: under **DataHub App version**, choose **A365 exports + APIs**. To add A365 to the audit
-   log version instead, keep **Audit log + APIs** and choose **A365 Core** on **Data sources**.
+1. New installs: under **DataHub App edition**, choose **DataHub (Viva)**. To add A365 to the API
+   version instead, keep **DataHub (API version)** and choose **A365 Core** on **Data sources**.
 2. Enter the partition ID and the query IDs.
 3. Say whether identifiable export is on.
 4. Set the **minimum group size**. The Viva connector doesn't apply it. Setting 0 disables the
@@ -62,26 +65,27 @@ The installer creates:
 - the `DataHub_A365_Exports` Dataflow Gen2, which reads the exports;
 - the `DataHub_A365_Core_Processor` notebook;
 - the `DataHub App A365 Core Model` and `DataHub App A365 Full Model` semantic models;
-- the `DataHub App A365 Full Report` (with **Power BI reports** on): the DataHub PowerBI report on A365 data;
+- the `DataHub App A365 Full Report` (with **Power BI reports** on): the DataHub PowerBI report on A365 data.
+  In DataHub (Viva) it's the main report, titled `DataHub (Viva)`;
 - a pipeline step that runs after org data: Dataflow, notebook, then each model in turn.
 
-### The A365 exports version
+### DataHub (Viva)
 
 - The audit log, licensed users, audit processor and data check notebooks aren't deployed. The app
   registration doesn't need `AuditLogsQuery.Read.All` or `ActivityFeed.Read`.
 - The main model is built from `DataHub A365 App Model.pbit`. It refreshes after the A365 notebook, at
   the end of each run, then the Core and Full models refresh in turn.
-- `DataHub App A365 Full Report` is the only main report. The ValueLens and DataHub PowerBI reports read
-  the audit log, so they aren't deployed.
-- The app reads the Core model for the dashboard. Open **Detailed reports** for the original views
-  and the main model's scenarios. The audit log version's home is unchanged.
+- `DataHub (Viva)` (the Full report) is the only main report. The ValueLens and DataHub PowerBI reports
+  read the audit log, so they aren't deployed.
+- The app, titled `DataHub (Viva)` (workspace item `DataHub - Viva`), reads the Core model for the dashboard. Open **Detailed reports** for
+  the original views and the main model's scenarios. The API version's home is unchanged.
 - Microsoft 365 activity, Defender, feedback, consumption and the other optional loads run as in the
-  audit log version.
+  API version.
 
 Limits:
 
-- The version is fixed once installed. To change it, install into a new workspace.
-- M365 Usage Analytics reads the audit log, so it isn't available in this version.
+- The edition is fixed once installed. To change it, install into a new workspace.
+- M365 Usage Analytics reads the audit log, so it isn't available in this edition.
 
 ## 3. Sign in to the Dataflow
 
@@ -95,7 +99,7 @@ When the installer asks:
 4. Choose **check again** in the installer.
 
 The installer then finishes everything else and runs the first load. When it's done, open
-**DataHub App A365 Full Report** in the workspace.
+**DataHub (Viva)** (or **DataHub App A365 Full Report** on the API version) in the workspace.
 
 If you skip this step, the first load leaves A365 Core out and its report stays empty. Sign in later
 (steps 1–3), then run the pipeline or wait for the next scheduled run.
@@ -209,7 +213,7 @@ suppressed breakdowns may not sum to the visible total. This does not replace so
 People with limits are distinct people, not person-policy pairs. Daily exceedance is an
 observation, not a compliance or headroom claim: reset cadence and historical limits are unknown.
 Consumption Central remains optional for Studio tenant billing, Azure and commercial scenarios.
-Its totals are not added to A365 credits. On the audit log version, Consumption Central keeps its
+Its totals are not added to A365 credits. On the API version, Consumption Central keeps its
 original views; A365 credits show as a separate **A365 credits** stage.
 
 The installer skips the overlapping Cowork refresh when A365 Core owns the Consumption Insights

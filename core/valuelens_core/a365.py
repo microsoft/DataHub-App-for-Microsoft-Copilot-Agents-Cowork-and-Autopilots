@@ -811,11 +811,11 @@ CODING_AGENTS = frozenset({'copilot code'})
 
 
 def agent_grade(minutes=None, coding=False, credits=None):
-    """Coding sessions by credits per session (Strong fit when none are billed); others by the use case's human
-    minutes. Unclassified (not judged) when the session has no use case or Agent 365 gives it no minutes."""
+    """Coding sessions by credits per session; others by the use case's human minutes. Unclassified (not judged)
+    when a coding session has no billed credits, or another session has no use case or no minutes from Agent 365."""
     if coding:
         if credits is None:
-            return 'Strong fit'
+            return 'Unclassified'
         return next((grade for floor, grade in CODING_CREDITS if credits >= floor), 'Worth a look')
     if minutes is None or minutes <= 0:
         return 'Unclassified'

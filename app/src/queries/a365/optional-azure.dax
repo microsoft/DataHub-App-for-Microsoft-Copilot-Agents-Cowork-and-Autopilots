@@ -20,6 +20,6 @@ SELECTCOLUMNS (
     "Cost", [@Cost],
     "Currency", 'azure_ai_spend'[Currency],
     "Tokens", [@Tokens],
-    "From", [@From],
-    "To", [@To]
+    "First Day", [@From],
+    "Last Day", [@To]
 )

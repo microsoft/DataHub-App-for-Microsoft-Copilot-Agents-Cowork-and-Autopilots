@@ -71,11 +71,12 @@ flowchart LR
   [Setup and coverage limits](M365-USAGE.md).
 - **Agent Monitor** is a separate optional Fabric report, off by default. It needs Agent
   configuration and Foundry on. [Setup](../installer/README.md#agent-monitor-fabric-only).
-- **Two versions.** On a new Fabric install, choose **Audit log + APIs** (Copilot and agent usage from
-  the Purview audit log) or **A365 exports + APIs** (preview: usage from the Agent 365 Business Analytics
+- **Two editions.** On a new Fabric install, choose **DataHub (API version)** (Copilot and agent usage
+  from the Purview audit log) or **DataHub (Viva)** (preview: usage from the Agent 365 Business Analytics
   exports in Viva Insights, with one Dataflow sign-in). Both read the same optional APIs and use the same
-  report and app design. The version is fixed once installed. The audit log version can also add
-  **A365 Core (preview)** alongside. [Setup](../in-progress/a365-core/README.md).
+  report and app design; the app and main report take the edition's title. The edition is fixed once
+  installed. The API version can also add **A365 Core (preview)** alongside.
+  [Setup](../in-progress/a365-core/README.md).
 - **Names.** A new workspace is named `Analytics Hub` and its Lakehouse `Analytics_Hub`, or the
   next free name. Items retain legacy names for compatibility, such as `Analytics Hub Model`,
   `AnalyticsHub_Pipeline`, the `Analytics Hub SQL …` connection and the `Analytics Hub Data Collector` app registration. An install from

@@ -20,25 +20,33 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
-**Two DataHub App versions (A365 exports version in preview).** A new Fabric install now asks which
-version to use: **Audit log + APIs** (the default, unchanged) or **A365 exports + APIs**. The A365 exports
-version reads Copilot and agent usage from the Agent 365 Business Analytics exports. It doesn't deploy the
+**Two DataHub App editions (DataHub (Viva) in preview).** A new Fabric install now asks which
+edition to use: **DataHub (API version)** (the default, unchanged: usage from the Purview audit log) or
+**DataHub (Viva)** (usage from the Agent 365 Business Analytics exports). DataHub (Viva) doesn't deploy the
 audit log, licensed users, audit processor or data check notebooks or their permissions. Its main model is
-built on the A365 tables and refreshes after the A365 notebook, `DataHub App A365 Full Report` (DataHub
-PowerBI on A365 data) replaces the ValueLens and DataHub PowerBI reports, and the app also reads the A365
-Core model. Both versions read the same optional APIs. The version
-is fixed once installed, so an update never switches it. M365 Usage Analytics reads the audit log, so it
-isn't available in the A365 exports version.
+built on the A365 tables and refreshes after the A365 notebook, its Full report (DataHub PowerBI on A365
+data) replaces the ValueLens and DataHub PowerBI reports, and the app also reads the A365 Core model. Both
+editions read the same optional APIs. The edition is fixed once installed, so an update never switches it.
+M365 Usage Analytics reads the audit log, so it isn't available in DataHub (Viva).
 
-**A365 exports version: the audit log version's design (preview).** DataHub App keeps the same sections,
+**Edition titles.** The app and the main report take the edition's title: `DataHub (API version)` or
+`DataHub (Viva)`. Fabric app items can't hold parentheses, so the app item is `DataHub - API version` or
+`DataHub - Viva`. Update renames items the installer named before (`DataHub App`, `DataHub PowerBI`,
+`DataHub App A365 Full Report`); names you changed stay. A365 Core added to the API version keeps
+`DataHub App A365 Full Report`.
+
+**DataHub (Viva): bulk data from the export only.** Scheduled loads use the Viva Insights data export
+(Dataflow Gen2). The Business Analytics MCP suits ad hoc questions, not scheduled bulk pulls.
+
+**DataHub (Viva): the API version's design (preview).** DataHub App keeps the same sections,
 stage tabs and filter bar, limited to what the exports hold. **Explore data** charts rankings, scatter plots
 and task heatmaps, or switch to **Table** to search, sort and download aggregates. **Value** uses exported
 Copilot assisted hours. The Full Power BI report keeps the main template's pages, names and design, adds
 **Credit scenarios** and **Data coverage**, and hides **Feedback**.
 
-**App.** The audit log version's home is unchanged. With A365 Core on the audit log version, its credits move from the A365
+**App.** The API version's home is unchanged. With A365 Core on the API version, its credits move from the A365
 Core page to an **A365 credits** stage on Cost & consumption; Consumption Central keeps its views. Business
-outcomes is a new optional setup on both versions, off by default.
+outcomes is a new optional setup on both editions, off by default.
 
 **A365 Core (preview): one A365 report.** With A365 Core on, the installer now publishes one A365 report,
 `DataHub App A365 Full Report`: the DataHub PowerBI report on A365 data. The
@@ -52,7 +60,7 @@ Insights and Agent 365 billing. The Copilot Studio ingest stays optional and off
 data, it replaces A365 for the Studio pages. Model, cost centre, plan and allowance aren't in the GitHub
 export, so those show blank or Not available.
 
-**A365 exports version: session-level cost and new insights.** An optional **Consumption Insights
+**DataHub (Viva): session-level cost and new insights.** An optional **Consumption Insights
 (session level)** export adds cost and credits per session, service and agent; the notebook rolls it up
 by day into `a365_session_cost_day`. The A365 Core model adds combined AI cost (credits plus GitHub
 Copilot) and reach, a credit run rate and month projection, a 7-day cost change, a monthly spending-cap
@@ -61,13 +69,14 @@ A365 stages show them: Highlights, Concentration, Cowork, Run rate, Session cost
 A365 Full Report adds a **Credit scenarios** page with the same figures, filtered by service. Set
 each export to Group by **Daily**, a rolling time period and Auto-refresh.
 
-**A365 exports version: Model Fit leans to lighter models.** Light models (Luna, nano, mini, Haiku, Flash)
+**DataHub (Viva): Model Fit leans to lighter models.** Light models (Luna, nano, mini, Haiku, Flash)
 are now their own tier. Frontier models on Fair fit or Worth a look work, and Workhorse models on Worth a
 look work, read **Lighter model may do**; only a Light model on Strong fit work reads **Try stronger**.
-Coding sessions are graded by credits per session (50 Strong fit, 10 Fair fit). Model Fit visuals in the
-app and the Full report show judged sessions only.
+Coding sessions are graded by credits per session (50 Strong fit, 10 Fair fit); those with no credits
+aren't judged. Model Fit visuals in the app and the Full report show judged sessions only, and an empty
+fit share shows 0%.
 
-**A365 exports version: optional modules.** Azure AI cost, agent configuration (Resource Graph), Defender
+**DataHub (Viva): optional modules.** Azure AI cost, agent configuration (Resource Graph), Defender
 and shadow AI, and agent quality each add a tab to DataHub App when installed: Azure AI on Cost &
 consumption, the rest on Governance. Azure cost stays in its billing currency. The Full report keeps Azure
 AI cost on the Cost page's service buttons. The licence notice says "export window", not "audit window".
@@ -75,6 +84,10 @@ AI cost on the Cost page's service buttons. The licence notice says "export wind
 **Fix: large A365 exports no longer fail the refresh.** Optional exports were buffered whole to check
 they could be read, which ran out of memory on a multi-million-row export. The Dataflow now checks only
 the first row, then streams the rest.
+
+**Fix: upgraded A365 tables get new columns.** When an export was missing, the A365 notebook kept a table
+written by an earlier build as it was, so a column added since (such as `IncludedServices`) was absent and
+the Full model's refresh failed. The notebook now adds missing columns to existing tables on every run.
 
 **Old GitHub ingest kept apart.** `Ingest_GitHub` and `Ingest_GitHub_API` moved from
 `fabric/notebooks/credit-consumption/` to their own folder, `fabric/Legacy GitHub Ingest/`. They are no

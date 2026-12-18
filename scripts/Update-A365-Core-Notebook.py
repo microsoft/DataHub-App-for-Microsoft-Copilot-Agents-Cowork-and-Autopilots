@@ -80,9 +80,16 @@ def write(output, df, fresh):
     spec = OUTPUTS[output]
     if not spark.catalog.tableExists(output):
         df.write.format('delta').mode('overwrite').saveAsTable(output)
-    elif not fresh:
         return
-    elif spec['kind'] == 'dim':
+    # A table an earlier build wrote can lack a column the models now read: add it and keep the rows.
+    have = set(spark.table(output).columns)
+    missing = [f for f in df.schema.fields if f.name not in have]
+    if missing:
+        spark.sql(f'ALTER TABLE {output} ADD COLUMNS ('
+                  + ', '.join(f'`{f.name}` {f.dataType.simpleString()}' for f in missing) + ')')
+    if not fresh:
+        return
+    if spec['kind'] == 'dim':
         df.write.format('delta').mode('overwrite').option('overwriteSchema', 'true').saveAsTable(output)
     else:
         # Exports cover a rolling window: replace the dates this snapshot holds, keep older history.

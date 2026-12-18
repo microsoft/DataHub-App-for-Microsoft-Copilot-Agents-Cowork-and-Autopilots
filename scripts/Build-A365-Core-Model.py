@@ -468,7 +468,8 @@ def ratio_specs():
         ('GitHub', 'GitHub Cost per User', 'DIVIDE([GitHub Copilot Cost], [GitHub Copilot Users])', '#,0.00'),
         ('Session cost', 'Included Credit Share', 'DIVIDE([Included Credits], [Session Credits])', '0.0%'),
         ('Session cost', 'Cost per Costed Session', 'DIVIDE([Session Cost (USD)], [Costed Sessions])', '#,0.000'),
-        *[('Model fit', f'{label} Share', f'DIVIDE([{label} Sessions], [Judged Sessions])', '0.0%')
+        # 0%, not blank, for a verdict no judged session got.
+        *[('Model fit', f'{label} Share', f'DIVIDE(COALESCE([{label} Sessions], 0), [Judged Sessions])', '0.0%')
           for label, _ in FIT_VERDICTS],
     ]
 
