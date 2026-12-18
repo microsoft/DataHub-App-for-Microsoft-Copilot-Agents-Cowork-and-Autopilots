@@ -116,11 +116,11 @@ function Figures({ spec }: { spec: StageSpec }) {
 function ReadinessMap({ spec, attribute, label }: { spec: StageSpec; attribute: string; label: string }) {
     const source = useMemo(() => spec.byOrg(attribute, label), [spec, attribute, label]);
     const { table, error, refetch } = useTableQuery(source);
-    return <section>
+    return <div>
         {error ? <QueryError className="h-[420px]" message={error} onRetry={refetch} />
             : table ? <ExpansionMapView table={table} {...spec.map} />
             : <QueryLoading className="h-[420px]" />}
-    </section>;
+    </div>;
 }
 
 function People({ spec, attribute, label }: { spec: StageSpec; attribute: string; label: string }) {

@@ -38,7 +38,7 @@ const groups: readonly Group[] = [
         ["Chat requests", "User-initiated GitHub Copilot Chat requests."],
         ["Code acceptance", "The share of suggested code completions accepted. Not a measure of quality."],
         ["Acceptance", "Accepted ÷ suggested code completions."],
-        ["Accepted", "Accepted GitHub Copilot code completions."],
+        ["Accepted completions", "Accepted GitHub Copilot code completions."],
         ["AI credits", "Credits recorded in the GitHub export. Not additional daily credit cost."],
         ["M365 active people", "People active in any Microsoft 365 app, from Graph usage reports. M365 activity module."],
         ["Copilot share of M365 active", "Copilot active people ÷ M365 active people. Matched by UPN when the export is identifiable; otherwise the counts are compared, capped at 100%."],
@@ -47,23 +47,22 @@ const groups: readonly Group[] = [
         ["Recorded credit cost", "Recorded daily USD cost. Billing, session, Azure and entitlement views must not be added to it."],
         ["Credits used", "Copilot credits consumed each day, summed over the period."],
         ["Consuming people", "People with positive credit use in the period."],
-        ["Cost USD", "Recorded cost in US dollars."],
+        ["Cost (USD)", "Recorded cost in US dollars."],
         ["Credits", "Copilot credits used."],
-        ["With a limit", "People with a recorded user credit limit."],
-        ["Above limit", "People whose daily person-policy credits went above their recorded limit. Not a monthly allowance."],
+        ["People with a limit", "People with a recorded user credit limit."],
+        ["People above a limit", "People whose daily person-policy credits went above their recorded limit. Not a monthly allowance."],
         ["Spending cap what-if", "Cost above a monthly cap per person, in the months loaded: what each cap would have held back, before any change in behaviour."],
         ["Credit run rate", "Consumption Insights cost each day."],
         ["Daily run rate", "Average daily cost over the last 7 days with data."],
         ["Projected month", "Month-to-date cost plus the daily run rate."],
         ["Change", "Average daily cost against the prior 7 days."],
         ["Session-level cost", "Cost attributed to agent sessions. Attribution, not extra spend."],
-        ["Included credits", "The share of session credits included in a licence or plan."],
-        ["Overage credits", "Session credits above included credits."],
+        ["Included share", "The share of session credits included in a licence or plan."],
+        ["Overage credits", "Session credits above included credits. Can overlap with included and billable."],
         ["Costed sessions", "Agent sessions with a recorded cost."],
-        ["Included", "Session credits included in a licence or plan. Can overlap with billable and overage."],
-        ["Billable", "Session credits that are billable. Can overlap with included and overage."],
-        ["Overage", "Session credits above included credits. Can overlap with included and billable."],
-        ["Azure AI cost", "Azure AI resource cost from Cost Management, in its billing currency. Blank when currencies are mixed. Never added to credit cost. Azure AI module."],
+        ["Included credits", "Session credits included in a licence or plan. Can overlap with billable and overage."],
+        ["Billable credits", "Session credits that are billable. Can overlap with included and overage."],
+       ["Azure AI cost", "Azure AI resource cost from Cost Management, in its billing currency. Blank when currencies are mixed. Never added to credit cost. Azure AI module."],
         ["Azure AI tokens", "Input and output tokens Azure Monitor recorded for Azure AI resources. Azure AI module."],
         ["Foundry resources", "Azure AI Foundry and OpenAI resources in the latest Resource Graph snapshot."],
         ["Azure AI build cost", "Azure AI cost without the Copilot Studio meter: model and build spend the exports don’t hold. Billing currency. Never added to credit cost. Azure AI module."],
@@ -83,7 +82,7 @@ const groups: readonly Group[] = [
         ["Cowork assisted hours", "Completed Cowork tasks × hours per task."],
         ["Cowork assisted value", "Cowork assisted hours × hourly rate. An estimate, not realised ROI."],
         ["Hours per task", "Agent 365’s Cowork use cases: AI share × minutes ÷ 60, weighted by tasks. The Cowork export has no use cases."],
-        ["Cost per hour", "Recorded daily credit cost ÷ assisted hours. Not a return on investment."],
+        ["Cost per assisted hour", "Recorded daily credit cost ÷ assisted hours. Not a return on investment."],
     ] },
     { key: "optimise", title: "Optimise", entries: [
         ["Idle licences", "People enabled for Copilot with no Copilot activity in the period. Not an unassigned licence."],
@@ -95,7 +94,7 @@ const groups: readonly Group[] = [
         ["Skill use", "The share of completed Cowork tasks that used a skill."],
         ["Output rate", "The share of completed Cowork tasks with an output. An output doesn’t establish quality."],
         ["Billed sessions", "Agent sessions with a billing record."],
-        ["USD per session", "Recorded agent cost ÷ billed sessions. There is no observed link to quality."],
+        ["Cost per session (USD)", "Recorded agent cost ÷ billed sessions. There is no observed link to quality."],
         ["Model", "The AI model as logged in billing."],
         ["Judged sessions", "Agent sessions with both a known model tier and a work grade. Fit shares use only these; Not attributed models and Unclassified work are left out."],
         ["Good match", "Judged sessions where the model tier suits the work grade."],
@@ -104,9 +103,9 @@ const groups: readonly Group[] = [
     ] },
     { key: "leaderboards", title: "Leaderboards", entries: [
         ["Actions per person", "A group’s Copilot actions ÷ its active people."],
-        ["Hours per person", "A group’s Copilot assisted hours ÷ its active people."],
+        ["Assisted hours per person", "A group’s Copilot assisted hours ÷ its active people."],
         ["Cowork people", "People in the group with Cowork activity."],
-        ["Per person", "Agent sessions ÷ people."],
+        ["Sessions per person", "Agent sessions ÷ people."],
         ["Sessions", "Agent sessions linked to a person ID."],
         ["Agent sessions", "Agent sessions linked to a person ID. Billed sessions are a separate measure."],
     ] },
@@ -221,7 +220,7 @@ export function GlossaryStage({ target }: { target: string }) {
             return <section key={key} id={`glossary-section-${key}`} tabIndex={-1} aria-labelledby={`glossary-title-${key}`}
                 data-target={section === key || undefined}>
                 <div className="dh-line"><h2 id={`glossary-title-${key}`}><Highlight text={page.page} search={search} /></h2>
-                    {key !== "general" && <a href={dashboardLink(key, filters)}>Open {page.page} →</a>}</div>
+                    {key !== "general" && <a href={dashboardLink(key, filters)}>Open {page.page}</a>}</div>
                 <dl className="dh-glossary">{page.entries.map(entry => {
                     const id = termId(entry.metric);
                     return <div key={id} id={`glossary-${id}`} tabIndex={-1} data-target={target === id || undefined}>

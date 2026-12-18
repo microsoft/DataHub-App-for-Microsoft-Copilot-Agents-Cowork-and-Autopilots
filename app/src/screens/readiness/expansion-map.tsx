@@ -116,8 +116,8 @@ export function ExpansionMapView({ table, fields, titles, unit, details, method,
     const note = topNote(top, org.plural, unit);
     const tight = plan.teams.length > 1 && plan.spread <= TIGHT_SPREAD;
     return (
-        <div className="flex flex-col gap-300">
-            <div className="grid items-start gap-400 lg:grid-cols-[minmax(0,1fr)_minmax(260px,340px)]">
+        <div className="@container flex flex-col gap-300">
+            <div className="grid items-start gap-400 @3xl:grid-cols-[minmax(0,1fr)_minmax(260px,340px)]">
                 <div style={{ height: CHART_HEIGHT + (headline ? HEADLINE_SPACE : 0) }}>
                     <Headlined text={headline}>
                         <VegaVisual

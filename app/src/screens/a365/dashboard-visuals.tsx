@@ -61,6 +61,8 @@ function selectedValue(events: InteractionEvent[], name: string) {
 interface TimelineProps {
     points: Observation[];
     title: string;
+    /** What the big reading counts, read before the date: "people, week of". */
+    unit?: string;
     style?: "area" | "columns" | "spend";
     reading?: (value: number) => string;
     numberFormat?: string;
@@ -69,7 +71,7 @@ interface TimelineProps {
     compare?: boolean;
 }
 
-export function Timeline({ points, title, style = "area", reading = format, numberFormat, onDate, selected, compare }: TimelineProps) {
+export function Timeline({ points, title, unit, style = "area", reading = format, numberFormat, onDate, selected, compare }: TimelineProps) {
     const { theme, isDark } = useThemeContext();
     const [pinned, setPinned] = useState<number>();
     if (!points.length) return <p role="status">No dates meet the reporting threshold for this measure.</p>;
@@ -84,9 +86,10 @@ export function Timeline({ points, title, style = "area", reading = format, numb
     return <>
         <div className="dh-reading">
             <strong className={style === "spend" || title.includes("USD") ? "dh-money" : undefined}>{observation ? reading(observation.value) : "—"}</strong>
+            {unit && <span className="dh-unit">{unit}</span>}
             <select aria-label={`Inspect ${title} by date`} value={active} onChange={e => pick(points[Number(e.target.value)].time)}>
                 {!observation && selected !== undefined && <option value={-1} disabled>
-                    {Number.isFinite(selected) ? prettyDate(new Date(selected).toISOString()) : "Not mapped"} · unavailable
+                    {Number.isFinite(selected) ? prettyDate(new Date(selected).toISOString()) : "Not mapped"} (unavailable)
                 </option>}
                 {data.rows.map((row, i) => <option key={points[i].time} value={i}>{String(row[3])}</option>)}
             </select>
@@ -119,11 +122,16 @@ interface ComparisonProps {
 
 const dailyCost = { ...a365DailyCost(), filters: A365_DASHBOARD };
 
+/** Lower-cases a label's first letter for mid-sentence use, leaving acronyms such as "AI credits" alone. */
+const midSentence = (label: string) => /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
+const plural = (label: string) => /[^aeiou]y$/.test(label) ? `${label.slice(0, -1)}ies` : `${label}s`;
+
 function History({ id, threshold, page }: ComparisonProps) {
     const daily = id === "cost";
     const value = page === "value";
     const field = daily ? "Cost" : value ? "Assisted hours" : page === "adoption" ? "Chat prompts" : "Actions";
-    const title = daily ? "Daily credit cost" : `Weekly Copilot ${field.toLowerCase()}`;
+    const measure = daily ? "credit cost" : value ? "Copilot assisted hours" : page === "adoption" ? "Copilot Chat prompts" : "Copilot actions";
+    const title = daily ? "Daily credit cost" : `Weekly ${measure}`;
     const result = useTableQuery(daily ? dailyCost : exploreQuery("copilot", "Week"));
     if (result.error) return <QueryError message={result.error} onRetry={result.refetch} />;
     if (!result.table || (daily && threshold == null)) return <QueryLoading />;
@@ -137,27 +145,29 @@ function History({ id, threshold, page }: ComparisonProps) {
     const points = observations(rows, index, daily);
     return <div>
         <h2>{title}</h2>
-        <Timeline title={title} points={points} style={daily ? "spend" : value ? "area" : "columns"}
-            reading={n => cell(n, table.columns[index])} />
-        <small>{daily ? "Only reported days count. Missing days aren’t zero." : "Across the selected groups and reporting dates."}</small>
+        <small>{daily ? "USD on each reported day. Missing days aren’t zero." : "Weekly totals across the selected groups and dates. Weeks start Monday."}</small>
+        <Timeline title={title} unit={daily ? "credit cost on" : `${measure}, week of`} points={points}
+            style={daily ? "spend" : value ? "area" : "columns"} reading={n => cell(n, table.columns[index])} />
     </div>;
 }
 
 function Scatter({ table, id, select }: ComparisonProps & { select: (row: Row) => void }) {
     const { theme, isDark } = useThemeContext();
-    const axes: Partial<Record<Analysis, [title: string, x: string, y: string]>> = {
-        models: ["Volume and unit cost", "Billed sessions", "USD per session"],
-        sessions: ["Session volume and cost", "Costed sessions", "Cost USD"],
-        cases: ["Reach and attribution", "People", "Attributed sessions"],
-        costValue: ["Cost against assisted hours", "Assisted hours", "Cost USD"],
-        leaders: ["Reach and intensity", "Active people", "Actions per person"],
+    const axes: Partial<Record<Analysis, [x: string, y: string]>> = {
+        models: ["Billed sessions", "USD per session"],
+        sessions: ["Costed sessions", "Cost USD"],
+        cases: ["People", "Attributed sessions"],
+        costValue: ["Assisted hours", "Cost USD"],
+        leaders: ["Active people", "Actions per person"],
     };
-    const [title, across, up] = axes[id] ?? ["Reach and frequency", "People", "Per person"];
+    const [across, up] = axes[id] ?? ["People", "Per person"];
     const x = fields(table, across), y = fields(table, up);
+    const shown = (index: number) => table.columns[index]?.displayName ?? table.columns[index]?.name ?? "";
+    const title = `${shown(y)} against ${midSentence(shown(x))}`;
     const { data, spec } = dashboardScatter(table, x, y, isDark);
     return <div>
         <h2>{title}</h2>
-        <small>Each dot represents one {table.columns[0].displayName?.toLowerCase()}. Select a dot to inspect it.</small>
+        <small>One dot per {table.columns[0].displayName?.toLowerCase()}. Select a dot to inspect it.</small>
         {data.rows.length ? <div className="dh-chart">
             <VegaVisual chromeless label={title} data={data} spec={spec} theme={theme} onInteraction={events => {
                 const label = selectedValue(events, "Label");
@@ -168,23 +178,24 @@ function Scatter({ table, id, select }: ComparisonProps & { select: (row: Row) =
     </div>;
 }
 
-function TaskMap({ table, rows, select, title = "How are tasks completed?" }: {
-    table: DataTable; rows: Row[]; select: (row: Row) => void; title?: string;
+function TaskMap({ table, rows, select, title, note }: {
+    table: DataTable; rows: Row[]; select: (row: Row) => void; title: string; note: string;
 }) {
     const rates = table.columns.filter(col => col.format === FORMAT_PERCENT);
+    const label = (column: DataTable["columns"][number]) => column.displayName ?? column.name;
     return <div>
         <h2>{title}</h2>
-        <small>Darker cells show a higher rate.</small>
+        <small>{note}</small>
         <div className="dh-heat" style={{ "--heat-cols": rates.length } as CSSProperties}>
             <span />
-            {rates.map(column => <small key={column.name}>{column.name}</small>)}
+            {rates.map(column => <small key={column.name} data-head title={label(column)}>{label(column)}</small>)}
             {rows.map((row, i) => <Fragment key={i}>
                 <small title={cell(row[0], table.columns[0])}>{cell(row[0], table.columns[0])}</small>
                 {rates.map(column => {
                 const rate = row[table.columns.indexOf(column)];
                 const value = cell(rate, column);
                 return <button key={`${row[0]}-${column.name}`} onClick={() => select(row)}
-                    aria-label={`${cell(row[0], table.columns[0])}, ${column.name}: ${value}`}
+                    aria-label={`${cell(row[0], table.columns[0])}, ${label(column)}: ${value}`}
                     data-strong={typeof rate === "number" && rate > 0.55 ? "" : undefined}
                     style={typeof rate === "number" ? { backgroundColor: `color-mix(in srgb, var(--plot) ${12 + Math.min(rate, 1) * 70}%, var(--paper))` } : undefined}>
                     {value}
@@ -268,7 +279,7 @@ export function Heatmap({ column }: { column: HeatColumn }) {
     const max = Math.max(1, ...orgs.map(peak));
     const label = (week: string) => prettyDate(week).slice(0, -5);
     return <section>
-        <h2>Weekly active people · <ExperienceTag experience={heatExperiences[column]} /></h2>
+        <h2>Weekly active people in <ExperienceTag experience={heatExperiences[column]} /></h2>
         <small>Top {Math.min(HEAT_ORGS, orgs.length)} organisations by peak week. Darker means more people. A blank cell is withheld or missing.</small>
         {orgs.length ? <div className="dh-scroll"><table className="dh-heatmap" style={{ minWidth: `${8 + weeks.length * 3.5}rem` }}>
             <thead><tr><th scope="col">Organisation</th>{weeks.map(week => <th key={week} scope="col">{label(week)}</th>)}</tr></thead>
@@ -316,14 +327,15 @@ export function Comparison(props: ComparisonProps) {
         else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
     }, [metric, position]);
     const name = (row: Row) => cell(row[0], table.columns[0]);
-    const title = `${metric} by ${group.toLowerCase()}`;
+    const display = column.displayName ?? metric;
+    const title = `${display} by ${group.toLowerCase()}`;
     const leader = rows[0];
     const headline = !calendar && rows.length > 1 && typeof leader[index] === "number" && typeof rows[1][index] === "number"
         && leader[index] !== rows[1][index]
-        ? `${metric}: ${name(leader)} ranks first at ${cell(leader[index], column)}.` : undefined;
+        ? `${display}: ${name(leader)} ranks first at ${cell(leader[index], column)}.` : undefined;
     const ranking = <div className="dh-ranking">
         <div className="dh-line">
-            <h2>{calendar ? "Reporting weeks" : `By ${group.toLowerCase()}`}</h2>
+            <h2>{calendar ? "Weeks, showing" : `${plural(group)} ranked by`}</h2>
             <select aria-label="Compare metric" value={metric} onChange={e => { setMetric(e.target.value); setSelected(undefined); }}>
                 {table.columns.slice(1).map(col => <option key={col.name} value={col.name}>{col.displayName ?? col.name}</option>)}
             </select>
@@ -342,7 +354,7 @@ export function Comparison(props: ComparisonProps) {
             })}
         </div>
         <div className="dh-line dh-paging">
-            <small>{paired ? "Bars: active · Markers: enabled" : calendar ? "Latest first" : "Highest first"}</small>
+            <small>{paired ? "Bars show active people. Markers show enabled people." : calendar ? "Latest first" : "Highest first"}</small>
             {rows.length > size && <small>Scroll to see all {rows.length}</small>}
         </div>
     </div>;
@@ -350,11 +362,13 @@ export function Comparison(props: ComparisonProps) {
     const weekStart = (row: Row) => Date.parse(String(row[0]).slice(0, 10));
     const companion = calendar ? <div>
         <h2>{title}</h2>
-        <Timeline key={metric} points={weeks} title={title} reading={n => cell(n, column)}
+        <Timeline key={metric} points={weeks} title={title} unit={`${midSentence(display)}, week of`} reading={n => cell(n, column)}
             style={money ? "columns" : "area"} numberFormat={column.format} selected={weekStart(current)}
             onDate={time => { const week = rows.find(row => weekStart(row) === time); if (week) select(week); }} />
-    </div> : id === "cowork" ? <TaskMap table={table} rows={rows} select={select} />
-        : id === "fit" ? <TaskMap table={table} rows={rows} select={select} title="Fit verdict, judged sessions only" />
+    </div> : id === "cowork" ? <TaskMap table={table} rows={rows} select={select} title={`Cowork task mix by ${group.toLowerCase()}`}
+            note={`Share of completed Cowork tasks in each ${group.toLowerCase()}. Darker means a higher share.`} />
+        : id === "fit" ? <TaskMap table={table} rows={rows} select={select} title={`Fit verdict by ${group.toLowerCase()}`}
+            note={`Share of judged sessions in each ${group.toLowerCase()}. Darker means a higher share.`} />
         : id === "readiness" || id === "github" || id === "licences"
             ? <Share table={table} row={current} kind={id === "licences" ? page === "idle-licenses" ? "idle" : "activation" : id === "github" ? "github" : "cowork"} />
         : id === "models" || id === "agents" || id === "sessions" || id === "costValue" || id === "leaders" || (id === "cases" && page !== "value")

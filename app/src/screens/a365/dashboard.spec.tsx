@@ -123,7 +123,7 @@ describe("Export dashboard", () => {
         install({ azureAi: true, m365Activity: false });
         rerender(<Page hash={`${cost}?org=Sales`} />);
         const azure = screen.getByRole("region", { name: "Azure billing" });
-        expect(within(azure).getByText(/^USD · Model and build spend/)).toBeTruthy();
+        expect(within(azure).getByText(/^USD\. Model and build spend/)).toBeTruthy();
         expect(within(azure).getByText(/^None in these dates\. Already in the export cost/)).toBeTruthy();
         expect(azure.textContent).toContain("Organisation, licence and agent filters don’t.");
 
@@ -255,7 +255,7 @@ describe("Export dashboard", () => {
         const plot = screen.getByRole("figure", { name: "Daily credit cost" });
         expect(plot.textContent).toBe(String(dates.rows.length));
         expect(plot.getAttribute("data-chromeless")).toBe("true");
-        const ranks = screen.getByRole("group", { name: "Cost USD by organisation" });
+        const ranks = screen.getByRole("group", { name: "Cost (USD) by organisation" });
         const target = within(ranks).getAllByRole("button")[1];
         fireEvent.click(target);
         const details = screen.getByRole("region", { name: "Selected breakdown" });

@@ -57,7 +57,7 @@ export function dashboardTrend(points: Observation[], label: string, format: (va
     const days = points.length > 1 ? (points[points.length - 1].time - points[0].time) / day : 0;
     const periods = days / (style === "spend" ? 1 : 7) + 1;
     const size = Math.min(36, Math.max(2, 200 / periods));
-    const axisFormat = numberFormat === FORMAT_PERCENT ? ".1~%" : label.startsWith("USD per session") ? ",.4~f" : ",.2~f";
+    const axisFormat = numberFormat === FORMAT_PERCENT ? ".1~%" : label.includes("per session (USD)") ? ",.4~f" : ",.2~f";
     const flat = points.length && points.every(point => point.value === points[0].value);
     const data: DataTable = {
         columns: ["Timestamp", "Amount", "Segment", "Date", "Reading"].map(name => ({ name })),

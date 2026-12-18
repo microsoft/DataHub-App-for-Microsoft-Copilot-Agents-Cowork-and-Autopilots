@@ -63,7 +63,7 @@ export function DisplayTable({ result, title, onGroup, initialSort = 0 }: TableP
                 return <Fragment key={i}>
                     <tr className={expanded ? "dh-selected" : undefined}>
                         {table.columns.map((column, j) => j === 0 ? <th key={column.name} scope="row">
-                            <button aria-expanded={expanded} onClick={() => setSelected(expanded ? undefined : offset + i)}>
+                            <button aria-expanded={expanded} title={cell(group, column)} onClick={() => setSelected(expanded ? undefined : offset + i)}>
                                 {cell(group, column)}
                             </button>
                         </th> : <td key={column.name}>{cell(row[j], column)}</td>)}

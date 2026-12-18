@@ -15,7 +15,7 @@
   --exp-code: #4c7a12;
   --exp-autopilot: #8a6100;
   display: grid;
-  grid-template-columns: clamp(190px, 15.5vw, 226px) minmax(0, 1fr);
+  grid-template-columns: clamp(208px, 15.5vw, 226px) minmax(0, 1fr);
   height: 100dvh;
   color: var(--ink);
   background: var(--wash);
@@ -72,7 +72,7 @@
 .dh-dashboard :is(button, select, a):not(.dh-filters *) { cursor: pointer; }
 .dh-dashboard :is(input, button, select, a):not(.dh-filters *):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dh-dashboard button:not(.dh-filters *):disabled { opacity: .5; cursor: default; }
-.dh-dashboard :is(a, button):not(.dh-filters *):hover:not(:disabled) { color: var(--accent); }
+@media (hover: hover) { .dh-dashboard :is(a, button):not(.dh-filters *):hover:not(:disabled) { color: var(--accent); } }
 .dh-dashboard label:not(.dh-filters *), .dh-line, .dh-brand, .dh-dashboard header, .dh-dashboard footer {
   display: flex;
   align-items: center;
@@ -91,15 +91,17 @@
   border-right: 1px solid var(--rule);
   overflow-y: auto;
 }
-.dh-brand { padding-inline: 10px; gap: 8px; font-size: 18px; margin-bottom: 24px; flex-wrap: nowrap; }
+.dh-brand { padding-inline: 4px; gap: 8px; font-size: 18px; margin-bottom: 24px; flex-wrap: nowrap; white-space: nowrap; }
+.dh-brand :is(i, button) { flex: none; }
 .dh-brand i { width: 5px; height: 22px; margin: 0 9px; border-radius: 2px; background: var(--plot); box-shadow: -8px 5px 0 -1px var(--plot), 8px 3px 0 -.5px var(--plot); }
 .dh-dashboard .dh-brand button { padding: 4px; margin-left: auto; border: none; background: none; }
 .dh-dashboard nav { display: grid; gap: 3px; }
 .dh-dashboard nav :is(a, small) { border-radius: 7px; padding: clamp(6px, 1vh, 11px) 12px; }
-.dh-dashboard nav a:hover { background: var(--paper); }
+@media (hover: hover) { .dh-dashboard nav a:hover { background: var(--paper); } }
 .dh-dashboard nav a[aria-current] { color: var(--accent); background: var(--tint); font-weight: 600; }
 .dh-dashboard hr { margin-block: 6px; border-color: var(--rule); }
 .dh-dashboard main {
+  container: dh-main / inline-size;
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -111,7 +113,7 @@
 .dh-dashboard header > div:first-child { flex: 1 1 370px; }
 .dh-dashboard header > .dh-filters { align-self: center; max-width: 100%; overflow-x: auto; }
 .dh-dashboard main a:not(.dh-filters *) { color: var(--accent); font-weight: 600; }
-.dh-dashboard main a:not(.dh-filters *):hover { text-decoration: underline; }
+@media (hover: hover) { .dh-dashboard main a:not(.dh-filters *):hover { text-decoration: underline; } }
 .dh-dashboard section {
   min-width: 0;
   border-radius: 10px;
@@ -142,6 +144,7 @@
 .dh-reading strong { font-size: var(--spacing-600); line-height: 1.1; }
 .dh-dashboard .dh-reading select { border: none; min-height: var(--spacing-700); font-size: var(--text-300); color: var(--dim); padding: var(--spacing-100); }
 .dh-reading b { color: var(--accent); font-size: var(--text-300); }
+.dh-unit { color: var(--dim); font-size: var(--text-300); }
 .dh-dashboard .dh-spark svg { color: var(--plot); height: var(--spacing-500); max-width: 7rem; }
 .dh-spark span[aria-hidden] { display: none; }
 .dh-product-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, .7fr); margin-block: var(--spacing-300); }
@@ -216,7 +219,7 @@
 }
 .dh-dashboard .dh-ranks button:focus-visible { outline-offset: -2px; }
 .dh-dashboard .dh-ranks button[aria-pressed=true] { background: color-mix(in srgb, var(--tint) 65%, var(--paper)); color: var(--accent); }
-.dh-dashboard .dh-ranks button:hover { background: var(--wash); }
+@media (hover: hover) { .dh-dashboard .dh-ranks button:hover { background: var(--wash); } }
 .dh-ranks button > span:first-child { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
 .dh-ranks button > b { text-align: right; }
 .dh-track { position: relative; display: block; background: color-mix(in srgb, var(--rule) 45%, transparent); }
@@ -239,11 +242,12 @@
 .dh-ring strong { width: 76%; aspect-ratio: 1; display: grid; place-items: center; background: var(--paper); border-radius: 50%; font-size: clamp(1.2rem, 2vw, 1.75rem); }
 .dh-heat { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(var(--heat-cols, 4), minmax(0, 1fr)); gap: var(--spacing-100); margin-top: var(--spacing-200); align-items: center; text-align: center;
   max-height: calc(7.5 * var(--rank-row, 2.5rem)); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; }
-.dh-heat > :is(span:first-child, small:not([title])) { position: sticky; top: 0; z-index: 1; align-self: stretch; background: var(--paper); }
+.dh-heat > :is(span:first-child, small[data-head]) { position: sticky; top: 0; z-index: 1; align-self: stretch; background: var(--paper); }
 .dh-heat small { overflow-wrap: anywhere; }
 .dh-heat small[title] { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+.dh-heat small[data-head] { text-align: center; }
 .dh-dashboard .dh-heat button { border: none; padding-inline: var(--spacing-100); border-radius: var(--radius-md); font-size: var(--text-300); }
-.dh-dashboard .dh-heat button:hover { outline: 1px solid var(--accent); color: var(--ink); }
+@media (hover: hover) { .dh-dashboard .dh-heat button:hover { outline: 1px solid var(--accent); color: var(--ink); } }
 .dh-dashboard .dh-heat button[data-strong], .dh-dashboard .dh-heat button[data-strong]:hover { color: var(--paper); font-weight: 600; }
 .dh-attention { display: flex; flex-direction: column; }
 .dh-dashboard .dh-attention a { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 1; padding-block: 10px; font-weight: 400; }
@@ -257,9 +261,14 @@
 .dh-dashboard :is(td, th):last-child { padding-right: 2px; }
 .dh-dashboard tr { border-bottom: 1px solid var(--rule); }
 .dh-dashboard tbody tr:last-child { border: none; }
-.dh-dashboard tr:is(:hover, .dh-selected) { background: var(--wash); }
-.dh-dashboard table button { border: 0; background: none; padding: 2px 0; max-width: 360px; min-height: 26px; white-space: normal; text-align: inherit; color: inherit; }
-.dh-dashboard tbody button { color: var(--accent); }
+.dh-dashboard tr.dh-selected { background: var(--wash); }
+@media (hover: hover) { .dh-dashboard tr:hover { background: var(--wash); } }
+/* :not(.dh-filters *) lets this outrank the base control rule, so table buttons stay plain. */
+.dh-dashboard table button:not(.dh-filters *) { border: 0; background: none; padding: 2px 0; max-width: 360px; min-height: 26px; white-space: normal; text-align: inherit; color: inherit; }
+.dh-dashboard thead button { white-space: nowrap; }
+.dh-dashboard .dh-scroll:not(.dh-cases) tbody th button { display: block; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.dh-dashboard .dh-filters [data-option] { white-space: nowrap; }
+.dh-dashboard tbody button:not(.dh-filters *) { color: var(--accent); }
 .dh-dashboard footer:not(.dh-filters *) { display: flex; justify-content: space-between; }
 .dh-dashboard .dh-scenario small { grid-column: 1 / -1; }
 .dh-dashboard .dh-scenario label { gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
@@ -270,7 +279,7 @@
 .dh-pager > button:first-child { margin-right: 0; }
 .dh-search { margin-top: 16px; }
 .dh-detail { background: var(--wash); border-radius: 8px; padding: 12px; white-space: normal; overflow-wrap: anywhere; }
-.dh-dashboard .dh-detail button { padding-inline: 10px; border: 1px solid var(--rule); background: var(--paper); }
+.dh-dashboard .dh-detail button:not(.dh-filters *) { display: inline-flex; padding-inline: 10px; border: 1px solid var(--rule); background: var(--paper); }
 .dh-detail dl { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 12px; }
 .dh-detail dd { font-weight: 600; }
 .dh-dashboard .dh-tabs { display: flex; flex-wrap: wrap; gap: 2px; width: fit-content; max-width: 100%; padding: 3px; border-radius: 9px; background: var(--wash); }
@@ -286,7 +295,7 @@
 .dh-dashboard .dh-heatmap tr > th:first-child { width: 13rem; }
 .dh-note + .dh-note { border-top: 1px solid var(--rule); margin-top: 16px; padding-top: 16px; }
 .dh-dashboard a.dh-term:not(.dh-filters *) { color: inherit; font-weight: inherit; text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
-.dh-dashboard a.dh-term:not(.dh-filters *):hover { color: var(--accent); text-decoration-color: currentColor; }
+@media (hover: hover) { .dh-dashboard a.dh-term:not(.dh-filters *):hover { color: var(--accent); text-decoration-color: currentColor; } }
 .dh-dashboard header p a { white-space: nowrap; }
 .dh-aside { padding-inline: 2px; }
 .dh-method h2 { margin-right: auto; }
@@ -372,30 +381,47 @@
   .dh-brand { margin-bottom: 4px; }
   .dh-dashboard nav { display: flex; overflow-x: auto; white-space: nowrap; }
   .dh-dashboard nav :is(hr, small) { display: none; }
-  .dh-split, .dh-pair { grid-template-columns: minmax(0, 1fr); }
-  .dh-product-list { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--spacing-400); }
-  .dh-dashboard .dh-product-list > :is(a, div):nth-child(odd) { padding-left: 0; border: none; }
-  .dh-band[data-size="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--spacing-400); }
-  .dh-band[data-size="4"] > div:nth-child(3) { border-left: none; padding-left: 0; }
-  .dh-compare { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-400); }
-  .dh-compare > div:first-child { padding-right: 0; }
-  .dh-compare > div + div { border: none; padding-left: 0; }
 }
 @media (max-width: 650px) {
   .dh-dashboard main { padding: 12px; }
   .dh-dashboard h1 { font-size: 24px; }
+}
+/* Layout follows the content width, not the viewport, so an embedded or
+   side-by-side app with a desktop-sized viewport still reflows. */
+@container dh-main (max-width: 900px) {
+  .dh-compare { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-400); }
+  .dh-compare > div:first-child { padding-right: 0; }
+  .dh-compare > div + div { border: none; border-top: 1px solid var(--rule); padding: var(--spacing-400) 0 0; }
+  .dh-product-list { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: var(--spacing-400); }
+  .dh-dashboard .dh-product-list > :is(a, div):nth-child(3n) { padding-right: 0; }
+  .dh-dashboard .dh-product-list > :is(a, div):nth-child(3n + 1) { padding-left: 0; border-left: none; }
+}
+@container dh-main (max-width: 820px) {
+  .dh-split, .dh-pair { grid-template-columns: minmax(0, 1fr); }
+}
+@container dh-main (max-width: 700px) {
+  .dh-band[data-size="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--spacing-400); }
+  .dh-band[data-size="4"] > div:nth-child(3) { border-left: none; padding-left: 0; }
+}
+@container dh-main (max-width: 600px) {
   .dh-band, .dh-band:is([data-size="2"], [data-size="4"]) { grid-template-columns: 1fr; row-gap: 0; }
   .dh-band > div { --figure-size: 21px; grid-template-columns: 1fr auto; align-items: center; }
-  .dh-band > div + div { border: none; border-top: 1px solid var(--rule); padding: 9px 0 0; margin-top: 9px; }
+  .dh-band > div + div, .dh-band[data-size="4"] > div:nth-child(3) { border: none; border-top: 1px solid var(--rule); padding: 9px 0 0; margin-top: 9px; }
   .dh-band strong { grid-area: 1 / 2 / 3 / 3; font-size: 21px; }
   .dh-line h2 { min-width: 100%; }
   .dh-dashboard :is([data-page="consumption"], [data-page="adoption"], [data-page="expand"]) section.dh-band > div:first-child { margin: 0; }
   .dh-compare { --rank-row: 2.75rem; }
   .dh-dashboard .dh-ranks button { gap: var(--spacing-200); padding: var(--spacing-200); }
-  .dh-product-list { grid-template-columns: 1fr; }
-  .dh-dashboard .dh-product-list > :is(a, div) { padding: 0; border: none; }
+  .dh-product-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dh-dashboard .dh-product-list > :is(a, div):is(:nth-child(3n), :nth-child(3n + 1)) { padding-inline: var(--spacing-400); border-left: 1px solid var(--rule); }
+  .dh-dashboard .dh-product-list > :is(a, div):nth-child(odd) { padding-left: 0; border-left: none; }
+  .dh-dashboard .dh-product-list > :is(a, div):nth-child(even) { padding-right: 0; }
   .dh-dashboard .dh-heat button { font-size: 12px; padding-inline: 0; }
   .dh-focus dl { flex-basis: 100%; }
   .dh-formula > :is(span, label) { flex: 1 1 8rem; min-width: 0; }
   .dh-glossary { grid-template-columns: minmax(0, 1fr); }
+}
+@container dh-main (max-width: 380px) {
+  .dh-product-list { grid-template-columns: 1fr; }
+  .dh-dashboard .dh-product-list > :is(a, div):nth-child(n) { padding: 0; border: none; }
 }

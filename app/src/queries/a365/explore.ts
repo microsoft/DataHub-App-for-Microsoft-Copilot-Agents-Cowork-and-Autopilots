@@ -33,6 +33,14 @@ const formats: Record<string, string> = {
     "Good match": FORMAT_PERCENT, "Lighter model may do": FORMAT_PERCENT, "Try stronger": FORMAT_PERCENT,
 };
 
+/** Shown names for columns whose query name doesn't say what is counted. */
+const labels: Record<string, string> = {
+    "Cost USD": "Cost (USD)", "USD per session": "Cost per session (USD)", "Per person": "Sessions per person",
+    "With a limit": "People with a limit", "Above limit": "People above a limit", Accepted: "Accepted completions",
+    Included: "Included credits", Billable: "Billable credits", Overage: "Overage credits",
+    "Cost per hour": "Cost per assisted hour", "Hours per person": "Assisted hours per person",
+};
+
 const dimensions = {
     Organisation: "'a365_person_map'[Organization]", Function: "'a365_person_map'[FunctionType]",
     Week: "'Calendar'[Week Start]", Agent: "'a365_agent_dim'[AgentName]",
@@ -73,7 +81,7 @@ export function exploreQuery(id: Analysis, group: Dimension): TableSource {
     if (!analysis.groups.includes(group)) throw new Error(`Cannot group ${analysis.title} by ${group}.`);
     const query = analysis.query.replaceAll(dimensions[analysis.groups[0]], dimensions[group]);
     const columnMetadata: ColumnMetadataMap = { "[Group]": { name: "Group", displayName: group } };
-    for (const name of analysis.columns) columnMetadata[`[${name}]`] = { name, displayName: name, format: formats[name] ?? FORMAT_WHOLE };
+    for (const name of analysis.columns) columnMetadata[`[${name}]`] = { name, displayName: labels[name] ?? name, format: formats[name] ?? FORMAT_WHOLE };
     return { query, connection: a365Connection, filters: A365_DASHBOARD, columnMetadata };
 }
 

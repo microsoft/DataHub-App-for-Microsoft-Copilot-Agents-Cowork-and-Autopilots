@@ -248,7 +248,7 @@ function Scenario({ row }: { row: SummaryRow }) {
             title={shown === exact ? undefined : exact}><Figure shown={shown} exact={exact} /></strong>
         <small><label><input type="number" min="0" step="any" placeholder="Rate" aria-label="Hourly rate (USD)"
             value={rateInput(rate, perHour)} onChange={e => setRate(e.target.value)} />USD/hr</label>
-            {" · "}{formatKpi(total, "hours", { compact: true })} assisted hours ·{" "}
+            {" for "}{formatKpi(total, "hours", { compact: true })} assisted hours.{" "}
             <a href={dashboardLink("assumptions", filters, "time-per-use-case")}>Method</a></small></div>;
 }
 
@@ -261,21 +261,21 @@ function Band({ row, view }: { row: SummaryRow; view: View }) {
     // Active Copilot people can include unlicensed Chat use, so a rate above 100% isn't an activation rate.
     const rate = enabled && active != null ? active / enabled : undefined;
     const cost = <Metric value={number("Cost")} title="Recorded credit cost" unit="money"
-        detail={number("Cost dates") ? `${n("Cost dates")} dates reported · USD` : "No publishable daily cost"} />;
+        detail={number("Cost dates") ? `USD over ${n("Cost dates")} reported dates` : "No publishable daily cost"} />;
     const copilot = <Metric value={active} title="Active Copilot users" detail={`${n("Enabled")} enabled people`} experience="copilot" />;
-    const agents = <Metric value={number("Sessions")} title="Agent sessions" detail={`${n("Tools")} agents · linked activity only`} experience="agents" />;
+    const agents = <Metric value={number("Sessions")} title="Agent sessions" detail={`${n("Tools")} agents with linked activity`} experience="agents" />;
     const agentUsers = <Metric value={number("Agents")} title="Agent users" detail="Distinct people in activity" experience="agents" />;
     const cowork = <Metric value={number("Cowork")} title="Active Cowork users" experience="cowork"
         detail={view === "cowork" ? `Through ${prettyDate(row["[Cowork through]"])}` : `${n("Tasks")} tasks completed`} />;
-    const github = <Metric value={number("GitHub")} title="Code people" detail="People in the GitHub Copilot export" experience="code" />;
+    const github = <Metric value={number("GitHub")} title="Code people" detail="People active in GitHub Copilot" experience="code" />;
     const hours = <Metric value={number("Hours")} unit="hours" title="Copilot assisted hours" detail="Reported by the export" experience="copilot" />;
     const attributed = <Metric value={number("Attributed")} title="Use case sessions" detail="Agent attribution, not completions" experience="agents" />;
     const actions = <Metric value={number("Actions")} title="Copilot actions" detail={`${n("Prompts")} Chat prompts`} experience="copilot" />;
     const bands: Record<View, ReactNode> = {
         overview: <>{copilot}{agents}{cost}</>,
         products: <>{copilot}{agentUsers}{cowork}{github}</>,
-        cost: <>{cost}<Metric value={number("Credits")} title="Credits used" detail="Daily consumption" />
-            <Metric value={number("Consumers")} title="Consuming people" detail="Positive credits" /></>,
+        cost: <>{cost}<Metric value={number("Credits")} title="Credits used" detail="Copilot credits, summed over the period" />
+            <Metric value={number("Consumers")} title="Consuming people" detail="People who used credits in the period" /></>,
         copilot: <>{copilot}{actions}{hours}</>,
         expand: <>{copilot}{actions}{cowork}</>,
         value: <><Scenario row={row} /><ValueMetrics /></>,
@@ -305,13 +305,13 @@ function InsightBand({ view }: { view: "forecast" | "sessions" | "fit" }) {
     if (!row) return result.loaded ? <p role="status">No figures returned for this selection.</p> : <QueryLoading className="min-h-[96px]" />;
     const number = (key: string) => readNumber(row, `[${key}]`);
     return <section className="dh-band" data-size={3} aria-label="Key figures">{view === "forecast" ? <>
-        <Metric value={number("Run Rate")} unit="money" title="Daily run rate" detail={`Last 7 days with data · through ${prettyDate(row["[Data Through]"])}`} />
+        <Metric value={number("Run Rate")} unit="money" title="Daily run rate" detail={`Last 7 days with data, to ${prettyDate(row["[Data Through]"])}`} />
         <Metric value={number("Projected Month")} unit="money" title="Projected month" detail="Month to date plus the run rate" />
         <Metric value={number("Change 7 Days")} unit="percent" title="Change" detail="Average daily cost against the prior 7 days. Gaps in reporting can skew it." />
     </> : view === "sessions" ? <>
         <Metric value={number("Session Cost")} unit="money" title="Session-level cost" detail="Attribution, not extra spend" />
-        <Metric value={number("Included Share")} unit="percent" title="Included credits" detail="Credits included in a licence or plan" />
-        <Metric value={number("Overage Credits")} title="Overage credits" detail="Above included credits" />
+        <Metric value={number("Included Share")} unit="percent" title="Included share" detail="Of session credits, included in a licence or plan" />
+        <Metric value={number("Overage Credits")} title="Overage credits" detail="Session credits above included credits" />
     </> : <>
         <Metric value={number("Judged Sessions")} title="Judged sessions" detail="Model tier and work grade both known" />
         <Metric value={number("Lighter Model Share")} unit="percent" title="Lighter model may do" detail="A cheaper model may suit the work" />
@@ -342,21 +342,21 @@ function ModuleBand({ view }: { view: ModuleView }) {
     const bands: Record<ModuleView, ReactNode> = {
         azure: <>
             <Metric value={number("Azure Cost")} unit={currency === "USD" ? "money" : "whole"} title="Azure AI cost"
-                detail={row["[Azure From]"] == null ? "No Azure cost loaded" : number("Azure Cost") == null ? "Mixed currencies · see the table"
-                    : `${currency} · ${date("Azure From")} – ${date("Azure To")}`} />
+                detail={row["[Azure From]"] == null ? "No Azure cost loaded" :                 number("Azure Cost") == null ? "Mixed currencies. See the table."
+                                    : `${currency}, ${date("Azure From")} – ${date("Azure To")}`} />
             <Metric value={number("Azure Tokens")} title="Azure AI tokens" detail="Input and output tokens" />
             <Metric value={number("Foundry Resources")} title="Foundry resources"
                 detail={number("Foundry Resources") == null ? "Needs the Resource Graph module" : "Latest Resource Graph snapshot"} />
         </>,
         configuration: <>
             <Metric value={number("Configured Agents")} title="Configured agents" experience="agents"
-                detail={`${format(number("Environments"))} environments · ${date("Config Snapshot")}`} />
+                detail={`${format(number("Environments"))} environments as of ${date("Config Snapshot")}`} />
             <Metric value={number("Quarantined Agents")} title="Quarantined agents" experience="agents" detail="Blocked in the latest snapshot" />
             <Metric value={number("Shared Tenant-wide")} title="Shared tenant-wide" experience="agents" detail="Shared with the whole organisation" />
         </>,
         defender: <>
-            <Metric value={number("Shadow Tools")} title="Shadow AI tools" detail={`${format(number("Shadow Devices"))} devices · last 30 days`} />
-            <Metric value={number("Shadow Users")} title="Shadow AI users" detail={`A floor, not a census · through ${date("Shadow Through")}`} />
+            <Metric value={number("Shadow Tools")} title="Shadow AI tools"             detail={`${format(number("Shadow Devices"))} devices in the last 30 days`} />
+                        <Metric value={number("Shadow Users")} title="Shadow AI users" detail={`A floor, not a census. Through ${date("Shadow Through")}`} />
             <Metric value={number("No Sign-in")} title="Agents without sign-in" experience="agents" detail={`Of ${format(number("Defender Agents"))} agents Defender lists`} />
         </>,
         quality: <>
@@ -402,7 +402,7 @@ function EnrichmentBands({ installed }: { installed: readonly EnrichModule[] }) 
     const number = (key: string) => readNumber(row, `[${key}]`);
     const spend = (key: string, rows: string, currency?: string) => ({
         value: number(key), unit: currency === "USD" ? "money" as const : "whole" as const,
-        prefix: number(key) != null ? `${currency ?? "Currency not recorded"} · ` : number(rows) ? "Mixed currencies · see Azure AI. " : "None in these dates. ",
+        prefix: number(key) != null ? `${currency ?? "Currency not recorded"}. ` : number(rows) ? "Mixed currencies. See Azure AI. " : "None in these dates. ",
     });
     const build = spend("Azure Build Cost", "Azure Rows", readText(row, "[Azure Currency]"));
     const payg = spend("PAYG Billed", "PAYG Rows", readText(row, "[PAYG Currency]"));
@@ -482,7 +482,8 @@ function Trend({ result, filtered, locked }: { result: TableResult; filtered: bo
                 </select>
             </label>}
         </div>
-        <Timeline key={product} title={`Weekly people using ${products[product]}`} points={points} compare={!filtered && product === "copilot"} />
+        <Timeline key={product} title={`Weekly people using ${products[product]}`} points={points} compare={!filtered && product === "copilot"}
+            unit={product === "github" ? "people, week of" : "active users, week of"} />
         <small>Weekly {product === "github" ? "people" : "active users"}. Weeks start Monday. Missing weeks aren’t zero.</small>
     </section>;
 }
@@ -526,7 +527,7 @@ function Overview({ row, product }: { row?: SummaryRow; product?: Product }) {
         </div>
         <section className="dh-products">
             <div className="dh-line"><h2>Where it is landing</h2>
-                <a href={dashboardLink("explore", filters)}>Explore data →</a>
+                <a href={dashboardLink("explore", filters)}>Explore data</a>
                 <button onClick={() => downloadTableCsv(summary, "Experience overview")}><Download size={15} aria-hidden /> Export CSV</button>
             </div>
             <div className="dh-product-list">
@@ -628,7 +629,7 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
             <SpecChart source={stagesSource} tone="activity" title="Adoption stages" empty="No adoption stages for this selection."
                 note="Copilot-enabled people by active days in the last full month: Beginner 1–5, Developing 6–10, Habitual 11–15, Power 16 or more." />
             <SpecChart source={concentrationSource} tone="series" title="Concentration" empty="No concentration for this selection."
-                note="How much of each export's total comes from its heaviest users. A high share means a few people drive the cost or use." />
+                note="Share of each total from the top 10%, 25% and 50% of people. A high share means a few people drive the cost or use." />
         </div>],
         "adoption/trend-heatmap": () => [null, <Heatmap column={heatColumns[product ?? "copilot"]} />],
         "consumption/consumption-overview": () => [band("cost"), <>{breakdown("cost", { group: "Service" })}<Enrichment view="cost" /></>],
@@ -639,7 +640,7 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
         "consumption/chargeback": () => [band("cost"), <>{breakdown("cost", { group: "Organisation" })}<Enrichment view="cost" /></>],
         "consumption/forecast": () => [<InsightBand view="forecast" />,
             <SpecChart source={dailyCostSource} tone="spend" title="Credit run rate" empty="No daily Consumption Insights cost for this selection."
-                note="Consumption Insights cost each day. The figures above project the month from the last seven days with data." />],
+                note="Daily Consumption Insights cost in USD. The figures above project the month from the last seven days with data." />],
         "consumption/a365-credits": () => [<InsightBand view="sessions" />, breakdown("sessions")],
         "value/task-breakdown": () => taskBreakdown(),
         "value/estimated-value": () => [band("value"),
@@ -666,7 +667,7 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
         {top}
         {main}
         {row && <footer>
-            <span>{prettyDate(row["[Data From]"])} – {prettyDate(row["[Data To]"])} · Groups of {format(row["[Threshold]"])}+ · — <TermLink term="Unavailable or withheld">unavailable or withheld</TermLink></span>
+            <span>{prettyDate(row["[Data From]"])} – {prettyDate(row["[Data To]"])}. Groups of {format(row["[Threshold]"])}+. — means <TermLink term="Unavailable or withheld">unavailable or withheld</TermLink>.</span>
             <a href={dashboardLink("health", filters)}>Last load: {prettyDate(row["[Loaded]"])}</a>
         </footer>}
     </>;
@@ -696,7 +697,7 @@ export default function Dashboard({ hash }: { hash: string }) {
                     <button onClick={toggleTheme} aria-label={isDark ? "Light mode" : "Dark mode"}>{isDark ? <Sun size={16} /> : <Moon size={16} />}</button>
                 </div>
                 <nav aria-label="Analytics">{nav(sections)}<hr />
-                    {nav(resources)}<a href={`#/a365/a365-${detailAnchor(page, stage, shown)}?${filterParams(filters)}`}>Detailed reports →</a>
+                    {nav(resources)}<a href={`#/a365/a365-${detailAnchor(page, stage, shown)}?${filterParams(filters)}`}>Detailed reports</a>
                 </nav>
             </aside>
             <main key={page} data-page={page} data-stage={stage || undefined}>
