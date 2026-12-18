@@ -29,6 +29,9 @@ and [Install](INSTALL.md).
 Both targets need Power BI Pro or PPU and permission to register an app. For costs, see
 [Running costs](ARCHITECTURE.md#running-costs).
 
+No Fabric or Azure? **Lite** (preview) runs in a Power Platform environment, with weekly data only.
+See [DataHub App (Lite) on Dataverse](DATAVERSE-LITE.md).
+
 ## 2. Line up the admins
 
 Ask only the admins you need. For every permission, see [Roles and permissions](PERMISSIONS.md).

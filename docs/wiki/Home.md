@@ -60,4 +60,4 @@ These pages are published from the repo's [docs](../) folder. To change one, ope
 there.
 
 <a id="copilot-managed-app-preview"></a>
-Parked ideas, like the Copilot Managed App, are in [ideas](../../ideas/README.md). They aren't supported.
+The [Copilot Managed App](../MANAGED-APP.md) (preview, not released) is the app host for Dataverse Lite.

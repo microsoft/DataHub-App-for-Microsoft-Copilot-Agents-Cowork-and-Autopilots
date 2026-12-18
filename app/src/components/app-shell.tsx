@@ -43,6 +43,7 @@ import {
 } from "./destinations";
 import { AccessScopeChip, NoScopeNotice } from "./access-scope";
 import { FilterBar } from "./filter-bar";
+import { ManagedDiagnosticsPanel } from "./managed-diagnostics-panel";
 import { NavDrawer } from "./nav-drawer";
 import { ReportHeader } from "./report-header";
 import { PackActions } from "./report-pack-actions";
@@ -398,6 +399,7 @@ export function AppShell({ view, onNavigate, onOpenPack, children }: AppShellPro
                     <HiddenPagesNote pages={hidden} />
 
                     <SharePanel />
+                    {import.meta.env.MODE === "managed" && <ManagedDiagnosticsPanel page={viewKey} />}
 
                     <UpdateNotice />
                 </>

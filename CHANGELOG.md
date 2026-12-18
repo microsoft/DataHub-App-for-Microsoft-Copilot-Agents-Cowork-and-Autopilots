@@ -26,6 +26,9 @@ Deployment instructions do **not** live here. They live in the READMEs:
   The processor rebuilds existing tables once (logic version 5).
 - **Agent Evaluator.** Blank LLM_Model, billable feature, product, channel and environment in
   Credit Consumption (Agent) read "Not provided", as in Consumption Central.
+- **Copilot Managed App (preview, not released).** Moved back from `ideas/` into `app/` as the
+  app host for Dataverse Lite. It reads the Lite model through the Power BI connector. Nothing ships
+  until its [release gates](docs/MANAGED-APP.md#release-gates) hold.
 
 ## 2026-12-17 — DataHub App installer 0.8.1
 

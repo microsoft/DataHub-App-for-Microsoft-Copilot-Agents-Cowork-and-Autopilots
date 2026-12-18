@@ -123,7 +123,7 @@ def test_relative_links_and_anchors_resolve(path):
         ("docs/UPDATE.md", "update"),
         ("docs/wiki/Home.md", "automatic-installer"),
         ("docs/wiki/Home.md", "manual-by-hand-fabric"),
-        # The Copilot Managed App is parked in ideas/. Its old page and sections keep their anchors.
+        # The Copilot Managed App page and the front-door sections that pointed to it keep their anchors.
         ("docs/MANAGED-APP.md", "how-it-works"),
         ("docs/MANAGED-APP.md", "before-you-start"),
         ("docs/MANAGED-APP.md", "steps"),

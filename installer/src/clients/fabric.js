@@ -164,6 +164,8 @@ export function fabricApi(http) {
 
     /** @param {string} workspaceId @param {string} [type] */
     listItems: (workspaceId, type) => http.list(`/workspaces/${workspaceId}/items`, { query: { type } }),
+    /** @param {string} workspaceId @param {string} id */
+    deleteItem: (workspaceId, id) => http.del(`/workspaces/${workspaceId}/items/${id}`),
     /** @param {string} workspaceId @param {string} itemId */
     getItem: (workspaceId, itemId) => http.get(`/workspaces/${workspaceId}/items/${itemId}`),
     /**
@@ -206,7 +208,7 @@ export function fabricApi(http) {
     /** @param {string} workspaceId @param {string} displayName @param {any} definition @param {ItemRef} [ref] */
     createSemanticModel: (workspaceId, displayName, definition, ref) =>
       http.requestLro('POST', `/workspaces/${workspaceId}/semanticModels`, {
-        body: { displayName, description: withRef('ValueLens: Copilot usage and value. Deployed by the DataHub App installer.', ref), definition },
+        body: { displayName, description: withRef('DataHub App: Copilot usage and value. Deployed by the DataHub App installer.', ref), definition },
         onAccepted: accepted(ref), once: true,
         lroResult: true,
       }),
