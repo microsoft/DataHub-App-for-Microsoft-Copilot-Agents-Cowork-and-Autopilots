@@ -35,8 +35,9 @@ or open installer 0.9.1, and choose **Update**.
   the old tier sort, and failed with "Cannot order ... [Session Model Tier] by [Session Model Tier
   Sort]" before the reload could run. Installs already hit: update, then run the pipeline again.
 - **Browser demo (DataHub (API)).** Synthetic data now fills Microsoft 365 activity, Agent
-  Evaluation, Governance (Resource Graph and Defender), Cost Management, Cowork right-sizing and
-  the A365 Core page, so no demo page is empty. New samples in `samples/agent-evaluator/` and
+  Evaluation, Governance (Resource Graph and Defender), Cost Management and Cowork right-sizing, so
+  no demo page is empty. The A365 Core page moves to the DataHub (Viva) demo. New samples in
+  `samples/agent-evaluator/` and
   `samples/governance/`. App fixes found on the way: the A365 weekly trend is sorted by date, and
   whole credit amounts in the Cost Management tables show two decimals.
 
