@@ -534,6 +534,17 @@ def test_full_template_builder_routes_a365_tables_and_is_current(full_template):
         guide = json.loads(new.read(builder.FIT_GUIDE))['visual']['objects']['general'][0]['properties']['paragraphs']
         assert [p['textRuns'][0]['value'] for p in guide[2:]] == builder.FIT_GUIDE_TEXT
         changed.add(builder.FIT_GUIDE)
+        # Cowork readiness hides small groups and Unassigned, and labels what each axis counts.
+        path = f'{builder.PAGES}{builder.READINESS_PAGE}/visuals/{builder.READINESS_SCATTER}/visual.json'
+        scatter = json.loads(new.read(path))
+        conditions = [f['filter']['Where'][0]['Condition'] for f in scatter['filterConfig']['filters']]
+        assert [[{'Literal': {'Value': 'null'}}], [{'Literal': {'Value': "'Unassigned'"}}]] in [
+            c['Not']['Expression']['In']['Values'] for c in conditions if 'Not' in c]
+        assert {'ComparisonKind': 2, 'Value': '5L', 'Property': 'Cowork Fit: Eligible Users'} in [
+            {'ComparisonKind': c['Comparison']['ComparisonKind'], 'Value': c['Comparison']['Right']['Literal']['Value'],
+             'Property': c['Comparison']['Left']['Measure']['Property']} for c in conditions if 'Comparison' in c]
+        assert 'excl. Cowork' in json.dumps(scatter['visual']['query']['queryState']['X'])
+        changed |= {path, path.replace(builder.READINESS_SCATTER, builder.READINESS_CARD)}
         # Inherited headers keep their design; only alt text that no longer matches the header changes.
         textboxes = [n for n in old.namelist() if n.startswith(builder.PAGES) and n.endswith('/visual.json')
                      and json.loads(old.read(n).decode('utf-8-sig')).get('visual', {}).get('visualType') == 'textbox']

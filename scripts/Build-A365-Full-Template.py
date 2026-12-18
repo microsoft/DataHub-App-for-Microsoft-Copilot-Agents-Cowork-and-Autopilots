@@ -1508,6 +1508,69 @@ def fit_visual(key, v):
     raise ValueError(f'no fit patch for visual {key}')
 
 
+# Cowork readiness: groups below the minimum size, and Unassigned, are hidden; every axis says what it counts.
+READINESS_PAGE = 'readiness'
+READINESS_SCATTER, READINESS_CARD = 'e6783c417ec45148b1de', '88957059432b57069e8c'
+READINESS_MIN_GROUP = 5
+READINESS_LABELS = {
+    'Cowork Fit: Eligible Users': 'People yet to try Cowork',
+    'Cowork Readiness: Surfaces Per Day': 'Copilot apps per active day (excl. Cowork)',
+    'Cowork Readiness: Sessions Per User Per Week': 'Sessions per person per week (excl. Cowork)',
+}
+READINESS_CARD_LABELS = {
+    'Cowork Fit: Eligible Users': 'People yet to try Cowork',
+    'Cowork Fit: Surfaces Per Active Day': 'Their Copilot apps per active day',
+    'Cowork Readiness: Sessions Per User Per Week': 'Sessions per person per week (excl. Cowork)',
+    'Cowork Fit: Agent User Share': 'Their share using agents',
+}
+
+
+def readiness_visual(key, v):
+    body = v['visual']
+    roles = body.get('query', {}).get('queryState', {})
+    refs = {p['nativeQueryRef'] for s in roles.values() for p in s['projections']}
+    if key == READINESS_CARD:
+        if body.get('visualType') != 'cardVisual' or refs != set(READINESS_CARD_LABELS):
+            raise ValueError('the Cowork readiness card has changed')
+        for p in roles['Data']['projections']:
+            p['displayName'] = READINESS_CARD_LABELS[p['nativeQueryRef']]
+        set_alt(v, 'Cowork readiness: ' + ', '.join(READINESS_CARD_LABELS.values()) + '.')
+        return v
+    if key != READINESS_SCATTER:
+        raise ValueError(f'no readiness patch for visual {key}')
+    filters = v.get('filterConfig', {}).get('filters', [])
+    blank = [f for f in filters if f['type'] == 'Categorical' and f['field'].get('Column', {}).get('Property') == 'Value']
+    if body.get('visualType') != 'scatterChart' or set(READINESS_LABELS) - refs or len(blank) != 1:
+        raise ValueError('the Cowork readiness scatter has changed')
+    for role in ('X', 'Y', 'Size'):
+        for p in roles[role]['projections']:
+            p['displayName'] = READINESS_LABELS[p['nativeQueryRef']]
+    values = blank[0]['filter']['Where'][0]['Condition']['Not']['Expression']['In']['Values']
+    values.append([{'Literal': {'Value': "'Unassigned'"}}])
+    eligible = 'Cowork Fit: Eligible Users'
+    filters.append({
+        'name': uuid.uuid5(TAG, f'{READINESS_PAGE}/{key}/min-group').hex[:20],
+        'field': {'Measure': {'Expression': {'SourceRef': {'Entity': AUDIT_TABLE}}, 'Property': eligible}},
+        'type': 'Advanced',
+        'filter': {'Version': 2, 'From': [{'Name': 'a', 'Entity': AUDIT_TABLE, 'Type': 0}],
+                   'Where': [{'Condition': {'Comparison': {
+                       'ComparisonKind': 2,
+                       'Left': {'Measure': {'Expression': {'SourceRef': {'Source': 'a'}}, 'Property': eligible}},
+                       'Right': {'Literal': {'Value': f'{READINESS_MIN_GROUP}L'}}}}}]},
+        'howCreated': 'User'})
+    # Groups cluster tightly, so names would overlap; the tooltip names each bubble.
+    body['objects']['categoryLabels'][0]['properties']['show'] = literal_bool(False)
+    container = body['visualContainerObjects']
+    container['title'][0]['properties']['text'] = literal('Where to pilot Cowork next, by group')
+    container['subTitle'] = [{'properties': {'show': literal_bool(True), 'text': literal(
+        f'Right: more apps a day. Up: more sessions a week. Bubble: people yet to try Cowork. '
+        f'Groups under {READINESS_MIN_GROUP} and Unassigned hidden; hover a bubble for its group.')}}]
+    set_alt(v, f'Where to pilot Cowork next: one bubble per group with {READINESS_MIN_GROUP} or more people yet to '
+               'try Cowork. X: Copilot apps per active day, Y: sessions per person per week, both excluding Cowork. '
+               'Bubble size: people yet to try Cowork.')
+    return v
+
+
 def fit_guide(v):
     paragraphs = v['visual']['objects']['general'][0]['properties']['paragraphs']
     if len(paragraphs) != 6 or not paragraphs[2]['textRuns'][0]['value'].startswith('Good match:'):
@@ -1597,6 +1660,9 @@ def report_page(payloads):
         path = f'{PAGES}{FIT_PAGE}/visuals/{key}/visual.json'
         files[path] = save(fit_visual(key, load(path)))
     files[FIT_GUIDE] = save(fit_guide(load(FIT_GUIDE)))
+    for key in (READINESS_SCATTER, READINESS_CARD):
+        path = f'{PAGES}{READINESS_PAGE}/visuals/{key}/visual.json'
+        files[path] = save(readiness_visual(key, load(path)))
     rebound = 0
     for path in [n for n in payloads if n.startswith(PAGES) and n.endswith('/visual.json')]:
         v = json.loads(files[path]) if path in files else load(path)
