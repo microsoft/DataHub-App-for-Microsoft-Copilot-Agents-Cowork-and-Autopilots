@@ -370,8 +370,47 @@ STUDIO_SNAPSHOT_NOTE = {
         "per-user data). \", \"\")",
     )),
 }
+# The Studio by-agent table read user-attributed credits, so it was empty when agent detail
+# comes from the usage reports API (no user dimension). These fall back to agent credits
+# when there are no user rows at all.
+NO_USER_ROWS = "ISEMPTY(ALL('Credit Consumption (User)'))"
+STUDIO_AGENT_TABLE = (
+    {
+        "kind": "measure", "table": "Credit Consumption (Agent)", "name": "Studio Agent Table Credits",
+        "expression": f"IF({NO_USER_ROWS}, [Studio Consumed Credits (Agent)], [Studio Total Credits Used])",
+        "new": {"formatString": "#,0", "displayFolder": "Studio\\Billing", "description": [
+            "Credits per agent for the Studio by-agent table: user-attributed credits when a",
+            "PPAC user export is loaded, otherwise agent credits.",
+        ]},
+    },
+    {
+        "kind": "measure", "table": "Credit Consumption (Agent)", "name": "Studio Agent Table Share %",
+        "expression": "\n".join((
+            f"IF({NO_USER_ROWS},",
+            "    DIVIDE([Studio Consumed Credits (Agent)],",
+            "        CALCULATE([Studio Consumed Credits (Agent)], ALLSELECTED('Agent Bridge'))),",
+            "    [Group Credit Share %])",
+        )),
+        "new": {"formatString": "0.0%;-0.0%;0.0%", "displayFolder": "Studio\\Billing", "description": [
+            "Each agent's share of credits in the Studio by-agent table; agent credits when no",
+            "PPAC user export is loaded.",
+        ]},
+    },
+    {
+        "kind": "measure", "table": "Credit Consumption (User)", "name": "Studio Concentration Summary",
+        "expression": "\n".join((
+            "VAR s = [Studio Top 10% Share]",
+            "RETURN",
+            "    IF(",
+            "        ISBLANK(s),",
+            f"        IF({NO_USER_ROWS}, \"Needs a PPAC user export\", BLANK()),",
+            "        \"Top 10% of users: \" & FORMAT( s, \"0%\" ) & \" of credits\"",
+            "    )",
+        )),
+    },
+)
 DATAHUB = (Path("DataHub PowerBI") / "DataHub PowerBI Template.pbit",)
-DATAHUB_OBJECTS = (STUDIO_SNAPSHOT_NOTE,)
+DATAHUB_OBJECTS = (STUDIO_SNAPSHOT_NOTE,) + STUDIO_AGENT_TABLE
 CONSUMPTION_OBJECTS = (
     {
         "kind": "measure", "table": "CoworkBilling", "name": "Person Allowance",
@@ -433,7 +472,7 @@ CONSUMPTION_OBJECTS = (
         ]},
     },
     STUDIO_SNAPSHOT_NOTE,
-)
+) + STUDIO_AGENT_TABLE
 
 TARGETS = tuple((path, VALUELENS_OBJECTS) for path in VALUELENS) + tuple(
     (path, CONSUMPTION_OBJECTS) for path in CONSUMPTION) + tuple(

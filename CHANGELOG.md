@@ -37,6 +37,12 @@ Deployment instructions do **not** live here. They live in the READMEs:
 - **Copilot Managed App (preview, not released).** Moved back from `ideas/` into `app/` as the
   app host for Dataverse Lite. It reads the Lite model through the Power BI connector. Nothing ships
   until its [release gates](docs/MANAGED-APP.md#release-gates) hold.
+- **DataHub report review fixes.** The Studio by-agent table ("Credits by agent (snapshot)") falls
+  back to agent credits when no PPAC user export is loaded, so it is no longer empty on usage
+  reports API installs; the same applies in Consumption Central. Studio concentration reads "Needs
+  a PPAC user export" instead of blank. Pressed workload toggles keep readable colours, a stray
+  "FILTERS" label is hidden on Tasks & Value, the GitHub appendix title has the right alt text, the
+  Model fit table shows all columns, and the Adoption line chart starts at zero.
 
 ## 2026-12-17 — DataHub App installer 0.8.1
 

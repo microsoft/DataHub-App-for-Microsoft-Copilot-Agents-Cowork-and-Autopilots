@@ -308,5 +308,20 @@ class StudioSnapshotNote(unittest.TestCase):
             self.assertEqual(expression, baseline, relative)
 
 
+class StudioAgentTable(unittest.TestCase):
+    """The Studio by-agent table falls back to agent credits when there are no user rows."""
+
+    def test_measures_fall_back_without_user_rows(self):
+        for relative in PATCHER.CONSUMPTION + PATCHER.DATAHUB:
+            _, agent, _ = objects(load(relative), "Credit Consumption (Agent)")
+            _, user, _ = objects(load(relative), "Credit Consumption (User)")
+            for dax in (text(agent["Studio Agent Table Credits"]["expression"]),
+                        text(agent["Studio Agent Table Share %"]["expression"]),
+                        text(user["Studio Concentration Summary"]["expression"])):
+                self.assertIn(PATCHER.NO_USER_ROWS, dax, relative)
+            self.assertIn("[Studio Consumed Credits (Agent)]",
+                          text(agent["Studio Agent Table Credits"]["expression"]), relative)
+
+
 if __name__ == "__main__":
     unittest.main()
