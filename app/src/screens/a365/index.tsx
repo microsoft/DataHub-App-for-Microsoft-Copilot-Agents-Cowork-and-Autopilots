@@ -59,8 +59,8 @@ const EMPTY = "Load the Viva Insights exports into the A365 Core lakehouse and r
 const EMPTY_SESSIONS = "Add the Consumption Insights session-level export to the A365 dataflow, then refresh the dataflow, notebook and model.";
 
 /**
- * The A365 Core model: Microsoft 365 Copilot, agents, Cowork, credits and
- * GitHub Copilot from the Viva Insights exports. It reads its own model, so
+ * The A365 Core model: Copilot Chat, agents, Cowork, credits and Code
+ * (GitHub Copilot) from the Viva Insights exports. It reads its own model, so
  * date and supported org filters reach it. The model blanks figures below its
  * minimum group size; unsupported dimensions are never inferred.
  */
@@ -98,7 +98,7 @@ function OverviewStage() {
         <Section
             id={stageAnchor("a365-overview")}
             title="Overview"
-            description={`Who uses Microsoft 365 Copilot, agents, Cowork and GitHub Copilot, and what the credits cost. From the Viva Insights exports${loaded ? `, last loaded ${loaded}` : ""}.`}
+            description={`Who uses Copilot Chat, agents, Cowork and Code (GitHub Copilot), and what the credits cost. From the Viva Insights exports${loaded ? `, last loaded ${loaded}` : ""}.`}
         >
             <KpiRowState summary={summary} count={5} className={KPI_GRID} emptyTitle="No A365 exports yet" emptyDescription={EMPTY}>
                 <KpiCard
@@ -133,7 +133,7 @@ function OverviewStage() {
                     detail={<KpiStat label="Cost" value={readNumber(row, "[Credits Cost]")} format="money" prefix="$" />}
                 />
                 <KpiCard
-                    label="GitHub Copilot people"
+                    label="Code people"
                     value={readNumber(row, "[GitHub Copilot Users]")}
                     detail={<KpiStat label="Code accepted" value={readNumber(row, "[Code Acceptance Rate]")} format="percent" />}
                 />
@@ -256,7 +256,7 @@ function HighlightsStage() {
         <Section
             id={stageAnchor("a365-highlights")}
             title="Highlights"
-            description={`Cost and reach across Microsoft 365 Copilot, agents, Cowork and GitHub Copilot.${through ? ` Credits run to ${through}; the exports run about three days behind.` : ""}`}
+            description={`Cost and reach across Copilot Chat, agents, Cowork and Code (GitHub Copilot).${through ? ` Credits run to ${through}; the exports run about three days behind.` : ""}`}
         >
             <KpiRowState summary={insights} count={4} className={KPI_GRID_4} emptyTitle="No A365 exports yet" emptyDescription={EMPTY}>
                 <KpiCard
@@ -268,7 +268,7 @@ function HighlightsStage() {
                     detail={
                         <div className="flex flex-col gap-100">
                             <KpiStat label="Copilot credits" value={readNumber(row, "[Credits Cost]")} format="money" prefix="$" />
-                            <KpiStat label="GitHub Copilot" value={readNumber(row, "[GitHub Copilot Cost]")} format="money" prefix="$" />
+                            <KpiStat label="Code (GitHub Copilot)" value={readNumber(row, "[GitHub Copilot Cost]")} format="money" prefix="$" />
                         </div>
                     }
                 />

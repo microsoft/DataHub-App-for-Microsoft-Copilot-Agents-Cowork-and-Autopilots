@@ -1,0 +1,63 @@
+// Copilot users with no Cowork activity, by organisation: groups below the
+// minimum group size are left out. Scores weigh apps per active week (45),
+// actions per active day (35) and agent use (20), each against the busiest
+// eligible person, as in the API edition.
+EVALUATE
+VAR __Threshold = MAX(5, [Min Group Size Value])
+VAR __Eligible =
+    FILTER(
+        ADDCOLUMNS(
+            SUMMARIZE('a365_person_map', 'a365_person_map'[PersonId], 'a365_person_map'[Organization]),
+            "@Days", CALCULATE(SUM('a365_m365_person_week'[Total_Copilot_active_days])),
+            "@Cowork", CALCULATE(COUNTROWS('a365_cowork_person_day'), 'a365_cowork_person_day'[Is_active_in_Microsoft_365_Copilot_Cowork] > 0)
+        ),
+        [@Days] > 0 && ISBLANK([@Cowork])
+    )
+VAR __People =
+    ADDCOLUMNS(
+        __Eligible,
+        "@Actions", CALCULATE(SUM('a365_m365_person_week'[Total_Copilot_actions_taken])) + 0,
+        "@Apps",
+            CALCULATE(
+                DIVIDE(
+                    COUNTROWS(CALCULATETABLE(SUMMARIZE('a365_copilot_feature_person_week', 'a365_copilot_feature_person_week'[MetricDate], 'a365_copilot_feature_person_week'[App]), 'a365_copilot_feature_person_week'[Actions] > 0)),
+                    COUNTROWS(CALCULATETABLE(VALUES('a365_m365_person_week'[MetricDate]), 'a365_m365_person_week'[Total_Copilot_active_days] > 0))
+                )
+            ) + 0,
+        "@Agent", IF(CALCULATE(SUM('a365_agent_person_day'[Conversational_agent_sessions])) > 0, 1, 0)
+    )
+VAR __MaxApps = MAXX(__People, [@Apps])
+VAR __MaxDepth = MAXX(__People, DIVIDE([@Actions], [@Days]))
+VAR __Scored =
+    ADDCOLUMNS(
+        __People,
+        "@Score",
+            ROUND(
+                45 * MIN(DIVIDE([@Apps], __MaxApps), 1)
+                    + 35 * MIN(DIVIDE(DIVIDE([@Actions], [@Days]), __MaxDepth), 1)
+                    + 20 * [@Agent],
+                0
+            )
+    )
+VAR __Groups =
+    GROUPBY(
+        __Scored,
+        'a365_person_map'[Organization],
+        "@n", SUMX(CURRENTGROUP(), 1),
+        "@Score", AVERAGEX(CURRENTGROUP(), [@Score]),
+        "@Apps", AVERAGEX(CURRENTGROUP(), [@Apps]),
+        "@Actions", SUMX(CURRENTGROUP(), [@Actions]),
+        "@Days", SUMX(CURRENTGROUP(), [@Days]),
+        "@Agent", AVERAGEX(CURRENTGROUP(), [@Agent])
+    )
+RETURN
+SELECTCOLUMNS(
+    FILTER(__Groups, [@n] >= __Threshold && NOT ISBLANK('a365_person_map'[Organization]) && 'a365_person_map'[Organization] <> ""),
+    "Organization", 'a365_person_map'[Organization],
+    "Readiness Score", ROUND([@Score], 0),
+    "Eligible Users", [@n],
+    "Apps Per Week", [@Apps],
+    "Actions Per Active Day", DIVIDE([@Actions], [@Days]),
+    "Agent User Share", [@Agent]
+)
+ORDER BY [Readiness Score] DESC, [Eligible Users] DESC

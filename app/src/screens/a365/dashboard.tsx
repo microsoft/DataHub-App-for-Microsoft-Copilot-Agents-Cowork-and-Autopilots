@@ -11,7 +11,7 @@ import { useSemanticModelQuery } from "@/hooks/use-semantic-model-query";
 import { useSummaryQuery, useTableQuery, type TableResult } from "@/hooks/use-table-query";
 import { useThemeContext } from "@/hooks/theme.context";
 import { A365_DASHBOARD, notApplied, withRules } from "@/lib/filter-profiles";
-import { isTenantDefaultRange, type Audience, type FilterKey, type FilterState } from "@/lib/filters";
+import { isTenantDefaultRange, withOrgFilters, type Audience, type FilterKey, type FilterState } from "@/lib/filters";
 import { formatKpi } from "@/lib/format-kpi";
 import { fitFontSize } from "@/lib/kpi-fit";
 import { describeOrgAttribute } from "@/lib/org-attribute";
@@ -21,15 +21,17 @@ import { readNumber, readText, type SummaryRow } from "@/lib/summary-row";
 import { downloadTableCsv } from "@/lib/table-csv";
 import { toFilterOptions, toOrgValues } from "@/queries/filters";
 import { a365AgentConfiguration, a365AgentQuality, a365AzureResources, a365Concentration, a365DailyCost, a365Insights,
-    a365OptionalSummary, a365ShadowAiTools, a365Sources, a365SpendCap, a365Stages, a365Weekly, analyses,
+    a365OptionalEnrichment, a365OptionalSummary, a365ShadowAiTools, a365Sources, a365SpendCap, a365Stages, a365Weekly, analyses,
     exportFilterOptions, exportOrgValues, exportSummary, observations, type Analysis, type Dimension } from "@/queries/a365";
 import { Breakdown, DisplayTable } from "./explorer";
-import { AssumptionsPage, hourlyRate, rateInput, useAssistedHours, UseCaseBand, useValueSettings, ValueMetrics,
+import { ExpandReadiness } from "./dashboard-expand";
+import { AssumptionsPage, hourlyRate, ProductTasks, rateInput, useAssistedHours, UseCaseBand, useValueSettings, ValueMetrics,
     ValueSettingsProvider } from "./dashboard-assumptions";
 import { format, prettyDate } from "./dashboard-format";
 import { GlossaryStage, hasSection, SectionLink, TermLink } from "./dashboard-glossary";
-import { dashboardLink as link } from "./dashboard-links";
-import { Heatmap, Metric, SpecChart, Timeline, type HeatColumn } from "./dashboard-visuals";
+import { dashboardLink as link, parseOrgFilters } from "./dashboard-links";
+import { ExperienceDot, ExperienceTag, Heatmap, Metric, SpecChart, Timeline, type HeatColumn } from "./dashboard-visuals";
+import { experienceLabels, experiences, type Experience } from "./dashboard-experience";
 import "./dashboard.css";
 
 // Sections, order and stage tabs follow the API-only DataHub App, limited to what the exports hold.
@@ -43,10 +45,11 @@ type Page = keyof typeof pages;
 const stages: Partial<Record<Page, Record<string, string>>> = {
     adoption: { adoption: "Adoption", activation: "Activation", "habit-formation": "Habit formation", "trend-heatmap": "Trend heatmap" },
     consumption: { "consumption-overview": "Copilot credits", "budget-runway": "Budget runway", chargeback: "Chargeback",
-        forecast: "Forecast", "a365-credits": "A365 credits" },
+        forecast: "Forecast", "a365-credits": "Session credits" },
     value: { "task-breakdown": "Task breakdown", "estimated-value": "Estimated value", "cost-vs-value": "Cost vs value" },
     optimise: { "idle-licenses": "Idle licences", "cowork-fit": "Cowork fit", "model-fit": "Model fit" },
     leaderboards: { leaderboard: "Leaderboard", agents: "Agents" },
+    expand: { "licence-readiness": "Licence readiness", "cowork-readiness": "Cowork readiness", overlap: "Overlap" },
     assumptions: { "time-per-use-case": "Time per use case", "copilot-minutes": "Copilot features", "other-assumptions": "Other assumptions" },
     appendix: { glossary: "Glossary", notes: "How to read" },
 };
@@ -56,21 +59,21 @@ const moduleStages = ["azure-ai", "configuration", "defender", "agent-quality"];
 const redirects: Record<string, [Page, string?]> = {
     cost: ["consumption"], fit: ["optimise", "model-fit"], readiness: ["expand"], definitions: ["appendix", "glossary"],
 };
-const products = {
-    copilot: "Microsoft 365 Copilot", agents: "Agents", cowork: "Cowork", github: "GitHub Copilot",
-};
-type Product = keyof typeof products;
-const productKeys = Object.keys(products) as Product[];
-// Activity picks the product a page shows; Autopilot has no export of its own yet.
+type Product = "copilot" | "agents" | "cowork" | "github";
+// Each export shows as its experience; Autopilots have no export of their own yet.
+const productAudiences: Record<Product, Experience> = { copilot: "copilot", agents: "agents", cowork: "cowork", github: "code" };
+const productKeys = Object.keys(productAudiences) as Product[];
+const products = Object.fromEntries(productKeys.map(key => [key, experiences[productAudiences[key]].label])) as Record<Product, string>;
+// The weekly query names each export, not its experience.
+const weeklyNames: Record<Product, string> = { copilot: "Microsoft 365 Copilot", agents: "Agents", cowork: "Cowork", github: "GitHub Copilot" };
+// Activity picks the product a page shows.
 const audienceProducts: Partial<Record<Audience, Product>> = { copilot: "copilot", agents: "agents", cowork: "cowork", code: "github" };
-const productAudiences: Record<Product, Audience> = { copilot: "copilot", agents: "agents", cowork: "cowork", github: "code" };
-const audienceLabels = { copilot: products.copilot, code: products.github };
 const heatColumns: Record<Product, HeatColumn> = { copilot: "Copilot", agents: "Agents", cowork: "Cowork", github: "GitHub" };
 
 const detailAnchors: Record<string, string> = {
     "habit-formation": "adoption", "trend-heatmap": "trend", "budget-runway": "spend-cap", forecast: "cost",
     "consumption-overview": "cost", chargeback: "orgs", "a365-credits": "session-cost", "model-fit": "session-cost",
-    leaderboard: "orgs", expand: "orgs", agents: "agents", governance: "agents", "cowork-fit": "cowork",
+    leaderboard: "orgs", expand: "orgs", "licence-readiness": "orgs", "cowork-readiness": "cowork", overlap: "orgs", agents: "agents", governance: "agents", "cowork-fit": "cowork",
     "azure-ai": "cost", configuration: "agents", defender: "agents", "agent-quality": "agents",
     "task-breakdown": "value", "estimated-value": "value", "cost-vs-value": "value", activation: "highlights",
     "idle-licenses": "highlights", health: "sources",
@@ -78,13 +81,13 @@ const detailAnchors: Record<string, string> = {
 const productAnchors: Record<Product, string> = { copilot: "concentration", agents: "agents", cowork: "cowork", github: "trend" };
 const valueAnalyses: Partial<Record<Product, Analysis>> = { copilot: "copilot", cowork: "cowork" };
 const descriptions: Record<Page, string> = {
-    overview: "Use, activity and recorded spend across products.",
-    adoption: "Reach, activation and habit across products. Pick an activity to see its detail.",
+    overview: "Use, activity and recorded spend across Copilot Chat, Agents, Cowork and Code.",
+    adoption: "Reach, activation and habit by experience. Pick an activity to see its detail.",
     consumption: "The total comes from daily credits. Session costs explain charges, not extra spend.",
     value: "Assisted hours estimate human effort. They are not measured savings.",
     optimise: "Find idle licences, Cowork fit and cheaper models. Lower cost does not establish quality.",
     leaderboards: "Rank groups and agents by use. Groups below the minimum size are withheld.",
-    expand: "Compare Copilot enablement and observed Cowork use. Missing activity does not establish eligibility.",
+    expand: "Who to license or offer Cowork next, from observed use. Missing activity does not establish eligibility.",
     governance: "Review active agents separately from configuration evidence. A name is not a verified identity.",
     explore: "Compare a metric, select a group or open the table for all results and CSV export.",
     health: "Latest load by source, across all groups and dates. Earlier snapshots can still contribute activity.",
@@ -135,11 +138,14 @@ export function dashboardFilters(page: Page, audience: Audience, stage = validSt
             if (stage === "activation" || stage === "habit-formation") return BASE;
             if (stage === "trend-heatmap") return WITH_ACTIVITY;
             return audience === "agents" ? ACTIVITY_AND_AGENTS : WITH_ACTIVITY;
-        case "value": return stage === "estimated-value" ? WITH_ACTIVITY : BASE;
+        case "value":
+            if (stage === "cost-vs-value") return BASE;
+            return stage === "task-breakdown" && audience === "agents" ? ACTIVITY_AND_AGENTS : WITH_ACTIVITY;
         case "optimise": return stage === "model-fit" ? WITH_AGENTS : BASE;
         case "leaderboards": return stage === "agents" ? WITH_AGENTS : BASE;
         case "governance": case "explore": return WITH_AGENTS;
-        case "consumption": case "expand": return BASE;
+        case "expand": return stage === "licence-readiness" ? BASE.filter(key => key !== "licence") : BASE;
+        case "consumption": return BASE;
         default: return NONE;
     }
 }
@@ -147,7 +153,9 @@ export function dashboardFilters(page: Page, audience: Audience, stage = validSt
 /** The page, stage, glossary term and filters a hash names. The old product pages open Adoption on that activity. */
 export function dashboardLocation(hash: string): { page: Page; stage: string; term?: string; filters: FilterState } {
     const [, , key = "", requested = "", term = ""] = hash.replace(/^#/, "").split("?")[0].split("/");
-    const { filters } = parseHash(hash);
+    const parsed = parseHash(hash).filters;
+    const orgFilters = parseOrgFilters(hash);
+    const filters = orgFilters ? { ...parsed, orgFilters } : parsed;
     if (Object.hasOwn(products, key)) {
         return { page: "adoption", stage: "adoption", filters: { ...filters, audience: productAudiences[key as Product] } };
     }
@@ -167,32 +175,63 @@ function detailAnchor(page: Page, stage: string, product?: Product) {
 }
 
 const ORG_ATTRIBUTES: readonly string[] = ["Organization", "FunctionType"];
+/** The dashboard writes UK English, so the Entra column reads "Organisation". */
+const describeColumn = (column: string) => column === "Organization"
+    ? { column, label: "Organisation", noun: "organisation", plural: "organisations" } : describeOrgAttribute(column);
+
+/** The values of one org column, loaded once `wanted`. */
+function useExportOrgValues(column: string, wanted: boolean) {
+    const query = useMemo(() => exportOrgValues(column), [column]);
+    const result = useSemanticModelQuery(wanted ? query : { ...query, query: "" });
+    const values = useMemo(() => result.data?.status === "success" && !result.isLoading
+        ? toOrgValues(result.data.table) : undefined, [result.data, result.isLoading]);
+    return { values, error: result.error, refetch: result.refetch };
+}
+
+/** The filters with the org columns the model has: an unknown grouping column falls back, unknown extra ones drop. */
+function knownOrgColumns(state: FilterState): FilterState {
+    const column = ORG_ATTRIBUTES.includes(state.orgAttribute) ? state.orgAttribute : ORG_ATTRIBUTES[0];
+    const grouped = column === state.orgAttribute ? state : { ...state, orgAttribute: column, organizations: [] };
+    if (!state.orgFilters) return grouped;
+    return withOrgFilters(grouped, Object.fromEntries(Object.entries(state.orgFilters)
+        .filter(([key]) => ORG_ATTRIBUTES.includes(key))));
+}
 
 /** The filter bar's state lives in the hash, so a link or refresh keeps the selection. */
 function DashboardFilters({ page, stage, state, applicable, children }: {
     page: Page; stage: string; state: FilterState; applicable: readonly FilterKey[]; children: ReactNode;
 }) {
     const [menuOpened, setMenuOpened] = useState(false);
+    const [requested, setRequested] = useState<readonly string[]>([]);
     const requestFilterChoices = useCallback(() => setMenuOpened(true), []);
+    const requestOrgValues = useCallback((column: string) =>
+        setRequested((current) => current.includes(column) ? current : [...current, column]), []);
     const choices = useSemanticModelQuery(exportFilterOptions);
     const options = useMemo(() => choices.data?.status === "success" ? toFilterOptions(choices.data.table) : undefined, [choices.data]);
-    const column = ORG_ATTRIBUTES.includes(state.orgAttribute) ? state.orgAttribute : ORG_ATTRIBUTES[0];
-    const filters = useMemo(() => column === state.orgAttribute ? state : { ...state, orgAttribute: column, organizations: [] }, [state, column]);
-    const orgAttribute = useMemo(() => describeOrgAttribute(column), [column]);
-    const values = useMemo(() => exportOrgValues(column), [column]);
-    const valuesResult = useSemanticModelQuery(menuOpened ? values : { ...values, query: "" });
-    const orgValues = useMemo(() => valuesResult.data?.status === "success" && !valuesResult.isLoading
-        ? toOrgValues(valuesResult.data.table) : undefined, [valuesResult.data, valuesResult.isLoading]);
+    const filters = useMemo(() => knownOrgColumns(state), [state]);
+    const column = filters.orgAttribute;
+    const orgAttribute = useMemo(() => describeColumn(column), [column]);
+    const wanted = (name: string) => (menuOpened && name === column) || requested.includes(name);
+    // One query per column the model has, so an extra org filter's values load beside the grouping column's.
+    const organisations = useExportOrgValues("Organization", wanted("Organization"));
+    const functionTypes = useExportOrgValues("FunctionType", wanted("FunctionType"));
+    const orgValues = column === "FunctionType" ? functionTypes.values : organisations.values;
+    const extraOrgValues = useCallback((name: string) =>
+        name === "FunctionType" ? functionTypes.values : name === "Organization" ? organisations.values : undefined,
+    [organisations.values, functionTypes.values]);
     const setFilters = useCallback((next: SetStateAction<FilterState>) => {
         location.hash = dashboardLink(page, typeof next === "function" ? next(filters) : next, stage);
     }, [page, stage, filters]);
-    const retryChoices = choices.refetch, retryValues = valuesResult.refetch;
-    const retryOptions = useCallback(() => { retryChoices(); retryValues(); }, [retryChoices, retryValues]);
-    const optionsError = choices.error ?? valuesResult.error;
+    const retryChoices = choices.refetch, retryOrganisations = organisations.refetch, retryFunctions = functionTypes.refetch;
+    const retryOptions = useCallback(() => { retryChoices(); retryOrganisations(); retryFunctions(); },
+        [retryChoices, retryOrganisations, retryFunctions]);
+    const optionsError = choices.error ?? organisations.error ?? functionTypes.error;
     const value = useMemo(() => ({
         filters, setFilters, options, optionsError, retryOptions, applicable,
-        orgAttribute, orgAttributes: ORG_ATTRIBUTES, orgValues, requestFilterChoices,
-    }), [filters, setFilters, options, optionsError, retryOptions, applicable, orgAttribute, orgValues, requestFilterChoices]);
+        orgAttribute, orgAttributes: ORG_ATTRIBUTES, orgValues, requestFilterChoices, describeOrgColumn: describeColumn,
+        extraOrgValues, requestOrgValues,
+    }), [filters, setFilters, options, optionsError, retryOptions, applicable, orgAttribute, orgValues, requestFilterChoices,
+        extraOrgValues, requestOrgValues]);
     return <FilterContext.Provider value={value}>{children}</FilterContext.Provider>;
 }
 
@@ -223,14 +262,15 @@ function Band({ row, view }: { row: SummaryRow; view: View }) {
     const rate = enabled && active != null ? active / enabled : undefined;
     const cost = <Metric value={number("Cost")} title="Recorded credit cost" unit="money"
         detail={number("Cost dates") ? `${n("Cost dates")} dates reported · USD` : "No publishable daily cost"} />;
-    const copilot = <Metric value={active} title="Active Copilot users" detail={`${n("Enabled")} enabled people`} />;
-    const agents = <Metric value={number("Sessions")} title="Agent sessions" detail={`${n("Tools")} agents · linked activity only`} />;
-    const agentUsers = <Metric value={number("Agents")} title="Agent users" detail="Distinct people in activity" />;
-    const cowork = <Metric value={number("Cowork")} title="Active Cowork users" detail={view === "cowork" ? `Through ${prettyDate(row["[Cowork through]"])}` : `${n("Tasks")} tasks completed`} />;
-    const github = <Metric value={number("GitHub")} title="GitHub Copilot people" detail="People represented in the export" />;
-    const hours = <Metric value={number("Hours")} unit="hours" title="Copilot assisted hours" detail="Reported by the export" />;
-    const attributed = <Metric value={number("Attributed")} title="Use case sessions" detail="Agent attribution, not completions" />;
-    const actions = <Metric value={number("Actions")} title="Copilot actions" detail={`${n("Prompts")} Chat prompts`} />;
+    const copilot = <Metric value={active} title="Active Copilot users" detail={`${n("Enabled")} enabled people`} experience="copilot" />;
+    const agents = <Metric value={number("Sessions")} title="Agent sessions" detail={`${n("Tools")} agents · linked activity only`} experience="agents" />;
+    const agentUsers = <Metric value={number("Agents")} title="Agent users" detail="Distinct people in activity" experience="agents" />;
+    const cowork = <Metric value={number("Cowork")} title="Active Cowork users" experience="cowork"
+        detail={view === "cowork" ? `Through ${prettyDate(row["[Cowork through]"])}` : `${n("Tasks")} tasks completed`} />;
+    const github = <Metric value={number("GitHub")} title="Code people" detail="People in the GitHub Copilot export" experience="code" />;
+    const hours = <Metric value={number("Hours")} unit="hours" title="Copilot assisted hours" detail="Reported by the export" experience="copilot" />;
+    const attributed = <Metric value={number("Attributed")} title="Use case sessions" detail="Agent attribution, not completions" experience="agents" />;
+    const actions = <Metric value={number("Actions")} title="Copilot actions" detail={`${n("Prompts")} Chat prompts`} experience="copilot" />;
     const bands: Record<View, ReactNode> = {
         overview: <>{copilot}{agents}{cost}</>,
         products: <>{copilot}{agentUsers}{cowork}{github}</>,
@@ -241,13 +281,13 @@ function Band({ row, view }: { row: SummaryRow; view: View }) {
         value: <><Scenario row={row} /><ValueMetrics /></>,
         agents: <>{agents}{agentUsers}{attributed}</>,
         governance: <>{agents}{agentUsers}{attributed}</>,
-        cowork: <>{cowork}<Metric value={number("Tasks")} title="Completed tasks" detail="Not distinct people" />
-            <Metric value={number("Scheduled")} unit="percent" title="Scheduled share" detail="Of scheduled and user-initiated tasks" /></>,
-        github: <>{github}<Metric value={number("Chat")} title="Chat requests" detail="User initiated" />
-            <Metric value={number("Acceptance")} unit="percent" title="Code acceptance" detail={`${n("Accepted")} accepted completions`} /></>,
-        activation: <><Metric value={enabled} title="Enabled people" detail="Copilot enabled in the period" />
-            <Metric value={active} title="Active Copilot users" detail="At least one active day" />
-            <Metric value={rate != null && rate <= 1 ? rate : undefined} unit="percent" title="Activation rate"
+        cowork: <>{cowork}<Metric value={number("Tasks")} title="Completed tasks" detail="Not distinct people" experience="cowork" />
+            <Metric value={number("Scheduled")} unit="percent" title="Scheduled share" detail="Of scheduled and user-initiated tasks" experience="cowork" /></>,
+        github: <>{github}<Metric value={number("Chat")} title="Chat requests" detail="User initiated" experience="code" />
+            <Metric value={number("Acceptance")} unit="percent" title="Code acceptance" detail={`${n("Accepted")} accepted completions`} experience="code" /></>,
+        activation: <><Metric value={enabled} title="Enabled people" detail="Copilot enabled in the period" experience="copilot" />
+            <Metric value={active} title="Active Copilot users" detail="At least one active day" experience="copilot" />
+            <Metric value={rate != null && rate <= 1 ? rate : undefined} unit="percent" title="Activation rate" experience="copilot"
                 detail={rate != null && rate > 1 ? "Active includes unlicensed use" : "Active ÷ enabled people"} /></>,
         costValue: <>{copilot}{hours}{cost}</>,
         leaders: <>{copilot}{actions}{agentUsers}</>,
@@ -267,7 +307,7 @@ function InsightBand({ view }: { view: "forecast" | "sessions" | "fit" }) {
     return <section className="dh-band" data-size={3} aria-label="Key figures">{view === "forecast" ? <>
         <Metric value={number("Run Rate")} unit="money" title="Daily run rate" detail={`Last 7 days with data · through ${prettyDate(row["[Data Through]"])}`} />
         <Metric value={number("Projected Month")} unit="money" title="Projected month" detail="Month to date plus the run rate" />
-        <Metric value={number("Change 7 Days")} unit="percent" title="Change" detail="Average daily cost against the prior 7 days" />
+        <Metric value={number("Change 7 Days")} unit="percent" title="Change" detail="Average daily cost against the prior 7 days. Gaps in reporting can skew it." />
     </> : view === "sessions" ? <>
         <Metric value={number("Session Cost")} unit="money" title="Session-level cost" detail="Attribution, not extra spend" />
         <Metric value={number("Included Share")} unit="percent" title="Included credits" detail="Credits included in a licence or plan" />
@@ -309,20 +349,20 @@ function ModuleBand({ view }: { view: ModuleView }) {
                 detail={number("Foundry Resources") == null ? "Needs the Resource Graph module" : "Latest Resource Graph snapshot"} />
         </>,
         configuration: <>
-            <Metric value={number("Configured Agents")} title="Configured agents"
+            <Metric value={number("Configured Agents")} title="Configured agents" experience="agents"
                 detail={`${format(number("Environments"))} environments · ${date("Config Snapshot")}`} />
-            <Metric value={number("Quarantined Agents")} title="Quarantined agents" detail="Blocked in the latest snapshot" />
-            <Metric value={number("Shared Tenant-wide")} title="Shared tenant-wide" detail="Shared with the whole organisation" />
+            <Metric value={number("Quarantined Agents")} title="Quarantined agents" experience="agents" detail="Blocked in the latest snapshot" />
+            <Metric value={number("Shared Tenant-wide")} title="Shared tenant-wide" experience="agents" detail="Shared with the whole organisation" />
         </>,
         defender: <>
             <Metric value={number("Shadow Tools")} title="Shadow AI tools" detail={`${format(number("Shadow Devices"))} devices · last 30 days`} />
             <Metric value={number("Shadow Users")} title="Shadow AI users" detail={`A floor, not a census · through ${date("Shadow Through")}`} />
-            <Metric value={number("No Sign-in")} title="Agents without sign-in" detail={`Of ${format(number("Defender Agents"))} agents Defender lists`} />
+            <Metric value={number("No Sign-in")} title="Agents without sign-in" experience="agents" detail={`Of ${format(number("Defender Agents"))} agents Defender lists`} />
         </>,
         quality: <>
-            <Metric value={number("Evaluated Sessions")} title="Evaluated sessions" detail="Parsed agent transcripts" />
-            <Metric value={number("Error Rate")} unit="percent" title="Session error rate" detail="Sessions with at least one error" />
-            <Metric value={number("Positive Rate")} unit="percent" title="Positive feedback rate"
+            <Metric value={number("Evaluated Sessions")} title="Evaluated sessions" experience="agents" detail="Parsed agent transcripts" />
+            <Metric value={number("Error Rate")} unit="percent" title="Session error rate" experience="agents" detail="Sessions with at least one error" />
+            <Metric value={number("Positive Rate")} unit="percent" title="Positive feedback rate" experience="agents"
                 detail={`${format(number("With Feedback"))} sessions with feedback`} />
         </>,
     };
@@ -339,6 +379,73 @@ function ModuleTable({ view }: { view: ModuleView }) {
     </section>;
 }
 
+type EnrichView = "cost" | "reach" | "agents";
+type EnrichModule = "azureAi" | "m365Activity" | "resourceGraph" | "agentEvaluator";
+const enrichment = a365OptionalEnrichment();
+const enrichModules: Record<EnrichView, readonly EnrichModule[]> = {
+    cost: ["azureAi"], reach: ["m365Activity"], agents: ["resourceGraph", "agentEvaluator"],
+};
+const ENRICH_FILTERS = "Dates apply. Organisation, licence and agent filters don’t.";
+
+/** Installed-module figures beside an export view. Nothing shows until the module holds data. */
+function Enrichment({ view }: { view: EnrichView }) {
+    const modules = runtimeConfig().modules;
+    const installed = enrichModules[view].filter(name => modules?.[name]);
+    return installed.length ? <EnrichmentBands installed={installed} /> : null;
+}
+
+function EnrichmentBands({ installed }: { installed: readonly EnrichModule[] }) {
+    const result = useSummaryQuery(enrichment);
+    if (result.error) return <QueryError message={result.error} onRetry={result.refetch} />;
+    const row = result.row;
+    if (!row) return null;
+    const number = (key: string) => readNumber(row, `[${key}]`);
+    const spend = (key: string, rows: string, currency?: string) => ({
+        value: number(key), unit: currency === "USD" ? "money" as const : "whole" as const,
+        prefix: number(key) != null ? `${currency ?? "Currency not recorded"} · ` : number(rows) ? "Mixed currencies · see Azure AI. " : "None in these dates. ",
+    });
+    const build = spend("Azure Build Cost", "Azure Rows", readText(row, "[Azure Currency]"));
+    const payg = spend("PAYG Billed", "PAYG Rows", readText(row, "[PAYG Currency]"));
+    const groups: Record<EnrichModule, { title: string; size: number; keys: string[]; note: string; metrics: ReactNode }> = {
+        azureAi: { title: "Azure billing", size: 3, keys: ["Azure Rows", "PAYG Rows"],
+            note: "Azure Cost Management, in the billing currency.", metrics: <>
+                <Metric value={build.value} unit={build.unit} title="Azure AI build cost"
+                    detail={`${build.prefix}Model and build spend the exports don’t hold`} />
+                <Metric value={payg.value} unit={payg.unit} title="Pay-as-you-go billed in Azure"
+                    detail={`${payg.prefix}Already in the export cost. Reconcile, don’t add`} />
+                <Metric value={number("PAYG Credits")} title="Credits billed in Azure"
+                    detail={`${format(number("Export Credits"))} in the export. Timing and rates can differ`} />
+            </> },
+        m365Activity: { title: "Microsoft 365 reach", size: 2, keys: ["M365 People", "Copilot Share"],
+            note: "Graph usage reports.", metrics: <>
+                <Metric value={number("M365 People")} title="M365 active people" detail="Active in any Microsoft 365 app" />
+                <Metric value={number("Copilot Share")} unit="percent" title="Copilot share of M365 active" experience="copilot"
+                    detail="Copilot active people among them, by UPN or by count" />
+            </> },
+        resourceGraph: { title: "Agent configuration", size: 3, keys: ["Configured Agents", "Unused Agents", "No Sign-in Used", "Tenant-wide Used"],
+            note: "Latest Resource Graph snapshot, matched to active agents by name. A name is not a verified identity.", metrics: <>
+                <Metric value={number("Unused Agents")} title="Configured, no activity" experience="agents"
+                    detail={`Of ${format(number("Configured Agents"))} configured agents`} />
+                <Metric value={number("No Sign-in Used")} title="In use without sign-in" experience="agents" detail="Active agents set to no authentication" />
+                <Metric value={number("Tenant-wide Used")} title="In use, shared tenant-wide" experience="agents" detail="Active agents shared with everyone" />
+            </> },
+        agentEvaluator: { title: "Agent quality", size: 3, keys: ["Evaluated Sessions", "Error Rate", "Positive Rate"],
+            note: "Parsed agent transcripts.", metrics: <>
+                <Metric value={number("Evaluated Sessions")} title="Evaluated sessions" experience="agents" detail="Sessions started in these dates" />
+                <Metric value={number("Error Rate")} unit="percent" title="Session error rate" experience="agents" detail="At least one error" />
+                <Metric value={number("Positive Rate")} unit="percent" title="Positive feedback rate" experience="agents" detail="Of sessions with feedback" />
+            </> },
+    };
+    return <>{installed.filter(name => groups[name].keys.some(key => number(key))).map(name => {
+        const { title, size, note, metrics } = groups[name];
+        return <section key={name} className="dh-enrich" aria-label={title}>
+            <h2>{title}</h2>
+            <div className="dh-band" data-size={size}>{metrics}</div>
+            <small>{note} {ENRICH_FILTERS}</small>
+        </section>;
+    })}</>;
+}
+
 const stagesSource = {
     ...a365Stages(), filters: withRules(A365_DASHBOARD, { dateRange: notApplied("adoption stages use the last full month in the source model.") }),
 };
@@ -348,7 +455,7 @@ const dailyCostSource = { ...a365DailyCost(), filters: A365_DASHBOARD };
 const weekly = { ...a365Weekly(), filters: A365_DASHBOARD };
 
 function weeklyPeople(result: TableResult, product: Product) {
-    return observations(result.table?.rows.filter(row => row[1] === products[product]) ?? [], 2);
+    return observations(result.table?.rows.filter(row => row[1] === weeklyNames[product]) ?? [], 2);
 }
 
 function ProductHistory({ result, product }: { result: TableResult; product: Product }) {
@@ -366,14 +473,17 @@ function Trend({ result, filtered, locked }: { result: TableResult; filtered: bo
     if (error) return <QueryError message={error} onRetry={refetch} />;
     if (!table) return <QueryLoading />;
     const points = weeklyPeople(result, product);
-    return <section className="dh-trend">
+    return <section className="dh-trend" data-experience={productAudiences[product]}>
         <div className="dh-line"><h2>Is it growing?</h2>
-            {!locked && <select aria-label="Trend product" value={product} onChange={e => setProduct(e.target.value as Product)}>
-                {productKeys.map(key => <option key={key} value={key}>{products[key]}</option>)}
-            </select>}
+            {locked ? <ExperienceTag experience={productAudiences[product]} /> : <label className="dh-pick">
+                <ExperienceDot experience={productAudiences[product]} />
+                <select aria-label="Trend experience" value={product} onChange={e => setProduct(e.target.value as Product)}>
+                    {productKeys.map(key => <option key={key} value={key}>{products[key]}</option>)}
+                </select>
+            </label>}
         </div>
         <Timeline key={product} title={`Weekly people using ${products[product]}`} points={points} compare={!filtered && product === "copilot"} />
-        <small>Weekly {product === "github" ? "people" : "active users"}{locked && ` · ${products[product]}`}. Weeks start Monday. Missing weeks aren’t zero.</small>
+        <small>Weekly {product === "github" ? "people" : "active users"}. Weeks start Monday. Missing weeks aren’t zero.</small>
     </section>;
 }
 
@@ -396,8 +506,9 @@ function Overview({ row, product }: { row?: SummaryRow; product?: Product }) {
     const max = data[0].people || 1;
     const dates = number("Cost dates");
     const summary: DataTable = {
-        columns: ["Product", "People", "Activity", "Latest reporting date"].map(name => ({ name })),
-        rows: data.map(({ key, people, through }) => [products[key], people ?? null, people == null ? null : actions[key], through ?? null]),
+        columns: ["Experience", "People", "Activity", "Latest reporting date"].map(name => ({ name })),
+        rows: [...data.map(({ key, people, through }) => [products[key], people ?? null, people == null ? null : actions[key], through ?? null]),
+            [experiences.autopilot.label, null, experiences.autopilot.source, null]],
     };
     const attention = (key: Page, title: string, detail: string, stage = "") => <a href={dashboardLink(key, filters, stage)}>
         <span><b>{title}</b><small>{detail}</small></span><ArrowRight size={17} aria-hidden />
@@ -410,25 +521,32 @@ function Overview({ row, product }: { row?: SummaryRow; product?: Product }) {
                 {attention("value", number("Rate") ? "Review assisted value" : "No hourly rate configured", "See reported hours and model a scenario.", "estimated-value")}
                 {readText(row, "[Cowork status]") === "missing"
                     ? attention("health", "Cowork missing from latest load", "Only earlier activity is available.")
-                    : attention("expand", "Compare Copilot and Cowork", "Check overlap before allocating licences.")}
+                    : attention("expand", "Who to offer Cowork next", "Copilot users ranked by readiness.", "cowork-readiness")}
             </section>
         </div>
         <section className="dh-products">
             <div className="dh-line"><h2>Where it is landing</h2>
                 <a href={dashboardLink("explore", filters)}>Explore data →</a>
-                <button onClick={() => downloadTableCsv(summary, "Product overview")}><Download size={15} aria-hidden /> Export CSV</button>
+                <button onClick={() => downloadTableCsv(summary, "Experience overview")}><Download size={15} aria-hidden /> Export CSV</button>
             </div>
             <div className="dh-product-list">
                 {data.map(({ key, people, through }) => <a key={key} href={dashboardLink("adoption", { ...filters, audience: productAudiences[key] })}
-                    aria-current={key === product ? "true" : undefined}>
-                    <span>{products[key]}<ChevronRight size={15} aria-hidden /></span>
+                    data-experience={productAudiences[key]} aria-current={key === product ? "true" : undefined}>
+                    <span><ExperienceTag experience={productAudiences[key]} /><ChevronRight size={15} aria-hidden /></span>
                     <span><strong>{format(people)}</strong>{people != null && <ProductHistory result={result} product={key} />}</span>
                     <span className="dh-track" aria-hidden>{people != null && <i style={{ width: `${people / max * 100}%` }} />}</span>
                     <small>{people == null ? "Unavailable" : actions[key]}</small>
                     <small>Through {prettyDate(through)}</small>
                 </a>)}
+                <div data-experience="autopilot" aria-disabled="true">
+                    <span><ExperienceTag experience="autopilot" /></span>
+                    <span><strong>—</strong></span>
+                    <span className="dh-track" aria-hidden />
+                    <small>No export yet</small>
+                    <small>Not in Business Analytics</small>
+                </div>
             </div>
-            <small>People by product. Bars compare reach. Lines show each product’s own trend. People can use several products.</small>
+            <small>People by experience. Bars compare reach. Lines show each experience’s own trend. People can use several.</small>
         </section>
     </>;
 }
@@ -442,14 +560,14 @@ function SourceTable() {
 }
 
 const notes = [
-    ["People", "Distinct export identifiers within a product and selection. Organisational attributes do not establish a verified identity."],
+    ["People", "Distinct export identifiers within an experience and selection. Organisational attributes do not establish a verified identity."],
     ["Coverage", "Filters select reporting dates, not individual events. A weekly record is not spread across its days. A dash means missing or withheld, not zero."],
-    ["Activity", "Picks the product a page shows rather than filtering people. Autopilot has no export yet."],
-    ["Credit cost", "Recorded daily USD cost only. Billing, session, Azure and entitlement views must not be added to it."],
+    ["Activity", "Picks the experience a page shows: Copilot Chat, Agents, Cowork, Code or Autopilots. It doesn’t filter people. Autopilots have no export yet."],
+    ["Credit cost", "Recorded daily USD cost only. Billing, session, Azure and entitlement views must not be added to it. Pay-as-you-go billed in Azure is part of it: reconcile, don’t add."],
     ["Assisted hours", "Copilot modelled hours + agent assisted hours + Cowork assisted hours. Copilot uses researched minutes per feature action. Agents and Cowork use Agent 365’s own minutes, completion and AI share per use case. Assumptions can change any minutes. Multiply by the hourly rate to estimate value."],
-    ["Expand", "The same identifier must appear in both activity sources. Unknown licence status is not an unlicensed person. A missing match is not evidence of non-use."],
+    ["Expand", "Licence readiness ranks people the Copilot export doesn’t show as Copilot-enabled by their agent, Cowork and Chat use. Cowork readiness ranks Copilot users with no Cowork activity. Overlap needs the same identifier in both exports. None of these proves eligibility or a missing licence."],
     ["Governance", "Configuration and activity have separate scopes. An inventory row does not prove usage, compliance or inactivity."],
-    ["Optional modules", "Azure AI, Configuration, Defender and Agent quality appear only when installed. Each is a module-wide snapshot that dashboard filters don’t reach. Azure AI cost stays in its billing currency and is never added to credit cost."],
+    ["Optional modules", "Azure AI, Configuration, Defender and Agent quality tabs appear only when installed. Each is a module-wide snapshot that dashboard filters don’t reach. Installed modules also add figures to cost, adoption, licence readiness and agent views, where only dates apply. Azure AI cost stays in its billing currency and is never added to credit cost."],
 ];
 
 function Notes({ items }: { items: readonly (readonly [string, string])[] }) {
@@ -490,40 +608,53 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
             metric={options.metric} choices={options.choices} threshold={readNumber(row, "[Threshold]")}
             onGroup={(value, column) => setFilters(current => ({ ...current, orgAttribute: column, organizations: [value] }))} />;
     const value = product && valueAnalyses[product];
+    const loadingBand = <QueryLoading className="min-h-[96px]" />;
+    const taskBreakdown = (): [ReactNode, ReactNode] => {
+        if (filters.audience === "code" || filters.audience === "autopilot") {
+            return [null, <p role="status">{filters.audience === "code" ? "The Code (GitHub Copilot) export has no task or use case data." : "Autopilots have no export yet."}</p>];
+        }
+        if (product === "copilot" || product === "cowork") return [row ? <ProductTasks product={product} row={row} /> : loadingBand, null];
+        return [row ? <UseCaseBand row={row} /> : loadingBand, <>
+            {!product && <p className="dh-aside">Showing agent use cases. Pick Copilot Chat or Cowork under Activity for theirs.</p>}
+            {breakdown("cases")}</>];
+    };
     const content: Record<string, () => [ReactNode, ReactNode]> = {
         overview: () => [band("overview"), <Overview row={row} product={product} />],
-        "adoption/adoption": () => [band(product ?? "products"),
-            breakdown(product ?? "copilot", { choices: product ? undefined : productKeys, page: "adoption" })],
+        "adoption/adoption": () => [band(product ?? "products"), <>
+            {breakdown(product ?? "copilot", { choices: product ? undefined : productKeys, page: "adoption" })}
+            {(!product || product === "copilot") && <Enrichment view="reach" />}</>],
         "adoption/activation": () => [band("activation"), breakdown("licences", { metric: "Active people" })],
         "adoption/habit-formation": () => [null, <div className="dh-pair">
-            <SpecChart source={stagesSource} title="Adoption stages" empty="No adoption stages for this selection."
+            <SpecChart source={stagesSource} tone="activity" title="Adoption stages" empty="No adoption stages for this selection."
                 note="Copilot-enabled people by active days in the last full month: Beginner 1–5, Developing 6–10, Habitual 11–15, Power 16 or more." />
-            <SpecChart source={concentrationSource} title="Concentration" empty="No concentration for this selection."
+            <SpecChart source={concentrationSource} tone="series" title="Concentration" empty="No concentration for this selection."
                 note="How much of each export's total comes from its heaviest users. A high share means a few people drive the cost or use." />
         </div>],
         "adoption/trend-heatmap": () => [null, <Heatmap column={heatColumns[product ?? "copilot"]} />],
-        "consumption/consumption-overview": () => [band("cost"), breakdown("cost", { group: "Service" })],
+        "consumption/consumption-overview": () => [band("cost"), <>{breakdown("cost", { group: "Service" })}<Enrichment view="cost" /></>],
         "consumption/budget-runway": () => [band("cost"), <>
-            <SpecChart source={spendCapSource} title="Spending cap what-if" empty="No Consumption Insights cost for this selection."
+            <SpecChart source={spendCapSource} tone="spend" title="Spending cap what-if" empty="No Consumption Insights cost for this selection."
                 note="Consumption Insights cost above a monthly cap per person, in the months loaded: what each cap would have held back, before any change in behaviour." />
             {breakdown("cost", { group: "Policy" })}</>],
-        "consumption/chargeback": () => [band("cost"), breakdown("cost", { group: "Organisation" })],
+        "consumption/chargeback": () => [band("cost"), <>{breakdown("cost", { group: "Organisation" })}<Enrichment view="cost" /></>],
         "consumption/forecast": () => [<InsightBand view="forecast" />,
-            <SpecChart source={dailyCostSource} title="Credit run rate" empty="No daily Consumption Insights cost for this selection."
+            <SpecChart source={dailyCostSource} tone="spend" title="Credit run rate" empty="No daily Consumption Insights cost for this selection."
                 note="Consumption Insights cost each day. The figures above project the month from the last seven days with data." />],
         "consumption/a365-credits": () => [<InsightBand view="sessions" />, breakdown("sessions")],
-        "value/task-breakdown": () => [row ? <UseCaseBand row={row} /> : <QueryLoading className="min-h-[96px]" />, breakdown("cases")],
+        "value/task-breakdown": () => taskBreakdown(),
         "value/estimated-value": () => [band("value"),
             breakdown(value || "copilot", { choices: value ? undefined : ["copilot", "cowork"], page: "value" })],
-        "value/cost-vs-value": () => [band("costValue"), breakdown("costValue")],
+        "value/cost-vs-value": () => [band("costValue"), <>{breakdown("costValue")}<Enrichment view="cost" /></>],
         "optimise/idle-licenses": () => [band("activation"), breakdown("licences", { metric: "Idle licences" })],
         "optimise/cowork-fit": () => [band("cowork"), breakdown("cowork")],
         "optimise/model-fit": () => [<InsightBand view="fit" />, breakdown("fit")],
         "leaderboards/leaderboard": () => [band("leaders"), breakdown("leaders")],
-        "leaderboards/agents": () => [band("agents"), breakdown("agents", { group: "Agent" })],
-        expand: () => [band("expand"), breakdown("readiness")],
-        governance: () => [band("governance"), breakdown("agents", { group: "Publisher" })],
-        "governance/agents": () => [band("governance"), breakdown("agents", { group: "Publisher" })],
+        "leaderboards/agents": () => [band("agents"), <>{breakdown("agents", { group: "Agent" })}<Enrichment view="agents" /></>],
+        "expand/licence-readiness": () => [null, <><ExpandReadiness stage="licence-readiness" /><Enrichment view="reach" /></>],
+        "expand/cowork-readiness": () => [null, <ExpandReadiness stage="cowork-readiness" />],
+        "expand/overlap": () => [band("expand"), breakdown("readiness")],
+        governance: () => [band("governance"), <>{breakdown("agents", { group: "Publisher" })}<Enrichment view="agents" /></>],
+        "governance/agents": () => [band("governance"), <>{breakdown("agents", { group: "Publisher" })}<Enrichment view="agents" /></>],
         "governance/configuration": () => [<ModuleBand view="configuration" />, <ModuleTable view="configuration" />],
         "governance/defender": () => [<ModuleBand view="defender" />, <ModuleTable view="defender" />],
         "governance/agent-quality": () => [<ModuleBand view="quality" />, <ModuleTable view="quality" />],
@@ -572,7 +703,7 @@ export default function Dashboard({ hash }: { hash: string }) {
                 <header><div><h1>{pages[page]}</h1>
                     <p>{page === "adoption" && stage === "adoption" && product ? productDescriptions[product] : descriptions[page]}
                         {hasSection(page) && <> <SectionLink page={page}>Definitions</SectionLink></>}</p></div>
-                    {applicable.includes("audience") && <div className="dh-filters"><ActivityFilter labels={audienceLabels} /></div>}</header>
+                    {applicable.includes("audience") && <div className="dh-filters"><ActivityFilter labels={experienceLabels} /></div>}</header>
                 {applicable.length > 0 && <div className="dh-filters">
                     <FilterBar destinationLabel={pages[page]} omit={["audience"]} />
                 </div>}

@@ -132,7 +132,7 @@ function Scorecard({ config, comparison, valueView }: { config: BusinessOutcomes
             {valueView ? <>
                 <div className={panel}>
                     <p className="text-300 font-semibold">Estimated value of this KPI</p>
-                    <p className="mt-200 text-hero-600 font-numeric font-semibold">{kpi.value === null ? "Not estimated" : `$${number(kpi.value)}`}</p>
+                    <p className="mt-200 text-hero-700 font-numeric font-semibold">{kpi.value === null ? "Not estimated" : `$${number(kpi.value)}`}</p>
                     <p className={`${BODY} mt-200`}>{kpi.basis}</p>
                     <p className={`${SMALL} mt-300 text-muted-foreground`}>USD from the source model, not realised savings. Benefits are not summed across KPIs, added to A365 assisted value, or used to claim per-agent ROI. Negative estimates remain visible.</p>
                 </div>

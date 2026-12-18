@@ -71,6 +71,17 @@ const COST_VARS = ["--vl-blue", "--vl-periwinkle"] as const;
 const COST_FALLBACK = ["#4f73b8", "#95a9ce"];
 const DARK_TEXT = "#1a1a1a";
 
+/** White on dark fills, near-black on light ones, so a label inside a bar stays legible. */
+function inkOn(fill: string) {
+    const hex = /^#([0-9a-f]{6})$/i.exec(fill.trim())?.[1];
+    if (!hex) return DARK_TEXT;
+    const [r, g, b] = [0, 2, 4].map(i => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.2 ? "#ffffff" : DARK_TEXT;
+}
+
 const AVAILABILITY_LEVELS = Object.keys(availabilityMeaning) as Availability[];
 const EVIDENCE_LEVELS: Evidence[] = ["Estimated", "Observed", "Attributable"];
 
@@ -89,10 +100,12 @@ function stacked<T extends Record<string, unknown>>(rows: T[], group: keyof T, v
 
 function stackedBars(group: string, series: string, scale: { domain: readonly string[]; range: readonly string[] }, axis: string) {
     const color = { field: series, type: "nominal", title: null, scale, legend: { orient: "top" } };
+    const ink = `${JSON.stringify(scale.range.map(inkOn))}[indexof(${JSON.stringify(scale.domain)}, datum[${JSON.stringify(series)}])]`;
     return {
+        resolve: { scale: { color: "independent" } },
         layer: [
             { mark: { type: "bar", stroke: "white", strokeWidth: 1 }, encoding: { y: { field: group, type: "nominal", title: null, sort: null, axis: { labelLimit: 220 } }, x: { field: "Start", type: "quantitative", title: axis, axis: { tickMinStep: 1, format: "d" } }, x2: { field: "End" }, color, tooltip: [{ field: group }, { field: series }, { field: "Value", title: "Measures" }] } },
-            { mark: { type: "text", fontSize: 11, color: DARK_TEXT }, encoding: { y: { field: group, type: "nominal", sort: null }, x: { field: "Mid", type: "quantitative" }, text: { field: "Value", type: "quantitative" } } },
+            { transform: [{ calculate: ink, as: "Ink" }], mark: { type: "text", fontSize: 11 }, encoding: { y: { field: group, type: "nominal", sort: null }, x: { field: "Mid", type: "quantitative" }, text: { field: "Value", type: "quantitative" }, color: { field: "Ink", type: "nominal", scale: null, legend: null } } },
         ],
     };
 }

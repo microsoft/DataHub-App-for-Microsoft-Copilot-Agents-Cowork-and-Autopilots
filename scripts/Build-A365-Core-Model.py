@@ -72,8 +72,14 @@ OPTIONAL = {
     'user_feedback': [('Feedback Id', T), ('Date Submitted UTC', D), ('Feedback Type', T), ('App', T), ('Platform', T),
                       ('Survey Response Option', T)],
     'commercial_terms': [('credit_rate', N), ('prepaid_credit_rate', N), ('prepaid_credit_balance', N)],
+    # Copilot Studio and Cowork pay-as-you-go as Azure billed it, from the Azure AI module.
+    'copilot_payg_spend': [('UsageDate', D), ('Meter', T), ('Product', T), ('Cost', N), ('UsageQuantity', N),
+                           ('Currency', T)],
+    # Microsoft 365 activity from the Graph usage reports, one row per person per day.
+    'm365_activity_daily': [('ActivityDate', D), ('UPN_Normalized', T), ('WorkloadsActive', I)],
 }
 OPTIONAL_UNIQUE = {'agent_catalogue': 'agent_schema'}
+OPTIONAL_HIDDEN = {'m365_activity_daily': {'UPN_Normalized'}}
 FACTS = [name for name, spec in OUTPUTS.items() if spec['kind'] == 'fact']
 DIM_LINKS = {'AgentId': 'a365_agent_dim', 'UseCaseId': 'a365_usecase_dim', 'SpendingPolicyId': 'a365_spending_policy_dim'}
 USECASES = 'a365_usecase_dim'
@@ -158,7 +164,8 @@ def output_tables():
                                   hidden={'PersonId', 'PeopleHistoricalId'}))
     tables.append(lakehouse_table(MODEL_FIT, MODEL_FIT, [(c, 'int' if k == 'long' else k) for c, k in MODEL_FIT_COLUMNS],
                                   hidden={'PersonId', 'AgentId'}))
-    tables += [lakehouse_table(name, name, columns, unique=OPTIONAL_UNIQUE.get(name)) for name, columns in OPTIONAL.items()]
+    tables += [lakehouse_table(name, name, columns, OPTIONAL_HIDDEN.get(name, ()), unique=OPTIONAL_UNIQUE.get(name))
+               for name, columns in OPTIONAL.items()]
     return tables
 
 
@@ -526,8 +533,46 @@ def optional_measure_specs():
         f"VAR Seen = CALCULATETABLE(DISTINCT({daily}[Tool]), {daily}[Window] = \"30d\", {daily}[Day] = LastDay, "
         f"{daily}[Devices] > 0)\n"
         "RETURN COUNTROWS(EXCEPT(Seen, Sanctioned))")
+
+    def single_currency(table):
+        return f"IF(DISTINCTCOUNT({table}[Currency]) = 1, MAX({table}[Currency]))"
+
+    # Resource Graph agents matched by name to agents with activity in the export for the period.
+    def agents_in_use(compare, *filters):
+        conditions = ''.join(f', {f}' for f in filters)
+        return (f"VAR LastSnapshot = MAX({config}[SnapshotDate])\n"
+                f"VAR ConfiguredNames = CALCULATETABLE(VALUES({config}[AgentName]), {config}[SnapshotDate] = LastSnapshot"
+                f"{conditions})\n"
+                "VAR UsedNames = CALCULATETABLE(VALUES('a365_agent_dim'[AgentName]), 'a365_agent_person_day')\n"
+                f"RETURN IF(NOT ISBLANK(LastSnapshot), COUNTROWS({compare}(ConfiguredNames, UsedNames)) + 0)")
+
+    m365, week = "'m365_activity_daily'", "'a365_m365_person_week'"
+    m365_people = (f"VAR n = [Min Group Size Value]\n"
+                   f"VAR M365People = CALCULATE(DISTINCTCOUNTNOBLANK({m365}[UPN_Normalized]), {m365}[WorkloadsActive] > 0)\n"
+                   "RETURN IF(n > 0 && M365People > 0 && M365People < n, BLANK(), M365People)")
+    copilot_share = (
+        "VAR M365People = [M365 Active People]\n"
+        f"VAR M365Upns = CALCULATETABLE(VALUES({m365}[UPN_Normalized]), {m365}[WorkloadsActive] > 0, "
+        f"NOT ISBLANK({m365}[UPN_Normalized]))\n"
+        f"VAR CopilotUpns = SELECTCOLUMNS(SUMMARIZE(FILTER({week}, {week}[Total_Copilot_active_days] > 0), "
+        "'a365_person_map'[UPN_Normalized]), \"UPN\", 'a365_person_map'[UPN_Normalized])\n"
+        "VAR MatchedPeople = COUNTROWS(INTERSECT(M365Upns, CopilotUpns))\n"
+        "VAR CopilotPeople = [Copilot Active Users]\n"
+        "RETURN IF(M365People > 0, IF(MatchedPeople > 0, DIVIDE(MatchedPeople, M365People),\n"
+        "    IF(NOT ISBLANK(CopilotPeople), DIVIDE(MIN(CopilotPeople, M365People), M365People))))")
     return [
         ('Azure AI', 'Azure AI Cost', "IF(DISTINCTCOUNT('azure_ai_spend'[Currency]) <= 1, SUM('azure_ai_spend'[Cost]))", '#,0.00'),
+        ('Azure AI', 'Azure AI Build Cost',
+         "CALCULATE([Azure AI Cost], 'azure_ai_spend'[ServiceName] <> \"Microsoft Copilot Studio\")", '#,0.00'),
+        ('Azure AI', 'Azure AI Currency', single_currency("'azure_ai_spend'"), None),
+        ('Azure AI', 'Copilot PAYG Billed',
+         "IF(DISTINCTCOUNT('copilot_payg_spend'[Currency]) <= 1, SUM('copilot_payg_spend'[Cost]))", '#,0.00'),
+        ('Azure AI', 'Copilot PAYG Billed Credits',
+         "CALCULATE(SUM('copilot_payg_spend'[UsageQuantity]), CONTAINSSTRING('copilot_payg_spend'[Meter], \"Copilot Credit\"))",
+         '#,0'),
+        ('Azure AI', 'Copilot PAYG Currency', single_currency("'copilot_payg_spend'"), None),
+        ('M365 activity', 'M365 Active People', m365_people, '#,0'),
+        ('M365 activity', 'Copilot Share of M365 Active', copilot_share, '0.0%'),
         ('Azure AI', 'Azure AI Tokens', f"CALCULATE(SUM('azure_ai_tokens'[Value]), {tokens})", '#,0'),
         ('Azure AI', 'Foundry Resources', latest("'arg_foundry_resources'", "DISTINCTCOUNT('arg_foundry_resources'[ResourceId])"), '#,0'),
         ('Copilot Studio', 'Studio Credits Used',
@@ -547,6 +592,10 @@ def optional_measure_specs():
                                                     f"{config}[IsQuarantined] = TRUE()"), '#,0'),
         ('Governance', 'Agents Shared Tenant-wide', latest(config, f"DISTINCTCOUNT({config}[AgentName])",
                                                            f"{config}[SharedEntireTenant] = TRUE()"), '#,0'),
+        ('Governance', 'Configured Agents Unused', agents_in_use('EXCEPT'), '#,0'),
+        ('Governance', 'Used Agents Without Sign-in', agents_in_use('INTERSECT', f"{config}[NoSignIn] = TRUE()"), '#,0'),
+        ('Governance', 'Used Agents Shared Tenant-wide',
+         agents_in_use('INTERSECT', f"{config}[SharedEntireTenant] = TRUE()"), '#,0'),
         ('Governance', 'Registered Agents', "COUNTROWS('agents_365')", '#,0'),
         ('Agent Evaluator', 'Evaluated Sessions', "COUNTROWS('agent_sessions')", '#,0'),
         ('Agent Evaluator', 'Session Error Rate',
@@ -581,8 +630,8 @@ def measures_table():
          'expression': f"DIVIDE(CALCULATE(COUNTROWS('{PERSON_MAP}'), NOT ISBLANK('{PERSON_MAP}'[UPN_Normalized])), COUNTROWS('{PERSON_MAP}'))"},
         {'name': 'Last Loaded', 'displayFolder': 'Data quality', 'expression': f"MAX('{LOAD_STATUS}'[LoadedAt])"},
     ]
-    measures += [{'name': name, 'expression': value, 'formatString': fmt, 'displayFolder': f'Optional\\{folder}'}
-                 for folder, name, value, fmt in optional_measure_specs()]
+    measures += [{'name': name, 'expression': value, **({'formatString': fmt} if fmt else {}),
+                  'displayFolder': f'Optional\\{folder}'} for folder, name, value, fmt in optional_measure_specs()]
     descriptions = {
         'Credit Policies': 'Distinct nonblank spending policies observed in the selected Consumption Insights rows.',
         'Credit Users With a Limit': 'Distinct credit-consuming people with a positive recorded user limit. A person is counted once across policies, services and dates. Blank when no qualifying people are observed.',
@@ -592,7 +641,17 @@ def measures_table():
         'Good Match Share': 'Judged sessions whose model tier suits the work: Frontier or Workhorse on Strong fit work, Workhorse or Light on Fair, Light on Worth a look.',
         'Lighter Model Share': 'Judged sessions where a cheaper model may do: Frontier on Fair fit or Worth a look work, Workhorse on Worth a look. Lower cost does not establish equal quality.',
         'Try Stronger Share': 'Judged sessions where a Light model ran Strong fit work.',
-        'Azure AI Cost': 'Azure AI resource cost from Cost Management, in its billing currency; blank when currencies are mixed. Separate from Copilot credit cost; never add the two.',
+        'Azure AI Cost': 'Azure AI resource cost from Cost Management, in its billing currency, including any Copilot Studio meter; blank when currencies are mixed. Separate from Copilot credit cost; never add the two.',
+        'Azure AI Build Cost': 'Azure AI cost without the Copilot Studio meter: model and build spend the exports do not hold. Billing currency; blank when currencies are mixed. Never add to credit cost.',
+        'Azure AI Currency': 'The billing currency of Azure AI cost; blank when there are several.',
+        'Copilot PAYG Billed': 'Copilot Studio and Cowork pay-as-you-go as Azure Cost Management billed it. The same money as part of the export credit cost, so reconcile, never add. Timing and rates can differ; blank when currencies are mixed.',
+        'Copilot PAYG Billed Credits': 'Credits on the Azure pay-as-you-go Copilot Credit meter. Compare with the export credits; never add.',
+        'Copilot PAYG Currency': 'The billing currency of Copilot pay-as-you-go; blank when there are several.',
+        'M365 Active People': 'Distinct people active in any Microsoft 365 workload in the Graph usage reports. Not filtered by the export org attributes. Blank below the minimum group size.',
+        'Copilot Share of M365 Active': 'Copilot active people as a share of M365 active people. Matched by UPN when the export is identifiable; otherwise the two counts are compared, capped at 100%.',
+        'Configured Agents Unused': 'Copilot Studio agents in the latest Resource Graph snapshot with no activity in the agent export, matched by name. A name is not a verified identity.',
+        'Used Agents Without Sign-in': 'Agents with activity in the export that Resource Graph shows need no sign-in, matched by name. A name is not a verified identity.',
+        'Used Agents Shared Tenant-wide': 'Agents with activity in the export that Resource Graph shows are shared with the whole tenant, matched by name. A name is not a verified identity.',
         'Shadow AI Tools': 'Watched AI tools not marked Sanctioned that ran or were reached on a device in the last 30 days of Defender data. Not date or org filtered.',
         'Shadow AI Users': 'Distinct people who ran or reached an AI tool not marked Sanctioned in the last 30 days of Defender data. A floor, not a census.',
         'Shadow AI Devices': 'Distinct devices that ran or reached an AI tool not marked Sanctioned in the last 30 days of Defender data. A floor, not a census.',
@@ -636,6 +695,12 @@ def relationships():
     rels.append(relationship(MODEL_FIT, 'MetricDate', 'Calendar', 'Date'))
     rels.append(relationship(MODEL_FIT, 'AgentId', 'a365_agent_dim', 'AgentId'))
     rels.append(relationship('agent_sessions', 'primary_agent_schema', 'agent_catalogue', 'agent_schema'))
+    # Optional tables take the date filter; M365 activity also takes Org Data by UPN.
+    rels.append(relationship('agent_sessions', 'session_start_utc', 'Calendar', 'Date'))
+    rels.append(relationship('azure_ai_spend', 'UsageDate', 'Calendar', 'Date'))
+    rels.append(relationship('copilot_payg_spend', 'UsageDate', 'Calendar', 'Date'))
+    rels.append(relationship('m365_activity_daily', 'ActivityDate', 'Calendar', 'Date'))
+    rels.append(relationship('m365_activity_daily', 'UPN_Normalized', ORG_TABLE, 'PersonId_Normalized'))
     return rels
 
 

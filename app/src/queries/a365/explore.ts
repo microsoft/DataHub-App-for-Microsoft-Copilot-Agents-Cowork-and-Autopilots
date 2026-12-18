@@ -51,10 +51,10 @@ function view(title: string, query: string, columns: string[], specific: Dimensi
 }
 
 export const analyses = {
-    copilot: view("Microsoft 365 Copilot", copilot, ["Active people", "Actions", "Chat prompts", "Assisted hours"]),
+    copilot: view("Copilot Chat", copilot, ["Active people", "Actions", "Chat prompts", "Assisted hours"]),
     agents: view("Agents", agents, ["People", "Sessions", "Per person"], ["Agent", "Publisher"]),
     cowork: view("Cowork", cowork, ["Active people", "Completed tasks", "Scheduled", "Plugin use", "Skill use", "Output rate"]),
-    github: view("GitHub Copilot", github, ["People", "Chat requests", "Accepted", "Acceptance", "AI credits"]),
+    github: view("Code", github, ["People", "Chat requests", "Accepted", "Acceptance", "AI credits"]),
     cost: view("Daily credits", cost, ["People", "Cost USD", "Credits", "With a limit", "Above limit"], ["Service", "Policy"]),
     sessions: view("Session attribution", sessions, ["People", "Costed sessions", "Cost USD", "Included", "Billable", "Overage"], ["Session service"]),
     models: view("Billed models", models, ["People", "Billed sessions", "Credits", "Cost USD", "USD per session"], ["Model", "Billing service"]),

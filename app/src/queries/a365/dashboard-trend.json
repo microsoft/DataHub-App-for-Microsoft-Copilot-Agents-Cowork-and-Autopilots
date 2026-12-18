@@ -12,7 +12,7 @@
       }
     },
     "y": {
-      "field": "Amount", "type": "quantitative", "stack": null, "scale": { "zero": false },
+      "field": "Amount", "type": "quantitative", "stack": null, "scale": { "zero": true },
       "axis": {
         "title": null, "tickCount": 3, "labelOverlap": "greedy", "labelSeparation": 8,
         "labelPadding": 8, "gridDash": [4, 4], "domain": false, "ticks": false

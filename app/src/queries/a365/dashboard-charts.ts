@@ -8,6 +8,25 @@ import scatter from "./dashboard-scatter.json";
 const day = 86400000;
 const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const colours = { light: { activity: "#5b5fc7", spend: "#0b6f79" }, dark: { activity: "#9b9ff7", spend: "#65d2d8" } };
+const series = { light: ["#0b6f79", "#5b5fc7", "#2f3277", "#8a8d99"], dark: ["#65d2d8", "#9b9ff7", "#d4d6ff", "#a1a4b0"] };
+
+export type ChartTone = "activity" | "spend" | "series";
+
+/** Recolour a shared chart spec with the dashboard palette: one brand colour, or the series range. */
+export function tonedSpec(spec: VisualizationSpec, tone: ChartTone, dark: boolean): VisualizationSpec {
+    const { encoding = {} } = spec as { encoding?: Record<string, Record<string, unknown>> };
+    const mode = dark ? "dark" : "light";
+    const color = tone === "series"
+        ? { ...encoding.color, scale: { ...(encoding.color?.scale as object), range: series[mode] } }
+        : { value: colours[mode][tone] };
+    return { ...spec, encoding: { ...encoding, color } } as VisualizationSpec;
+}
+
+/** Log scale only when every value is positive and they span at least 50×. */
+function spread(values: number[]) {
+    const low = Math.min(...values), high = Math.max(...values);
+    return values.length > 2 && low > 0 && high / low >= 50 ? { type: "log" } : { zero: true };
+}
 
 export interface Observation {
     time: number;
@@ -54,7 +73,7 @@ export function dashboardTrend(points: Observation[], label: string, format: (va
                 axis: { ...encoding.x.axis, values: points.map(p => p.time),
                     labelExpr: days > 350 ? "utcFormat(datum.value, '%b %y')" : encoding.x.axis.labelExpr },
             },
-            y: { ...encoding.y, scale: { zero: bars || !!flat, ...(flat && !points[0].value ? { domain: [0, 1] } : {}) },
+            y: { ...encoding.y, scale: { zero: true, ...(flat && !points[0].value ? { domain: [0, 1] } : {}) },
                 axis: { ...encoding.y.axis, labelExpr: `${money ? "'$' + " : ""}format(datum.value, '${axisFormat}')` } },
             tooltip: [encoding.tooltip[0], { ...encoding.tooltip[1], title: label }],
         },
@@ -71,12 +90,15 @@ export function dashboardScatter(table: DataTable, x: number, y: number, dark: b
         rows: table.rows.filter(row => Number.isFinite(row[x]) && Number.isFinite(row[y]))
             .map(row => [row[0] ?? "Not mapped", row[x], row[y]]),
     };
+    const values = (i: number) => data.rows.map(row => row[i] as number);
+    const xScale = spread(values(1)), yScale = spread(values(2));
     const spec = {
         ...scatter,
+        mark: { ...scatter.mark, stroke: dark ? "#292929" : "#ffffff" },
         encoding: {
             ...encoding,
-            x: { ...encoding.x, title: horizontal.displayName ?? horizontal.name },
-            y: { ...encoding.y, title: vertical.displayName ?? vertical.name },
+            x: { ...encoding.x, scale: xScale, title: `${horizontal.displayName ?? horizontal.name}${xScale.type ? " (log scale)" : ""}` },
+            y: { ...encoding.y, scale: yScale, title: `${vertical.displayName ?? vertical.name}${yScale.type ? " (log scale)" : ""}` },
             color: { value: vertical.name.includes("USD") ? palette.spend : palette.activity },
             tooltip: encoding.tooltip.map((field, i) => ({ ...field, title: [table.columns[0], horizontal, vertical][i].displayName })),
         },

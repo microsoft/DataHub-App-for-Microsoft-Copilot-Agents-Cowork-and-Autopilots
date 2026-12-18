@@ -4,12 +4,13 @@
 //        Licensed under the MIT license. See LICENSE file in the project root for full license information.
 // </copyright>
 //-----------------------------------------------------------------------
-import { unfiltered } from "@/lib/filter-profiles";
+import { A365_DASHBOARD, notApplied, unfiltered, withRules } from "@/lib/filter-profiles";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { a365Connection as connection, FORMAT_AMOUNT, FORMAT_MONEY, FORMAT_PERCENT, FORMAT_RATE, FORMAT_WHOLE } from "../shared";
 import azureQuery from "./optional-azure.dax?raw";
 import configQuery from "./optional-config.dax?raw";
 import defenderQuery from "./optional-defender.dax?raw";
+import enrichmentQuery from "./optional-enrichment.dax?raw";
 import qualityQuery from "./optional-quality.dax?raw";
 import summaryQuery from "./optional-summary.dax?raw";
 
@@ -45,6 +46,37 @@ const summaryColumns: ColumnMetadataMap = {
 /** One row of the optional-module figures. Blank where a module isn't installed. */
 export function a365OptionalSummary() {
     return { connection, filters, query: summaryQuery, columnMetadata: summaryColumns };
+}
+
+const enrichmentColumns: ColumnMetadataMap = {
+    "[Azure Build Cost]": column("Azure Build Cost", "Azure AI build cost", FORMAT_AMOUNT),
+    "[Azure Currency]": column("Azure Currency", "Currency"),
+    "[PAYG Billed]": column("PAYG Billed", "Pay-as-you-go billed in Azure", FORMAT_AMOUNT),
+    "[PAYG Credits]": column("PAYG Credits", "Pay-as-you-go credits in Azure", FORMAT_WHOLE),
+    "[PAYG Currency]": column("PAYG Currency", "Currency"),
+    "[Export Credits]": column("Export Credits", "Export credits", FORMAT_WHOLE),
+    "[Azure Rows]": column("Azure Rows", "Azure AI cost rows", FORMAT_WHOLE),
+    "[PAYG Rows]": column("PAYG Rows", "Pay-as-you-go rows", FORMAT_WHOLE),
+    "[M365 People]": column("M365 People", "M365 active people", FORMAT_WHOLE),
+    "[Copilot Share]": column("Copilot Share", "Copilot share of M365 active", FORMAT_PERCENT),
+    "[Configured Agents]": column("Configured Agents", "Configured agents", FORMAT_WHOLE),
+    "[Unused Agents]": column("Unused Agents", "Configured, no activity", FORMAT_WHOLE),
+    "[No Sign-in Used]": column("No Sign-in Used", "In use without sign-in", FORMAT_WHOLE),
+    "[Tenant-wide Used]": column("Tenant-wide Used", "In use and shared tenant-wide", FORMAT_WHOLE),
+    "[Evaluated Sessions]": column("Evaluated Sessions", "Evaluated sessions", FORMAT_WHOLE),
+    "[Error Rate]": column("Error Rate", "Session error rate", FORMAT_PERCENT),
+    "[Positive Rate]": column("Positive Rate", "Positive feedback rate", FORMAT_PERCENT),
+};
+const NO_EXPORT_COLUMNS = notApplied("installed modules have no export organisation, licence or agent columns.");
+
+/** Optional-module figures beside the export pages, for the selected dates only. */
+export function a365OptionalEnrichment() {
+    return {
+        connection, query: enrichmentQuery, columnMetadata: enrichmentColumns,
+        filters: withRules(A365_DASHBOARD, {
+            organizations: NO_EXPORT_COLUMNS, licence: NO_EXPORT_COLUMNS, agentTypes: NO_EXPORT_COLUMNS, agentNames: NO_EXPORT_COLUMNS,
+        }),
+    };
 }
 
 const azureColumns: ColumnMetadataMap = {

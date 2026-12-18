@@ -2521,6 +2521,104 @@
         ]
       },
       {
+        "name": "copilot_payg_spend",
+        "lineageTag": "c490c6d5-8df2-544a-b2d6-a1e329c69a73",
+        "columns": [
+          {
+            "name": "UsageDate",
+            "dataType": "dateTime",
+            "sourceColumn": "UsageDate",
+            "lineageTag": "e3f928d7-8e6d-520e-9ce7-f3353150303d",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "Meter",
+            "dataType": "string",
+            "sourceColumn": "Meter",
+            "lineageTag": "f6bb8dce-fa0b-5996-add4-4af35029e397",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Product",
+            "dataType": "string",
+            "sourceColumn": "Product",
+            "lineageTag": "c6fc92f1-931f-54df-b24c-ea2542030cce",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Cost",
+            "dataType": "double",
+            "sourceColumn": "Cost",
+            "lineageTag": "d1994bd2-c67b-5374-ac03-c6710ae2d435",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "UsageQuantity",
+            "dataType": "double",
+            "sourceColumn": "UsageQuantity",
+            "lineageTag": "5c575a56-18d5-5039-a833-7cc163d0d750",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Currency",
+            "dataType": "string",
+            "sourceColumn": "Currency",
+            "lineageTag": "8a6b694a-57e8-52ce-8dcb-cf82597fde0c",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "copilot_payg_spend",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"copilot_payg_spend\"]}[Data] otherwise #table(type table [#\"UsageDate\" = date, #\"Meter\" = text, #\"Product\" = text, #\"Cost\" = number, #\"UsageQuantity\" = number, #\"Currency\" = text], {}),\n    Selected = Table.SelectColumns(Data, {\"UsageDate\", \"Meter\", \"Product\", \"Cost\", \"UsageQuantity\", \"Currency\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"UsageDate\", type date}, {\"Meter\", type text}, {\"Product\", type text}, {\"Cost\", type number}, {\"UsageQuantity\", type number}, {\"Currency\", type text}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
+        "name": "m365_activity_daily",
+        "lineageTag": "3a6c6e02-e6a0-527a-9e99-d00cbd6c08c0",
+        "columns": [
+          {
+            "name": "ActivityDate",
+            "dataType": "dateTime",
+            "sourceColumn": "ActivityDate",
+            "lineageTag": "c36895b2-edf7-5a04-9e04-354210b581c8",
+            "summarizeBy": "none",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "UPN_Normalized",
+            "dataType": "string",
+            "sourceColumn": "UPN_Normalized",
+            "lineageTag": "369216f0-eec0-551e-8947-eb960f276e47",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "WorkloadsActive",
+            "dataType": "int64",
+            "sourceColumn": "WorkloadsActive",
+            "lineageTag": "e80eee2f-ff56-58f9-abcd-f53226c7c1d4",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "m365_activity_daily",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Source = Sql.Database(#\"Fabric SQL Endpoint\", #\"Lakehouse Name\"),\n    Data = try Source{[Schema=\"dbo\", Item=\"m365_activity_daily\"]}[Data] otherwise #table(type table [#\"ActivityDate\" = date, #\"UPN_Normalized\" = text, #\"WorkloadsActive\" = Int64.Type], {}),\n    Selected = Table.SelectColumns(Data, {\"ActivityDate\", \"UPN_Normalized\", \"WorkloadsActive\"}, MissingField.UseNull),\n    Typed = Table.TransformColumnTypes(Selected, {{\"ActivityDate\", type date}, {\"UPN_Normalized\", type text}, {\"WorkloadsActive\", Int64.Type}})\nin\n    Typed"
+            }
+          }
+        ]
+      },
+      {
         "name": "Calendar",
         "lineageTag": "a3f918d8-e162-5166-b4bd-ed50179f1c60",
         "dataCategory": "Time",
@@ -3416,7 +3514,61 @@
             "formatString": "#,0.00",
             "displayFolder": "Optional\\Azure AI",
             "lineageTag": "b74d09a5-7ce0-55a8-856e-5fb13bb862cf",
-            "description": "Azure AI resource cost from Cost Management, in its billing currency; blank when currencies are mixed. Separate from Copilot credit cost; never add the two."
+            "description": "Azure AI resource cost from Cost Management, in its billing currency, including any Copilot Studio meter; blank when currencies are mixed. Separate from Copilot credit cost; never add the two."
+          },
+          {
+            "name": "Azure AI Build Cost",
+            "expression": "CALCULATE([Azure AI Cost], 'azure_ai_spend'[ServiceName] <> \"Microsoft Copilot Studio\")",
+            "formatString": "#,0.00",
+            "displayFolder": "Optional\\Azure AI",
+            "lineageTag": "1beffff5-a58d-5912-a2fe-276ed9f1239d",
+            "description": "Azure AI cost without the Copilot Studio meter: model and build spend the exports do not hold. Billing currency; blank when currencies are mixed. Never add to credit cost."
+          },
+          {
+            "name": "Azure AI Currency",
+            "expression": "IF(DISTINCTCOUNT('azure_ai_spend'[Currency]) = 1, MAX('azure_ai_spend'[Currency]))",
+            "displayFolder": "Optional\\Azure AI",
+            "lineageTag": "0993496f-c3de-5ba4-a5d3-4aaedaf01ce1",
+            "description": "The billing currency of Azure AI cost; blank when there are several."
+          },
+          {
+            "name": "Copilot PAYG Billed",
+            "expression": "IF(DISTINCTCOUNT('copilot_payg_spend'[Currency]) <= 1, SUM('copilot_payg_spend'[Cost]))",
+            "formatString": "#,0.00",
+            "displayFolder": "Optional\\Azure AI",
+            "lineageTag": "0452b839-c690-5901-92db-4d3f05a9cd42",
+            "description": "Copilot Studio and Cowork pay-as-you-go as Azure Cost Management billed it. The same money as part of the export credit cost, so reconcile, never add. Timing and rates can differ; blank when currencies are mixed."
+          },
+          {
+            "name": "Copilot PAYG Billed Credits",
+            "expression": "CALCULATE(SUM('copilot_payg_spend'[UsageQuantity]), CONTAINSSTRING('copilot_payg_spend'[Meter], \"Copilot Credit\"))",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Azure AI",
+            "lineageTag": "90cc424c-ec0b-5ef8-a85c-6a6ce75b9ce3",
+            "description": "Credits on the Azure pay-as-you-go Copilot Credit meter. Compare with the export credits; never add."
+          },
+          {
+            "name": "Copilot PAYG Currency",
+            "expression": "IF(DISTINCTCOUNT('copilot_payg_spend'[Currency]) = 1, MAX('copilot_payg_spend'[Currency]))",
+            "displayFolder": "Optional\\Azure AI",
+            "lineageTag": "6bd22571-8d9a-57df-bd99-a60ca4c2eb88",
+            "description": "The billing currency of Copilot pay-as-you-go; blank when there are several."
+          },
+          {
+            "name": "M365 Active People",
+            "expression": "VAR n = [Min Group Size Value]\nVAR M365People = CALCULATE(DISTINCTCOUNTNOBLANK('m365_activity_daily'[UPN_Normalized]), 'm365_activity_daily'[WorkloadsActive] > 0)\nRETURN IF(n > 0 && M365People > 0 && M365People < n, BLANK(), M365People)",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\M365 activity",
+            "lineageTag": "8c0ae902-6d22-5865-9a8f-a8c5697c12a2",
+            "description": "Distinct people active in any Microsoft 365 workload in the Graph usage reports. Not filtered by the export org attributes. Blank below the minimum group size."
+          },
+          {
+            "name": "Copilot Share of M365 Active",
+            "expression": "VAR M365People = [M365 Active People]\nVAR M365Upns = CALCULATETABLE(VALUES('m365_activity_daily'[UPN_Normalized]), 'm365_activity_daily'[WorkloadsActive] > 0, NOT ISBLANK('m365_activity_daily'[UPN_Normalized]))\nVAR CopilotUpns = SELECTCOLUMNS(SUMMARIZE(FILTER('a365_m365_person_week', 'a365_m365_person_week'[Total_Copilot_active_days] > 0), 'a365_person_map'[UPN_Normalized]), \"UPN\", 'a365_person_map'[UPN_Normalized])\nVAR MatchedPeople = COUNTROWS(INTERSECT(M365Upns, CopilotUpns))\nVAR CopilotPeople = [Copilot Active Users]\nRETURN IF(M365People > 0, IF(MatchedPeople > 0, DIVIDE(MatchedPeople, M365People),\n    IF(NOT ISBLANK(CopilotPeople), DIVIDE(MIN(CopilotPeople, M365People), M365People))))",
+            "formatString": "0.0%",
+            "displayFolder": "Optional\\M365 activity",
+            "lineageTag": "a60679f4-e827-52b7-b26f-2407b3cbcf46",
+            "description": "Copilot active people as a share of M365 active people. Matched by UPN when the export is identifiable; otherwise the two counts are compared, capped at 100%."
           },
           {
             "name": "Azure AI Tokens",
@@ -3531,6 +3683,30 @@
             "displayFolder": "Optional\\Governance",
             "lineageTag": "51349328-0df1-5ff6-86ee-b527df6384d0",
             "description": "Copilot Studio agents shared with the entire tenant in the latest Resource Graph snapshot."
+          },
+          {
+            "name": "Configured Agents Unused",
+            "expression": "VAR LastSnapshot = MAX('arg_agent_config'[SnapshotDate])\nVAR ConfiguredNames = CALCULATETABLE(VALUES('arg_agent_config'[AgentName]), 'arg_agent_config'[SnapshotDate] = LastSnapshot)\nVAR UsedNames = CALCULATETABLE(VALUES('a365_agent_dim'[AgentName]), 'a365_agent_person_day')\nRETURN IF(NOT ISBLANK(LastSnapshot), COUNTROWS(EXCEPT(ConfiguredNames, UsedNames)) + 0)",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Governance",
+            "lineageTag": "e577a69f-b663-5b44-99c7-204d320cba33",
+            "description": "Copilot Studio agents in the latest Resource Graph snapshot with no activity in the agent export, matched by name. A name is not a verified identity."
+          },
+          {
+            "name": "Used Agents Without Sign-in",
+            "expression": "VAR LastSnapshot = MAX('arg_agent_config'[SnapshotDate])\nVAR ConfiguredNames = CALCULATETABLE(VALUES('arg_agent_config'[AgentName]), 'arg_agent_config'[SnapshotDate] = LastSnapshot, 'arg_agent_config'[NoSignIn] = TRUE())\nVAR UsedNames = CALCULATETABLE(VALUES('a365_agent_dim'[AgentName]), 'a365_agent_person_day')\nRETURN IF(NOT ISBLANK(LastSnapshot), COUNTROWS(INTERSECT(ConfiguredNames, UsedNames)) + 0)",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Governance",
+            "lineageTag": "08ef2b72-22df-5632-bdd0-108c9111a841",
+            "description": "Agents with activity in the export that Resource Graph shows need no sign-in, matched by name. A name is not a verified identity."
+          },
+          {
+            "name": "Used Agents Shared Tenant-wide",
+            "expression": "VAR LastSnapshot = MAX('arg_agent_config'[SnapshotDate])\nVAR ConfiguredNames = CALCULATETABLE(VALUES('arg_agent_config'[AgentName]), 'arg_agent_config'[SnapshotDate] = LastSnapshot, 'arg_agent_config'[SharedEntireTenant] = TRUE())\nVAR UsedNames = CALCULATETABLE(VALUES('a365_agent_dim'[AgentName]), 'a365_agent_person_day')\nRETURN IF(NOT ISBLANK(LastSnapshot), COUNTROWS(INTERSECT(ConfiguredNames, UsedNames)) + 0)",
+            "formatString": "#,0",
+            "displayFolder": "Optional\\Governance",
+            "lineageTag": "23516ea6-c9d8-5f8c-bf05-660e0c5b4909",
+            "description": "Agents with activity in the export that Resource Graph shows are shared with the whole tenant, matched by name. A name is not a verified identity."
           },
           {
             "name": "Registered Agents",
@@ -3796,6 +3972,41 @@
         "fromColumn": "primary_agent_schema",
         "toTable": "agent_catalogue",
         "toColumn": "agent_schema"
+      },
+      {
+        "name": "4db561ef-23f4-5219-a6a3-c85bf2c57511",
+        "fromTable": "agent_sessions",
+        "fromColumn": "session_start_utc",
+        "toTable": "Calendar",
+        "toColumn": "Date"
+      },
+      {
+        "name": "90414f12-62cf-52b2-8e66-87441828228d",
+        "fromTable": "azure_ai_spend",
+        "fromColumn": "UsageDate",
+        "toTable": "Calendar",
+        "toColumn": "Date"
+      },
+      {
+        "name": "3a34a58d-e9b7-5ce4-9ab7-759829550513",
+        "fromTable": "copilot_payg_spend",
+        "fromColumn": "UsageDate",
+        "toTable": "Calendar",
+        "toColumn": "Date"
+      },
+      {
+        "name": "98a05b63-5c1f-531e-8083-340a0fab0672",
+        "fromTable": "m365_activity_daily",
+        "fromColumn": "ActivityDate",
+        "toTable": "Calendar",
+        "toColumn": "Date"
+      },
+      {
+        "name": "96ec5cbf-3761-55c5-b593-ef11c6bb4b14",
+        "fromTable": "m365_activity_daily",
+        "fromColumn": "UPN_Normalized",
+        "toTable": "Org Data",
+        "toColumn": "PersonId_Normalized"
       }
     ],
     "expressions": [

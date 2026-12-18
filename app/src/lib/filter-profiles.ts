@@ -14,6 +14,7 @@ import {
     isFilterInEffect,
     isTenantDefaultRange,
     LARGE_TENANT_PEOPLE,
+    orgSelections,
     TENANT_DEFAULT_DAYS,
     type DateRange,
     type FilterKey,
@@ -372,16 +373,25 @@ const OTHER_MODEL: FilterProfile = unfiltered("this model has no matching column
 /** What the Agent Evaluator model holds — dates, agents, environments — rather than conversations. */
 export const EVALUATOR_METADATA: FilterProfile = unfiltered("it describes what the Agent Evaluator model holds.");
 
+const A365_ORG_COLUMNS: readonly string[] = ["Organization", "FunctionType"];
+
+/** Every org column the filters narrow, on the export's person map, all of them at once. */
+function a365Organizations(state: FilterState): string | NotApplied {
+    const picked = orgSelections(state);
+    if (picked.some(([column]) => !A365_ORG_COLUMNS.includes(column))) {
+        return notApplied("A365 Core has Organization and FunctionType only; no other org attribute is inferred.");
+    }
+    const ref = (column: string) => `'a365_person_map'[${column}]`;
+    if (picked.length === 1) return treatAs(ref(picked[0][0]), picked[0][1]);
+    const kept = picked.map(([column, values]) => `${ref(column)} IN {${values.map(daxString).join(", ")}}`);
+    return `FILTER(ALL(${picked.map(([column]) => ref(column)).join(", ")}), ${kept.join(" && ")})`;
+}
+
 /** The A365 Core model, built from the Viva Insights exports rather than the audit log. */
 export const A365_CORE: FilterProfile = {
     ...unfiltered("A365 Core uses export products and metadata, not audit activity classifications."),
     dateRange: ownDates("A365 Core", (range) => dateBetween("'Calendar'[Date]", range.from, range.to)),
-    organizations: (state) => {
-        if (state.orgAttribute !== "Organization" && state.orgAttribute !== "FunctionType") {
-            return notApplied("A365 Core has Organization and FunctionType only; no other org attribute is inferred.");
-        }
-        return treatAs(`'a365_person_map'[${state.orgAttribute}]`, state.organizations);
-    },
+    organizations: a365Organizations,
 };
 
 /** The export model's filter choices, rather than its activity. */

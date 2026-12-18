@@ -1,6 +1,6 @@
 // Copyright (c) Microsoft Corporation. Licensed under the MIT license.
-import { Fragment, useState, type ReactNode } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowRight } from "lucide-react";
 import type { DataTable, InteractionEvent } from "@microsoft/fabric-visuals-core";
 import { VegaVisual, type VisualizationSpec } from "@/components/vega-visual";
 import { Headlined } from "@/components/headlined";
@@ -11,18 +11,33 @@ import { useTableQuery, type TableSource } from "@/hooks/use-table-query";
 import { A365_DASHBOARD } from "@/lib/filter-profiles";
 import { formatKpi, type KpiFormat } from "@/lib/format-kpi";
 import { fitFontSize } from "@/lib/kpi-fit";
-import { a365DailyCost, dashboardScatter, dashboardTrend, exploreQuery, exportTrendHeatmap, observations,
-    type Analysis, type Dimension, type Observation } from "@/queries/a365";
+import { a365DailyCost, dashboardScatter, dashboardTrend, exploreQuery, exportTrendHeatmap, observations, tonedSpec,
+    type Analysis, type ChartTone, type Dimension, type Observation } from "@/queries/a365";
 import { FORMAT_PERCENT } from "@/queries/shared";
+import { experiences, type Experience } from "./dashboard-experience";
 import { cell, format, prettyDate } from "./dashboard-format";
 import { hasTerm, TermLink } from "./dashboard-glossary";
 
+/** The experience's colour mark. Decorative: a label always sits beside it. */
+export function ExperienceDot({ experience }: { experience: Experience }) {
+    return <i className="dh-xdot" data-experience={experience} aria-hidden />;
+}
+
+/** An experience's dot and name, with its export as the tooltip. */
+export function ExperienceTag({ experience }: { experience: Experience }) {
+    const { label, source } = experiences[experience];
+    return <span className="dh-exp" data-experience={experience} title={source}><ExperienceDot experience={experience} />{label}</span>;
+}
+
+interface MetricProps { value?: number; title: string; detail: ReactNode; unit?: KpiFormat; experience?: Experience }
+
 /** One figure in a band; its title links to the glossary when the glossary defines it. */
-export function Metric({ value, title, detail, unit = "whole" }: { value?: number; title: string; detail: ReactNode; unit?: KpiFormat }) {
+export function Metric({ value, title, detail, unit = "whole", experience }: MetricProps) {
     const prefix = unit === "money" ? "$" : undefined;
     const shown = formatKpi(value, unit, { compact: true, prefix });
     const exact = formatKpi(value, unit, { prefix });
-    return <div><b>{hasTerm(title) ? <TermLink term={title} /> : title}</b>
+    return <div data-experience={experience}><b>{experience && <ExperienceDot experience={experience} />}
+        {hasTerm(title) ? <TermLink term={title} /> : title}</b>
         <strong className={prefix ? "dh-money" : undefined} style={{ fontSize: fitFontSize(shown, "--figure-size") }}
             title={shown === exact ? undefined : exact}><Figure shown={shown} exact={exact} /></strong>
         <small>{detail}</small></div>;
@@ -160,7 +175,7 @@ function TaskMap({ table, rows, select, title = "How are tasks completed?" }: {
     return <div>
         <h2>{title}</h2>
         <small>Darker cells show a higher rate.</small>
-        <div className="dh-heat">
+        <div className="dh-heat" style={{ "--heat-cols": rates.length } as CSSProperties}>
             <span />
             {rates.map(column => <small key={column.name}>{column.name}</small>)}
             {rows.map((row, i) => <Fragment key={i}>
@@ -170,7 +185,8 @@ function TaskMap({ table, rows, select, title = "How are tasks completed?" }: {
                 const value = cell(rate, column);
                 return <button key={`${row[0]}-${column.name}`} onClick={() => select(row)}
                     aria-label={`${cell(row[0], table.columns[0])}, ${column.name}: ${value}`}
-                    style={typeof rate === "number" ? { backgroundColor: `color-mix(in srgb, var(--plot) ${Math.min(rate, 1) * 36}%, var(--paper))` } : undefined}>
+                    data-strong={typeof rate === "number" && rate > 0.55 ? "" : undefined}
+                    style={typeof rate === "number" ? { backgroundColor: `color-mix(in srgb, var(--plot) ${12 + Math.min(rate, 1) * 70}%, var(--paper))` } : undefined}>
                     {value}
                 </button>;
             })}</Fragment>)}
@@ -208,25 +224,27 @@ function Share({ table, row, kind }: { table: DataTable; row: Row; kind: ShareKi
     </div>;
 }
 
-/** A chart the Core report also draws, from its own query and spec. */
-export function SpecChart({ source, title, note, empty, height }: {
-    source: TableSource & { vegaLiteSpec: VisualizationSpec }; title: string; note: string; empty: string; height?: string;
+/** A chart the Core report also draws, from its own query and spec, recoloured to the dashboard palette. */
+export function SpecChart({ source, title, note, empty, height, tone }: {
+    source: TableSource & { vegaLiteSpec: VisualizationSpec }; title: string; note: string; empty: string; height?: string; tone?: ChartTone;
 }) {
-    const { theme } = useThemeContext();
+    const { theme, isDark } = useThemeContext();
     const result = useTableQuery(source);
+    const spec = tone ? tonedSpec(source.vegaLiteSpec, tone, isDark) : source.vegaLiteSpec;
     return <section>
         <h2>{hasTerm(title) ? <TermLink term={title} /> : title}</h2>
         <small>{note}</small>
         {result.error ? <QueryError message={result.error} onRetry={result.refetch} />
             : !result.table ? <QueryLoading />
             : result.table.rows.length ? <div className="dh-chart" style={height ? { height } : undefined}>
-                <VegaVisual chromeless label={title} data={result.table} spec={source.vegaLiteSpec} theme={theme} />
+                <VegaVisual chromeless label={title} data={result.table} spec={spec} theme={theme} />
             </div> : <p role="status">{empty}</p>}
     </section>;
 }
 
 const heatColumns = ["Copilot", "Agents", "Cowork", "GitHub"] as const;
 export type HeatColumn = (typeof heatColumns)[number];
+const heatExperiences: Record<HeatColumn, Experience> = { Copilot: "copilot", Agents: "agents", Cowork: "cowork", GitHub: "code" };
 const HEAT_ORGS = 12;
 const HEAT_WEEKS = 12;
 
@@ -250,7 +268,7 @@ export function Heatmap({ column }: { column: HeatColumn }) {
     const max = Math.max(1, ...orgs.map(peak));
     const label = (week: string) => prettyDate(week).slice(0, -5);
     return <section>
-        <h2>Weekly active people · {column === "GitHub" ? "GitHub Copilot" : column}</h2>
+        <h2>Weekly active people · <ExperienceTag experience={heatExperiences[column]} /></h2>
         <small>Top {Math.min(HEAT_ORGS, orgs.length)} organisations by peak week. Darker means more people. A blank cell is withheld or missing.</small>
         {orgs.length ? <div className="dh-scroll"><table className="dh-heatmap" style={{ minWidth: `${8 + weeks.length * 3.5}rem` }}>
             <thead><tr><th scope="col">Organisation</th>{weeks.map(week => <th key={week} scope="col">{label(week)}</th>)}</tr></thead>
@@ -274,8 +292,8 @@ const size = 6;
 export function Comparison(props: ComparisonProps) {
     const { id, group, table, onGroup, page } = props;
     const [metric, setMetric] = useState(props.metric && fields(table, props.metric) !== -1 ? props.metric : defaultMetric[id]);
-    const [offset, setOffset] = useState(0);
     const [selected, setSelected] = useState<Row>();
+    const list = useRef<HTMLDivElement>(null);
     const index = fields(table, metric);
     const column = table.columns[index];
     const calendar = group === "Week";
@@ -284,15 +302,19 @@ export function Comparison(props: ComparisonProps) {
     const paired = enabled !== -1 && metric === "Active people";
     const rows = [...table.rows].sort((a, b) => calendar ? String(b[0]).localeCompare(String(a[0]))
         : Number(b[index] ?? -Infinity) - Number(a[index] ?? -Infinity));
-    const visible = rows.slice(offset, offset + size);
-    const current = selected && rows.includes(selected) ? selected : visible[0];
+    const current = selected && rows.includes(selected) ? selected : rows[0];
+    const position = rows.indexOf(current);
     const max = rows.reduce((peak, row) => Math.max(peak, Number(row[index] ?? 0), paired ? Number(row[enabled] ?? 0) : 0),
         column.format === FORMAT_PERCENT ? 1 : 0);
-    const select = (row: Row) => {
-        setOffset(Math.floor(rows.indexOf(row) / size) * size);
-        setSelected(row);
-    };
-    const move = (next: number) => { setOffset(next); setSelected(undefined); };
+    const select = (row: Row) => setSelected(row);
+    // Keep the selection in view when it's picked from the companion chart.
+    useEffect(() => {
+        const box = list.current, item = box?.children[position] as HTMLElement | undefined;
+        if (!box || !item) return;
+        const top = item.offsetTop, bottom = top + item.offsetHeight;
+        if (top < box.scrollTop) box.scrollTop = top;
+        else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
+    }, [metric, position]);
     const name = (row: Row) => cell(row[0], table.columns[0]);
     const title = `${metric} by ${group.toLowerCase()}`;
     const leader = rows[0];
@@ -302,14 +324,14 @@ export function Comparison(props: ComparisonProps) {
     const ranking = <div className="dh-ranking">
         <div className="dh-line">
             <h2>{calendar ? "Reporting weeks" : `By ${group.toLowerCase()}`}</h2>
-            <select aria-label="Compare metric" value={metric} onChange={e => { setMetric(e.target.value); move(0); }}>
+            <select aria-label="Compare metric" value={metric} onChange={e => { setMetric(e.target.value); setSelected(undefined); }}>
                 {table.columns.slice(1).map(col => <option key={col.name} value={col.name}>{col.displayName ?? col.name}</option>)}
             </select>
         </div>
-        <div className="dh-ranks" role="group" aria-label={title}>
-            {visible.map((row, i) => {
+        <div ref={list} className="dh-ranks" role="group" aria-label={title}>
+            {rows.map((row, i) => {
                 const value = row[index], peer = row[enabled];
-                return <button key={offset + i} aria-pressed={row === current} onClick={() => select(row)}>
+                return <button key={i} aria-pressed={row === current} onClick={() => select(row)}>
                     <span title={name(row)}>{name(row)}</span>
                     <span aria-hidden className={`dh-track${money ? " dh-spend" : ""}${id === "models" ? " dh-dot" : ""}`}>
                         {typeof value === "number" && <i style={{ width: `${max ? value / max * 100 : 0}%` }} />}
@@ -321,11 +343,7 @@ export function Comparison(props: ComparisonProps) {
         </div>
         <div className="dh-line dh-paging">
             <small>{paired ? "Bars: active · Markers: enabled" : calendar ? "Latest first" : "Highest first"}</small>
-            {rows.length > size && <>
-                <small>{offset + 1}–{offset + visible.length} of {rows.length}</small>
-                <button aria-label="Previous results" disabled={!offset} onClick={() => move(offset - size)}><ChevronLeft size={16} /></button>
-                <button aria-label="Next results" disabled={offset + size >= rows.length} onClick={() => move(offset + size)}><ChevronRight size={16} /></button>
-            </>}
+            {rows.length > size && <small>Scroll to see all {rows.length}</small>}
         </div>
     </div>;
     const weeks = calendar ? observations(rows, index) : [];
@@ -335,8 +353,8 @@ export function Comparison(props: ComparisonProps) {
         <Timeline key={metric} points={weeks} title={title} reading={n => cell(n, column)}
             style={money ? "columns" : "area"} numberFormat={column.format} selected={weekStart(current)}
             onDate={time => { const week = rows.find(row => weekStart(row) === time); if (week) select(week); }} />
-    </div> : id === "cowork" ? <TaskMap table={table} rows={visible} select={select} />
-        : id === "fit" ? <TaskMap table={table} rows={visible} select={select} title="Fit verdict, judged sessions only" />
+    </div> : id === "cowork" ? <TaskMap table={table} rows={rows} select={select} />
+        : id === "fit" ? <TaskMap table={table} rows={rows} select={select} title="Fit verdict, judged sessions only" />
         : id === "readiness" || id === "github" || id === "licences"
             ? <Share table={table} row={current} kind={id === "licences" ? page === "idle-licenses" ? "idle" : "activation" : id === "github" ? "github" : "cowork"} />
         : id === "models" || id === "agents" || id === "sessions" || id === "costValue" || id === "leaders" || (id === "cases" && page !== "value")

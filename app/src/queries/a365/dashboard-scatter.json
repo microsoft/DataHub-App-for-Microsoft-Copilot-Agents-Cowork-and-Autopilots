@@ -2,7 +2,7 @@
   "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
   "width": "container",
   "height": "container",
-  "mark": { "type": "circle", "opacity": 0.75, "size": 134 },
+  "mark": { "type": "circle", "opacity": 0.72, "size": 160, "strokeWidth": 1 },
   "encoding": {
     "x": { "field": "Horizontal", "type": "quantitative", "axis": { "tickCount": 5, "labelOverlap": "greedy", "grid": false } },
     "y": { "field": "Vertical", "type": "quantitative", "axis": { "tickCount": 4, "labelOverlap": "greedy", "gridDash": [4, 4] } },

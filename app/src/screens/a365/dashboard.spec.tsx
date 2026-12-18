@@ -13,10 +13,11 @@ import sourceRows from "@/queries/a365/credits-services.rows.json";
 import groups from "@/queries/a365/credits-by-group.rows.json";
 import weekly from "@/queries/a365/credits-weekly.rows.json";
 import activity from "@/queries/consumption/__fixtures__/cowork-weekly.rows.json";
-import { a365DailyCost, observations } from "@/queries/a365";
+import { a365DailyCost, a365OptionalEnrichment, observations } from "@/queries/a365";
 import Dashboard, { dashboardFilters, dashboardLink, dashboardLocation } from "./dashboard";
 import { Heatmap, Timeline } from "./dashboard-visuals";
 import { Breakdown, DisplayTable } from "./explorer";
+import { personTable } from "./dashboard-expand";
 
 vi.mock("@/components/vega-visual", () => ({
     VegaVisual: ({ label, data, chromeless }: { label: string; data: DataTable; chromeless?: boolean }) => (
@@ -43,13 +44,20 @@ describe("Export dashboard", () => {
         expect(dashboardLocation("#/dashboard/value/unknown").stage).toBe("task-breakdown");
         expect(dashboardLocation("#/dashboard/cost")).toMatchObject({ page: "consumption", stage: "consumption-overview" });
         expect(dashboardLocation("#/dashboard/fit")).toMatchObject({ page: "optimise", stage: "model-fit" });
-        expect(dashboardLocation("#/dashboard/readiness")).toMatchObject({ page: "expand", stage: "" });
+        expect(dashboardLocation("#/dashboard/readiness")).toMatchObject({ page: "expand", stage: "licence-readiness" });
         expect(dashboardLocation("#/dashboard/definitions").page).toBe("appendix");
         expect(drill.filters.organizations).toEqual(['A"B&C']);
         expect(dashboardLocation("#/dashboard/github?org=Sales")).toMatchObject({
             page: "adoption", stage: "adoption", filters: { audience: "code", organizations: ["Sales"] },
         });
         expect(dashboardLocation("#/dashboard/unknown").page).toBe("overview");
+    });
+
+    it("keeps extra org filters across the dashboard's links", () => {
+        const filters = { ...dashboardLocation("#/dashboard/overview?org=Sales").filters, orgFilters: { FunctionType: ["R&D", "Ops"] } };
+        const hash = dashboardLink("value", filters, "task-breakdown");
+        expect(dashboardLocation(hash)).toEqual({ page: "value", stage: "task-breakdown", filters });
+        expect(dashboardLocation("#/dashboard/overview?of.FunctionType=").filters).not.toHaveProperty("orgFilters");
     });
 
     it("offers Activity only where it picks a product, and agent filters only on agent views", () => {
@@ -59,12 +67,23 @@ describe("Export dashboard", () => {
         expect(dashboardFilters("consumption", "all")).toEqual(["dateRange", "organizations", "licence"]);
         expect(dashboardFilters("adoption", "agents", "activation")).toEqual(["dateRange", "organizations", "licence"]);
         expect(dashboardFilters("value", "all", "estimated-value")).toContain("audience");
-        expect(dashboardFilters("value", "all", "task-breakdown")).not.toContain("audience");
+        expect(dashboardFilters("value", "all", "task-breakdown")).toContain("audience");
+        expect(dashboardFilters("value", "all", "task-breakdown")).not.toContain("agentNames");
+        expect(dashboardFilters("value", "agents", "task-breakdown")).toContain("agentNames");
+        expect(dashboardFilters("value", "all", "cost-vs-value")).not.toContain("audience");
         expect(dashboardFilters("optimise", "all", "model-fit")).toContain("agentTypes");
         expect(dashboardFilters("optimise", "all", "idle-licenses")).not.toContain("agentTypes");
         expect(dashboardFilters("appendix", "all")).toEqual([]);
         expect(dashboardFilters("governance", "all")).not.toContain("audience");
         expect(dashboardFilters("health", "all")).toEqual([]);
+        expect(dashboardFilters("expand", "all", "licence-readiness")).toEqual(["dateRange", "organizations"]);
+        expect(dashboardFilters("expand", "all", "cowork-readiness")).toEqual(["dateRange", "organizations", "licence"]);
+    });
+
+    it("lists ranked people first with the whole-list count dropped", () => {
+        const table = personTable({ columns: ["Rank", "User", "Priority Score", "Total"].map(name => ({ name })), rows: [[1, "p1", 80, 1200]] });
+        expect(table.columns.map(column => column.name)).toEqual(["User", "Rank", "Priority Score"]);
+        expect(table.rows).toEqual([["p1", 1, 80]]);
     });
 
     it("adds a stage for each installed optional module and keeps dashboard filters off it", () => {
@@ -81,6 +100,49 @@ describe("Export dashboard", () => {
         expect(dashboardFilters("governance", "all", "defender")).toEqual([]);
         expect(dashboardFilters("consumption", "all", "azure-ai")).toEqual([]);
     });
+    it("adds installed-module figures to export views only when the module is installed and holds data", () => {
+        vi.spyOn(modelQueries, "useSemanticModelQuery").mockReturnValue({ data: undefined, error: undefined, isLoading: false, refetch: vi.fn() } as never);
+        vi.spyOn(queries, "useTableQuery").mockReturnValue({ table: undefined, error: undefined, isLoading: true, refetch: vi.fn() });
+        const enrichmentQuery = a365OptionalEnrichment().query;
+        let enrichment: Record<string, unknown> = {};
+        vi.spyOn(queries, "useSummaryQuery").mockImplementation(source => ({
+            row: source.query === enrichmentQuery ? enrichment : { "[Threshold]": 5 }, loaded: true, error: undefined, refetch: vi.fn(),
+        }));
+        const config = runtime.runtimeConfig();
+        const install = (modules: Record<string, boolean>) => vi.spyOn(runtime, "runtimeConfig").mockReturnValue({ ...config, modules: modules as never });
+        function Page({ hash }: { hash: string }) {
+            const theme = useCssTheme();
+            return <ThemeContext.Provider value={{ theme, isDark: false, toggleTheme: vi.fn() }}><Dashboard hash={hash} /></ThemeContext.Provider>;
+        }
+        const cost = "#/dashboard/consumption/consumption-overview";
+        enrichment = { "[Azure Build Cost]": 1200, "[Azure Currency]": "USD", "[Azure Rows]": 40, "[PAYG Rows]": 0, "[Export Credits]": 900 };
+        install({ azureAi: false, m365Activity: false });
+        const { rerender } = render(<Page hash={cost} />);
+        expect(screen.queryByRole("region", { name: "Azure billing" })).toBeNull();
+
+        install({ azureAi: true, m365Activity: false });
+        rerender(<Page hash={`${cost}?org=Sales`} />);
+        const azure = screen.getByRole("region", { name: "Azure billing" });
+        expect(within(azure).getByText(/^USD · Model and build spend/)).toBeTruthy();
+        expect(within(azure).getByText(/^None in these dates\. Already in the export cost/)).toBeTruthy();
+        expect(azure.textContent).toContain("Organisation, licence and agent filters don’t.");
+
+        enrichment = { "[Azure Rows]": 40, "[PAYG Rows]": 0 };
+        rerender(<Page hash={cost} />);
+        expect(within(screen.getByRole("region", { name: "Azure billing" })).getByText(/^Mixed currencies/)).toBeTruthy();
+
+        enrichment = { "[Azure Rows]": 0, "[PAYG Rows]": 0 };
+        rerender(<Page hash={cost} />);
+        expect(screen.queryByRole("region", { name: "Azure billing" })).toBeNull();
+
+        enrichment = { "[M365 People]": 500, "[Copilot Share]": 0.4 };
+        install({ azureAi: true, m365Activity: true });
+        rerender(<Page hash="#/dashboard/adoption/adoption" />);
+        expect(screen.getByRole("region", { name: "Microsoft 365 reach" })).toBeTruthy();
+        expect(screen.queryByRole("region", { name: "Azure billing" })).toBeNull();
+        location.hash = "";
+    });
+
     it("moves between stage tabs with the arrow, Home and End keys and keeps the filters", () => {
         vi.spyOn(modelQueries, "useSemanticModelQuery").mockReturnValue({ data: undefined, error: undefined, isLoading: false, refetch: vi.fn() } as never);
         vi.spyOn(queries, "useSummaryQuery").mockReturnValue({ row: undefined, loaded: true, error: undefined, refetch: vi.fn() });
@@ -204,8 +266,9 @@ describe("Export dashboard", () => {
             .toBe(new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(credits));
         fireEvent.click(within(details).getByRole("button", { name: "Filter to group" }));
         expect(choose).toHaveBeenCalledWith(label, "Organization");
-        fireEvent.click(screen.getByRole("button", { name: "Next results" }));
-        expect(within(ranks).getAllByRole("button")).toHaveLength(groups.length - 6);
+        expect(within(ranks).getAllByRole("button")).toHaveLength(groups.length);
+        expect(screen.getByText(`Scroll to see all ${groups.length}`)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Next results" })).toBeNull();
         fireEvent.change(screen.getByLabelText("Compare metric"), { target: { value: "People" } });
         expect(screen.getByRole("group", { name: "People by organisation" })).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Table" }));

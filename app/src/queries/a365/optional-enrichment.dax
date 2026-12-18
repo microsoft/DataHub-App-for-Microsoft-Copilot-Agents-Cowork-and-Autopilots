@@ -1,0 +1,23 @@
+// Optional-module figures beside the export pages. Only the date filter reaches
+// them. Azure spend stays in its billing currency and is never added to credit
+// cost; pay-as-you-go is the same money as part of the export, so it reconciles.
+EVALUATE
+ROW (
+    "Azure Build Cost", [Azure AI Build Cost],
+    "Azure Currency", [Azure AI Currency],
+    "PAYG Billed", [Copilot PAYG Billed],
+    "PAYG Credits", [Copilot PAYG Billed Credits],
+    "PAYG Currency", [Copilot PAYG Currency],
+    "Export Credits", [Credits Used],
+    "Azure Rows", COUNTROWS ( 'azure_ai_spend' ),
+    "PAYG Rows", COUNTROWS ( 'copilot_payg_spend' ),
+    "M365 People", [M365 Active People],
+    "Copilot Share", [Copilot Share of M365 Active],
+    "Configured Agents", [Configured Agents],
+    "Unused Agents", [Configured Agents Unused],
+    "No Sign-in Used", [Used Agents Without Sign-in],
+    "Tenant-wide Used", [Used Agents Shared Tenant-wide],
+    "Evaluated Sessions", [Evaluated Sessions],
+    "Error Rate", [Session Error Rate],
+    "Positive Rate", [Positive Feedback Rate]
+)

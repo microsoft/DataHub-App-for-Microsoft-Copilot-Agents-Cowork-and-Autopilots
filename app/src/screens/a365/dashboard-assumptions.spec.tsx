@@ -6,7 +6,7 @@ import type { TableSource } from "@/hooks/use-table-query";
 import { defaultFilters } from "@/lib/filters";
 import { formatKpi } from "@/lib/format-kpi";
 import { exportCopilotFeatureValue, exportCoworkValue, exportUseCaseValue } from "@/queries/a365";
-import { AssumptionsPage, effectiveRate, hourlyRate, parseMinutes, rateInput, ValueSettingsProvider } from "./dashboard-assumptions";
+import { AssumptionsPage, effectiveRate, hourlyRate, parseMinutes, ProductTasks, rateInput, ValueSettingsProvider } from "./dashboard-assumptions";
 import { format } from "./dashboard-format";
 import { glossaryTerms, hasTerm } from "./dashboard-glossary";
 import { glossaryLink, termId } from "./dashboard-links";
@@ -128,6 +128,24 @@ describe("Value assumptions", () => {
         fireEvent.click(screen.getByRole("button", { name: "Reset" }));
         expect(figure("Copilot modelled hours")).toBe(hours(26));
         expect(band.getByRole("button", { name: "Typical" }).getAttribute("aria-pressed")).toBe("true");
+    });
+
+    it("breaks Task breakdown down by Copilot feature or Cowork use case when Activity picks one", () => {
+        const metric = (name: string) => {
+            const strong = screen.getByRole("link", { name }).closest("div")!.querySelector("strong")!;
+            return (strong.querySelector("[aria-hidden]") ?? strong).textContent;
+        };
+        const show = (product: "copilot" | "cowork") => render(<ValueSettingsProvider><ProductTasks product={product} row={SUMMARY} /></ValueSettingsProvider>);
+        const { unmount } = show("cowork");
+        expect(metric("Cowork assisted hours")).toBe(formatKpi(30, "hours", { compact: true }));
+        expect(metric("Cowork assisted value")).toBe(formatKpi(30 * 40, "money", { compact: true, prefix: "$" }));
+        expect(screen.getByRole("table", { name: "Cowork use cases" })).toBeTruthy();
+        expect(screen.queryByRole("table", { name: "Agent use cases" })).toBeNull();
+        unmount();
+        show("copilot");
+        expect(metric("Copilot modelled hours")).toBe(formatKpi(26, "hours", { compact: true }));
+        expect(screen.getByRole("table", { name: "Copilot features" })).toBeTruthy();
+        expect(screen.queryByRole("table", { name: "Cowork use cases" })).toBeNull();
     });
 });
 

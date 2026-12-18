@@ -337,8 +337,42 @@ RETURN
             & FORMAT(_j, "#,0") & " judged, " & FORMAT(_s - _j, "#,0") & " not judged. A prompt to test, not a quality score."
     )''',
 }
+# Same result as the base measure, but as per-day (and per-surface) distinct user counts the storage engine can
+# group by an org attribute. The base form builds a user x day x surface table per group, which ran past a 1 GB
+# query memory limit by Function Type (56 groups, about 5,000 users).
+_READINESS_FILTERS = f'''KEEPFILTERS({AUDIT}[Is Prompt Row] = TRUE()),
+        KEEPFILTERS({AUDIT}[Is_Cowork] = FALSE()),
+        KEEPFILTERS(NOT ISBLANK({AUDIT}[InteractionDate])),
+        KEEPFILTERS(
+            FILTER(
+                VALUES({AUDIT}[AppHost_Norm]),
+                LEN(TRIM({AUDIT}[AppHost_Norm])) > 0
+            )
+        )'''
+SURFACES_PER_DAY = f'''VAR _UserDaySurfaces =
+    CALCULATE(
+        SUMX(
+            VALUES({AUDIT}[InteractionDate]),
+            SUMX(
+                VALUES({AUDIT}[AppHost_Norm]),
+                CALCULATE(DISTINCTCOUNT({AUDIT}[Audit_UserId]))
+            )
+        ),
+        {_READINESS_FILTERS}
+    )
+VAR _UserDays =
+    CALCULATE(
+        SUMX(
+            VALUES({AUDIT}[InteractionDate]),
+            CALCULATE(DISTINCTCOUNT({AUDIT}[Audit_UserId]))
+        ),
+        {_READINESS_FILTERS}
+    )
+RETURN
+    DIVIDE(_UserDaySurfaces, _UserDays)'''
 # (table, measure) -> new expression, or (old text, new text) pairs (one or a list) to replace within it.
 MEASURES = {
+    (AUDIT_TABLE, 'Cowork Readiness: Surfaces Per Day'): SURFACES_PER_DAY,
     ('Settings', 'Complete Week (Audit)'): COMPLETE_WEEK,
     (AUDIT_TABLE, 'Audit Data Through Note'): THROUGH_NOTE,
     (AUDIT_TABLE, 'Activity per User per Week'): (WEEKS, COMPLETE_WEEKS),
@@ -634,6 +668,8 @@ def apply(model):
     github_phase(model)
     value_method(model)
     insights(model)
+    shared_group_by(model)
+    experience_dim(model)
     return True
 
 
@@ -947,6 +983,207 @@ def insights(model):
     date['expression'] = lines(text.replace(DATE_ANCHOR, DATE_ANCHOR + extra))
 
 
+# One grouping list on every page. The activity pages group by 'Org Attribute Source', the consumption pages
+# by 'Group By'. Group By now takes its org rows from Org Attribute Source, and Org Attribute Source lists the
+# Usage Intensity cohorts, so one synced slicer offers the same choices everywhere. Org Attribute Source stays
+# a Power Query table: installed models already load it that way, and a partition can't change type in place.
+ORG_SOURCE = 'Org Attribute Source'
+GROUP_TABLE = 'Group By'
+GROUP_SYNC = 'DataHub group by'
+GROUP_DEFAULT = 'Organization'
+COHORTS = ('Usage Intensity (Cowork)', 'Usage Intensity (Studio)', 'Usage Intensity (GitHub)')
+COHORT_VALUE = 'All users (not split here)'
+ORG_SOURCE_OLD = 'Lean_DropUnused = Table.RemoveColumns(Rows, {"ValueType"}, MissingField.Ignore),'
+ORG_SOURCE_NEW = f'''// The consumption pages' Usage Intensity cohorts, so the synced Group By list works here too. Activity
+    // isn't split by them: each holds everyone in one group.
+    UsageCohorts =
+        let Everyone = Table.SelectRows(Rows, each [Attribute] = "All users")
+        in Table.Combine(List.Transform({m_list(COHORTS)}, (cohort) =>
+            Table.TransformColumns(Everyone, {{{{"Attribute", each cohort, type text}}, {{"Value", each {m_text(COHORT_VALUE)}, type text}}}}))),
+    Lean_DropUnused = Table.RemoveColumns(Table.Combine({{Rows, UsageCohorts}}), {{"ValueType"}}, MissingField.Ignore),'''
+GROUP_ORG_OLD = "VAR OrgRows =\n    SELECTCOLUMNS(\n        'Consumption Org Attribute Source',"
+GROUP_ORG_NEW = "VAR ConsumptionOrgRows =\n    SELECTCOLUMNS(\n        'Consumption Org Attribute Source',"
+GROUP_ORG_ANCHOR = '// Cowork already holds one row per person'
+GROUP_ORG_ROWS = f'''// The activity pages' org rows, so both pages list the same attributes and values. The consumption
+// org query is the fallback only when the org data has no attributes.
+VAR BaseOrgRows =
+    SELECTCOLUMNS(
+        FILTER(
+            '{ORG_SOURCE}',
+            '{ORG_SOURCE}'[Attribute] <> "All users"
+                && NOT ( '{ORG_SOURCE}'[Attribute] IN {{ {", ".join(f'"{c}"' for c in COHORTS)} }} )
+                && NOT ISBLANK( '{ORG_SOURCE}'[PersonId_Normalized] )
+        ),
+        "Attribute", '{ORG_SOURCE}'[Attribute],
+        "Group", '{ORG_SOURCE}'[Value],
+        "UserPrincipalName", '{ORG_SOURCE}'[PersonId_Normalized]
+    )
+VAR UseConsumptionOrg = ISEMPTY( BaseOrgRows )
+VAR OrgRows =
+    UNION( BaseOrgRows, FILTER( ConsumptionOrgRows, UseConsumptionOrg ) )
+'''
+GROUP_ORG_RETURN = re.compile(r"FILTER\(\s*OrgRows,\s*NOT ISEMPTY\(\s*'Consumption Org Attribute Source'\s*\)\s*\)")
+
+
+def shared_group_by(model):
+    """Points Group By's org rows at Org Attribute Source and adds the Usage Intensity cohorts to it."""
+    tables = {t['name']: t for t in model['tables']}
+    source, group = tables.get(ORG_SOURCE), tables.get(GROUP_TABLE)
+    if source is None or group is None:
+        raise ValueError(f'the base template has no {ORG_SOURCE!r} or {GROUP_TABLE!r} table')
+    (partition,) = source['partitions']
+    if partition['source'].get('type') != 'm':
+        raise ValueError(f'the base template no longer loads {ORG_SOURCE!r} with Power Query')
+    text = text_of(partition['source']['expression'])
+    if text.count(ORG_SOURCE_OLD) != 1:
+        raise ValueError(f'the {ORG_SOURCE!r} query no longer drops its unused columns as expected')
+    partition['source']['expression'] = lines(text.replace(ORG_SOURCE_OLD, ORG_SOURCE_NEW))
+    holder = group['partitions'][0]['source']
+    text = text_of(holder['expression'])
+    if text.count(GROUP_ORG_OLD) != 1 or text.count(GROUP_ORG_ANCHOR) != 1 or len(GROUP_ORG_RETURN.findall(text)) != 1:
+        raise ValueError(f'the {GROUP_TABLE!r} table no longer reads its org rows as expected')
+    text = text.replace(GROUP_ORG_OLD, GROUP_ORG_NEW).replace(GROUP_ORG_ANCHOR, GROUP_ORG_ROWS + GROUP_ORG_ANCHOR)
+    holder['expression'] = lines(GROUP_ORG_RETURN.sub('OrgRows', text))
+
+
+def group_slicer(v):
+    """Puts a Group By slicer in the one sync group, on the same default. Returns False for other visuals."""
+    body = v.get('visual', {})
+    refs = [p.get('queryRef') for r in body.get('query', {}).get('queryState', {}).values()
+            for p in r.get('projections', [])]
+    if body.get('visualType') != 'slicer' or refs not in ([f'{ORG_SOURCE}.Attribute'], [f'{GROUP_TABLE}.Attribute']):
+        return False
+    # The two slicers read different tables, so they share selections, not fields.
+    v.pop('syncGroup', None)
+    body['syncGroup'] = {'groupName': GROUP_SYNC, 'fieldChanges': False, 'filterChanges': True}
+    saved = [g['properties']['filter']['filter'] for g in body.get('objects', {}).get('general', [])
+             if 'filter' in g.get('properties', {})]
+    if len(saved) != 1:
+        raise ValueError(f"the Group By slicer {v.get('name')} no longer saves one default")
+    (where,) = saved[0]['Where']
+    (values,) = where['Condition']['In']['Values']
+    values[0] = {'Literal': {'Value': f"'{GROUP_DEFAULT}'"}}
+    return True
+
+
+# One Experience list on every page, in the app's labels, order and colours: (audit value, label, colour).
+EXPERIENCE_TABLE = 'Experience'
+EXPERIENCES = (('Copilot', 'Copilot Chat', '#0F6CBD'), ('Agents', 'Agents', '#C4501A'),
+               ('Cowork', 'Cowork', '#B4009E'), ('Code', 'Code', '#4C7A12'), ('Autopilot', 'Autopilots', '#8A6100'))
+EXPERIENCE = (EXPERIENCE_TABLE, EXPERIENCE_TABLE)
+EXPERIENCE_SYNC = {'groupName': 'DataHub experience', 'fieldChanges': True, 'filterChanges': True}
+EXPERIENCE_FIELD = {'Column': {'Expression': {'SourceRef': {'Entity': AUDIT_TABLE}}, 'Property': PRODUCT_COLUMN}}
+EXPERIENCE_REF = f"'{AUDIT_TABLE}'[{PRODUCT_COLUMN}]"
+EXPERIENCE_READS = re.compile(r'(?<![A-Z])(?:ISFILTERED|FILTERS|HASONEFILTER|HASONEVALUE|SELECTEDVALUE|ISINSCOPE|'
+                              r'ALLSELECTED|ISCROSSFILTERED)\s*\(\s*' + re.escape(EXPERIENCE_REF) + r'\s*[,)]')
+_LABELS = [label for _, label, _ in EXPERIENCES]
+EXPERIENCE_LIST = ', '.join(_LABELS[:-1])
+EXPERIENCE_ALT = {
+    'slicer': f'Experience slicer: {EXPERIENCE_LIST} or {_LABELS[-1]}',
+    'barChart': f'Sessions by AI model, split by experience: {EXPERIENCE_LIST} and {_LABELS[-1]}.',
+    'lineChart': f'Weekly active users by experience: {EXPERIENCE_LIST} and {_LABELS[-1]}.',
+}
+EXPERIENCE_VISUALS = 8
+# The measures that read the experience selection itself. A slicer on the Experience table doesn't filter the
+# audit column directly, so they read Experience first. The dim isn't cross-filtered, so groups with no rows for
+# the chosen experience still count as that experience's view.
+_SELECTED = (f"UNION( SELECTCOLUMNS( FILTER( VALUES( '{EXPERIENCE_TABLE}'[Key] ), ISFILTERED( '{EXPERIENCE_TABLE}' ) ), "
+             f"\"SelectedExperience\", '{EXPERIENCE_TABLE}'[Key] ), SELECTCOLUMNS( FILTER( FILTERS( {EXPERIENCE_REF} ), "
+             f"NOT ISFILTERED( '{EXPERIENCE_TABLE}' ) ), \"SelectedExperience\", {EXPERIENCE_REF} ) )")
+EXPERIENCE_MEASURES = {
+    'Inactive Users (Filter-Aware)': [],
+    'Cowork Scope Notice': [],
+    'Inactive Users, Last Month': [
+        (f'MAXX(_ActSel, {EXPERIENCE_REF})', 'MAXX(_ActSel, [SelectedExperience])'),
+        ('VAR Measured = NOT (Activity IN {"Agents", "Cowork"}) && Licence <> "Unlicensed"',
+         '// Only Copilot Chat has a seat list, so Agents, Cowork, Code and Autopilots report nothing.\n'
+         'VAR Measured = Activity IN {"", "Copilot"} && Licence <> "Unlicensed"')],
+}
+
+
+def experience_column(name, kind, **extra):
+    return {'type': 'calculatedTableColumn', 'name': name, 'dataType': kind, 'isNameInferred': True,
+            'isDataTypeInferred': True, 'sourceColumn': f'[{name}]', 'lineageTag': tag(EXPERIENCE_TABLE, name),
+            'summarizeBy': 'none', **extra}
+
+
+def experience_dim(model):
+    """The Experience table on the audit table's experience column, and the measures that read the selection."""
+    tables = {t['name']: t for t in model['tables']}
+    if EXPERIENCE_TABLE in tables:
+        raise ValueError(f'the base template already has an {EXPERIENCE_TABLE!r} table')
+    if not any(c['name'] == PRODUCT_COLUMN for c in tables[AUDIT_TABLE]['columns']):
+        raise ValueError(f'the audit table has no {PRODUCT_COLUMN!r} column')
+    rows = ', '.join(f'{{ "{key}", "{label}", {i} }}' for i, (key, label, _) in enumerate(EXPERIENCES, 1))
+    model['tables'].append({
+        'name': EXPERIENCE_TABLE, 'lineageTag': tag(EXPERIENCE_TABLE, ''),
+        'description': f"The DataHub App experiences in the app's labels and order. Filters the audit table on "
+                       f'{PRODUCT_COLUMN}. A value the export adds later shows as blank until it is listed here.',
+        'columns': [
+            experience_column('Key', 'string', isHidden=True, description=f'The audit table\'s {PRODUCT_COLUMN} value.'),
+            experience_column('Experience', 'string', sortByColumn='Sort',
+                              description='Copilot Chat, Agents, Cowork, Code or Autopilots.'),
+            experience_column('Sort', 'int64', isHidden=True, formatString='0', description='Sorts Experience.')],
+        'partitions': [{'name': EXPERIENCE_TABLE, 'mode': 'import', 'source': {
+            'type': 'calculated',
+            'expression': f'DATATABLE( "Key", STRING, "Experience", STRING, "Sort", INTEGER, {{ {rows} }} )'}}]})
+    model['relationships'].append({
+        'name': tag(f'{AUDIT_TABLE}.{PRODUCT_COLUMN}', f'{EXPERIENCE_TABLE}.Key'), 'fromTable': AUDIT_TABLE,
+        'fromColumn': PRODUCT_COLUMN, 'toTable': EXPERIENCE_TABLE, 'toColumn': 'Key'})
+    measures = {m['name']: m for t in model['tables'] for m in t.get('measures', [])}
+    readers = {name for name, m in measures.items() if EXPERIENCE_READS.search(text_of(m['expression']))}
+    if readers != set(EXPERIENCE_MEASURES):
+        raise ValueError(f'measures reading the experience selection changed: {sorted(readers ^ set(EXPERIENCE_MEASURES))}')
+    filtered = re.compile(r'ISFILTERED\s*\(\s*' + re.escape(EXPERIENCE_REF) + r'\s*\)')
+    selected = re.compile(r'(?<![A-Z])FILTERS\s*\(\s*' + re.escape(EXPERIENCE_REF) + r'\s*\)')
+    for name, changes in EXPERIENCE_MEASURES.items():
+        measure = measures[name]
+        text, isfiltered = filtered.subn(f"(ISFILTERED( '{EXPERIENCE_TABLE}' ) || ISFILTERED( {EXPERIENCE_REF} ))",
+                                         text_of(measure['expression']))
+        text, filters = selected.subn(lambda _: _SELECTED, text)
+        if (isfiltered, filters) != (1, 1):
+            raise ValueError(f'{name!r} no longer reads the experience selection once')
+        for old, new in changes:
+            if text.count(old) != 1:
+                raise ValueError(f'{name!r} no longer contains {old!r}')
+            text = text.replace(old, new)
+        measure['expression'] = lines(text) if isinstance(measure['expression'], list) else text
+
+
+def experience_colours():
+    return [{'properties': {'fill': {'solid': {'color': literal(colour)}}},
+             'selector': {'data': [{'scopeId': {'Comparison': {
+                 'ComparisonKind': 0,
+                 'Left': {'Column': {'Expression': {'SourceRef': {'Entity': EXPERIENCE_TABLE}}, 'Property': EXPERIENCE[1]}},
+                 'Right': {'Literal': {'Value': f"'{label}'"}}}}}]}}
+            for _, label, colour in EXPERIENCES]
+
+
+def experience_visual(v):
+    """Points an inherited visual at the Experience table. Returns False when it doesn't use the experience column."""
+    if PRODUCT_COLUMN not in json.dumps(v):
+        return False
+    body = v['visual']
+    kind = body.get('visualType')
+    if kind not in EXPERIENCE_ALT:
+        raise ValueError(f"no Experience rebind for the {kind} visual {v.get('name')}")
+    bound = field(*EXPERIENCE, '', 'Column')
+    for role in body['query']['queryState'].values():
+        for p in role['projections']:
+            if p['field'] == EXPERIENCE_FIELD:
+                p.update({k: bound[k] for k in ('field', 'queryRef', 'nativeQueryRef')})
+    objects = body.get('objects', {})
+    if 'dataPoint' in objects:
+        objects['dataPoint'] = experience_colours() + [e for e in objects['dataPoint'] if PRODUCT_COLUMN not in json.dumps(e)]
+    if kind == 'slicer':
+        v.pop('syncGroup', None)
+        body['syncGroup'] = dict(EXPERIENCE_SYNC)
+    set_alt(v, EXPERIENCE_ALT[kind])
+    if PRODUCT_COLUMN in json.dumps(v):
+        raise ValueError(f"visual {v.get('name')} still reads {PRODUCT_COLUMN!r}")
+    return True
+
+
 # The A365 insights report page, built from the Credits page's visuals so it keeps the report's design.
 PAGE = 'a365insights'
 PAGES = 'Report/definition/pages/'
@@ -1092,7 +1329,6 @@ def insight_visuals(protos):
 # The A365-only coverage page, in the same design. Feedback has no A365 export, so it is hidden.
 COVERAGE, COVERAGE_BEFORE, FEEDBACK = 'a365coverage', 'guide', 'feedback'
 NOTE_PROTO = ('guide', '15f0ef520c')
-PRODUCT = (AUDIT_TABLE, PRODUCT_COLUMN)
 ORG = (ORG_TABLE, 'Organization')
 SERVICE = (SERVICE_TABLE, SERVICE_COLUMN)
 
@@ -1116,7 +1352,17 @@ SESSION_AGENTS = metric('Session Agents', 'Agent instances', SESSION_TABLE)
 
 
 def coverage_visuals(protos):
-    """Which days, services, products and groups the exports cover, on protected aggregates only."""
+    """Which days, services, experiences and groups the exports cover, on protected aggregates only."""
+    experiences = visual(protos['columns'], 'coverage/products', (564, 149, 536, 254), 5000,
+                         {'Category': {'projections': [field(*EXPERIENCE, 'Experience', 'Column')]},
+                          'Y': {'projections': [PEOPLE]}},
+                         sort=PEOPLE, title='ACTIVE PEOPLE BY EXPERIENCE',
+                         subtitle='People can use several experiences.')
+    experiences['visual'].setdefault('objects', {})['dataPoint'] = experience_colours()
+    experience_slicer = slicer(protos['slicer'], 'coverage/product', (1116, 236, 148, 150), 11000, EXPERIENCE,
+                               'EXPERIENCE', single=True)
+    experience_slicer['visual']['syncGroup'] = dict(EXPERIENCE_SYNC)
+    set_alt(experience_slicer, EXPERIENCE_ALT['slicer'])
     return [
         visual(protos['bar'], 'coverage/bar', (0, 0, 1280, 4), 1000),
         text_box(protos['title'], 'coverage/title', (16, 12, 1084, 46), 2000,
@@ -1127,10 +1373,7 @@ def coverage_visuals(protos):
                {'Category': {'projections': [field('Date', 'Date', 'Day', 'Column')]},
                 'Y': {'projections': [DAILY_COST]}},
                title='VISIBLE CREDIT COST BY DAY', subtitle='A gap is a missing export or a withheld amount.'),
-        visual(protos['columns'], 'coverage/products', (564, 149, 536, 254), 5000,
-               {'Category': {'projections': [field(*PRODUCT, 'Product', 'Column')]},
-                'Y': {'projections': [PEOPLE]}},
-               sort=PEOPLE, title='ACTIVE PEOPLE BY PRODUCT', subtitle='People can use several products.'),
+        experiences,
         visual(protos['pivot'], 'coverage/services', (16, 411, 540, 301), 6000,
                {'Rows': {'projections': [field(*SERVICE, 'Service', 'Column')]},
                 'Values': {'projections': [COST_DAYS, COST_THROUGH, DAILY_COST, SESSIONS]}},
@@ -1143,7 +1386,7 @@ def coverage_visuals(protos):
         visual(protos['panel'], 'coverage/panel', (1108, 12, 164, 700), 8000),
         text_box(protos['filters'], 'coverage/filters', (1116, 20, 148, 20), 9000, ['FILTERS (Editable)']),
         slicer(protos['slicer'], 'coverage/service', (1116, 48, 148, 180), 10000, SERVICE, 'SERVICE'),
-        slicer(protos['slicer'], 'coverage/product', (1116, 236, 148, 150), 11000, PRODUCT, 'PRODUCT'),
+        experience_slicer,
         text_box(protos['note'], 'coverage/note', (1116, 400, 148, 304), 12000, [
             'Read with care', 'Groups below the minimum size are withheld.',
             'Activity uses whole Sun–Sat weeks.', 'The latest date is not a refresh time.']),
@@ -1326,6 +1569,19 @@ def report_page(payloads):
     pages = order['pageOrder']
     if PAGE in pages or COVERAGE in pages:
         raise ValueError('the base template already has the A365 pages')
+    # Selecting a point filters the other visuals instead of highlighting part of them.
+    path = 'Report/definition/report.json'
+    report = load(path)
+    report.setdefault('settings', {})['defaultFilterActionIsDataFilter'] = True
+    files[path] = save(report)
+    synced = 0
+    for path in [n for n in payloads if n.startswith(PAGES) and n.endswith('/visual.json')]:
+        v = load(path)
+        if group_slicer(v):
+            files[path] = save(v)
+            synced += 1
+    if synced < 2:
+        raise ValueError('the base template no longer has Group By slicers to sync')
     path = f'{PAGES}{FEEDBACK}/page.json'
     files[path] = save({**load(path), 'visibility': 'HiddenInViewMode'})
     # This inherited bookmark overlay clips its dropdown at the old height.
@@ -1341,6 +1597,14 @@ def report_page(payloads):
         path = f'{PAGES}{FIT_PAGE}/visuals/{key}/visual.json'
         files[path] = save(fit_visual(key, load(path)))
     files[FIT_GUIDE] = save(fit_guide(load(FIT_GUIDE)))
+    rebound = 0
+    for path in [n for n in payloads if n.startswith(PAGES) and n.endswith('/visual.json')]:
+        v = json.loads(files[path]) if path in files else load(path)
+        if experience_visual(v):
+            files[path] = save(v)
+            rebound += 1
+    if rebound != EXPERIENCE_VISUALS:
+        raise ValueError(f'expected {EXPERIENCE_VISUALS} inherited visuals on the experience column, found {rebound}')
     # Some inherited headers kept the alt text of the page they were copied from.
     for path in [n for n in payloads if n.startswith(PAGES) and n.endswith('/visual.json')]:
         v = json.loads(files[path]) if path in files else load(path)

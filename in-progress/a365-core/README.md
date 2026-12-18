@@ -129,6 +129,19 @@ agent evaluator and feedback) from the A365 Lakehouse. They stay empty unless th
 there, or you add OneLake shortcuts to them in the A365 Lakehouse. Their measures sit in the
 `Optional` folders.
 
+Installed modules add figures to existing app views; there are no extra pages. Each group shows only
+when its module holds data, and only dates apply:
+
+| Module | Adds | Shown on |
+|---|---|---|
+| Azure consumption | Azure AI build cost; pay-as-you-go and credits billed in Azure | Cost, Chargeback, Cost vs value |
+| Microsoft 365 activity | M365 active people; Copilot share of them | Adoption, Licence readiness |
+| Resource Graph | Agents configured but unused; used without sign-in or shared tenant-wide | Agents, Governance |
+| Agent evaluator | Evaluated sessions, error rate, positive feedback | Agents, Governance |
+
+Azure AI build cost excludes Copilot Studio, so it adds to the export cost. Pay-as-you-go billed in
+Azure is the same money as the export's credit cost: use it to reconcile, never add it.
+
 ## Value method
 
 **Value** uses the export's Copilot assisted hours, not measured time saved. For agents and Cowork,
@@ -176,6 +189,9 @@ Leave **A365 Lakehouse Name** blank to load the main Lakehouse as before.
 of cost. Its tables (`A365 Session Cost`, `A365 Credits Daily`) stay empty without A365 data, and the
 session-level ones need the session-level export. **Data coverage** shows which days, services, products
 and organisations the exports cover; groups below the minimum size are withheld, and blank is not zero.
+
+The **Experience** slicer lists Copilot Chat, Agents, Cowork, Code and Autopilots, in the app's order and
+colours, and stays in sync across pages. Autopilots shows no data until an export holds it.
 
 Known gaps:
 

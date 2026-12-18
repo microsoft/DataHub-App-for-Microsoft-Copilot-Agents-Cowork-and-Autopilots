@@ -1,0 +1,36 @@
+// Copilot users with no Cowork activity in the period. Apps per active week
+// counts distinct apps with Copilot actions each week (the feature export is
+// weekly); actions per active day divides Copilot actions by active days.
+EVALUATE
+VAR __Threshold = MAX(5, [Min Group Size Value])
+VAR __Eligible =
+    FILTER(
+        ADDCOLUMNS(
+            SUMMARIZE('a365_person_map', 'a365_person_map'[PersonId], 'a365_person_map'[Organization]),
+            "@Days", CALCULATE(SUM('a365_m365_person_week'[Total_Copilot_active_days])),
+            "@Cowork", CALCULATE(COUNTROWS('a365_cowork_person_day'), 'a365_cowork_person_day'[Is_active_in_Microsoft_365_Copilot_Cowork] > 0)
+        ),
+        [@Days] > 0 && ISBLANK([@Cowork])
+    )
+VAR __People =
+    ADDCOLUMNS(
+        __Eligible,
+        "@Actions", CALCULATE(SUM('a365_m365_person_week'[Total_Copilot_actions_taken])) + 0,
+        "@Apps",
+            CALCULATE(
+                DIVIDE(
+                    COUNTROWS(CALCULATETABLE(SUMMARIZE('a365_copilot_feature_person_week', 'a365_copilot_feature_person_week'[MetricDate], 'a365_copilot_feature_person_week'[App]), 'a365_copilot_feature_person_week'[Actions] > 0)),
+                    COUNTROWS(CALCULATETABLE(VALUES('a365_m365_person_week'[MetricDate]), 'a365_m365_person_week'[Total_Copilot_active_days] > 0))
+                )
+            ) + 0,
+        "@Agent", IF(CALCULATE(SUM('a365_agent_person_day'[Conversational_agent_sessions])) > 0, 1, 0)
+    )
+VAR __Count = COUNTROWS(__People) + 0
+VAR __Shown = __Count = 0 || __Count >= __Threshold
+RETURN
+ROW(
+    "Eligible Users", IF(__Shown, __Count),
+    "Apps Per Week", IF(__Shown, AVERAGEX(__People, [@Apps])),
+    "Actions Per Active Day", IF(__Shown, DIVIDE(SUMX(__People, [@Actions]), SUMX(__People, [@Days]))),
+    "Agent User Share", IF(__Shown, AVERAGEX(__People, [@Agent]))
+)

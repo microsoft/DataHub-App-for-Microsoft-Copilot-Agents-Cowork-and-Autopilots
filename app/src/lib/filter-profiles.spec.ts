@@ -75,6 +75,19 @@ describe("profiles", () => {
         expect(custom.notFilteredBy[0].reason).toContain("no other org attribute is inferred");
         expect(resolveFilters(A365_CORE, tenantDefaultFilters, ["dateRange"]).expressions).toEqual([]);
     });
+    it("narrows A365 by every org column at once, and only by the person map's own", () => {
+        const both = { ...ACTIVE, orgFilters: { FunctionType: ['R"D'] } };
+        expect(resolveFilters(A365_CORE, both, ["organizations"]).expressions).toEqual([
+            "FILTER(ALL('a365_person_map'[Organization], 'a365_person_map'[FunctionType]), "
+                + "'a365_person_map'[Organization] IN {\"Sales\"} && 'a365_person_map'[FunctionType] IN {\"R\"\"D\"})",
+        ]);
+        const extraOnly = { ...ACTIVE, organizations: [], orgFilters: { FunctionType: ["Sales"] } };
+        expect(resolveFilters(A365_CORE, extraOnly, ["organizations"]).expressions).toEqual([
+            "TREATAS({\"Sales\"}, 'a365_person_map'[FunctionType])",
+        ]);
+        const unknown = resolveFilters(A365_CORE, { ...ACTIVE, orgFilters: { officeLocation: ["Paris"] } }, ["organizations"]);
+        expect(unknown.notFilteredBy[0].reason).toContain("no other org attribute is inferred");
+    });
     it("gives the export dashboard the model's own default dates, licence flags and agent filters", () => {
         expect(resolveFilters(A365_DASHBOARD, tenantDefaultFilters, ["dateRange"]).expressions).toEqual([A365_TENANT_DEFAULT_DATES]);
         const { expressions, notFilteredBy } = resolveFilters(A365_DASHBOARD, ACTIVE, FILTER_KEYS);

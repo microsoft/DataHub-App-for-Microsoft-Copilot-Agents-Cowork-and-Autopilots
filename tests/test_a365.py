@@ -545,6 +545,28 @@ def test_full_template_builder_routes_a365_tables_and_is_current(full_template):
             before['visual']['visualContainerObjects']['general'][0]['properties'].pop('altText')
             assert before == after
         changed |= stale
+        # Group By slicers share one sync group and default; selections filter rather than highlight.
+        for n in old.namelist():
+            if n.startswith(builder.PAGES) and n.endswith('/visual.json'):
+                expected = json.loads(old.read(n).decode('utf-8-sig'))
+                if builder.group_slicer(expected):
+                    assert json.loads(new.read(n)) == expected
+                    changed.add(n)
+        # Inherited visuals on the audit experience column read the Experience table instead.
+        rebound = set()
+        for n in old.namelist():
+            if n.startswith(builder.PAGES) and n.endswith('/visual.json') and n not in changed:
+                expected = json.loads(old.read(n).decode('utf-8-sig'))
+                if builder.experience_visual(expected):
+                    assert json.loads(new.read(n)) == expected
+                    rebound.add(n)
+        assert len(rebound) == builder.EXPERIENCE_VISUALS
+        changed |= rebound
+        report_json = 'Report/definition/report.json'
+        expected = json.loads(old.read(report_json).decode('utf-8-sig'))
+        expected['settings']['defaultFilterActionIsDataFilter'] = True
+        assert json.loads(new.read(report_json)) == expected
+        changed.add(report_json)
         assert all(old.read(n) == new.read(n) for n in old.namelist() if n not in changed)
         order = json.loads(new.read(f'{builder.PAGES}pages.json'))['pageOrder']
         assert [k for k in order if k not in {builder.PAGE, builder.COVERAGE}] == (
@@ -575,6 +597,9 @@ def test_full_template_builder_routes_a365_tables_and_is_current(full_template):
     assert '_LatestFullSaturday' in measures['Complete Week (Audit)']
     assert '[Complete Week (Audit)] = 1' in measures['Activity per User per Week']
     assert 'Sun–Sat' in measures['Audit Data Through Note']
+    # Readiness counts per day and surface, never a user x day x surface table per group (memory limit).
+    surfaces = measures['Cowork Readiness: Surfaces Per Day']
+    assert 'SUMMARIZE' not in surfaces and surfaces.count('DISTINCTCOUNT') == 2
     # GitHub and Copilot Studio tables read A365 through GetTable, in the columns their queries read.
     assert 'LakehouseFirst' in names['GetTable'] and set(builder.LAKEHOUSE_FIRST) <= set(builder.CREDIT_ROUTES)
     assert set(builder.CREDIT_ROUTES) <= set(builder.ROUTES)
@@ -639,13 +664,87 @@ def test_full_report_keeps_the_base_design_and_lays_out_the_a365_pages(full_temp
                        for e, s in [('x', 'width'), ('y', 'height')]), (key, a, b)
 
 
+def test_full_report_groups_every_page_by_one_synced_list_and_filters_on_click(full_template):
+    builder, _, rebuilt = full_template
+    model, report = builder.model_of(rebuilt), builder.report_of(rebuilt)
+    tables = {t['name']: t for t in model['tables']}
+    # Installed models load Org Attribute Source with Power Query, and a partition can't change type in place.
+    (partition,) = tables[builder.ORG_SOURCE]['partitions']
+    assert partition['source']['type'] == 'm' and partition['name'] == builder.ORG_SOURCE
+    query = builder.text_of(partition['source']['expression'])
+    assert all(f'"{c}"' in query for c in builder.COHORTS)
+    assert 'Table.Combine({Rows, UsageCohorts})' in query
+    group = builder.text_of(tables[builder.GROUP_TABLE]['partitions'][0]['source']['expression'])
+    assert "FILTER(\n            'Org Attribute Source'," in group
+    assert 'UNION( BaseOrgRows, FILTER( ConsumptionOrgRows, UseConsumptionOrg ) )' in group
+    assert not builder.GROUP_ORG_RETURN.search(group)
+    settings = json.loads(report['Report/definition/report.json'].decode('utf-8-sig'))['settings']
+    assert settings['defaultFilterActionIsDataFilter'] is True
+    slicers = [v for path, data in report.items() if path.endswith('/visual.json')
+               for v in [json.loads(data.decode('utf-8-sig'))] if builder.group_slicer(json.loads(json.dumps(v)))]
+    assert {p['queryRef'] for v in slicers for r in v['visual']['query']['queryState'].values()
+            for p in r['projections']} == {'Org Attribute Source.Attribute', 'Group By.Attribute'}
+    for v in slicers:
+        assert v['visual']['syncGroup'] == {'groupName': 'DataHub group by', 'fieldChanges': False, 'filterChanges': True}
+        (saved,) = [g['properties']['filter']['filter'] for g in v['visual']['objects']['general']
+                    if 'filter' in g['properties']]
+        assert saved['Where'][0]['Condition']['In']['Values'] == [[{'Literal': {'Value': "'Organization'"}}]]
+
+
+def test_full_report_filters_every_page_by_the_apps_five_experiences(full_template):
+    import re
+    from pathlib import Path
+    builder, _, rebuilt = full_template
+    model, report = builder.model_of(rebuilt), builder.report_of(rebuilt)
+    app = Path(__file__).resolve().parents[1] / 'app' / 'src' / 'screens' / 'a365'
+    css = {}
+    for name, colour in re.findall(r'--exp-(\w+): (#[0-9a-f]{6});', (app / 'dashboard.css').read_text()):
+        css.setdefault(name, colour)  # Light theme first; dark mode overrides later.
+    labels = re.findall(r'^\s+\w+: \{ label: "([^"]+)"', (app / 'dashboard-experience.ts').read_text(), re.M)
+    assert [label for _, label, _ in builder.EXPERIENCES] == labels
+    assert [c.lower() for _, _, c in builder.EXPERIENCES] == list(css.values())
+    # A slicer on Experience lists all five, in the app's order, even before an export has data.
+    table = next(t for t in model['tables'] if t['name'] == builder.EXPERIENCE_TABLE)
+    columns = {c['name']: c for c in table['columns']}
+    assert columns['Experience']['sortByColumn'] == 'Sort' and columns['Key']['isHidden'] and columns['Sort']['isHidden']
+    rows = re.findall(r'\{ "(\w+)", "([^"]+)", (\d) \}', table['partitions'][0]['source']['expression'])
+    assert rows == [(k, label, str(i)) for i, (k, label, _) in enumerate(builder.EXPERIENCES, 1)]
+    (link,) = [r for r in model['relationships'] if builder.EXPERIENCE_TABLE in (r['fromTable'], r['toTable'])]
+    assert (link['fromTable'], link['fromColumn'], link['toTable'], link['toColumn']) == (
+        builder.AUDIT_TABLE, builder.PRODUCT_COLUMN, builder.EXPERIENCE_TABLE, 'Key')
+    assert link.get('crossFilteringBehavior', 'oneDirection') == 'oneDirection'
+    # Measures that read the selection itself see the Experience slicer too.
+    measures = {m['name']: builder.text_of(m['expression']) for t in model['tables'] for m in t.get('measures', [])}
+    assert {n for n, text in measures.items() if builder.EXPERIENCE_READS.search(text)} == set(builder.EXPERIENCE_MEASURES)
+    for name in builder.EXPERIENCE_MEASURES:
+        assert "ISFILTERED( 'Experience' ) ||" in measures[name] and "VALUES( 'Experience'[Key] )" in measures[name]
+    assert 'VAR Measured = Activity IN {"", "Copilot"}' in measures['Inactive Users, Last Month']
+    # Every page reads one synced Experience list; series keep the app's colours.
+    visuals = [json.loads(data.decode('utf-8-sig')) for path, data in report.items() if path.endswith('/visual.json')]
+    assert not any(builder.PRODUCT_COLUMN in json.dumps(v) for v in visuals)
+    ref = f'{builder.EXPERIENCE_TABLE}.Experience'
+    on = [v for v in visuals if any(p['queryRef'] == ref for r in v['visual'].get('query', {}).get('queryState', {}).values()
+                                    for p in r['projections'])]
+    slicers = [v for v in on if v['visual']['visualType'] == 'slicer']
+    assert len(slicers) == 7 and all(v['visual']['syncGroup'] == builder.EXPERIENCE_SYNC for v in slicers)
+    for v in slicers:
+        assert v['visual']['objects']['selection'][0]['properties']['singleSelect'] == builder.literal_bool(True)
+    charts = [v for v in on if v['visual']['visualType'] != 'slicer']
+    assert len(charts) == 3
+    for v in charts:
+        points = [p for p in v['visual']['objects']['dataPoint'] if 'selector' in p]
+        assert [(p['selector']['data'][0]['scopeId']['Comparison']['Right']['Literal']['Value'],
+                 p['properties']['fill']['solid']['color']['expr']['Literal']['Value']) for p in points] == [
+            (f"'{label}'", f"'{colour}'") for _, label, colour in builder.EXPERIENCES]
+
+
 def test_full_dashboard_only_binds_protected_aggregates_and_compatible_fields(full_template):
     import re
     builder, _, rebuilt = full_template
     model = builder.model_of(rebuilt)
     columns = {(t['name'], c['name']) for t in model['tables'] for c in t['columns']}
     measures = {(t['name'], m['name']): m for t in model['tables'] for m in t.get('measures', [])}
-    allowed = {'Date', 'Organization', 'WeekStart', 'Agent Filter (Normalized)', 'Behavior_Enriched_Full',
+    allowed = {'Date', 'Organization', 'WeekStart', 'Experience', 'Behavior_Enriched_Full',
                'Service', 'Agent Type Label', 'Publisher', 'Created in'}
     bound = set()
     for path, data in builder.report_of(rebuilt).items():

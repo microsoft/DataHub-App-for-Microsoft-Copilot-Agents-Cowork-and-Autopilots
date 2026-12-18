@@ -24,14 +24,24 @@ interface FilterContextValue {
     applicable: readonly FilterKey[];
     /** The org column in use, named for display. */
     orgAttribute: OrgAttribute;
-    /** Every org column worth grouping by; `Organization` alone until they load. */
+    /** Org columns worth grouping by; `Organization` alone until they load. */
     orgAttributes: readonly string[];
+    /** Names an org column for display, where a destination words it differently. Defaults to `describeOrgAttribute`. */
+    describeOrgColumn?: (column: string) => OrgAttribute;
     /**
      * Values of the org column in use. `undefined` until a filter menu first
      * opens, then while they load, and while the org columns, which settle
      * that column, load.
      */
     orgValues: readonly string[] | undefined;
+    /**
+     * Values of another org column, for a filter beside the grouping one:
+     * `undefined` until `requestOrgValues` asks for them, then while they load.
+     * Only a destination that filters by several org columns supplies it.
+     */
+    extraOrgValues?: (column: string) => readonly string[] | undefined;
+    /** Loads the values `extraOrgValues` gives for a column. */
+    requestOrgValues?: (column: string) => void;
     /**
      * The org attributes Consumption Central holds for people: `undefined`
      * while they load (or when no provider supplies them), empty when the

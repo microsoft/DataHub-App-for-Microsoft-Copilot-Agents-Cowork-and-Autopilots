@@ -203,20 +203,23 @@ function featureRows(table: DataTable, features: Readonly<Record<string, string>
 const idle = (source: TableSource): TableSource => ({ ...source, query: "" });
 const IDLE_CASES = idle(exportUseCaseValue), IDLE_COWORK = idle(exportCoworkValue), IDLE_FEATURES = idle(exportCopilotFeatureValue);
 const pendingTable = (result: TableResult) => !result.table && !result.error;
+type ValueTableId = "cases" | "cowork" | "feature";
+const ALL_TABLES: readonly ValueTableId[] = ["cases", "cowork", "feature"];
 
 /**
  * Assisted hours at the Assumptions settings: Copilot modelled + agent + Cowork. At the defaults they come from the
  * model; once minutes change they're worked out from the per-use-case and per-feature tables. `detail` loads those
- * tables anyway, for the Assumptions page.
+ * tables anyway (all of them, or the ones listed), for pages that show them.
  */
-export function useAssistedHours(detail = false) {
+export function useAssistedHours(detail: boolean | readonly ValueTableId[] = false) {
     const { overrides, features, band } = useValueSettings();
     const custom = Object.keys(overrides).length > 0;
     const featureCustom = Object.keys(features).length > 0 || band !== "typical";
+    const wanted = detail === true ? ALL_TABLES : detail || [];
     const summary = useSummaryQuery(exportSummary);
-    const cases = useTableQuery(detail || custom ? exportUseCaseValue : IDLE_CASES);
-    const cowork = useTableQuery(detail || custom ? exportCoworkValue : IDLE_COWORK);
-    const feature = useTableQuery(detail || featureCustom ? exportCopilotFeatureValue : IDLE_FEATURES);
+    const cases = useTableQuery(wanted.includes("cases") || custom ? exportUseCaseValue : IDLE_CASES);
+    const cowork = useTableQuery(wanted.includes("cowork") || custom ? exportCoworkValue : IDLE_COWORK);
+    const feature = useTableQuery(wanted.includes("feature") || featureCustom ? exportCopilotFeatureValue : IDLE_FEATURES);
     const agentList = useMemo(() => cases.table && agentRows(cases.table, overrides), [cases.table, overrides]);
     const coworkList = useMemo(() => cowork.table && coworkRows(cowork.table, overrides), [cowork.table, overrides]);
     const featureList = useMemo(() => feature.table && featureRows(feature.table, features, band), [feature.table, features, band]);
@@ -258,11 +261,11 @@ export function UseCaseBand({ row }: { row: SummaryRow }) {
     const hours = value.agents;
     return <>
         <section className="dh-band" data-size={4} aria-label="Key figures">
-            <Metric title="Agent sessions" value={readNumber(row, "[Sessions]")} detail="Linked activity only" />
-            <Metric title="Use case sessions" value={readNumber(row, "[Attributed]")} detail="Agent attribution, not completions" />
-            <Metric title="Agent assisted hours" value={hours} unit="hours" detail={value.pending ? "Calculating…" : <>
+            <Metric title="Agent sessions" value={readNumber(row, "[Sessions]")} detail="Linked activity only" experience="agents" />
+            <Metric title="Use case sessions" value={readNumber(row, "[Attributed]")} detail="Agent attribution, not completions" experience="agents" />
+            <Metric title="Agent assisted hours" value={hours} unit="hours" experience="agents" detail={value.pending ? "Calculating…" : <>
                 {Object.keys(overrides).length ? "Your minutes" : "Agent 365 minutes"} · <a href={change}>Change</a></>} />
-            <Metric title="Agent assisted value" value={hours != null && perHour ? hours * perHour : undefined} unit="money"
+            <Metric title="Agent assisted value" value={hours != null && perHour ? hours * perHour : undefined} unit="money" experience="agents"
                 detail={perHour ? <>{money(perHour)}/hr · <a href={change}>Change</a></> : <a href={change}>Add an hourly rate</a>} />
         </section>
         {value.error && <QueryError message={value.error} onRetry={value.refetch} />}
@@ -280,9 +283,9 @@ export function ValueMetrics() {
     const bandText = Object.keys(features).length ? "Your minutes" : `${COLUMN[band]} minutes`;
     const caseText = Object.keys(overrides).length ? "Your minutes" : "Agent 365 minutes";
     return <>
-        <Metric title="Copilot modelled hours" value={value.copilot} unit="hours" detail={detail(bandText, copilot)} />
-        <Metric title="Agent assisted hours" value={value.agents} unit="hours" detail={detail(caseText, cases)} />
-        <Metric title="Cowork assisted hours" value={value.cowork} unit="hours"
+        <Metric title="Copilot modelled hours" value={value.copilot} unit="hours" experience="copilot" detail={detail(bandText, copilot)} />
+        <Metric title="Agent assisted hours" value={value.agents} unit="hours" experience="agents" detail={detail(caseText, cases)} />
+        <Metric title="Cowork assisted hours" value={value.cowork} unit="hours" experience="cowork"
             detail={detail(`${perTaskText(value.coworkRate)} h per task`, cases)} />
     </>;
 }
@@ -487,5 +490,45 @@ export function AssumptionsPage({ stage }: { stage: string }) {
         <TableState result={cowork} empty="No Agent 365 Cowork use cases above the minimum group size.">
             {value.coworkRows?.length ? <CoworkTable rows={value.coworkRows} /> : null}
         </TableState>
+    </>;
+}
+
+/** Task breakdown for Copilot or Cowork: the product's figures, then its features or use cases. */
+export function ProductTasks({ product, row }: { product: "copilot" | "cowork"; row: SummaryRow }) {
+    const { filters } = useFilterContext();
+    const { rate, overrides, features, band } = useValueSettings();
+    const copilot = product === "copilot";
+    const value = useAssistedHours([copilot ? "feature" : "cowork"]);
+    const { rate: perHour } = hourlyRate(rate, row);
+    const change = dashboardLink("assumptions", filters, copilot ? "copilot-minutes" : "time-per-use-case");
+    const hours = copilot ? value.copilot : value.cowork;
+    const source = copilot ? Object.keys(features).length ? "Your minutes" : `${COLUMN[band]} minutes`
+        : Object.keys(overrides).length ? "Your minutes" : "Agent 365 minutes";
+    const { feature, cowork } = value.tables;
+    const hoursDetail = value.pending ? "Calculating…" : <>{source} · <a href={change}>Change</a></>;
+    const worth = hours != null && perHour ? hours * perHour : undefined;
+    const rateDetail = perHour ? <>{money(perHour)}/hr · <a href={change}>Change</a></> : <a href={change}>Add an hourly rate</a>;
+    return <>
+        <section className="dh-band" data-size={4} aria-label="Key figures">
+            {copilot ? <>
+                <Metric title="Active people" value={readNumber(row, "[Copilot]")} detail="Copilot Chat" experience="copilot" />
+                <Metric title="Copilot actions" value={readNumber(row, "[Actions]")} detail="Counted feature actions" experience="copilot" />
+                <Metric title="Copilot modelled hours" value={hours} unit="hours" detail={hoursDetail} experience="copilot" />
+                <Metric title="Copilot modelled value" value={worth} unit="money" detail={rateDetail} experience="copilot" />
+            </> : <>
+                <Metric title="Active people" value={readNumber(row, "[Cowork]")} detail="Cowork" experience="cowork" />
+                <Metric title="Completed tasks" value={readNumber(row, "[Tasks]")} detail={`${perTaskText(value.coworkRate)} h per task`} experience="cowork" />
+                <Metric title="Cowork assisted hours" value={hours} unit="hours" detail={hoursDetail} experience="cowork" />
+                <Metric title="Cowork assisted value" value={worth} unit="money" detail={rateDetail} experience="cowork" />
+            </>}
+        </section>
+        {value.error && <QueryError message={value.error} onRetry={value.refetch} />}
+        {copilot
+            ? <TableState result={feature} empty="No Copilot feature actions above the minimum group size.">
+                {value.featureRows?.length ? <FeatureTable rows={value.featureRows} /> : null}
+            </TableState>
+            : <TableState result={cowork} empty="No Agent 365 Cowork use cases above the minimum group size.">
+                {value.coworkRows?.length ? <CoworkTable rows={value.coworkRows} /> : null}
+            </TableState>}
     </>;
 }

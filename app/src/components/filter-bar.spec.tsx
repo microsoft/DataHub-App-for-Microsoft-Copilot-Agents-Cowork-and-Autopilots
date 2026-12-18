@@ -130,6 +130,54 @@ describe("FilterBar", () => {
             expect(document.querySelector(`[role="dialog"][aria-label="${name}"]`)?.closest("[hidden]"), name).toBeNull();
         }
     });
+
+    it("adds a filter on another org column, keeps it through a regroup and removes it", () => {
+        const requestOrgValues = vi.fn();
+        let seen = defaultFilters;
+        function Bar() {
+            const [filters, setFilters] = useState<FilterState>({ ...defaultFilters, organizations: ["Sales"] });
+            seen = filters;
+            return (
+                <FilterContext.Provider
+                    value={{
+                        filters,
+                        setFilters,
+                        options: undefined,
+                        optionsError: undefined,
+                        applicable: ["organizations"],
+                        orgAttribute: describeOrgAttribute(filters.orgAttribute),
+                        orgAttributes: [DEFAULT_ORG_ATTRIBUTE, "Department"],
+                        orgValues: ["Sales"],
+                        requestFilterChoices: () => {},
+                        extraOrgValues: (column) => (column === "Department" ? ["Finance", "Legal"] : ["Sales", "Ops"]),
+                        requestOrgValues,
+                    }}
+                >
+                    <FilterBar destinationLabel="Value" />
+                </FilterContext.Provider>
+            );
+        }
+        const dialog = (name: string) => document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${name}"]`)!;
+        const organization = describeOrgAttribute(DEFAULT_ORG_ATTRIBUTE).label;
+        const department = describeOrgAttribute("Department").label;
+        render(<Bar />);
+
+        openMenu("Add filter");
+        fireEvent.click(within(dialog("Add filter")).getByRole("button", { name: department, hidden: true }));
+        expect(requestOrgValues).toHaveBeenCalledWith("Department");
+        openMenu(department);
+        fireEvent.click(within(dialog(department)).getByRole("checkbox", { name: "Finance", hidden: true }));
+        expect(seen).toMatchObject({ organizations: ["Sales"], orgFilters: { Department: ["Finance"] } });
+        expect(dialog("Add filter")).toBeNull();
+
+        openMenu("Group by");
+        fireEvent.click(within(dialog("Group by")).getByRole("button", { name: department, hidden: true }));
+        expect(seen).toMatchObject({ orgAttribute: "Department", organizations: ["Finance"], orgFilters: { [DEFAULT_ORG_ATTRIBUTE]: ["Sales"] } });
+
+        fireEvent.click(screen.getByRole("button", { name: `Remove ${organization} filter` }));
+        expect(seen).not.toHaveProperty("orgFilters");
+        expect(seen.organizations).toEqual(["Finance"]);
+    });
 });
 
 describe("FilterBar's tenant default dates", () => {
