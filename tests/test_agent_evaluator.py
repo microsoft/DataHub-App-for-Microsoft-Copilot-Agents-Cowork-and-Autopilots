@@ -186,6 +186,12 @@ class FakeOutputFrame:
     def count(self):
         return self.rows
 
+    def dropDuplicates(self, keys):
+        return self
+
+    def alias(self, name):
+        return self
+
     @property
     def write(self):
         return FakeWriter(self.spark, self)
@@ -293,6 +299,40 @@ class AgentEvaluatorNotebookWriteTests(unittest.TestCase):
 
     def test_run_optimize_is_a_config_setting(self):
         self.assertRegex(notebook_cell_source("# === CONFIG ==="), r"(?m)^RUN_OPTIMIZE\s+= True\b")
+
+    def test_existing_tables_gain_new_columns_in_merge_and_append(self):
+        class OldTables(FakeSpark):
+            def table(self, name):
+                return types.SimpleNamespace(columns=["conversation_id"] if name == "dbo.agent_sessions"
+                                             else ["turn_id", "conversation_id", "error_timestamp_utc", "error_code",
+                                                   "invocation_timestamp_utc", "connected_agent_schema",
+                                                   "plan_step_id", "agent_schema", "ConversationTranscriptId"])
+
+        merged = []
+
+        class Delta:
+            @staticmethod
+            def forName(spark, table):
+                merged.append(table)
+                chain = types.SimpleNamespace()
+                for step in ("alias", "merge", "whenMatchedUpdateAll", "whenNotMatchedInsertAll"):
+                    setattr(chain, step, lambda *a, **k: chain)
+                chain.execute = lambda: None
+                return chain
+
+        delta = types.ModuleType("delta")
+        delta.tables = types.SimpleNamespace(DeltaTable=Delta)
+        sys.modules.update({"delta": delta, "delta.tables": delta.tables})
+        try:
+            spark, _ = run_agent_writer_cell("merge", existing=AGENT_TABLES, rows=5, spark=OldTables(AGENT_TABLES))
+        finally:
+            sys.modules.pop("delta", None)
+            sys.modules.pop("delta.tables", None)
+        self.assertEqual(AGENT_TABLES, merged)
+        self.assertEqual(["ALTER TABLE dbo.agent_sessions ADD COLUMNS (`agent_name` STRING)"],
+                         [s for s in spark.sqls if s.startswith("ALTER")])
+        spark, _ = run_agent_writer_cell("append", existing=AGENT_TABLES, rows=5)
+        self.assertTrue(all(save["options"].get("mergeSchema") == "true" for save in spark.saves))
 
     def test_zero_row_notebook_messages_are_accurate(self):
         text = NOTEBOOK.read_text(encoding="utf-8")

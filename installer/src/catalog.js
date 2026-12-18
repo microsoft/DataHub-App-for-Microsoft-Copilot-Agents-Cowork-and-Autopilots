@@ -187,7 +187,7 @@ export const ESSENTIAL_MODULES = /** @type {const} */ (['core', 'orgData']);
 /** Modules the Data sources screen can switch on, in order. */
 export const OPTIONAL_MODULES = /** @type {const} */ (['m365Activity', 'm365Usage', 'a365Core', 'agent365', 'productFeedback', 'consumption', 'agentEvaluator', 'defender', 'agentMonitor']);
 
-/** @typedef {'auditIngester' | 'licensedUsers' | 'processor' | 'dataCheck' | 'orgData' | 'm365Activity' | 'm365Usage' | 'a365Core' | 'agent365Registry' | 'agent365Lander' | 'productFeedback' | 'refreshModel' | 'azureAi' | 'studioConsumption' | 'vivaConsumption' | 'agentTranscripts' | 'uploadRouter' | 'workdayLander' | 'loadStatus' | 'defender' | 'resourceGraph' | 'accessScope'} NotebookKey */
+/** @typedef {'auditIngester' | 'licensedUsers' | 'processor' | 'agentOutput' | 'dataCheck' | 'orgData' | 'm365Activity' | 'm365Usage' | 'a365Core' | 'agent365Registry' | 'agent365Lander' | 'productFeedback' | 'refreshModel' | 'azureAi' | 'studioConsumption' | 'vivaConsumption' | 'agentTranscripts' | 'uploadRouter' | 'workdayLander' | 'loadStatus' | 'defender' | 'resourceGraph' | 'accessScope'} NotebookKey */
 
 /**
  * A text change the installer makes to its copy of a notebook. `find` must occur exactly once.
@@ -272,6 +272,15 @@ export const NOTEBOOKS = [
     credentials: false,
     parameters: ['WRITE_MODE'],
     placeholder: 'REPLACE_WITH_AUDIT_LOG_PROCESSOR_NOTEBOOK_ID',
+  },
+  {
+    key: 'agentOutput',
+    file: 'DataHub_Agent_Output_Builder.ipynb',
+    displayName: 'DataHub_Agent_Output_Builder',
+    module: 'core',
+    credentials: false,
+    parameters: [],
+    placeholder: 'REPLACE_WITH_AGENT_OUTPUT_BUILDER_NOTEBOOK_ID',
   },
   {
     key: 'dataCheck',

@@ -20,6 +20,14 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+- **Agent job types and units of work (data only).** New tables `agent_job_types` and
+  `agent_output_day` sort agents into six job types (Answer, Self-service, Hand-over, Assist,
+  Process, Insight) and count each job's unit of work per day. Built on Fabric (audit log and A365
+  Core) and Azure. Optional `agent_job_overrides` table. Agent Evaluator now counts action steps
+  (`PluginCallCount`, `PluginSuccessCount`, previously blank) and hand-offs to a person
+  (`agent_sessions.handoff_count`). The model and app pages follow. See
+  [Methodology](docs/METHODOLOGY.md#agent-job-type-and-units-of-work).
+
 ## 2026-12-17 — DataHub App installer 0.8.1
 
 **What changed since 0.8.0:** optional extra apps, the AI model shown as logged, and Cowork credits

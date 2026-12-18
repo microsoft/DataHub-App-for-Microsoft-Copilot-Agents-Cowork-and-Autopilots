@@ -105,6 +105,11 @@ AGENT_EVALUATOR_PARTITIONED = {_name: "transcript_date" for _name in (
 AGENT_EVALUATOR = [*AGENT_EVALUATOR_PARTITIONED, "agent_catalogue", "evaluator_status"]
 for _name in AGENT_EVALUATOR:
     TARGETS[_name] = Target(_name, f"raw/{_name}", AGENT_EVALUATOR_PARTITIONED.get(_name), incremental=False)
+# Agent job types and units of work (valuelens_jobs.agent_jobs), published with the curated interactions:
+# the job types are replaced each run, the output day by day. Not in the models yet, so never incremental.
+AGENT_JOBS = ["agent_job_types", "agent_output_day"]
+TARGETS["agent_job_types"] = Target("agent_job_types", "curated/agent_job_types", incremental=False)
+TARGETS["agent_output_day"] = Target("agent_output_day", "curated/agent_output_day", "Date", incremental=False)
 
 
 def b(name: str) -> str:

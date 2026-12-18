@@ -7,8 +7,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE = ROOT / "core" / "valuelens_core" / "a365.py"
+JOB_MODULE = ROOT / "core" / "valuelens_core" / "agent_job.py"
 NOTEBOOK = ROOT / "fabric" / "notebooks" / "DataHub_A365_Core_Processor.ipynb"
 MARKER = "# Shared A365 Core logic, copied from core/valuelens_core/a365.py"
+JOB_MARKER = "# Agent job types and units of work, copied from core/valuelens_core/agent_job.py"
 
 CONFIG = '''# Set by the DataHub App installer. True only when the Viva Insights export is identified (UPN).
 IDENTIFIED_EXPORT = False
@@ -176,12 +178,16 @@ def as_tuple(record):
 
 m365 = spark.table('a365_m365_person_week') if spark.catalog.tableExists('a365_m365_person_week') else None
 parts = [] if m365 is None else [m365.rdd.map(lambda r: r.asDict()).flatMap(m365_interactions).map(as_tuple)]
+agent_dim, agent_day, billed_day = rows_of('a365_agent_dim'), rows_of('a365_agent_person_day'), rows_of('a365_agent_billed_day')
+taxonomy, usecase_day = rows_of('a365_task_taxonomy_dim'), rows_of('a365_usecase_activity_day')
+impact, agent_usecase, usecase_dim = (rows_of('a365_agent_impact_session'), rows_of('a365_agent_usecase_person_day'),
+                                      rows_of('a365_usecase_dim'))
 others = [as_tuple(r) for r in build_interactions(
-    [], rows_of('a365_agent_person_day'), rows_of('a365_agent_billed_day'), rows_of('a365_cowork_person_day'),
-    rows_of('a365_agent_dim'), person_map, usecase_rows=rows_of('a365_usecase_activity_day'),
-    taxonomy_rows=rows_of('a365_task_taxonomy_dim'), cowork_usecase_rows=rows_of('a365_cowork_usecase_day'),
-    agent_impact_rows=rows_of('a365_agent_impact_session'), github_rows=rows_of('a365_github_person_day'),
-    agent_usecase_rows=rows_of('a365_agent_usecase_person_day'), usecase_dim_rows=rows_of('a365_usecase_dim'))]
+    [], agent_day, billed_day, rows_of('a365_cowork_person_day'),
+    agent_dim, person_map, usecase_rows=usecase_day,
+    taxonomy_rows=taxonomy, cowork_usecase_rows=rows_of('a365_cowork_usecase_day'),
+    agent_impact_rows=impact, github_rows=rows_of('a365_github_person_day'),
+    agent_usecase_rows=agent_usecase, usecase_dim_rows=usecase_dim)]
 interactions = spark.createDataFrame(others, interaction_schema)
 for part in parts:
     interactions = spark.createDataFrame(part, interaction_schema).unionByName(interactions)
@@ -192,6 +198,31 @@ status.append({'TableName': INTERACTIONS, 'Source': 'exports', 'Status': 'loaded
                'MinDate': span[1], 'MaxDate': span[2], 'LoadedAt': loaded_at,
                'Detail': 'Modelled from export counts: one row per action, agent session, Cowork task or active '
                          'GitHub Copilot day; use-case categories and modelled hours come from the use-case exports when loaded.'})
+
+# Agent job types and units of work (agent_job.py): the tables the audit-log route writes, keyed by AgentId.
+overrides = {}
+if spark.catalog.tableExists(AGENT_JOB_OVERRIDES):
+    override_table = spark.table(AGENT_JOB_OVERRIDES)
+    override_cols = {norm(c): c for c in override_table.columns}
+    if 'key' in override_cols and 'jobtype' in override_cols:
+        overrides = build_job_overrides(tuple(r) for r in override_table.select(
+            override_cols['key'], override_cols['jobtype']).collect())
+job_agents, job_activity = agent_job_inputs(agent_dim, taxonomy, usecase_day, impact, agent_day, billed_day,
+                                            usecase_dim, agent_usecase)
+job_rows = agent_job_rows(job_agents, overrides)
+JOB_SPARK_TYPES = {'text': T.StringType(), 'number': T.DoubleType(), 'date': T.DateType(), 'bool': T.BooleanType()}
+for table, records, detail in (
+        ('agent_job_types', job_rows, f'{len(overrides)} override key(s); jobs from use-case behaviours, then agent names.'),
+        ('agent_output_day', output_rows(job_activity, job_rows),
+         'Units of work from Agent 365 use-case sessions, evaluations and completions, else agent sessions.')):
+    columns = AGENT_JOB_TABLES[table]
+    schema = T.StructType([T.StructField(c, JOB_SPARK_TYPES[k], True) for c, k in columns])
+    (spark.createDataFrame([tuple(r[c] for c, _ in columns) for r in records], schema).write.format('delta')
+        .mode('overwrite').option('overwriteSchema', 'true').saveAsTable(table))
+    dates = [r['Date'] for r in records if r.get('Date')]
+    status.append({'TableName': table, 'Source': 'exports', 'Status': 'loaded', 'RowCount': len(records),
+                   'MinDate': min(dates) if dates else None, 'MaxDate': max(dates) if dates else None,
+                   'LoadedAt': loaded_at, 'Detail': detail})
 
 status_schema = T.StructType([
     T.StructField('TableName', T.StringType()), T.StructField('Source', T.StringType()),
@@ -205,7 +236,7 @@ for s in status:
 '''
 
 
-def embedded_source(text):
+def embedded_source(text, marker=MARKER):
     tree = ast.parse(text)
     skip = 0
     for node in tree.body:
@@ -215,7 +246,7 @@ def embedded_source(text):
             skip = node.end_lineno
         else:
             break
-    return MARKER + "\n" + "\n".join(text.splitlines()[skip:]).strip() + "\n"
+    return marker + "\n" + "\n".join(text.splitlines()[skip:]).strip() + "\n"
 
 
 def build_notebook():
@@ -237,7 +268,8 @@ def build_notebook():
                  "`a365_raw_*` tables the A365 dataflow lands from Viva Insights exports. Fact history is kept: "
                  "each run replaces only the dates the export holds. See in-progress/a365-core/README.md.\n"),
             cell("code", CONFIG, True),
-            cell("code", embedded_source(MODULE.read_text(encoding="utf-8"))),
+            cell("code", embedded_source(MODULE.read_text(encoding="utf-8")) + "\n\n"
+                 + embedded_source(JOB_MODULE.read_text(encoding="utf-8"), JOB_MARKER)),
             cell("code", RUNTIME),
         ],
     }

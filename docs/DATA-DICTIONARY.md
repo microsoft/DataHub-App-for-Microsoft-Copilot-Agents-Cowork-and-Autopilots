@@ -749,6 +749,45 @@ true are the Cowork population. The installer adds the table, related to the org
 `user_principal_name`, so org filters and org-scoped access apply. It's empty until the first load. Columns
 are in the [credit consumption data dictionary](../fabric/Add%20Credit%20Consumption/DATA-DICTIONARY.md#cowork_policy_members).
 
+### 9. Agent job types and units of work
+
+Rules: [Methodology](METHODOLOGY.md#agent-job-type-and-units-of-work). Built by
+`DataHub_Agent_Output_Builder` (Fabric, audit log), `DataHub_A365_Core_Processor` (Fabric, A365
+Core Lakehouse) and the Azure jobs' `process` step. Each run rewrites both tables. Not in the models yet.
+
+**`agent_job_types`**: one row per agent and job type.
+
+| Column | Meaning |
+|---|---|
+| `Agent_Key` | The agent: `Agent_Key` from the audit log, `AgentId` on A365, or a transcript bot's schema name when the audit log has no match |
+| `Agent_Name` | Display name |
+| `Job_Type` | Answer, Self-service, Hand-over, Assist, Process, Insight or Unclassified |
+| `Job_Group` | Microsoft's group: Retrieval, Task or Autonomous |
+| `Unit` | The job's unit of work, for example *Question answered* |
+| `Job_Basis` | `override`, `observed`, `behaviour` or `name`; blank for Unclassified |
+| `Is_Primary` | TRUE on the agent's strongest job |
+| `Evidence` | Count behind an observed or behaviour job (events or sessions) |
+| `Source` | Where the agent was first seen: `Audit`, `Transcripts`, `Autonomous` or `A365` |
+
+**`agent_output_day`**: units of work per day, agent, job type and source.
+
+| Column | Meaning |
+|---|---|
+| `Date` | Day of the work |
+| `Agent_Key`, `Job_Type`, `Unit` | As above |
+| `Source` | `Audit` (sessions), `Transcripts` (Copilot Studio), `Autonomous` (autonomous and workflow runs) or `A365` (Viva use cases) |
+| `Units` | Units of work |
+| `Evaluated_Units` | Units with a quality check; blank where the source has none |
+| `Good_Units` | Of those, units that succeeded: resolved sessions, completed actions or tasks. Quality = `Good_Units` / `Evaluated_Units` |
+
+**Optional overrides.** Table `agent_job_overrides` (Fabric Lakehouse, or the A365 Lakehouse) with
+columns `key` and `Job_Type`. `key` is an agent key, name, bot ID or schema name; several rows per key
+give several jobs. Not supported on Azure.
+
+Agent Evaluator columns used: `agent_performance` `SessionType`, `SessionOutcome`, `PluginCallCount`
+and `PluginSuccessCount` (completed action steps, excluding connected-agent calls), and
+`agent_sessions.handoff_count` (`handoff.initiate` events: hand-offs to a person).
+
 ### Run status
 
 **`load_log`** → `Load Log` (DataHub App model): `AnalyticsHub_Load_Status` writes one row per
