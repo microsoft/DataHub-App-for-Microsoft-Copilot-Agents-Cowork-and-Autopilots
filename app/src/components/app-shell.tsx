@@ -527,7 +527,7 @@ export function AppShell({ view, onNavigate, onOpenPack, children }: AppShellPro
                         >
                             {activeStage === "impact-samples" ? "Interactive demo · Public reference datasets · No tenant connection" : "Interactive demo · Synthetic sample data · No sign-in · Changes stay in this browser session"}
                             <a href="https://ai-datalab.github.io/#solutions" className="ml-200 font-semibold text-primary underline-offset-4 hover:underline">Back to solutions</a>
-                            {active === "work-patterns" && <p className="mt-100">The published sample pack has no Microsoft 365 telemetry. The empty state below is intentional; this demo cannot collect live data.</p>}
+                            {active === "work-patterns" && <p className="mt-100">Microsoft 365 activity is synthetic: invented daily Teams, Outlook, Office app and file activity for the sample people. No tenant is connected.</p>}
                             {active === "agent-evaluation" && <p className="mt-100">Evaluation conversations are not included in the published sample pack. No live agent or environment is connected.</p>}
                             {active === "governance" && <p className="mt-100">Agent 365 registry data is included. Defender and Resource Graph exports are not included; their configuration checks are unavailable, not verified clear.</p>}
                             {active === "cross-vendor" && <p className="mt-100">Separate seeded comparison scenario; not the published CSV cohort on the other pages.</p>}

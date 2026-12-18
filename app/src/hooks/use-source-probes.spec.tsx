@@ -112,7 +112,7 @@ describe("useSourceProbes", () => {
         mocked.demo = true;
         const { result } = renderHook(() => useSourceProbes());
         expect(result.current).toEqual({
-            m365Activity: "notConfigured", productFeedback: "present", agentRegistry: "present",
+            m365Activity: "present", productFeedback: "present", agentRegistry: "present",
             defender: "notConfigured", resourceGraph: "notConfigured",
         });
     });

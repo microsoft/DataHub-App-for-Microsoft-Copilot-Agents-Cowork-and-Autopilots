@@ -1,6 +1,7 @@
 import type { CachedQueryResult } from "@microsoft/fabric-app-data";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { sampleConsumptionRows } from "./sample-consumption";
+import { sampleM365Rows } from "./sample-m365";
 import { sampleQueryRows } from "./sample-model";
 
 type DemoQueryTable = Extract<CachedQueryResult, { status: "success" }>["table"];
@@ -9,7 +10,7 @@ type DemoQueryTable = Extract<CachedQueryResult, { status: "success" }>["table"]
 export function syntheticQueryResult(query: string, metadata?: ColumnMetadataMap): CachedQueryResult {
     const columns = queryColumns(query, metadata);
     if (/"Part"\s*,\s*"[^"]+"/.test(query) && !columns.includes("[Part]")) columns.push("[Part]");
-    const rows = sampleConsumptionRows(query, columns) ?? sampleQueryRows(query, columns);
+    const rows = sampleM365Rows(query, columns) ?? sampleConsumptionRows(query, columns) ?? sampleQueryRows(query, columns);
     if (rows === undefined) return {
         status: "error", error: { category: "query", message: `This view is not available in the published synthetic sample pack (${columns.join(", ")}).` },
         requestId: "offline-samples", fromCache: false,

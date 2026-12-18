@@ -74,7 +74,7 @@ export function useSourceProbes(): SourceAvailability {
     return useMemo(() => {
         if (runtimeConfig().demo) {
             return {
-                m365Activity: "notConfigured",
+                m365Activity: "present",
                 productFeedback: "present",
                 agentRegistry: "present",
                 defender: "notConfigured",
