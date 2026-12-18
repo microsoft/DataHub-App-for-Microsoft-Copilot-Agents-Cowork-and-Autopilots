@@ -22,7 +22,8 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 - **Session Model Tier.** Turns with no model logged no longer pull a session down to "Not
   attributed", and sessions on a model with no tier read "Unclassified" (sort 3, before "Not
-  attributed"). Applies to the processor, notebook and every ValueLens and DataHub PowerBI template.
+  attributed"). Applies to the processor, notebook and the Fabric and DataHub PowerBI templates.
+  The processor rebuilds existing tables once (logic version 5).
 - **Agent Evaluator.** Blank LLM_Model, billable feature, product, channel and environment in
   Credit Consumption (Agent) read "Not provided", as in Consumption Central.
 

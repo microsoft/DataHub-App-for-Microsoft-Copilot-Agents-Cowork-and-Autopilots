@@ -9,8 +9,10 @@ OneLake and Azure paths, which read the column as written.
 
   * DataHub PowerBI: the DerivedColumnsSql thread subquery and its two CASEs, in DataModelSchema and
     the UnappliedChanges copy.
-  * ValueLens - SharePoint: the two DAX calculated columns.
-  * All four templates: the two column descriptions.
+  * ValueLens - SharePoint: the two DAX calculated columns. The copy in sharepoint/ is pinned to
+    ValueLens (see sharepoint/README.md), so it isn't patched here: apply build(data, SHAREPOINT)
+    upstream, then copy and re-pin it.
+  * Every template: the two column descriptions.
 
 Only these fields change; every other ZIP member is left untouched. The A365 Full template is generated
 from the DataHub PowerBI template, so run scripts/Build-A365-Full-Template.py afterwards. The script is
@@ -36,7 +38,6 @@ DATAHUB = Path("DataHub PowerBI") / "DataHub PowerBI Template.pbit"
 SHAREPOINT = Path("sharepoint") / "ValueLens - SharePoint.pbit"
 TEMPLATES = (
     DATAHUB,
-    SHAREPOINT,
     Path("fabric") / "ValueLens - Fabric.pbit",
     Path("fabric") / "ValueLens - Fabric OneLake.pbit",
 )

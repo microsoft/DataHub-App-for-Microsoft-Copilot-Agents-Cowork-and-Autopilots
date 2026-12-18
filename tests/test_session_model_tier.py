@@ -44,8 +44,12 @@ class SessionModelTier(unittest.TestCase):
                 self.assertNotIn("MIN(h.mts) AS mint", sql)
 
     def test_sharepoint_dax_skips_unlogged_turns_and_keeps_unclassified(self):
+        # The pinned copy is fixed upstream, so check the DAX the script would give it.
         fix = self.script.FIXES
-        columns = fix.one(model(self.script.SHAREPOINT)["tables"], self.script.FACT, "tables")["columns"]
+        rebuilt, _ = self.script.build((ROOT / self.script.SHAREPOINT).read_bytes(), self.script.SHAREPOINT)
+        with zipfile.ZipFile(io.BytesIO(rebuilt)) as archive:
+            schema = json.loads(archive.read("DataModelSchema").decode("utf-16-le").lstrip("\ufeff"))["model"]
+        columns = fix.one(schema["tables"], self.script.FACT, "tables")["columns"]
         tier = fix.joined(fix.one(columns, self.script.TIER, "columns")["expression"])
         sort = fix.joined(fix.one(columns, self.script.SORT, "columns")["expression"])
         for dax in (tier, sort):
