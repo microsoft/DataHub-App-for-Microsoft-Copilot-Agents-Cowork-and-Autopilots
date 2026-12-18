@@ -154,7 +154,7 @@ export function setDemoRuntimeConfig(): void {
     loaded = {
         host: "fabric",
         rayfin: {},
-        semanticModels: { vl: model, cc: model, ae: model, dh: model },
+        semanticModels: { vl: model, cc: model, ae: model },
         modules: {
             m365Activity: true,
             agent365: true,
