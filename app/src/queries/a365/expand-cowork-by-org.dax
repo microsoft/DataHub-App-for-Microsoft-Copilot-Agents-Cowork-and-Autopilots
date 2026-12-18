@@ -56,6 +56,9 @@ SELECTCOLUMNS(
     "Organization", 'a365_person_map'[Organization],
     "Readiness Score", ROUND([@Score], 0),
     "Eligible Users", [@n],
+    "Team People",
+        VAR __Org = 'a365_person_map'[Organization]
+        RETURN CALCULATE(DISTINCTCOUNT('a365_person_map'[PersonId]), 'a365_person_map'[Organization] = __Org),
     "Apps Per Week", [@Apps],
     "Actions Per Active Day", DIVIDE([@Actions], [@Days]),
     "Agent User Share", [@Agent]

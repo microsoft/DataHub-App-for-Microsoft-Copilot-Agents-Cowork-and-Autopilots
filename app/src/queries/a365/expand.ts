@@ -37,6 +37,7 @@ const licenceByOrgColumns = (label: string): ColumnMetadataMap => ({
     "[Organization]": column("Organization", label),
     "[Priority Score]": column("Priority Score", "Priority score", FORMAT_WHOLE),
     "[Active Unlicensed Users]": column("Active Unlicensed Users", "Active unlicensed people", FORMAT_WHOLE),
+    "[Team People]": column("Team People", "People in the team", FORMAT_WHOLE),
     "[Activity Per User Per Week]": column("Activity Per User Per Week", "Activity per person a week", FORMAT_RATE),
     "[Active Days Per Week]": column("Active Days Per Week", "Active days a week", FORMAT_RATE),
 });
@@ -79,6 +80,7 @@ const coworkByOrgColumns = (label: string): ColumnMetadataMap => ({
     "[Organization]": column("Organization", label),
     "[Readiness Score]": column("Readiness Score", "Readiness score", FORMAT_WHOLE),
     "[Eligible Users]": column("Eligible Users", "People yet to try Cowork", FORMAT_WHOLE),
+    "[Team People]": column("Team People", "People in the team", FORMAT_WHOLE),
     "[Apps Per Week]": column("Apps Per Week", "Apps a week", FORMAT_RATE),
     "[Actions Per Active Day]": column("Actions Per Active Day", "Actions per active day", FORMAT_RATE),
     "[Agent User Share]": column("Agent User Share", "Already using agents", FORMAT_PERCENT),

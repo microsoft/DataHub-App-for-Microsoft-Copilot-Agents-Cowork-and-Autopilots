@@ -71,6 +71,9 @@ SELECTCOLUMNS(
     "Organization", 'a365_person_map'[Organization],
     "Priority Score", ROUND([@Score], 0),
     "Active Unlicensed Users", [@n],
+    "Team People",
+        VAR __Org = 'a365_person_map'[Organization]
+        RETURN CALCULATE(DISTINCTCOUNT('a365_person_map'[PersonId]), 'a365_person_map'[Organization] = __Org),
     "Activity Per User Per Week", DIVIDE([@Activity], [@n] * __Weeks),
     "Active Days Per Week", DIVIDE([@Days], [@n] * __Weeks)
 )

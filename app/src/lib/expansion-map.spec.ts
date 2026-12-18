@@ -18,16 +18,26 @@ import {
     EXPANSION_TIER_FALLBACKS,
     expansionHeadline,
     expansionSpec,
+    labelBubbles,
+    placeBubbleLabels,
     planExpansion,
     scoreDomain,
     type ExpansionFields,
 } from "./expansion-map";
 
 const FIELDS: ExpansionFields = { label: "Organization", score: "Priority Score", people: "People" };
+const SIZED: ExpansionFields = { ...FIELDS, size: "Team People" };
 
 function table(rows: [string, number | null, number][]): DataTable {
     return {
         columns: [{ name: "Organization" }, { name: "Priority Score" }, { name: "People" }],
+        rows,
+    } as unknown as DataTable;
+}
+
+function sizedTable(rows: [string, number, number, number][]): DataTable {
+    return {
+        columns: [{ name: "Organization" }, { name: "Priority Score" }, { name: "People" }, { name: "Team People" }],
         rows,
     } as unknown as DataTable;
 }
@@ -76,6 +86,88 @@ describe("planExpansion", () => {
     it("places nobody for an answer with no rows or columns", () => {
         expect(planExpansion({ columns: [], rows: [] } as unknown as DataTable, FIELDS).teams).toEqual([]);
     });
+
+    it("sizes by the size column but still places teams by their people", () => {
+        const plan = planExpansion(sizedTable([["Sales", 70, 60, 100], ["Legal", 70, 10, 400]]), SIZED);
+        expect(plan.sized).toBe("Team People");
+        expect(plan.sizeMax).toBe(400);
+        expect(plan.teams.map((team) => [team.label, team.tier])).toEqual([
+            ["Sales", "Expand next"],
+            ["Legal", "Quick wins"],
+        ]);
+    });
+
+    it("sizes by people when the size column is missing, and says so", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const plan = planExpansion(CORNERS, SIZED);
+        expect(plan.sized).toBe("People");
+        expect(plan.sizeMax).toBe(60);
+        expect(plan.teams).toHaveLength(4);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('"Team People"'));
+        warn.mockRestore();
+    });
+});
+
+describe("placeBubbleLabels", () => {
+    const spot = (label: string, x: number, y: number, priority: number) => ({ label, x, y, area: 100, priority });
+
+    it("names the highest priorities first, up to the cap", () => {
+        const labels = placeBubbleLabels([spot("A", 0.1, 0.9, 1), spot("B", 0.1, 0.5, 3), spot("C", 0.1, 0.1, 2)], { max: 2 });
+        expect(labels.map((label) => label.named)).toEqual([false, true, true]);
+    });
+
+    it("names one of two bubbles on the same spot", () => {
+        const labels = placeBubbleLabels([spot("A", 0.3, 0.5, 1), spot("B", 0.3, 0.5, 2)]);
+        expect(labels.map((label) => label.named)).toEqual([false, true]);
+    });
+
+    it("puts a name on the left of a bubble near the right edge", () => {
+        const [left, right] = placeBubbleLabels([spot("A", 0.2, 0.2, 1), spot("B", 0.9, 0.8, 1)]);
+        expect([left.align, left.dx > 0]).toEqual(["left", true]);
+        expect([right.align, right.dx < 0]).toEqual(["right", true]);
+    });
+
+    it("tries the other side when a neighbour blocks the first", () => {
+        const [blocked, neighbour] = placeBubbleLabels([spot("Alpha team", 0.3, 0.5, 2), spot("B", 0.36, 0.5, 1)]);
+        expect([blocked.named, blocked.align, blocked.dx < 0]).toEqual([true, "right", true]);
+        expect([neighbour.named, neighbour.align]).toEqual([true, "left"]);
+    });
+
+    it("keeps names inside a narrow plot, on whichever side fits", () => {
+        const plot = { width: 200, height: 100 };
+        // Its right runs past the edge, so it goes left; the longer name fits neither side.
+        const [fits, neither] = placeBubbleLabels([spot("Operations hub", 0.55, 0.8, 2), spot("Customer operations team", 0.5, 0.2, 1)], { plot });
+        expect([fits.named, fits.align]).toEqual([true, "right"]);
+        expect(neither.named).toBe(false);
+    });
+
+    it("keeps names off other text in the plot", () => {
+        const plot = { width: 400, height: 200 };
+        const name = spot("Operations hub", 0.3, 0.5, 1);
+        expect(placeBubbleLabels([name], { plot })[0].named).toBe(true);
+        // Text over the name's right side sends it left; text on both sides leaves it unnamed.
+        const right = { left: 120, right: 220, top: 90, bottom: 110 };
+        const left = { left: 20, right: 110, top: 90, bottom: 110 };
+        expect(placeBubbleLabels([name], { plot, clear: [right] })[0].align).toBe("right");
+        expect(placeBubbleLabels([name], { plot, clear: [right, left] })[0].named).toBe(false);
+    });
+});
+
+describe("labelBubbles", () => {
+    it("adds where each name goes, naming the largest bubbles first", () => {
+        const rows = labelBubbles(
+            [
+                { Name: "Small", X: 0.1, Y: 0.9, Size: 1 },
+                { Name: "Large", X: 0.1, Y: 0.1, Size: 9 },
+            ],
+            { label: "Name", x: "X", y: "Y", size: "Size", xDomain: [0, 1], sizeRange: [60, 600], max: 1 },
+        );
+        expect(rows.map((row) => [row.Name, row.Labelled, row["Label Align"]])).toEqual([
+            ["Small", false, "left"],
+            ["Large", true, "left"],
+        ]);
+        expect(rows[1]["Label Dx"]).toBeGreaterThan(0);
+    });
 });
 
 describe("scoreDomain", () => {
@@ -122,6 +214,7 @@ interface Item {
     text?: string;
     align?: string;
     stroke?: string;
+    size?: number;
     x?: number;
     bounds?: { x1: number; x2: number };
 }
@@ -145,17 +238,18 @@ function namesOf(scene: Node): Item[] {
     return itemsOf(scene, "text", "mark").filter((item) => item.datum?.Organization !== undefined && item.stroke === undefined);
 }
 
-async function render(data: DataTable) {
-    const plan = planExpansion(data, FIELDS);
+async function render(data: DataTable, fields: ExpansionFields = FIELDS, halo?: string, plot = { width: 600, height: 400 }) {
+    const plan = planExpansion(data, fields, { plot });
     const spec = expansionSpec(plan, {
-        fields: FIELDS,
-        titles: { label: "Organization", score: "Priority score", people: "Active unlicensed users" },
+        fields,
+        titles: { label: "Organization", score: "Priority score", people: "Active unlicensed users", size: "People in the team" },
         colors: EXPANSION_TIER_FALLBACKS,
+        halo,
     });
     const values = plan.table.rows.map((row) =>
         Object.fromEntries(plan.table.columns.map((column, index) => [column.name, row[index]])),
     );
-    const sized = { ...(spec as object), width: 600, height: 400, data: { values } } as TopLevelSpec;
+    const sized = { ...(spec as object), ...plot, data: { values } } as TopLevelSpec;
     const view = new View(parse(compile(sized).spec), { renderer: "none" });
     await view.runAsync();
     return { plan, view, scene: (view.scenegraph() as unknown as { root: Node }).root };
@@ -170,14 +264,15 @@ describe("expansionSpec renders", () => {
         expect(itemsOf(scene, "rule", "mark")).toHaveLength(2);
     });
 
-    it("names only the larger teams, each on the side with room", async () => {
+    it("names the ready and the larger teams, each on the side with room", async () => {
         const { scene } = await render(CORNERS);
         const names = namesOf(scene);
         const halos = itemsOf(scene, "text", "mark").filter((item) => item.stroke !== undefined);
 
-        expect(halos.map((item) => item.datum?.Organization)).toEqual(["Sales", "IT"]);
+        expect(halos.map((item) => item.datum?.Organization)).toEqual(["Sales", "Legal", "IT"]);
         expect(names.map((item) => [item.datum?.Organization, item.align])).toEqual([
             ["Sales", "right"],
+            ["Legal", "right"],
             ["IT", "left"],
         ]);
         const sales = names.find((item) => item.datum?.Organization === "Sales");
@@ -186,7 +281,21 @@ describe("expansionSpec renders", () => {
 
     it("names one of two teams that sit on the same spot", async () => {
         const { scene } = await render(table([["Sales", 15, 4], ["Risk", 15, 4], ["Marketing", 16, 4], ["HR", 10, 1], ["IT", 20, 2]]));
-        expect(namesOf(scene).map((item) => item.datum?.Organization)).toEqual(["Marketing"]);
+        expect(namesOf(scene).map((item) => item.datum?.Organization)).toEqual(["Marketing", "Risk", "IT"]);
+    });
+
+    it("sizes bubbles by the size column, from zero", async () => {
+        const { plan, view, scene } = await render(sizedTable([["Sales", 70, 60, 100], ["Legal", 70, 10, 400]]), SIZED);
+        const size = (name: string) => itemsOf(scene, "symbol", "mark").find((item) => item.datum?.Organization === name)?.size ?? 0;
+        expect(view.scale("size").domain()).toEqual([0, plan.sizeMax]);
+        expect(size("Legal")).toBeGreaterThan(size("Sales"));
+    });
+
+    it("draws the name halos in the colour given", async () => {
+        const { scene } = await render(CORNERS, FIELDS, "#292929");
+        const halos = itemsOf(scene, "text", "mark").filter((item) => item.stroke !== undefined);
+        expect(halos.length).toBeGreaterThan(0);
+        expect(new Set(halos.map((item) => item.stroke))).toEqual(new Set(["#292929"]));
     });
 
     it("tints the expand-next corner from the middle lines to the plot's far edges", async () => {
@@ -220,5 +329,35 @@ describe("expansionSpec renders", () => {
             .filter((item) => item.datum?.Organization === undefined)
             .map((item) => item.text);
         expect(corners.sort()).toEqual(["Build habits first", "Expand next", "Later", "Quick wins"]);
+    });
+
+    it("moves a tier name beside the middle line when a bubble covers its corner", async () => {
+        // The biggest, least ready team sits in the top-left corner of a short plot.
+        const { plan, view, scene } = await render(table([["Big", 20, 100], ["A", 80, 30], ["B", 50, 50], ["C", 60, 20]]), FIELDS, undefined, {
+            width: 600,
+            height: 200,
+        });
+        const tags = itemsOf(scene, "text", "mark").filter((item) => item.datum?.Organization === undefined);
+        const habits = tags.find((item) => item.text === "Build habits first") as Item & { y: number; baseline: string };
+
+        expect(plan.tags).toEqual([
+            { tier: "Expand next", byLine: false },
+            { tier: "Build habits first", byLine: true },
+            { tier: "Quick wins", byLine: false },
+            { tier: "Later", byLine: false },
+        ]);
+        expect(tags).toHaveLength(4);
+        expect(habits.y).toBeCloseTo((view.scale("y") as (value: number) => number)(plan.peopleMid));
+        expect(habits.baseline).toBe("bottom");
+    });
+
+    it("leaves a tier unnamed when its name won't fit its quarter", async () => {
+        const { plan, scene } = await render(CORNERS, FIELDS, undefined, { width: 150, height: 200 });
+        const tags = itemsOf(scene, "text", "mark")
+            .filter((item) => item.datum?.Organization === undefined)
+            .map((item) => item.text);
+
+        expect(plan.tags.map((tag) => tag.tier)).not.toContain("Build habits first");
+        expect(tags).not.toContain("Build habits first");
     });
 });

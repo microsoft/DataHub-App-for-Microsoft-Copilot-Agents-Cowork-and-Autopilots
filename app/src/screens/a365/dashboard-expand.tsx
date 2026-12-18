@@ -43,6 +43,7 @@ const specs: Record<ExpandStage, StageSpec> = {
             fields: { score: "Priority Score", people: "Active Unlicensed Users" },
             titles: { score: "Priority score", people: "Active unlicensed people" },
             unit: "active unlicensed people",
+            size: { field: "Team People", title: "People in the team", unit: "people in the team" },
             details: [
                 { field: "Activity Per User Per Week", title: "Activity a week", format: ",.1f" },
                 { field: "Active Days Per Week", title: "Active days a week", format: ",.1f" },
@@ -74,6 +75,7 @@ const specs: Record<ExpandStage, StageSpec> = {
             fields: { score: "Readiness Score", people: "Eligible Users" },
             titles: { score: "Readiness score", people: "People yet to try Cowork" },
             unit: "people yet to try Cowork",
+            size: { field: "Team People", title: "People in the team", unit: "people in the team" },
             details: [
                 { field: "Apps Per Week", title: "Apps a week", format: ",.1f" },
                 { field: "Actions Per Active Day", title: "Actions per active day", format: ",.1f" },

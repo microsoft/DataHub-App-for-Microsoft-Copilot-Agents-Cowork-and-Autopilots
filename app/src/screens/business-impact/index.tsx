@@ -10,6 +10,8 @@ import { StageRun } from "@/components/stage-detail";
 import { LineOfSight, SurfaceMap } from "@/components/line-of-sight";
 import { Section } from "@/components/section";
 import { useStageFilter } from "@/hooks/stage-filter.context";
+import { useCardColor } from "@/hooks/use-palette-theme";
+import { bubbleLabelLayers, labelBubbles } from "@/lib/expansion-map";
 import { BODY, SMALL } from "@/lib/type-scale";
 import { cn } from "@/lib/utils";
 import { businessImpactLive, outcomeSamplesOn, vivaUsageOn } from "@/lib/optional-modules";
@@ -46,6 +48,25 @@ const TASK_LABELS = [...new Set(taskMix.map(r => r.Label))];
 const SHORT_ROLE: Record<string, string> = {
     "Accounts payable specialist": "AP specialist", "Collections specialist": "Collections", "Financial controller": "Controller", "Category manager": "Category mgr", "Sales operations analyst": "Sales ops",
 };
+
+const TEAM_X = { field: "AgentAdoption", type: "quantitative", title: "People using agents", axis: { format: ".0%" }, scale: { domain: [0, 1] } };
+const TEAM_Y = { field: "Improvement", type: "quantitative", title: "KPI improvement", axis: { format: ".0%" } };
+const TEAM_SIZES = [60, 600] as const;
+const teamRows = labelBubbles(
+    teamScatter().map(r => {
+        const role = SHORT_ROLE[r.Persona] ?? r.Persona;
+        return { ...r, Role: role, Name: `${role}, ${r.Team.slice(r.Team.lastIndexOf(", ") + 2)}` };
+    }),
+    { label: "Name", x: "AgentAdoption", y: "Improvement", size: "People", xDomain: [0, 1], sizeRange: TEAM_SIZES, max: 5, plot: { width: 360, height: 240 } },
+);
+
+const OPPORTUNITY_X = { field: "Adoption", type: "quantitative", title: "People using agents", axis: { format: ".0%" }, scale: { domain: [0, 0.8] } };
+const OPPORTUNITY_Y = { field: "Gap", type: "quantitative", title: "Gap to target", axis: { format: ".0%" } };
+const OPPORTUNITY_SIZES = [80, 1600] as const;
+const opportunityRows = labelBubbles(
+    opportunities.map(o => ({ Process: o.process, Gap: o.gap, Adoption: o.agentAdoption, Volume: o.volume, Priority: o.priority })),
+    { label: "Process", x: "Adoption", y: "Gap", size: "Volume", xDomain: [0, 0.8], sizeRange: OPPORTUNITY_SIZES, max: opportunities.length },
+);
 
 /** Prose and tables stay one click away, so each stage leads with a picture. */
 function Details({ title, children }: { title: string; children: ReactNode }) {
@@ -115,6 +136,7 @@ function BottomLine() {
 
 function Personas() {
     const viva = vivaUsageOn();
+    const halo = useCardColor();
     return (
         <Section id={stageAnchor("impact-personas")} title="Team impact by business function" description="Choose a function and process to see where a team's AI use could be compared with business results. Functions organise outcomes; they are not departments or job titles.">
             <TeamFocus />
@@ -140,18 +162,23 @@ function Personas() {
                 />
                 <Chart
                     title="Agent use and outcome change across teams"
-                    subtitle="Each dot is a team. Correlation, not cause."
-                    rows={teamScatter().map(r => ({ ...r, Role: SHORT_ROLE[r.Persona] ?? r.Persona }))}
+                    subtitle="Each bubble is a team, sized by its people. Correlation, not cause."
+                    rows={teamRows}
                     height={340}
                     spec={{
-                        mark: { type: "circle", opacity: 0.8 },
-                        encoding: {
-                            x: { field: "AgentAdoption", type: "quantitative", title: "People using agents", axis: { format: ".0%" } },
-                            y: { field: "Improvement", type: "quantitative", title: "KPI improvement", axis: { format: ".0%" } },
-                            color: { field: "Role", type: "nominal", title: null, legend: { orient: "bottom", columns: 3, labelLimit: 110, symbolLimit: 20 } },
-                            size: { field: "People", type: "quantitative", legend: null },
-                            tooltip: [{ field: "Team" }, { field: "AgentAdoption", title: "Using agents", type: "quantitative", format: ".0%" }, { field: "Improvement", type: "quantitative", format: ".1%" }, { field: "People", type: "quantitative" }],
-                        },
+                        layer: [
+                            {
+                                mark: { type: "circle", opacity: 0.8 },
+                                encoding: {
+                                    x: TEAM_X,
+                                    y: TEAM_Y,
+                                    color: { field: "Role", type: "nominal", title: null, legend: { orient: "bottom", columns: 3, labelLimit: 110, symbolLimit: 20 } },
+                                    size: { field: "People", type: "quantitative", legend: null, scale: { range: TEAM_SIZES } },
+                                    tooltip: [{ field: "Team" }, { field: "AgentAdoption", title: "Using agents", type: "quantitative", format: ".0%" }, { field: "Improvement", title: "KPI improvement", type: "quantitative", format: ".1%" }, { field: "People", title: "People in the team", type: "quantitative" }],
+                                },
+                            },
+                            ...bubbleLabelLayers(TEAM_X, TEAM_Y, "Name", halo),
+                        ],
                     }}
                 />
             </div>
@@ -309,17 +336,18 @@ function CostPerTransaction() {
 
 function Opportunities() {
     const top = opportunities[0];
+    const halo = useCardColor();
     return (
         <Section id={stageAnchor("impact-opportunities")} title="Where to go next" description="High-volume processes furthest from target, with low agent adoption: the best next places for AI.">
             <Chart
                 title={`${top.process} is the biggest gap: ${pct(top.gap)} from target, ${pct(top.agentAdoption)} using agents`}
-                subtitle="Gap to the process target against people using agents. Bubble size is monthly volume. Top left is the opportunity."
-                rows={opportunities.map(o => ({ Process: o.process, Gap: o.gap, Adoption: o.agentAdoption, Volume: o.volume, Priority: o.priority }))}
+                subtitle="Each bubble is a process, sized by its monthly volume. Gap to the process target against people using agents: top left is the opportunity."
+                rows={opportunityRows}
                 height={340}
                 spec={{
                     layer: [
-                        { mark: { type: "circle", opacity: 0.75 }, encoding: { x: { field: "Adoption", type: "quantitative", title: "People using agents", axis: { format: ".0%" }, scale: { domain: [0, 0.8] } }, y: { field: "Gap", type: "quantitative", title: "Gap to target", axis: { format: ".0%" } }, size: { field: "Volume", type: "quantitative", legend: null, scale: { range: [80, 1600] } }, color: { field: "Priority", type: "nominal", sort: ["High", "Medium", "Low"], legend: { orient: "top" } }, tooltip: [{ field: "Process" }, { field: "Gap", type: "quantitative", format: ".0%" }, { field: "Adoption", type: "quantitative", format: ".0%" }, { field: "Volume", type: "quantitative", format: "," }] } },
-                        { mark: { type: "text", dy: -24, fontSize: 11 }, encoding: { x: { field: "Adoption", type: "quantitative", title: "People using agents", axis: { format: ".0%" }, scale: { domain: [0, 0.8] } }, y: { field: "Gap", type: "quantitative", title: "Gap to target", axis: { format: ".0%" } }, text: { field: "Process" } } },
+                        { mark: { type: "circle", opacity: 0.75 }, encoding: { x: OPPORTUNITY_X, y: OPPORTUNITY_Y, size: { field: "Volume", type: "quantitative", legend: null, scale: { range: OPPORTUNITY_SIZES } }, color: { field: "Priority", type: "nominal", sort: ["High", "Medium", "Low"], legend: { orient: "top" } }, tooltip: [{ field: "Process" }, { field: "Gap", title: "Gap to target", type: "quantitative", format: ".0%" }, { field: "Adoption", title: "Using agents", type: "quantitative", format: ".0%" }, { field: "Volume", title: "Monthly volume", type: "quantitative", format: "," }] } },
+                        ...bubbleLabelLayers(OPPORTUNITY_X, OPPORTUNITY_Y, "Process", halo),
                     ],
                 }}
             />

@@ -11,7 +11,8 @@ import { HEADLINE_SPACE, Headlined } from "@/components/headlined";
 import { QueryEmpty, QueryError, QueryLoading } from "@/components/query-states";
 import { VegaVisual } from "@/components/vega-visual";
 import { useOrgAttribute } from "@/hooks/filter.context";
-import { useHueColors } from "@/hooks/use-palette-theme";
+import { useChartPlot } from "@/hooks/use-chart-plot";
+import { useCardColor, useHueColors } from "@/hooks/use-palette-theme";
 import { useThemeContext } from "@/hooks/theme.context";
 import { useFilteredQuery, type FilteredQueryConfig } from "@/hooks/use-filtered-query";
 import {
@@ -47,6 +48,8 @@ export interface ExpansionMapViewProps {
     titles: { score: string; people: string };
     /** What the people are, in the headline: "active unlicensed users". */
     unit: string;
+    /** What sizes each bubble, when not its people: the column, its tooltip title, and the subtitle's words. */
+    size?: { field: string; title: string; unit: string };
     /** Extra tooltip rows, in d3 formats. */
     details: readonly { field: string; title: string; format: string }[];
     /** How the score is made, given the team noun: "organization". */
@@ -89,24 +92,28 @@ export function ExpansionMap({ query, ...view }: ExpansionMapProps) {
 const expandTitle = (noun: string) => `Where to expand next, by ${noun}`;
 
 /** The expansion map for a table already in hand. */
-export function ExpansionMapView({ table, fields, titles, unit, details, method, empty, title = expandTitle }: ExpansionMapViewProps) {
+export function ExpansionMapView({ table, fields, titles, unit, size, details, method, empty, title = expandTitle }: ExpansionMapViewProps) {
     const { theme } = useThemeContext();
     const org = useOrgAttribute();
     const hues = useHueColors(EXPANSION_TIER_VARS);
     const colors = hues ?? EXPANSION_TIER_FALLBACKS;
+    const halo = useCardColor();
+    const [chartRef, plot] = useChartPlot<HTMLDivElement>();
     // The map shows the fifteen teams with the most people, so a large tenant stays readable.
     const top = useMemo(() => topRows(table, { label: "Organization", by: fields.people }), [table, fields.people]);
-    const plan = useMemo(() => planExpansion(top.table, { label: "Organization", ...fields }), [top, fields]);
+    const mapFields = useMemo(() => ({ label: "Organization", ...fields, size: size?.field }), [fields, size?.field]);
+    const plan = useMemo(() => planExpansion(top.table, mapFields, { plot }), [top, mapFields, plot]);
     const headline = expansionHeadline(plan, unit);
     const spec = useMemo(
         () =>
             expansionSpec(plan, {
-                fields: { label: "Organization", ...fields },
-                titles: { label: org.label, ...titles },
+                fields: mapFields,
+                titles: { label: org.label, ...titles, size: size?.title },
                 details,
                 colors,
+                halo,
             }),
-        [plan, fields, titles, org.label, details, colors],
+        [plan, mapFields, titles, size?.title, org.label, details, colors, halo],
     );
 
     if (plan.teams.length === 0) {
@@ -114,11 +121,12 @@ export function ExpansionMapView({ table, fields, titles, unit, details, method,
     }
 
     const note = topNote(top, org.plural, unit);
+    const sizedBy = size && plan.sized === size.field ? size.unit : unit;
     const tight = plan.teams.length > 1 && plan.spread <= TIGHT_SPREAD;
     return (
         <div className="@container flex flex-col gap-300">
             <div className="grid items-start gap-400 @3xl:grid-cols-[minmax(0,1fr)_minmax(260px,340px)]">
-                <div style={{ height: CHART_HEIGHT + (headline ? HEADLINE_SPACE : 0) }}>
+                <div ref={chartRef} style={{ height: CHART_HEIGHT + (headline ? HEADLINE_SPACE : 0) }}>
                     <Headlined text={headline}>
                         <VegaVisual
                             label={title(org.noun)}
@@ -127,7 +135,7 @@ export function ExpansionMapView({ table, fields, titles, unit, details, method,
                             theme={theme}
                             header={{
                                 title: title(org.noun),
-                                subtitle: note ?? `One bubble per ${org.noun}, sized by ${unit}`,
+                                subtitle: `${note ? `${note}. ` : ""}One bubble per ${org.noun}, sized by ${sizedBy}`,
                             }}
                         />
                     </Headlined>
