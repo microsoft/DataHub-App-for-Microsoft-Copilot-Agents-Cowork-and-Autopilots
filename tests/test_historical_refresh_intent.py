@@ -226,7 +226,7 @@ def test_failure_retry_runs_actual_planner_writer_and_atomic_finalization(failur
     assert (store.properties[READY] == ready) == (failure == "finalize-after")
     api = store.refresh()
     assert len(api.refresh_bodies) == 2
-    assert api.refresh_bodies[-1] == {
+    assert api.refresh_bodies[0] == {
         "type": "full", "commitMode": "transactional", "applyRefreshPolicy": False,
         "retryCount": 1, "objects": [{"table": "Chat + Agent Interactions (Audit Logs)"}],
     }
