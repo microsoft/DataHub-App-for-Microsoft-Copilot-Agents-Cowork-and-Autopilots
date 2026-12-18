@@ -1,0 +1,13 @@
+SnapshotDate,AgentId,AgentName,Platform,SourceTable,EntraAgentId,BotId,AppId,AuthenticationType,SignInRequired,UsesWebKnowledge,PublishedStatus,LifecycleStatus,Availability,LoadedAt
+2026-08-31,be6fc1e7-0b1e-e1cd-f474-5fd59c8417a3,ServiceNow Ticket Agent,Copilot Studio,AIAgentsInfo,,bot-0022,,Integrated,Yes,No,Published,Active,Specific people or groups,2026-08-31T06:00:00
+2026-08-31,e6748dac-620a-e07a-8d00-55af8fd259ae,Salesforce Account Agent,Copilot Studio,AIAgentsInfo,,bot-0026,,Integrated,Yes,Yes,Published,Active,Specific people or groups,2026-08-31T06:00:00
+2026-08-31,b1b8249c-efd3-47a3-5137-cd6e461c3733,Dataverse Analytics Agent,Copilot Studio,AIAgentsInfo,,bot-0027,,Integrated,Yes,No,Published,Active,Specific people or groups,2026-08-31T06:00:00
+2026-08-31,38692533-6a90-e829-33d6-a28446e361cb,Partner Portal Agent,Copilot Studio,AIAgentsInfo,,bot-0033,,None,No,No,Published,Quarantined,Specific people or groups,2026-08-31T06:00:00
+2026-08-31,69b4143c-187f-fb2e-10a0-9638422f3dd2,Customer Escalation Agent,Copilot Studio,AIAgentsInfo,,bot-0034,,None,No,Yes,Published,Active,Specific people or groups,2026-08-31T06:00:00
+2026-08-31,737ccdac-29b3-d191-232d-78d925b4abe1,Engineering Knowledge Agent,Copilot Studio,AIAgentsInfo,,bot-0038,,Integrated,Yes,Yes,Published,Active,Specific people or groups,2026-08-31T06:00:00
+2026-08-31,aed64a5d-d266-13f2-7d36-184a6a6de863,Tender Response Agent,Copilot Studio,AIAgentsInfo,,bot-0039,,Integrated,Yes,Yes,Published,Active,Specific people or groups,2026-08-31T06:00:00
+2026-08-31,b7ce80ec-5ca6-49e8-767a-0b40a5d525aa,Ticket Deflection Autonomous Agent,Copilot Studio,AIAgentsInfo,agt-t_3003,bot-0045,,Integrated,Yes,No,Published,Active,Specific people or groups,2026-08-31T06:00:00
+2026-08-31,4abc60af-1d60-50a5-59c4-4ca9bb619579,Customer FAQ Prototype,Copilot Studio,AIAgentsInfo,,bot-0075,,None,No,Yes,Published,Active,Specific people or groups,2026-08-31T06:00:00
+2026-08-31,38b76c15-93a9-7f4e-58a0-a2c76fd5b717,Draft Pricing Agent,Copilot Studio,AIAgentsInfo,,bot-0084,,Integrated,Yes,Yes,Published,Active,Specific people or groups,2026-08-31T06:00:00
+2026-08-31,f94822a8-b182-d66b-1322-66e8b1d038ce,Warehouse Safety Agent,Copilot Studio,AIAgentsInfo,,bot-0088,,None,No,No,Published,Active,Specific people or groups,2026-08-31T06:00:00
+2026-08-31,c93c10b9-68b2-0c70-16b4-8839f59bb1c2,Onboarding Buddy,Copilot Studio,AIAgentsInfo,,c93c10b9-68b2-0c70-16b4-8839f59bb1c2,,None,No,Yes,Published,Active,Specific people or groups,2026-08-31T06:00:00

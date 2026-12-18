@@ -3,6 +3,7 @@ import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { sampleA365Rows } from "./sample-a365";
 import { sampleConsumptionRows } from "./sample-consumption";
 import { sampleEvaluatorRows } from "./sample-evaluator";
+import { sampleGovernanceRows } from "./sample-governance";
 import { sampleM365Rows } from "./sample-m365";
 import { sampleQueryRows } from "./sample-model";
 
@@ -12,7 +13,7 @@ type DemoQueryTable = Extract<CachedQueryResult, { status: "success" }>["table"]
 export function syntheticQueryResult(query: string, metadata?: ColumnMetadataMap): CachedQueryResult {
     const columns = queryColumns(query, metadata);
     if (/"Part"\s*,\s*"[^"]+"/.test(query) && !columns.includes("[Part]")) columns.push("[Part]");
-    const rows = sampleA365Rows(query, columns) ?? sampleM365Rows(query, columns) ?? sampleEvaluatorRows(query, columns) ?? sampleConsumptionRows(query, columns) ?? sampleQueryRows(query, columns);
+    const rows = sampleA365Rows(query, columns) ?? sampleM365Rows(query, columns) ?? sampleEvaluatorRows(query, columns) ?? sampleGovernanceRows(query, columns) ?? sampleConsumptionRows(query, columns) ?? sampleQueryRows(query, columns);
     if (rows === undefined) return {
         status: "error", error: { category: "query", message: `This view is not available in the published synthetic sample pack (${columns.join(", ")}).` },
         requestId: "offline-samples", fromCache: false,

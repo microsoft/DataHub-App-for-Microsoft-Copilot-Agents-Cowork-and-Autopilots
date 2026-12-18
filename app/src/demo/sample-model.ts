@@ -122,27 +122,10 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
         inactiveMeasured ? Math.max(seats.length - unique(values.filter(row => row.licensed), row => row.user), 0) : undefined;
     const feedbackRows = feedback(query);
     const ratings = feedbackMetrics(feedbackRows);
-    const yes = (value: string) => /^(true|yes|1)$/i.test(value);
     const selectedNames = literals(query, "Agents 365", "Agent name");
     const selectedTypes = literals(query, "Agents 365", "Agent Type Label");
     const registry = samples.agents.filter(agent => (!selectedNames || selectedNames.includes(agent["Agent name"]))
         && (!selectedTypes || selectedTypes.includes(agent["Agent type (A365)"])));
-    const liveRegistry = registry.filter(agent => agent["Created in"] && agent["Created in"].toLowerCase() !== "not available" && !yes(agent["Is Blocked"]));
-    const scope = (agent: typeof registry[number]) => agent.Availability === "Everyone" ? "Whole organisation"
-        : /specific/i.test(agent.Availability) ? "Specific people or groups" : "Not shared";
-    const access = (agent: typeof registry[number]) => yes(agent["Can read OneDrive and Sharepoint items"]) || yes(agent["Can extend to Graph connector"])
-        ? "Organisation content" : yes(agent["Contains uploaded files"]) ? "Uploaded files only" : "None declared";
-    const owner = (agent: typeof registry[number]) => agent["Agent creator source"].toLowerCase() === "unattributed" || !agent["Agent creator"]
-        ? "No owner on record" : !agent["Agent creator UPN"] ? "Not checked"
-        : !peopleById.has(agent["Agent creator UPN"].toLowerCase()) ? "Owner not found"
-        : peopleById.get(agent["Agent creator UPN"].toLowerCase())!.active ? "Owner active" : "Owner disabled";
-    const inUse = (agent: typeof registry[number]) => agents.filter(row => row.agent === agent["Agent name"]);
-    const flags = (agent: typeof registry[number]) => [
-        ...(owner(agent) === "No owner on record" ? ["No owner on record"] : []),
-        ...(["Owner not found", "Owner disabled"].includes(owner(agent)) ? ["Owner has left"] : []),
-        ...(scope(agent) === "Whole organisation" && access(agent) === "Organisation content" ? ["Org-wide with org data"] : []),
-        ...(scope(agent) !== "Not shared" && !inUse(agent).length ? ["Shared, no recorded use"] : []),
-    ];
 
     if (has("Kind", "Value")) {
         const options: RecordRow[] = [
@@ -598,7 +581,7 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
         "Agent Sessions": sessions(agents).length, "Sessions Per User": ratio(sessions(agents).length, distinct(agents)),
     });
     if (has("Registry Agents", "Unmatched Sessions")) return output({
-        "Registry Agents": samples.agents.length, "Tenant Built": samples.agents.length,
+        "Registry Agents": samples.agents.length, "Tenant Built": samples.agents.filter(agent => agent["Created in"] && agent["Created in"].toLowerCase() !== "not available").length,
         "Seen In Use": unique(agents, row => row.agent), "Unmatched Sessions": sessions(agents.filter(row => !samples.agents.some(agent => agent["Agent name"] === row.agent))).length,
         "Registry Updated": last(samples.agents.map(row => row["Last updated"])),
     });
@@ -628,49 +611,14 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
             "Leader Count": functionLeaders.length, "In Use": entries.length, Registered: samples.agents.length,
         })));
     }
-    if (has("Needs Review", "Tenant Agents")) return output({
-        "Tenant Agents": liveRegistry.length, "Needs Review": liveRegistry.filter(agent => flags(agent).length).length, "No Sign In": null,
-        "Owner Left": liveRegistry.filter(agent => ["Owner disabled", "Owner not found"].includes(owner(agent))).length,
-        "No Owner": liveRegistry.filter(agent => owner(agent) === "No owner on record").length,
-        "Org Wide Org Data": liveRegistry.filter(agent => flags(agent).includes("Org-wide with org data")).length,
-        "Shared Unused": liveRegistry.filter(agent => flags(agent).includes("Shared, no recorded use")).length,
-        "Org Wide": liveRegistry.filter(agent => scope(agent) === "Whole organisation").length,
-        "Owners Checked": liveRegistry.filter(agent => owner(agent) !== "Not checked").length,
-        "Seen In Use": liveRegistry.filter(agent => inUse(agent).length).length,
-    });
-    if (has("Sharing Scope", "Data Access", "Unused Agents")) return output(
-        ...groups(liveRegistry, row => `${scope(row)}|${access(row)}`).map(([, values], i) => ({ "Scope Order": i + 1, "Sharing Scope": scope(values[0]),
-            "Access Order": i + 1, "Data Access": access(values[0]), Agents: values.length, "Unused Agents": values.filter(agent => !inUse(agent).length).length })));
-    if (has("Owner Status", "Agents")) return output(...groups(liveRegistry, owner).map(([label, values], i) => ({
-        "Status Order": i + 1, "Owner Status": label, Agents: values.length,
-    })));
-    if (has("Flags", "Priority")) {
-        const queue = liveRegistry.filter(agent => flags(agent).length);
-        return output(...queue.map(agent => ({
-            Agent: agent["Agent name"], "Registry Id": agent["Title ID"], Type: agent["Agent type (A365)"], Creator: agent["Agent creator"],
-            "Sharing Scope": scope(agent), "Data Access": access(agent), Users: distinct(inUse(agent)), "Owner Account": owner(agent),
-            "Flag Count": flags(agent).length, Priority: sum(flags(agent), flag => flag === "Owner has left" ? 3 : flag === "Shared, no recorded use" ? 1 : 2),
-            Flags: flags(agent).join("; "), Total: queue.length,
-        })).sort((a, b) => b.Priority - a.Priority || b.Users - a.Users));
-    }
     if (has("Lifecycle", "Agents")) return output(...groups(registry, row => row.Status || "Not recorded").map(([Lifecycle, values], i) => ({
         "Lifecycle Order": i + 1, Lifecycle, Type: "Registry", Agents: values.length,
     })));
 
-    // The published sample pack has no M365 telemetry, Defender or Resource Graph data. Evaluation transcripts come from sample-evaluator.ts.
+    // M365 telemetry, Defender and Resource Graph come from sample-m365.ts and sample-governance.ts; evaluation transcripts from sample-evaluator.ts.
     if (has("Rows", "Concealed Share")) return output({ Rows: 0, People: 0, "First Date": null, "Last Date": null, "Concealed Share": null });
-    if (has("Configured Agents", "Agent Status")) return output({ "Configured Agents": 0, "Matched Agents": 0, "No Sign In": 0,
-        "No Sign In Configured": 0, "Web Search": 0, "Web Search Configured": 0, "Foundry Resources": 0,
-        "Foundry Public": 0, "Foundry Public Projects": 0, "Agent Status": "not_loaded", "Foundry Status": "not_loaded" });
-    if (has("Tools Watched", "Tools Found")) return output({ "Tools Watched": 0, "Unsanctioned Tools": 0, "Tools Found": 0,
-        "Tools This Week": 0, Devices: 0, Users: 0, "Cloud Users": 0, Status: "not_loaded" });
-    if (has("Probe", "Run At")) return output(...["device_activity", "installed", "agents", "cloud_discovery"].map(Probe => ({
-        Probe, Status: "not_loaded", Source: "Published synthetic sample pack", Rows: 0,
-        Message: "This source is not included in the published sample files.", "Run At": null,
-    })));
-    if (names.some(name => /M365 People|Workloads Per Active Day|Apps Used|Copilot Reach|Configured Agents/.test(name))
+    if (names.some(name => /M365 People|Workloads Per Active Day|Apps Used|Copilot Reach/.test(name))
         || has("Platform", "Reach") || has("App", "Reach") || has("Workload", "People") || has("Metric", "Index")
-        || has("Conversations", "Resolution Rate") || has("Theme", "Conversations") || has("Topics", "Theme Summary")
-        || has("Tool", "Posture")) return [];
+        || has("Conversations", "Resolution Rate") || has("Theme", "Conversations") || has("Topics", "Theme Summary")) return [];
     return undefined;
 }

@@ -9,6 +9,7 @@ organisations, agents, prompts and usage are all invented. Addresses use `contos
 | `samples/` | Copilot interactions, licensed users and org data for a 170-person company over three months, plus an Agent 365 registry and a product feedback export | Azure demo mode (`VALUELENS_SAMPLE_DATA=true`) |
 | `samples/consumption/` | Consumption Central exports for Copilot Studio, Copilot credits, GitHub and Azure AI Foundry over the same thirteen weeks | The Fabric seeder [`seed_sample_data.py`](../fabric/Add%20Credit%20Consumption/seed_sample_data.py). Not Azure demo mode yet: it leaves [credit consumption](../azure/README.md#credit-consumption) out for now |
 | `samples/agent-evaluator/` | Copilot Studio conversations for the Studio agents above, with outcomes, feedback, errors and knowledge use. Credits per agent match `consumption/StudioPerAgent.csv` | The browser demo's Agent Evaluation page only |
+| `samples/governance/` | Synthetic Azure Resource Graph (Copilot Studio agent configuration, environments, Foundry resources) and Microsoft Defender (AI watchlist, Shadow AI device activity, Cloud Discovery) exports, matched to the Agent 365 registry and the Copilot Studio agents in `consumption/StudioPerAgent.csv` | The browser demo (`npm run build:demo`), through [`build-demo-data.py`](../app/scripts/build-demo-data.py) |
 
 The `valuelens-jobs` image bundles these files at `/app/sample-data`, so an Azure install can show a
 full dashboard before any tenant data is collected. On Fabric, `product_feedback_sample.csv` also

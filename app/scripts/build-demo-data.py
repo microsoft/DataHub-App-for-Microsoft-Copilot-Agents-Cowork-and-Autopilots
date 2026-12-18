@@ -108,6 +108,7 @@ def build():
         "terms": terms,
         "consumption": {file.stem: read(f"consumption/{file.name}") for file in sorted((ROOT / "samples" / "consumption").glob("*.csv"))},
         "evaluator": read("agent-evaluator/agent_sessions_sample.csv"),
+        "governance": {file.stem: read(f"governance/{file.name}") for file in sorted((ROOT / "samples" / "governance").glob("*.csv"))},
     }
     out = ROOT / "app" / "src" / "demo" / "sample-data.generated.json"
     out.write_text(json.dumps(payload, ensure_ascii=True, separators=(",", ":"), default=str) + "\n", encoding="utf-8")

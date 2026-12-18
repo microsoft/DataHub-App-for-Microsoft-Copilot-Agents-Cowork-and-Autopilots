@@ -1,0 +1,5 @@
+SnapshotDate,Probe,Status,Rows,Source,Detail
+2026-08-31,arg_agent_config,ok,33,Resource Graph,
+2026-08-31,arg_agent_detail,ok,33,Resource Graph,
+2026-08-31,arg_environments,ok,6,Resource Graph,
+2026-08-31,arg_foundry_resources,ok,15,Resource Graph,
