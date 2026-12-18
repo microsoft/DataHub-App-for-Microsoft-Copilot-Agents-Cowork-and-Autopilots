@@ -25,6 +25,8 @@ Agent Evaluator:
   * In Fabric mode the credit tables read credit_consumption_<name> when it has rows, else the
     Consumption Central add-on's studio_* tables (FabricCreditTable). Nothing in Fabric writes
     credit_consumption_*, so the Credit Consumption page used to stay empty.
+  * Blank LLM_Model, AI_Feature_Billable_Feature, Product, Channel and Environment_Name in
+    'Credit Consumption (Agent)' read "Not provided", as in Consumption Central.
   * Agent Name Map reads the credit-side names the same way, instead of an empty table in Fabric.
   * Agent Name Map is the one side of two relationships, so both of its key columns must be
     unique as the engine compares text (case-insensitive, trailing spaces ignored). Unmatched
@@ -399,8 +401,18 @@ AGENT_PERFORMANCE_UNREAD = (
     "AllVariables",
 )
 
+AGENT_CREDIT_NOT_PROVIDED = (
+    '    }, "en-US")\nin\n    Typed',
+    '    }, "en-US"),\n'
+    '    // Blank text reads "Not provided", as in Consumption Central.\n'
+    "    Final = Table.TransformColumns(Typed, List.Transform(\n"
+    '        {"LLM_Model", "AI_Feature_Billable_Feature", "Product", "Channel", "Environment_Name"}, (c) =>\n'
+    '        {c, each if _ = null or _ = "" then "Not provided" else _, type text}))\n'
+    "in\n    Final",
+)
+
 AGENT_EVALUATOR_QUERIES = {
-    "Credit Consumption (Agent)": (credit_source("agent"),),
+    "Credit Consumption (Agent)": (credit_source("agent"), AGENT_CREDIT_NOT_PROVIDED),
     "Credit Consumption (User)": (credit_source("user"),),
     "Credit Consumption (Tenant)": (credit_source("tenant"),),
     "Agent Name Map": (
