@@ -38,7 +38,6 @@ export function sampleConsumptionRows(query: string, columns: readonly string[])
     if (allocation !== undefined) return allocation;
     const names = columns.map(nameOf);
     const has = (...keys: string[]) => keys.every(key => names.includes(key));
-    if (query.includes("'Copilot Cost Service Usage'") && query.includes("'Copilot Cost Funding Usage'") && query.includes("'Copilot Cost Balance'")) return [];
     const output = (...records: RecordRow[]) => project(columns, records);
     const range = dateRange(query, "'Reporting Date'[Date]") ?? dateRange(query, "'CreditsWeekly'[MetricDate]") ?? dateRange(query);
     const inside = (value: string) => !range || nativeDate(value) >= range.from && nativeDate(value) <= range.to;
@@ -150,8 +149,6 @@ export function sampleConsumptionRows(query: string, columns: readonly string[])
         const coworkOnly = sum(cowork.filter(row => row.ServiceName === "Cowork"), credits);
         return output({ Credits: cw, "Prepaid Credits": prepaid, Cost: cwCost, "Cowork Credits": coworkOnly, "Cowork Cost": ratio(coworkOnly, cw) * cwCost });
     }
-    if (has("Studio Cost", "Cowork Cost", "Subscriptions")) return output({ Rows: 0 });
-    if (has("Usage Date", "Product", "Credits", "Cost")) return [];
     if (has("Credits Used", "Is Grand Total", "Policy")) {
         const coworkTable = has("Allowance Used");
         const groupColumn = columns.find(column => /Group By\[Group\]/.test(column))!;
