@@ -13,8 +13,9 @@ import sourceRows from "@/queries/a365/credits-services.rows.json";
 import groups from "@/queries/a365/credits-by-group.rows.json";
 import weekly from "@/queries/a365/credits-weekly.rows.json";
 import activity from "@/queries/consumption/__fixtures__/cowork-weekly.rows.json";
-import { a365DailyCost, a365OptionalEnrichment, observations } from "@/queries/a365";
+import { a365DailyCost, a365OptionalEnrichment, assetInventory, observations } from "@/queries/a365";
 import Dashboard, { dashboardFilters, dashboardLink, dashboardLocation } from "./dashboard";
+import { AgentAssets } from "./dashboard-assets";
 import { Heatmap, Timeline } from "./dashboard-visuals";
 import { Breakdown, DisplayTable } from "./explorer";
 import { personTable } from "./dashboard-expand";
@@ -78,6 +79,62 @@ describe("Export dashboard", () => {
         expect(dashboardFilters("health", "all")).toEqual([]);
         expect(dashboardFilters("expand", "all", "licence-readiness")).toEqual(["dateRange", "organizations"]);
         expect(dashboardFilters("expand", "all", "cowork-readiness")).toEqual(["dateRange", "organizations", "licence"]);
+        expect(dashboardLocation("#/dashboard/leaderboards/assets").stage).toBe("assets");
+        expect(dashboardFilters("leaderboards", "all", "assets")).toEqual(["dateRange", "organizations", "licence", "agentTypes", "agentNames"]);
+    });
+
+    it("counts same-name agent copies as possible duplicates, not Autopilot copies, and shows the agents behind a use case", () => {
+        const names = (list: string[]) => list.map(name => ({ name }));
+        const inventory: DataTable = {
+            columns: names(["Asset", "Type", "Built by", "Published from", "Copies", "Copies used", "People", "Sessions"]),
+            rows: [["Autopilot (Frontier)", "Autopilot", "Microsoft", "", 386, 386, 736, 6016],
+                ["Learning", "Agent", "Microsoft", "Store", 2, 2, 79, 300], ["Researcher", "Agent", "Microsoft", "Store", 1, 1, 400, 900]],
+        };
+        const useCases: DataTable = {
+            columns: names(["Use case", "Agent", "People", "Attributed sessions", "Share of use case"]),
+            rows: [["Summarising", "Researcher", 40, 120, 0.6], ["Summarising", "Learning", 10, 30, 0.15], ["Drafting", "Learning", 8, 400, 0.9]],
+        };
+        vi.spyOn(queries, "useTableQuery").mockImplementation(source => ({
+            table: source.query === assetInventory.query ? inventory : useCases, error: undefined, isLoading: false, refetch: vi.fn(),
+        }));
+        vi.spyOn(queries, "useSummaryQuery").mockReturnValue({
+            row: { "[First]": "2026-12-02", "[Earlier To]": "2026-12-06", "[Later From]": "2026-12-07", "[Last]": "2026-12-12",
+                "[Autopilot People]": 736, "[Unlisted People]": 149, "[Unlisted Share]": 0.0073 },
+            loaded: true, error: undefined, refetch: vi.fn(),
+        });
+        render(<AgentAssets cowork={<p>Cowork skill use</p>} />);
+        const figures = within(screen.getByRole("region", { name: "Key figures" }));
+        expect(figures.getByText("Agents in use").closest("div")?.querySelector("strong")?.textContent).toBe("2");
+        expect(figures.getByText("Possible duplicates").closest("div")?.querySelector("strong")?.textContent).toBe("1");
+        expect(figures.getByText("0.7% of agent sessions")).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Possible duplicates" }));
+        const listed = within(screen.getByRole("table", { name: "Agent and Autopilot inventory" })).getAllByRole("rowheader");
+        expect(listed.map(row => row.textContent)).toEqual(["Learning"]);
+
+        expect(screen.getAllByRole("option").slice(1).map(option => option.textContent)).toEqual(["Drafting", "Summarising"]);
+        fireEvent.change(screen.getByRole("combobox", { name: "Use case" }), { target: { value: "Summarising" } });
+        const behind = within(screen.getByRole("table", { name: "Agents behind Summarising" }));
+        expect(behind.queryByRole("button", { name: /^Use case/ })).toBeNull();
+        expect(behind.getAllByRole("rowheader").map(row => row.textContent)).toEqual(["Researcher", "Learning"]);
+        expect(screen.getByText(/account for 75% of this use case/)).toBeTruthy();
+        expect(screen.getByText("Cowork skill use")).toBeTruthy();
+    });
+
+    it("sorts the asset tables by reach once their data loads", () => {
+        const names = (list: string[]) => list.map(name => ({ name }));
+        const tables: Record<string, DataTable | undefined> = {};
+        vi.spyOn(queries, "useTableQuery").mockImplementation(source => ({
+            table: tables[source.query === assetInventory.query ? "inventory" : "cases"], error: undefined, isLoading: false, refetch: vi.fn(),
+        }));
+        vi.spyOn(queries, "useSummaryQuery").mockReturnValue({ row: undefined, loaded: false, error: undefined, refetch: vi.fn() });
+        const view = render(<AgentAssets cowork={null} />);
+        tables.inventory = { columns: names(["Asset", "Type", "Copies", "People"]), rows: [["Analyst", "Agent", 1, 22], ["Researcher", "Agent", 1, 400]] };
+        tables.cases = { columns: names(["Use case", "Agent", "People", "Attributed sessions"]), rows: [["Drafting", "Analyst", 8, 40], ["Summarising", "Researcher", 9, 400]] };
+        view.rerender(<AgentAssets cowork={null} />);
+        const rowsOf = (name: string) => within(screen.getByRole("table", { name })).getAllByRole("rowheader").map(row => row.textContent);
+        expect(rowsOf("Agent and Autopilot inventory")).toEqual(["Researcher", "Analyst"]);
+        expect(rowsOf("Agents behind each use case")).toEqual(["Summarising", "Drafting"]);
     });
 
     it("lists ranked people first with the whole-list count dropped", () => {

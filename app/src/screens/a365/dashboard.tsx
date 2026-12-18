@@ -25,6 +25,7 @@ import { a365AgentConfiguration, a365AgentQuality, a365AzureResources, a365Daily
     exportFilterOptions, exportOrgValues, exportSummary, observations, type Analysis, type Dimension } from "@/queries/a365";
 import { Breakdown, DisplayTable } from "./explorer";
 import { ExpandReadiness } from "./dashboard-expand";
+import { AgentAssets } from "./dashboard-assets";
 import { AssumptionsPage, hourlyRate, ProductTasks, rateInput, useAssistedHours, UseCaseBand, useValueSettings, ValueMetrics,
     ValueSettingsProvider } from "./dashboard-assumptions";
 import { format, prettyDate } from "./dashboard-format";
@@ -48,7 +49,7 @@ const stages: Partial<Record<Page, Record<string, string>>> = {
         forecast: "Forecast", "a365-credits": "Session credits" },
     value: { "task-breakdown": "Task breakdown", "estimated-value": "Estimated value", "cost-vs-value": "Cost vs value" },
     optimise: { "idle-licenses": "Idle licences", "cowork-fit": "Cowork fit", "model-fit": "Model fit" },
-    leaderboards: { leaderboard: "Leaderboard", agents: "Agents" },
+    leaderboards: { leaderboard: "Leaderboard", agents: "Agents", assets: "Agent assets" },
     expand: { "licence-readiness": "Licence readiness", "cowork-readiness": "Cowork readiness", overlap: "Overlap" },
     assumptions: { "time-per-use-case": "Time per use case", "copilot-minutes": "Copilot features", "other-assumptions": "Other assumptions" },
     appendix: { glossary: "Glossary", notes: "How to read" },
@@ -73,7 +74,7 @@ const heatColumns: Record<Product, HeatColumn> = { copilot: "Copilot", agents: "
 const detailAnchors: Record<string, string> = {
     "habit-formation": "adoption", "trend-heatmap": "trend", "budget-runway": "spend-cap", forecast: "cost",
     "consumption-overview": "cost", chargeback: "orgs", "a365-credits": "session-cost", "model-fit": "session-cost",
-    leaderboard: "orgs", expand: "orgs", "licence-readiness": "orgs", "cowork-readiness": "cowork", overlap: "orgs", agents: "agents", governance: "agents", "cowork-fit": "cowork",
+    leaderboard: "orgs", expand: "orgs", "licence-readiness": "orgs", "cowork-readiness": "cowork", overlap: "orgs", agents: "agents", assets: "agents", governance: "agents", "cowork-fit": "cowork",
     "azure-ai": "cost", configuration: "agents", defender: "agents", "agent-quality": "agents",
     "task-breakdown": "value", "estimated-value": "value", "cost-vs-value": "value", activation: "highlights",
     "idle-licenses": "highlights", health: "sources",
@@ -86,7 +87,7 @@ const descriptions: Record<Page, string> = {
     consumption: "The total comes from daily credits. Session costs explain charges, not extra spend.",
     value: "Assisted hours estimate human effort. They are not measured savings.",
     optimise: "Find idle licences, Cowork fit and cheaper models. Lower cost does not establish quality.",
-    leaderboards: "Rank groups and agents by use. Groups below the minimum size are withheld.",
+    leaderboards: "Rank groups and agents by use, and find possible duplicate agents. Groups below the minimum size are withheld.",
     expand: "Who to license or offer Cowork next, from observed use. Missing activity does not establish eligibility.",
     governance: "Review active agents separately from configuration evidence. A name is not a verified identity.",
     explore: "Compare a metric, select a group or open the table for all results and CSV export.",
@@ -142,7 +143,7 @@ export function dashboardFilters(page: Page, audience: Audience, stage = validSt
             if (stage === "cost-vs-value") return BASE;
             return stage === "task-breakdown" && audience === "agents" ? ACTIVITY_AND_AGENTS : WITH_ACTIVITY;
         case "optimise": return stage === "model-fit" ? WITH_AGENTS : BASE;
-        case "leaderboards": return stage === "agents" ? WITH_AGENTS : BASE;
+        case "leaderboards": return stage === "agents" || stage === "assets" ? WITH_AGENTS : BASE;
         case "governance": case "explore": return WITH_AGENTS;
         case "expand": return stage === "licence-readiness" ? BASE.filter(key => key !== "licence") : BASE;
         case "consumption": return BASE;
@@ -657,6 +658,7 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
         "optimise/model-fit": () => [<InsightBand view="fit" />, breakdown("fit")],
         "leaderboards/leaderboard": () => [band("leaders"), breakdown("leaders")],
         "leaderboards/agents": () => [band("agents"), <>{breakdown("agents", { group: "Agent" })}<Enrichment view="agents" /></>],
+        "leaderboards/assets": () => [null, <AgentAssets cowork={breakdown("cowork", { group: "Organisation", metric: "Skill use" })} />],
         "expand/licence-readiness": () => [null, <><ExpandReadiness stage="licence-readiness" /><Enrichment view="reach" /></>],
         "expand/cowork-readiness": () => [null, <ExpandReadiness stage="cowork-readiness" />],
         "expand/overlap": () => [band("expand"), breakdown("readiness")],
