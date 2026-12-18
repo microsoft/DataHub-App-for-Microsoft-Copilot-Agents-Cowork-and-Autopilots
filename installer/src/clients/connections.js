@@ -48,19 +48,23 @@ export function connectionsApi(http) {
      */
     get: (env, api, id) => http.get(`${base(api)}/${encodeURIComponent(id)}`, { query: query(env) }),
     /**
-     * Creates a connection, not yet signed in to.
+     * Creates a connection. With `parameters`, it's not yet signed in to. With `parameterSet`, e.g. a service
+     * principal's ServicePrincipalOauth, it signs in at once.
      * @param {string} env
      * @param {string} api
-     * @param {{ displayName: string, parameters: Record<string, string> }} o  The connector's connection parameters.
+     * @param {{ displayName: string, parameters?: Record<string, string>, parameterSet?: { name: string, values: Record<string, string> } }} o
      * @returns {Promise<Connection>}
      */
     create: (env, api, o) => {
       const id = `${api.replace(/^shared_/, 'shared-').replace(/_/g, '-')}-${randomUUID()}`;
+      const set = o.parameterSet;
       return http.put(`${base(api)}/${id}`, {
         properties: {
           environment: { id: `/providers/Microsoft.PowerApps/environments/${env}`, name: env },
           displayName: o.displayName,
-          connectionParameters: o.parameters,
+          ...(set
+            ? { connectionParametersSet: { name: set.name, values: Object.fromEntries(Object.entries(set.values).map(([k, value]) => [k, { value }])) } }
+            : { connectionParameters: o.parameters ?? {} }),
         },
       }, { query: query(env) });
     },
