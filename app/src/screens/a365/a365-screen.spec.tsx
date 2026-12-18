@@ -9,8 +9,17 @@ import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { A365Screen } from "./index";
 
-const { useSummaryQuery, useTableQuery, stage } = vi.hoisted(() => ({ useSummaryQuery: vi.fn(), useTableQuery: vi.fn(), stage: { id: "a365-overview" } }));
+const { useSummaryQuery, useTableQuery, stage, lite } = vi.hoisted(() => ({
+    useSummaryQuery: vi.fn(),
+    useTableQuery: vi.fn(),
+    stage: { id: "a365-overview" },
+    lite: { on: false },
+}));
 vi.mock("@/hooks/use-table-query", () => ({ useSummaryQuery, useTableQuery }));
+vi.mock("@/lib/optional-modules", async (original) => ({
+    ...(await original<typeof import("@/lib/optional-modules")>()),
+    liteOn: () => lite.on,
+}));
 vi.mock("@/hooks/stage-filter.context", () => ({ useStageFilter: () => ({ show: (id: string) => id === stage.id, inPack: false }) }));
 vi.mock("@/hooks/theme.context", () => ({ useThemeContext: () => ({ theme: "light" }) }));
 vi.mock("@/components/report-panels", () => ({
@@ -24,6 +33,7 @@ const summary = (row: Record<string, unknown> | undefined, error?: string) => ({
 afterEach(() => {
     vi.clearAllMocks();
     stage.id = "a365-overview";
+    lite.on = false;
 });
 
 describe("A365Screen", () => {
@@ -66,5 +76,14 @@ describe("A365Screen", () => {
         render(<A365Screen />);
         expect(screen.getByText("Sessions by use case")).toBeTruthy();
         expect(screen.queryByText("Use-case sessions by domain")).toBeNull();
+    });
+
+    it("on Lite, says use cases need Fabric or Azure without asking the model", () => {
+        lite.on = true;
+        stage.id = "a365-value";
+        useSummaryQuery.mockReturnValue(summary({ "[Copilot Active Users]": 120 }));
+        render(<A365Screen />);
+        expect(screen.getByText("Needs Fabric or Azure")).toBeTruthy();
+        expect(useTableQuery).not.toHaveBeenCalled();
     });
 });

@@ -229,7 +229,7 @@ export function recordRun(ui, o) {
     setUser(user) {
       run.user = { upn: user.upn, displayName: user.displayName };
     },
-    /** @param {'fabric' | 'azure'} route */
+    /** @param {'fabric' | 'azure' | 'powerplatform'} route */
     setRoute(route) {
       run.route = route;
     },

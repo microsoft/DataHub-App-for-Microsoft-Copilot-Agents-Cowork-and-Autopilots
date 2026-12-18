@@ -16,7 +16,7 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
 /**
  * @typedef {object} InstallConfig
  * @property {number} version
- * @property {'fabric' | 'azure'} [target]
+ * @property {'fabric' | 'azure' | 'powerplatform'} [target]
  * @property {string} [tenantId]
  * @property {import('./catalog.js').ModuleChoice} modules  Follows `dataSources`.
  * @property {import('./uploads.js').DataSourceModes} dataSources  How each source arrives: API, uploaded CSV, or skipped.
@@ -45,6 +45,24 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
  * @property {ExtraAppsConfig} extraApps  The optional Consumption Central and Agent Monitor apps.
  * @property {{ completed: string[], runFirstLoad?: boolean, reloadHistoryDays?: number, baseRevision?: string, approved?: boolean, uploads?: { token?: string, name: string }[] }} [setup] Browser setup draft progress; never contains secrets. runFirstLoad and reloadHistoryDays are kept only in the draft, never in the install record.
  * @property {AuditCheck} [auditCheck]  What the last audit-ingestion check found, to explain an empty audit load.
+ * @property {PowerPlatformConfig} [powerPlatform]  The Power Platform target (Dataverse Lite). Absent on other targets.
+ */
+
+/**
+ * The Power Platform target (Dataverse Lite): what the installer made in one Dataverse environment.
+ * @typedef {object} PowerPlatformConfig
+ * @property {{ url: string, id: string, name?: string }} [environment]
+ * @property {string} [publisherId]
+ * @property {boolean} [createdPublisher]
+ * @property {string} [solutionId]
+ * @property {string[]} [tables]  Tables the installer created, so uninstall removes only those.
+ * @property {string} [roleId]
+ * @property {string} [userId]  The app's application user.
+ * @property {string} [flowId]
+ * @property {{ appId?: string, objectId?: string, servicePrincipalId?: string, secretKeyId?: string, secretExpires?: string, secretStore?: 'keyVault' }} [app]  The app registration the flow signs in as. Separate from `app`, which belongs to the Fabric and Azure targets.
+ * @property {string} [connectionId]  With Key Vault: the Dataverse connection the flow reads the secret on.
+ * @property {{ id: string, name: string, uri?: string, subscriptionId: string, rbac: boolean, secretName: string, access?: boolean }} [keyVault]  With --key-vault: the vault holding the client secret.
+ * @property {{ workspaceId?: string, createdWorkspace?: boolean, modelId?: string, signature?: string }} [model]  The Lite semantic model and its Power BI workspace.
  */
 
 /**

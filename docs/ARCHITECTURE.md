@@ -90,7 +90,8 @@ flowchart LR
   go behind private endpoints, and Power BI refreshes through a VNet data gateway.
 
 <a id="copilot-managed-app"></a>
-Parked ideas, like the Copilot Managed App, are in [ideas](../ideas/README.md). They aren't supported.
+The [Copilot Managed App](MANAGED-APP.md) (preview, not released) is the app host for Dataverse Lite.
+It reads the Lite model through the Power BI connector.
 
 ## How the app opens
 

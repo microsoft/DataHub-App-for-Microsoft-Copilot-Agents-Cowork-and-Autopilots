@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { isConnectionConfigured, type ModelReferences } from "@/lib/connections";
 import type { FilterKey } from "@/lib/filters";
-import { businessImpactLive, crossVendorOn, finopsOn, githubCopilotOn, outcomeSamplesOn, valueLensOn } from "@/lib/optional-modules";
+import { businessImpactLive, crossVendorOn, finopsOn, githubCopilotOn, liteOn, outcomeSamplesOn, valueLensOn } from "@/lib/optional-modules";
 import { isAbsent, type SourceAvailability } from "@/lib/optional-sources";
 import { runtimeConfig } from "@/lib/runtime-config";
 import { a365Connection, consumptionConnection, evaluatorConnection } from "@/queries/shared";
@@ -388,12 +388,14 @@ export function readsValueLens(destination: Destination): boolean {
  * Every destination except those reading a model `fabric.yaml` doesn't set
  * up, those reading ValueLens when the install left it out, the cross-vendor
  * view unless it was chosen, and, once `sources` has been checked, those
- * whose source has no data.
+ * whose source has no data. Lite shows only the A365 page.
  */
 export function availableDestinations(models: ModelReferences, sources?: SourceAvailability): Destination[] {
     const valueLens = valueLensOn();
+    const lite = liteOn();
     return destinations.filter(
         (destination) =>
+            (!lite || destination.id === "a365") &&
             (!("demo" in destination) || isDemoEnabled(destination.id, models)) &&
             (valueLens || !readsValueLens(destination)) &&
             (!("connection" in destination) || isConnectionConfigured(models, destination.connection)) &&
@@ -420,11 +422,17 @@ export interface HiddenPage {
 /**
  * The pages this install leaves out because an installer module is off or
  * has no data yet, so the sidebar can say why they are missing. Build-time
- * mock-ups aren't listed, and nothing is in the browser demo.
+ * mock-ups aren't listed, and nothing is in the browser demo. Lite lists
+ * every page it leaves out as needing Fabric or Azure.
  */
 export function hiddenPages(models: ModelReferences, sources?: SourceAvailability): HiddenPage[] {
     if (runtimeConfig().demo) return [];
     const shown = new Set(availableDestinations(models, sources).map(({ id }) => id));
+    if (liteOn()) {
+        return destinations
+            .filter((destination) => !shown.has(destination.id) && !("demo" in destination))
+            .map(({ id, label }) => ({ id, label, reason: "Needs Fabric or Azure." }));
+    }
     return destinations.flatMap((destination) => {
         const module = PAGE_MODULES[destination.id];
         if (!module || shown.has(destination.id)) return [];
