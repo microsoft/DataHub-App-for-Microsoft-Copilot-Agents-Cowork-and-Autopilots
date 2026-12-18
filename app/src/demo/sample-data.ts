@@ -12,6 +12,8 @@ type ConsumptionTable = "PersonServiceCreditsMetrics" | "PersonPolicyMap" | "Spe
 interface SampleData {
     activity: Activity[]; people: Person[]; agents: SourceRow[]; feedback: SourceRow[];
     times: SourceRow[]; signals: SourceRow[]; glossary: SourceRow[]; consumption: Record<ConsumptionTable, SourceRow[]>;
+    /** Copilot Studio conversations as the Agent Evaluator reads them, one row per conversation. */
+    evaluator: SourceRow[];
     terms: { credit_rate: number; prepaid_credit_rate: number; prepaid_credit_balance: number };
     provenance: { description: string; classification: string; inputActivityRows: number; outputActivityRows: number; files: Record<string, string> };
 }

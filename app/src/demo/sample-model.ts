@@ -657,9 +657,8 @@ export function sampleQueryRows(query: string, columns: readonly string[]): unkn
         "Lifecycle Order": i + 1, Lifecycle, Type: "Registry", Agents: values.length,
     })));
 
-    // The published sample pack has no M365 telemetry, evaluation transcripts, Defender or Resource Graph data.
+    // The published sample pack has no M365 telemetry, Defender or Resource Graph data. Evaluation transcripts come from sample-evaluator.ts.
     if (has("Rows", "Concealed Share")) return output({ Rows: 0, People: 0, "First Date": null, "Last Date": null, "Concealed Share": null });
-    if (has("Transcripts", "Lookback Days")) return output({ Environment: "Offline sample pack", "Lookback Days": 0, Transcripts: 0, Status: "Not loaded" });
     if (has("Configured Agents", "Agent Status")) return output({ "Configured Agents": 0, "Matched Agents": 0, "No Sign In": 0,
         "No Sign In Configured": 0, "Web Search": 0, "Web Search Configured": 0, "Foundry Resources": 0,
         "Foundry Public": 0, "Foundry Public Projects": 0, "Agent Status": "not_loaded", "Foundry Status": "not_loaded" });

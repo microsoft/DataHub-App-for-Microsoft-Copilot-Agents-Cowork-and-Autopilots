@@ -8,6 +8,7 @@ organisations, agents, prompts and usage are all invented. Addresses use `contos
 |---|---|---|
 | `samples/` | Copilot interactions, licensed users and org data for a 170-person company over three months, plus an Agent 365 registry and a product feedback export | Azure demo mode (`VALUELENS_SAMPLE_DATA=true`) |
 | `samples/consumption/` | Consumption Central exports for Copilot Studio, Copilot credits, GitHub and Azure AI Foundry over the same thirteen weeks | The Fabric seeder [`seed_sample_data.py`](../fabric/Add%20Credit%20Consumption/seed_sample_data.py). Not Azure demo mode yet: it leaves [credit consumption](../azure/README.md#credit-consumption) out for now |
+| `samples/agent-evaluator/` | Copilot Studio conversations for the Studio agents above, with outcomes, feedback, errors and knowledge use. Credits per agent match `consumption/StudioPerAgent.csv` | The browser demo's Agent Evaluation page only |
 
 The `valuelens-jobs` image bundles these files at `/app/sample-data`, so an Azure install can show a
 full dashboard before any tenant data is collected. On Fabric, `product_feedback_sample.csv` also
@@ -21,4 +22,6 @@ product feedback on, it works as a real export there too: drop it in `product_fe
 The files are generated, not redacted. The generator and its notes stay with the Power BI templates
 in [ValueLens](https://github.com/microsoft/ValueLens-for-Microsoft-Copilot) (`5. Local CSV/sample-data`),
 because it imports the Local CSV processor to derive every classified column. To refresh the samples,
-regenerate them there and copy the CSVs here unchanged.
+regenerate them there and copy the CSVs here unchanged. The exception is `agent-evaluator/`, which
+[`app/scripts/build-evaluator-sample.py`](../app/scripts/build-evaluator-sample.py) generates from the
+files here.
