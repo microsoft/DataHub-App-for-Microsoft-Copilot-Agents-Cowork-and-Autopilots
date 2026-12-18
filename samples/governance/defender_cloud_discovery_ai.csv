@@ -1,0 +1,10 @@
+SnapshotDate,StreamId,StreamName,AppId,AppName,Category,RiskScore,Users,Devices,IpAddresses,Transactions,UploadBytes,DownloadBytes,LastSeen,Tags,Posture,WatchlistTool,LoadedAt
+2026-08-31,stream-global,Global view,12841,Microsoft Copilot,Generative AI,1,154,161,166,52514,1009302756,2419476290,2026-08-30T08:00:00,Sanctioned,Sanctioned,,2026-08-31T06:00:00
+2026-08-31,stream-global,Global view,18847,ChatGPT,Generative AI,6,38,41,44,17252,362072816,1250795916,2026-08-31T10:00:00,,Not reviewed,ChatGPT,2026-08-31T06:00:00
+2026-08-31,stream-global,Global view,27336,Claude,Generative AI,7,15,16,16,3420,97312590,356452200,2026-08-30T08:00:00,,Not reviewed,Claude,2026-08-31T06:00:00
+2026-08-31,stream-global,Global view,64199,Google Gemini,Generative AI,7,12,12,14,5568,113154144,371277744,2026-08-30T09:00:00,,Not reviewed,Gemini,2026-08-31T06:00:00
+2026-08-31,stream-global,Global view,52363,Perplexity AI,Generative AI,6,9,10,10,1746,91529208,235874664,2026-08-30T08:00:00,,Not reviewed,Perplexity,2026-08-31T06:00:00
+2026-08-31,stream-global,Global view,27587,Otter.ai,Generative AI,5,7,7,11,3507,51427089,297767428,2026-08-31T11:00:00,,Not reviewed,,2026-08-31T06:00:00
+2026-08-31,stream-global,Global view,95037,DeepSeek,Generative AI,3,3,3,8,1545,13557054,58174260,2026-08-30T09:00:00,Unsanctioned,Unsanctioned,DeepSeek,2026-08-31T06:00:00
+2026-08-31,stream-global,Global view,42864,Midjourney,Generative AI,5,2,2,4,1028,20568322,74239404,2026-08-30T13:00:00,,Not reviewed,,2026-08-31T06:00:00
+2026-08-31,stream-global,Global view,13493,Character.AI,Generative AI,2,2,2,3,434,9956562,42117332,2026-08-31T12:00:00,Unsanctioned,Unsanctioned,,2026-08-31T06:00:00

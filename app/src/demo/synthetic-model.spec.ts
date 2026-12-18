@@ -18,6 +18,8 @@ import { glossary, signalImpact } from "@/queries/appendix";
 import { coworkCandidates, coworkReadinessSummary, coworkReadinessByOrg } from "@/queries/agents";
 import { activationSummary, activationByOrg, adoptionTrend, adoptionTrendPopulation, adoptionTrendWindow } from "@/queries/adoption";
 import { workSummary, topOutcome } from "@/queries/work";
+import { a365ByOrg, a365CreditsByService, a365Policies, a365Sources, a365Stages, a365Summary, a365TopAgents, a365UseCaseDetail, a365UseCaseDomains,
+    a365UseCases, a365Weekly } from "@/queries/a365/a365";
 
 type Query = { query: string; columnMetadata?: ColumnMetadataMap };
 function answer(source: Query, filters: string[] = []) {
@@ -298,5 +300,26 @@ describe("published synthetic sample adapter", () => {
             expect(reference).toBeDefined();
             expect(row.Description).toBe(reference?.Description);
         }
+    });
+
+    it("serves every A365 Core query from the same activity and credit samples as the other pages", () => {
+        const sources = [a365Summary(), a365Weekly(), a365TopAgents(), a365ByOrg(), a365Stages(), a365UseCases(), a365UseCaseDomains(),
+            a365UseCaseDetail(), a365CreditsByService(), a365Policies(), a365Sources()];
+        for (const source of sources) expect(objects(source).length).toBeGreaterThan(0);
+        const licensed = new Set(samples.activity.filter(row => row.licensed).map(row => row.user)).size;
+        const summary = objects(a365Summary())[0];
+        expect(summary["Copilot Active Users"]).toBe(licensed);
+        expect(summary["Cowork Active Users"]).toBe(new Set(samples.activity.filter(row => row.cowork).map(row => row.user)).size);
+        const lastMonth = samples.activity.map(row => row.month).sort().at(-1);
+        const monthUsers = new Set(samples.activity.filter(row => row.licensed && row.month === lastMonth).map(row => row.user)).size;
+        expect(sum(objects(a365Stages()), row => Number(row.Users))).toBe(monthUsers);
+        expect(sum(objects(a365Stages()), row => Number(row.Share))).toBeCloseTo(1);
+        const credits = sum(samples.consumption.PersonServiceCreditsMetrics, row => Number(row["Total Copilot Credits used"]));
+        expect(sum(objects(a365CreditsByService()), row => Number(row.Credits))).toBeCloseTo(credits);
+        expect(sum(objects(a365CreditsByService()), row => Number(row.Cost))).toBeCloseTo(Number(summary["Credits Cost"]));
+        const weekly = objects(a365Weekly());
+        expect(new Set(weekly.map(row => row.Product))).toEqual(new Set(["Microsoft 365 Copilot", "Agents", "Cowork", "GitHub Copilot"]));
+        const sessionsByDomain = sum(objects(a365UseCaseDomains()).filter(row => row.Source === "Cowork"), row => Number(row.Sessions));
+        expect(sum(objects(a365UseCaseDetail()), row => Number(row["Cowork Sessions"]))).toBeLessThanOrEqual(sessionsByDomain);
     });
 });

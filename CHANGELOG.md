@@ -57,6 +57,11 @@ or open installer 0.9.0, and choose **Update**.
   a PPAC user export" instead of blank. Pressed workload toggles keep readable colours, a stray
   "FILTERS" label is hidden on Tasks & Value, the GitHub appendix title has the right alt text, the
   Model fit table shows all columns, and the Adoption line chart starts at zero.
+- **Browser demo (DataHub (API)).** Synthetic data now fills Microsoft 365 activity, Agent
+  Evaluation, Governance (Resource Graph and Defender), Cost Management, Cowork right-sizing and
+  the A365 Core page, so no demo page is empty. New samples in `samples/agent-evaluator/` and
+  `samples/governance/`. App fixes found on the way: the A365 weekly trend is sorted by date, and
+  whole credit amounts in the Cost Management tables show two decimals.
 
 ## 2026-12-17 — DataHub App installer 0.8.1
 

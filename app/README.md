@@ -369,7 +369,7 @@ Studio, Azure and GitHub are excluded; their allocation mappings and native unit
 Cowork right-sizing under Optimise reads the model's existing seat actions, recommended limits,
 usage cohorts and breach signals from the latest billing snapshot. It does not recompute
 thresholds, mutate policies or equate lower allowances with realised savings. The public CSV
-demo has no recommendation snapshot and shows that limitation rather than inventing actions.
+demo derives a synthetic snapshot from its Cowork credits, so its actions are illustrative.
 
 Forecast is a local what-if planner under Cost & consumption. It uses up to four reported complete
 weeks available to the viewer, with explicit adoption, intensity, rollout-wave and prepaid-credit

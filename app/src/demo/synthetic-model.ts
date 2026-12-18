@@ -1,6 +1,11 @@
 import type { CachedQueryResult } from "@microsoft/fabric-app-data";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
+import { sampleA365Rows } from "./sample-a365";
 import { sampleConsumptionRows } from "./sample-consumption";
+import { sampleCostmgmtRows } from "./sample-costmgmt";
+import { sampleEvaluatorRows } from "./sample-evaluator";
+import { sampleGovernanceRows } from "./sample-governance";
+import { sampleM365Rows } from "./sample-m365";
 import { sampleQueryRows } from "./sample-model";
 
 type DemoQueryTable = Extract<CachedQueryResult, { status: "success" }>["table"];
@@ -9,7 +14,7 @@ type DemoQueryTable = Extract<CachedQueryResult, { status: "success" }>["table"]
 export function syntheticQueryResult(query: string, metadata?: ColumnMetadataMap): CachedQueryResult {
     const columns = queryColumns(query, metadata);
     if (/"Part"\s*,\s*"[^"]+"/.test(query) && !columns.includes("[Part]")) columns.push("[Part]");
-    const rows = sampleConsumptionRows(query, columns) ?? sampleQueryRows(query, columns);
+    const rows = sampleA365Rows(query, columns) ?? sampleM365Rows(query, columns) ?? sampleEvaluatorRows(query, columns) ?? sampleGovernanceRows(query, columns) ?? sampleCostmgmtRows(query, columns) ?? sampleConsumptionRows(query, columns) ?? sampleQueryRows(query, columns);
     if (rows === undefined) return {
         status: "error", error: { category: "query", message: `This view is not available in the published synthetic sample pack (${columns.join(", ")}).` },
         requestId: "offline-samples", fromCache: false,
@@ -34,6 +39,15 @@ function queryColumns(query: string, metadata?: ColumnMetadataMap): string[] {
     if (query.includes('"Value"')) return ["[Value]"];
     const clean = query.replace(/\/\/[^\r\n]*/g, "").replace(/^[ \t]*--[^\r\n]*/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
     const select = [...clean.matchAll(/\bSELECTCOLUMNS\s*\(/gi)].at(-1);
+    // A result ROW whose values use SELECTCOLUMNS names its columns itself.
+    const resultRow = [...clean.matchAll(/\b(?:RETURN|EVALUATE)\s+ROW\s*\(/gi)].at(-1);
+    if (resultRow?.index !== undefined && select?.index !== undefined && select.index > resultRow.index) {
+        const args = splitDaxArguments(clean, clean.indexOf("(", resultRow.index) + 1);
+        const aliases = args.filter((_, index) => index % 2 === 0)
+            .map(argument => /^"((?:[^"]|"")*)"$/.exec(argument.trim())?.[1].replace(/""/g, '"'))
+            .filter((name): name is string => name !== undefined);
+        if (aliases.length) return aliases.map(name => `[${name}]`);
+    }
     if (select?.index !== undefined) {
         const args = splitDaxArguments(clean, clean.indexOf("(", select.index) + 1);
         const aliases = args.slice(1).filter((_, index) => index % 2 === 0)

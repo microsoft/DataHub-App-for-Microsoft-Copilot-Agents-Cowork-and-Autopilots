@@ -3,7 +3,6 @@ import { applyDaxFilters, dateBetween, treatAs } from "@/lib/dax-filters";
 import { toDataTable } from "@/lib/to-data-table";
 import { chargeback, readChargeback } from "@/queries/consumption/chargeback";
 import { withCommercialTerms } from "@/queries/consumption/commercial-terms";
-import { rightSizing, rightSizingPeople } from "@/queries/efficiency/right-sizing";
 import { samples } from "./sample-data";
 import { syntheticQueryResult } from "./synthetic-model";
 
@@ -42,13 +41,8 @@ describe("source-backed allocation sample", () => {
         expect(scoped.reconciles).toBe(true);
     });
 
-    it("does not invent a custom cost-centre attribute or missing recommendation snapshot", () => {
+    it("does not invent a custom cost-centre attribute", () => {
         expect(read(chargeback("cost-centre").query)).toMatchObject({ assigned: 0, coverage: 0, reconciles: true });
-        for (const source of [rightSizing(), rightSizingPeople()]) {
-            const result = syntheticQueryResult(source.query, source.columnMetadata);
-            expect(result.status).toBe("success");
-            if (result.status === "success") expect(result.table.rows).toEqual([]);
-        }
     });
 
     it("returns an explicit empty allocation for a window without source rows", () => {

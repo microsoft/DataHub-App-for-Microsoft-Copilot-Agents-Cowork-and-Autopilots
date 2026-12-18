@@ -13,7 +13,6 @@ import { useThemeContext } from "@/hooks/theme.context";
 import { useTableQuery } from "@/hooks/use-table-query";
 import { gridHeight } from "@/lib/chart-height";
 import { listTotal } from "@/lib/list-total";
-import { runtimeConfig } from "@/lib/runtime-config";
 import { formatCell } from "@/lib/tree-grid";
 import { SMALL } from "@/lib/type-scale";
 import { rightSizing, rightSizingPeople, summarizeRightSizing } from "@/queries/efficiency/right-sizing";
@@ -97,9 +96,7 @@ export function RightSizingStage() {
                     <QueryError message={result.error} onRetry={result.refetch} />
                 </>
             ) : result.isLoading || !result.table ? <QueryLoading /> : result.table.rows.length === 0 ? (
-                <QueryEmpty title="No Cowork recommendations in this scope" description={runtimeConfig().demo
-                    ? "The published synthetic CSV pack does not contain a CoworkBilling recommendation snapshot. No actions or percentile cohorts have been invented. The live view reads those fields from DataHub App."
-                    : "The latest Cowork billing snapshot contains no people visible in this organization selection. Check the selection and source refresh."} />
+                <QueryEmpty title="No Cowork recommendations in this scope" description="The latest Cowork billing snapshot contains no people visible in this organization selection. Check the selection and source refresh." />
             ) : (
                 <>
                     {summary ? <div className="grid gap-300 md:grid-cols-2 xl:grid-cols-4">
