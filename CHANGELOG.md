@@ -20,6 +20,20 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+## 2026-12-18 — DataHub App installer 0.9.0
+
+**What changed since 0.8.1:** agent job types and units of work, a fairer Session Model Tier, the
+DataHub report review fixes, and a preview install on Dataverse for organisations without Fabric
+or Azure.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.9.0/install.ps1 | iex`,
+or open installer 0.9.0, and choose **Update**.
+
+- **DataHub App (Lite) on Dataverse (preview).** `install --target powerplatform` loads the data
+  into one Power Platform environment and publishes the **DataHub App (Lite)** model to a Power BI
+  Pro workspace. No app host ships for it yet. See [Dataverse Lite](docs/DATAVERSE-LITE.md).
+
 - **Agent job types and units of work (data only).** New tables `agent_job_types` and
   `agent_output_day` sort agents into six job types (Answer, Self-service, Hand-over, Assist,
   Process, Insight) and count each job's unit of work per day. Built on Fabric (audit log and A365
