@@ -24,7 +24,7 @@ import { join, relative } from 'node:path';
 // Runtime SDK. managed-auth-gate.tsx renders the Diagnostics panel, and
 // managed-config.ts has no text of its own.
 const MARKERS = [
-    ['Copilot Managed App diagnostics', 'src/components/managed-diagnostics-panel.tsx'],
+    ["The app's diagnostics", 'src/components/managed-diagnostics-panel.tsx'],
     ['The Managed Runtime host', 'src/services/managed-auth.service.ts'],
     ['Arrow DAX is not supported on the Managed Runtime', 'src/lib/managed/managed-runtime-proxy.ts'],
     ['ExecuteDatasetQueriesJson', 'src/lib/managed/connector-operations.ts'],

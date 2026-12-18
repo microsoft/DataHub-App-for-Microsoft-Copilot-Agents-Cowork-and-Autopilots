@@ -176,8 +176,8 @@ organisation filtering and sharing.
   [Release notes](CHANGELOG.md)
 - In progress: the next version, A365 Core, is a preview in [in-progress](in-progress/README.md). Not
   released.
-- Archived: parked ideas, like the Copilot Managed App, are in [ideas](ideas/README.md). Not
-  supported.
+- Preview, not released: the [Copilot Managed App](docs/MANAGED-APP.md), the app host for Dataverse
+  Lite. Parked ideas are in [ideas](ideas/README.md).
 - [Support](SUPPORT.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) ·
   [MIT licence](LICENSE)
 

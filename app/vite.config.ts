@@ -37,7 +37,7 @@ const localNetworkAccessPlugin: PluginOption = {
 };
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(async ({ mode }) => {
     const demoBuild = mode === "demo";
     return {
     plugins: [
@@ -50,6 +50,9 @@ export default defineConfig(({ mode }) => {
         // the entry and the config files instead of after them. They still run only
         // when imported. Paths are from the project root.
         preloadStartUp(["src/root.tsx", "src/screens/executive/index.tsx"]),
+        // The Copilot Managed App: relative asset paths for its player, and a play link from the dev server.
+        // Loaded only in that mode, so other builds never touch it.
+        ...(mode === "managed" ? [(await import("@microsoft/managed-apps-vite-plugin")).managedApps()] : []),
     ],
     resolve: {
         alias: {

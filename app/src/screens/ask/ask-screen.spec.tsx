@@ -6,7 +6,7 @@
 //-----------------------------------------------------------------------
 
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { askCatalogue } from "@/ask/catalogue";
 import { destinations } from "@/components/destinations";
 import { AskError } from "@/lib/ask-api";
@@ -15,7 +15,7 @@ import { BUSINESS_IMPACT_QUESTIONS, runSummary, suggestedPages } from "./ask-hel
 import { AskScreen } from "./index";
 
 const runtime = vi.hoisted(() => ({
-    host: "fabric" as "fabric" | "azure",
+    host: "fabric" as "fabric" | "azure" | "managed",
     ask: undefined as AskConfig | undefined,
     models: {} as Record<string, { workspaceId: string; itemId: string }>,
 }));
@@ -76,6 +76,10 @@ describe("AskScreen", () => {
         runtime.models = { vl: { workspaceId: "ws-1", itemId: "vl-1" } };
     });
 
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
     it("says how to turn Ask on, and still suggests questions to copy", async () => {
         const writeText = vi.fn().mockResolvedValue(undefined);
         Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -101,6 +105,15 @@ describe("AskScreen", () => {
         runtime.host = "azure";
         render(<AskScreen />);
         expect(screen.getByText(/turns Ask on/)).toBeTruthy();
+    });
+
+    it("tells a Copilot Managed App to add the data agent to its config and deploy again", () => {
+        vi.stubEnv("MODE", "managed");
+        runtime.host = "managed";
+        render(<AskScreen />);
+
+        expect(screen.getByText(/ask block of managed-app\.config\.json, then deploys the app again/)).toBeTruthy();
+        expect(screen.queryByText(/re-runs the installer/)).toBeNull();
     });
 
     it("opens the data agent in Fabric", () => {

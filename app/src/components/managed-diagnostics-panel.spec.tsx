@@ -50,7 +50,7 @@ const candidate: ConnectorCandidate = { dataSource: "powerbi", operation: "Execu
 function openPanel(): HTMLElement {
     render(<ManagedDiagnosticsPanel />);
     fireEvent.click(screen.getByRole("button", { name: "Diagnostics" }));
-    return screen.getByRole("region", { name: "Copilot Managed App diagnostics" });
+    return screen.getByRole("region", { name: "The app's diagnostics" });
 }
 
 /** The value beside a label in one of the panel's lists. */
@@ -92,17 +92,17 @@ describe("ManagedDiagnosticsPanel", () => {
         render(<ManagedDiagnosticsPanel />);
         const toggle = screen.getByRole("button", { name: "Diagnostics" });
         expect(toggle).toHaveAttribute("aria-expanded", "false");
-        expect(screen.queryByRole("region", { name: "Copilot Managed App diagnostics" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("region", { name: "The app's diagnostics" })).not.toBeInTheDocument();
 
         fireEvent.click(toggle);
-        const panel = screen.getByRole("region", { name: "Copilot Managed App diagnostics" });
+        const panel = screen.getByRole("region", { name: "The app's diagnostics" });
         expect(toggle).toHaveAttribute("aria-expanded", "true");
         expect(toggle).toHaveAttribute("aria-controls", panel.id);
         expect(within(panel).getAllByRole("heading").map((heading) => heading.textContent))
             .toEqual(["Power BI connector", "Row-level security", "Cost and throttling", "Host"]);
 
         fireEvent.click(toggle);
-        expect(screen.queryByRole("region", { name: "Copilot Managed App diagnostics" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("region", { name: "The app's diagnostics" })).not.toBeInTheDocument();
     });
 
     it("counts later calls against the page it's given, even while closed", () => {
@@ -214,8 +214,8 @@ describe("ManagedDiagnosticsPanel", () => {
             expect(row("Signed in as")).toBe("Unknown");
             expect(screen.getByText("The app host didn't answer within 10 seconds.")).toHaveClass("text-destructive");
 
-            act(() => setIdentityCheck({ status: "failed", model: "vl", error: "You don't have access to the DataHub model.", checkedAt: 1 }));
-            expect(screen.getByText("You don't have access to the DataHub model.")).toHaveClass("text-destructive");
+            act(() => setIdentityCheck({ status: "failed", model: "vl", error: "You don't have access to the DataHub App model.", checkedAt: 1 }));
+            expect(screen.getByText("You don't have access to the DataHub App model.")).toHaveClass("text-destructive");
             expect(screen.queryByText("The model sees")).not.toBeInTheDocument();
             expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
         });

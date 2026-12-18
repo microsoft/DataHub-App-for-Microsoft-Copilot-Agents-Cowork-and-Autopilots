@@ -238,7 +238,8 @@ The installer creates one Entra security group, **Analytics Hub Viewers**, with 
 > **Keep viewers off workspace roles.** Even a workspace Viewer can query the Lakehouse's SQL endpoint, and Admins, Members and Contributors skip [org-scoped access](#org-scoped-access-row-level-security). Share the app and models through the group instead. Organizational apps (preview) can be an optional landing page that bundles the app and the reports.
 
 <a id="copilot-managed-app"></a>
-Parked ideas, like the Copilot Managed App, are in [ideas](../ideas/README.md). They aren't supported.
+The [Copilot Managed App](MANAGED-APP.md) (preview, not released) needs its own admin settings,
+licences and **Build** on the Lite model. See [Before you start](MANAGED-APP.md#before-you-start).
 
 ---
 

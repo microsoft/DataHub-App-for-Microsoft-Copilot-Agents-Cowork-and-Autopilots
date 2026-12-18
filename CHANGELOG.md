@@ -20,6 +20,10 @@ Deployment instructions do **not** live here. They live in the READMEs:
 
 ## Unreleased
 
+- **Copilot Managed App (preview, not released).** Moved back from `ideas/` into `app/` as the
+  app host for Dataverse Lite. It reads the Lite model through the Power BI connector. Nothing ships
+  until its [release gates](docs/MANAGED-APP.md#release-gates) hold.
+
 ## 2026-12-17 — DataHub App installer 0.8.1
 
 **What changed since 0.8.0:** optional extra apps, the AI model shown as logged, and Cowork credits
