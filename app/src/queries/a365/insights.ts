@@ -29,6 +29,8 @@ const insightColumns: ColumnMetadataMap = {
     "[Run Rate]": column("Run Rate", "Daily run rate (USD)", FORMAT_MONEY),
     "[Projected Month]": column("Projected Month", "Projected month (USD)", FORMAT_MONEY),
     "[Change 7 Days]": column("Change 7 Days", "Change on the prior 7 days", FORMAT_PERCENT),
+    "[Days This Week]": column("Days This Week", "Days with cost, last 7", FORMAT_WHOLE),
+    "[Days Prior Week]": column("Days Prior Week", "Days with cost, prior 7", FORMAT_WHOLE),
     "[Data Through]": column("Data Through", "Data through", "dd mmm yyyy"),
     "[Top Cost Share]": column("Top Cost Share", "Top 10% share of cost", FORMAT_PERCENT),
     "[Top Actions Share]": column("Top Actions Share", "Top 10% share of Copilot actions", FORMAT_PERCENT),

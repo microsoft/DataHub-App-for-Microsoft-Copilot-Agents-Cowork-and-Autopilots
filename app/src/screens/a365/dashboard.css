@@ -293,6 +293,11 @@
 .dh-dashboard .dh-heatmap td[data-strong] { color: var(--paper); }
 .dh-dashboard .dh-heatmap tbody th { text-align: left; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
 .dh-dashboard .dh-heatmap tr > th:first-child { width: 13rem; }
+.dh-dashboard .dh-concentration td { font-size: 14px; padding-block: 10px; }
+/* Inline inside running text, so the experience name keeps the heading's baseline. */
+.dh-dashboard :is(h2, th) .dh-exp { display: inline; }
+.dh-dashboard :is(h2, th) .dh-exp .dh-xdot { margin: 0 6px 0 2px; vertical-align: .1em; }
+.dh-dashboard .dh-sources :is(thead th, tbody td):last-child { white-space: normal; min-width: 10rem; text-align: left; font-size: 13px; }
 .dh-note + .dh-note { border-top: 1px solid var(--rule); margin-top: 16px; padding-top: 16px; }
 .dh-dashboard a.dh-term:not(.dh-filters *) { color: inherit; font-weight: inherit; text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
 @media (hover: hover) { .dh-dashboard a.dh-term:not(.dh-filters *):hover { color: var(--accent); text-decoration-color: currentColor; } }

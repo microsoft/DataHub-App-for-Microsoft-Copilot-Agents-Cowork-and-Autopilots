@@ -11,6 +11,7 @@ import { cell } from "./dashboard-format";
 import { Comparison } from "./dashboard-visuals";
 
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+const FIRST_ROWS = 10, MORE_ROWS = 25;
 export function orderRows(table: DataTable, sort: number, desc: boolean, search: string) {
     const term = search.trim().toLowerCase();
     return table.rows.filter(row => !term || cell(row[0], table.columns[0]).toLowerCase().includes(term)).sort((a, b) => {
@@ -32,20 +33,20 @@ export function DisplayTable({ result, title, onGroup, initialSort = 0 }: TableP
     const [sort, setSort] = useState(initialSort);
     const [desc, setDesc] = useState(initialSort > 0);
     const [search, setSearch] = useState("");
-    const [page, setPage] = useState(0);
+    const [shown, setShown] = useState(FIRST_ROWS);
     const [selected, setSelected] = useState<number>();
     const { error, refetch, table } = result;
     if (error) return <QueryError message={error} onRetry={refetch} />;
     if (!table) return <QueryLoading />;
     if (!table.rows.length) return <p role="status">No publishable rows. Check the source, reporting dates or group size in Data health.</p>;
     const rows = orderRows(table, sort, desc, search);
-    const size = 10, offset = page * size;
-    function reset() { setPage(0); setSelected(undefined); }
+    const more = Math.min(MORE_ROWS, rows.length - shown);
+    function reset() { setShown(FIRST_ROWS); setSelected(undefined); }
     return <>
         <div className="dh-line dh-search">
             <input type="search" aria-label="Search rows" placeholder={`Find ${table.columns[0].displayName?.toLowerCase() ?? "a row"}`}
                 value={search} onChange={e => { setSearch(e.target.value); reset(); }} />
-            <small aria-live="polite">{rows.length ? `${offset + 1}–${Math.min(offset + size, rows.length)} of ${rows.length}` : "No matching rows"}</small>
+            <small aria-live="polite">{rows.length ? `Showing ${Math.min(shown, rows.length)} of ${rows.length}` : "No matching rows"}</small>
             <button disabled={!rows.length} onClick={() => downloadTableCsv({ ...table, rows }, title)}>
                 <Download size={15} aria-hidden /> Export CSV
             </button>
@@ -57,13 +58,13 @@ export function DisplayTable({ result, title, onGroup, initialSort = 0 }: TableP
                         {displayName ?? name}{sort === index && (desc ? " ↓" : " ↑")}
                     </button>
                 </th>)}</tr></thead>
-            <tbody>{rows.slice(offset, offset + size).map((row, i) => {
-                const expanded = selected === offset + i;
+            <tbody>{rows.slice(0, shown).map((row, i) => {
+                const expanded = selected === i;
                 const group = row[0];
                 return <Fragment key={i}>
                     <tr className={expanded ? "dh-selected" : undefined}>
                         {table.columns.map((column, j) => j === 0 ? <th key={column.name} scope="row">
-                            <button aria-expanded={expanded} title={cell(group, column)} onClick={() => setSelected(expanded ? undefined : offset + i)}>
+                            <button aria-expanded={expanded} title={cell(group, column)} onClick={() => setSelected(expanded ? undefined : i)}>
                                 {cell(group, column)}
                             </button>
                         </th> : <td key={column.name}>{cell(row[j], column)}</td>)}
@@ -83,9 +84,10 @@ export function DisplayTable({ result, title, onGroup, initialSort = 0 }: TableP
                 </Fragment>;
             })}</tbody>
         </table></div>
-        {rows.length > size && <div className="dh-line dh-pager">
-            <button disabled={!page} onClick={() => { setPage(page - 1); setSelected(undefined); }}>Previous</button>
-            <button disabled={offset + size >= rows.length} onClick={() => { setPage(page + 1); setSelected(undefined); }}>Next</button>
+        {rows.length > FIRST_ROWS && <div className="dh-line dh-pager">
+            {more > 0
+                ? <button onClick={() => setShown(shown + more)}>Show {more} more</button>
+                : <button onClick={() => { setShown(FIRST_ROWS); setSelected(undefined); }}>Show fewer</button>}
         </div>}
     </>;
 }

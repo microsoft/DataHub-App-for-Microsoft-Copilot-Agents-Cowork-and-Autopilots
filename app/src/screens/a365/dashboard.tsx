@@ -20,7 +20,7 @@ import { runtimeConfig } from "@/lib/runtime-config";
 import { readNumber, readText, type SummaryRow } from "@/lib/summary-row";
 import { downloadTableCsv } from "@/lib/table-csv";
 import { toFilterOptions, toOrgValues } from "@/queries/filters";
-import { a365AgentConfiguration, a365AgentQuality, a365AzureResources, a365Concentration, a365DailyCost, a365Insights,
+import { a365AgentConfiguration, a365AgentQuality, a365AzureResources, a365DailyCost, a365Insights,
     a365OptionalEnrichment, a365OptionalSummary, a365ShadowAiTools, a365Sources, a365SpendCap, a365Stages, a365Weekly, analyses,
     exportFilterOptions, exportOrgValues, exportSummary, observations, type Analysis, type Dimension } from "@/queries/a365";
 import { Breakdown, DisplayTable } from "./explorer";
@@ -30,7 +30,7 @@ import { AssumptionsPage, hourlyRate, ProductTasks, rateInput, useAssistedHours,
 import { format, prettyDate } from "./dashboard-format";
 import { GlossaryStage, hasSection, SectionLink, TermLink } from "./dashboard-glossary";
 import { dashboardLink as link, parseOrgFilters } from "./dashboard-links";
-import { ExperienceDot, ExperienceTag, Heatmap, Metric, SpecChart, Timeline, type HeatColumn } from "./dashboard-visuals";
+import { Concentration, ExperienceDot, ExperienceTag, Heatmap, Metric, SpecChart, Timeline, type HeatColumn } from "./dashboard-visuals";
 import { experienceLabels, experiences, type Experience } from "./dashboard-experience";
 import "./dashboard.css";
 
@@ -90,7 +90,7 @@ const descriptions: Record<Page, string> = {
     expand: "Who to license or offer Cowork next, from observed use. Missing activity does not establish eligibility.",
     governance: "Review active agents separately from configuration evidence. A name is not a verified identity.",
     explore: "Compare a metric, select a group or open the table for all results and CSV export.",
-    health: "Latest load by source, across all groups and dates. Earlier snapshots can still contribute activity.",
+    health: "Latest refresh of each export table, across all groups and dates. A table not in this refresh keeps its earlier data.",
     assumptions: "The value method and settings behind the numbers. Edits last for this session.",
     appendix: "Definitions for every page, and how to read the numbers.",
 };
@@ -296,6 +296,8 @@ function Band({ row, view }: { row: SummaryRow; view: View }) {
 }
 
 const insights = { ...a365Insights(), filters: A365_DASHBOARD };
+/** Fewer reported days than this in either week makes the week-on-week change too noisy to show. */
+const FORECAST_MIN_DAYS = 5;
 
 /** Forecast, session and model-fit figures that only the Agent 365 exports hold. */
 function InsightBand({ view }: { view: "forecast" | "sessions" | "fit" }) {
@@ -304,10 +306,16 @@ function InsightBand({ view }: { view: "forecast" | "sessions" | "fit" }) {
     const row = result.row;
     if (!row) return result.loaded ? <p role="status">No figures returned for this selection.</p> : <QueryLoading className="min-h-[96px]" />;
     const number = (key: string) => readNumber(row, `[${key}]`);
+    const days = number("Days This Week") ?? 0, priorDays = number("Days Prior Week") ?? 0;
+    const thin = days < FORECAST_MIN_DAYS || priorDays < FORECAST_MIN_DAYS;
     return <section className="dh-band" data-size={3} aria-label="Key figures">{view === "forecast" ? <>
-        <Metric value={number("Run Rate")} unit="money" title="Daily run rate" detail={`Last 7 days with data, to ${prettyDate(row["[Data Through]"])}`} />
+        <Metric value={number("Run Rate")} unit="money" title="Daily run rate"
+            detail={`Average of ${format(days)} ${days === 1 ? "day" : "days"} with cost in the 7 days to ${prettyDate(row["[Data Through]"])}`} />
         <Metric value={number("Projected Month")} unit="money" title="Projected month" detail="Month to date plus the run rate" />
-        <Metric value={number("Change 7 Days")} unit="percent" title="Change" detail="Average daily cost against the prior 7 days. Gaps in reporting can skew it." />
+        <Metric value={thin ? undefined : number("Change 7 Days")} unit="percent" title="Change"
+            detail={thin
+                ? `Withheld: ${format(days)} days with cost against ${format(priorDays)} before. Needs ${FORECAST_MIN_DAYS} in each week.`
+                : `Average daily cost: ${format(days)} days with cost against ${format(priorDays)} the week before`} />
     </> : view === "sessions" ? <>
         <Metric value={number("Session Cost")} unit="money" title="Session-level cost" detail="Attribution, not extra spend" />
         <Metric value={number("Included Share")} unit="percent" title="Included share" detail="Of session credits, included in a licence or plan" />
@@ -449,7 +457,6 @@ function EnrichmentBands({ installed }: { installed: readonly EnrichModule[] }) 
 const stagesSource = {
     ...a365Stages(), filters: withRules(A365_DASHBOARD, { dateRange: notApplied("adoption stages use the last full month in the source model.") }),
 };
-const concentrationSource = { ...a365Concentration(), filters: A365_DASHBOARD };
 const spendCapSource = { ...a365SpendCap(), filters: A365_DASHBOARD };
 const dailyCostSource = { ...a365DailyCost(), filters: A365_DASHBOARD };
 const weekly = { ...a365Weekly(), filters: A365_DASHBOARD };
@@ -554,7 +561,7 @@ function Overview({ row, product }: { row?: SummaryRow; product?: Product }) {
 
 function SourceTable() {
     const result = useTableQuery(a365Sources());
-    return <section>
+    return <section className="dh-sources">
         <h2>Business Analytics exports</h2>
         <DisplayTable result={result} title="Load history" />
     </section>;
@@ -628,8 +635,7 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
         "adoption/habit-formation": () => [null, <div className="dh-pair">
             <SpecChart source={stagesSource} tone="activity" title="Adoption stages" empty="No adoption stages for this selection."
                 note="Copilot-enabled people by active days in the last full month: Beginner 1–5, Developing 6–10, Habitual 11–15, Power 16 or more." />
-            <SpecChart source={concentrationSource} tone="series" title="Concentration" empty="No concentration for this selection."
-                note="Share of each total from the top 10%, 25% and 50% of people. A high share means a few people drive the cost or use." />
+            <Concentration />
         </div>],
         "adoption/trend-heatmap": () => [null, <Heatmap column={heatColumns[product ?? "copilot"]} />],
         "consumption/consumption-overview": () => [band("cost"), <>{breakdown("cost", { group: "Service" })}<Enrichment view="cost" /></>],

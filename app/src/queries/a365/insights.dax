@@ -10,6 +10,14 @@ ROW (
     "Run Rate", [Daily Credit Cost Run Rate],
     "Projected Month", [Projected Month Credit Cost],
     "Change 7 Days", [Credit Cost Change (7 Days)],
+    "Days This Week",
+        VAR through = [Credits Data Through]
+        RETURN CALCULATE ( COUNTROWS ( FILTER ( VALUES ( 'Calendar'[Date] ), NOT ISBLANK ( [Credits Cost (USD)] ) ) ),
+            KEEPFILTERS ( 'Calendar'[Date] >= through - 6 && 'Calendar'[Date] <= through ) ),
+    "Days Prior Week",
+        VAR through = [Credits Data Through]
+        RETURN CALCULATE ( COUNTROWS ( FILTER ( VALUES ( 'Calendar'[Date] ), NOT ISBLANK ( [Credits Cost (USD)] ) ) ),
+            KEEPFILTERS ( 'Calendar'[Date] >= through - 13 && 'Calendar'[Date] <= through - 7 ) ),
     "Data Through", [Credits Data Through],
     "Top Cost Share", [Top People Share of Credit Cost],
     "Top Actions Share", [Top People Share of Copilot Actions],

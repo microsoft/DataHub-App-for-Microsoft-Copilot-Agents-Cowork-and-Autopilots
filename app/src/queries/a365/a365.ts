@@ -166,10 +166,11 @@ const sourcesColumns: ColumnMetadataMap = {
     "[Table]": column("Table", "Table"),
     "[Source]": column("Source", "Export table"),
     "[Status]": column("Status", "Status"),
-    "[Rows]": column("Rows", "Rows", FORMAT_WHOLE),
+    "[Rows]": column("Rows", "Rows loaded", FORMAT_WHOLE),
     "[Data From]": column("Data From", "From", "dd mmm yyyy"),
     "[Data To]": column("Data To", "To", "dd mmm yyyy"),
     "[Loaded]": column("Loaded", "Loaded", "dd mmm yyyy hh:mm"),
+    "[Note]": column("Note", "Note"),
 };
 
 /** The latest load of each A365 Core table from the Viva Insights exports. */

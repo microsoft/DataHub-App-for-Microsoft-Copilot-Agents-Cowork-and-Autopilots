@@ -304,4 +304,20 @@ describe("Export dashboard", () => {
         expect(screen.queryByRole("region", { name: "Row detail" })).toBeNull();
         expect(screen.queryByRole("button", { name: sourceRows[0]["[Service]"] })).toBeNull();
     });
+
+    it("reveals rows in steps and collapses back to the first ten", () => {
+        const metadata = creditsServices({ lens: "cost" }).columnMetadata;
+        const columns = Object.keys(sourceRows[0]).map(key => metadata[key]);
+        const rows = Array.from({ length: 40 }, (_, i) => Object.values({ ...sourceRows[0], "[Service]": `Service ${i + 1}` }));
+        render(<DisplayTable title="Services" result={{ table: { columns, rows }, refetch: vi.fn(), isLoading: false, error: undefined }} />);
+        const bodyRows = () => screen.getByRole("table").querySelectorAll("tbody tr").length;
+        expect(bodyRows()).toBe(10);
+        fireEvent.click(screen.getByRole("button", { name: "Show 25 more" }));
+        expect(bodyRows()).toBe(35);
+        expect(screen.getByText("Showing 35 of 40")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Show 5 more" }));
+        expect(bodyRows()).toBe(40);
+        fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+        expect(bodyRows()).toBe(10);
+    });
 });

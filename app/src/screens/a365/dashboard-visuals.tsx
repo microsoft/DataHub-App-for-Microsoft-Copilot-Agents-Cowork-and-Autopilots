@@ -11,7 +11,7 @@ import { useTableQuery, type TableSource } from "@/hooks/use-table-query";
 import { A365_DASHBOARD } from "@/lib/filter-profiles";
 import { formatKpi, type KpiFormat } from "@/lib/format-kpi";
 import { fitFontSize } from "@/lib/kpi-fit";
-import { a365DailyCost, dashboardScatter, dashboardTrend, exploreQuery, exportTrendHeatmap, observations, tonedSpec,
+import { a365Concentration, a365DailyCost, dashboardScatter, dashboardTrend, exploreQuery, exportTrendHeatmap, observations, tonedSpec,
     type Analysis, type ChartTone, type Dimension, type Observation } from "@/queries/a365";
 import { FORMAT_PERCENT } from "@/queries/shared";
 import { experiences, type Experience } from "./dashboard-experience";
@@ -295,6 +295,43 @@ export function Heatmap({ column }: { column: HeatColumn }) {
                 })}
             </tr>)}</tbody>
         </table></div> : <p role="status">No organisation meets the reporting threshold for this product.</p>}
+    </section>;
+}
+
+const concentrationSource = { ...a365Concentration(), filters: A365_DASHBOARD };
+const concentrationRows: { label: ReactNode; name: string }[] = [
+    { label: "Credit cost, all experiences", name: "credit cost" },
+    { label: <>Actions in <ExperienceTag experience="copilot" /></>, name: "Copilot Chat actions" },
+    { label: <>Sessions with <ExperienceTag experience="agents" /></>, name: "agent sessions" },
+    { label: <>Tasks in <ExperienceTag experience="cowork" /></>, name: "Cowork tasks" },
+];
+
+/** How much of each total the heaviest people account for: one row per measure, ranked separately. */
+export function Concentration() {
+    const result = useTableQuery(concentrationSource);
+    const tops = (result.table?.rows ?? []).filter(row => typeof row[0] === "number");
+    const filled = tops.some(row => row.slice(1).some(value => typeof value === "number"));
+    return <section>
+        <h2><TermLink term="Concentration" /></h2>
+        <small>Share of each total from its heaviest 10%, 25% and 50% of people, ranked separately per measure.
+            An even spread reads 10%, 25% and 50%; higher means fewer people drive it.</small>
+        {result.error ? <QueryError message={result.error} onRetry={result.refetch} />
+            : !result.table ? <QueryLoading />
+            : filled ? <div className="dh-scroll"><table className="dh-heatmap dh-concentration" aria-label="Concentration">
+                <thead><tr><th scope="col">Measure</th>{tops.map(row => <th key={String(row[0])} scope="col">Top {String(row[0])}%</th>)}</tr></thead>
+                <tbody>{concentrationRows.map(({ label, name }, index) => <tr key={name}>
+                    <th scope="row">{label}</th>
+                    {tops.map(row => {
+                        const share = row[index + 1];
+                        const value = typeof share === "number" ? share : undefined;
+                        return <td key={String(row[0])} title={`Top ${String(row[0])}% of people: ${value == null ? "no data" : format(value, "percent")} of ${name}`}
+                            style={value == null ? undefined : { backgroundColor: `color-mix(in srgb, var(--plot) ${12 + value * 70}%, var(--paper))` }}
+                            data-strong={value != null && value > 0.55 ? "" : undefined}>
+                            {format(value, "percent")}
+                        </td>;
+                    })}
+                </tr>)}</tbody>
+            </table></div> : <p role="status">No concentration for this selection.</p>}
     </section>;
 }
 
