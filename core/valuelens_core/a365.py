@@ -1002,6 +1002,40 @@ def is_classified(usecase):
     return not any((_text(usecase.get(f)) or '').lower() in UNCLASSIFIED_NAMES for f in _TAXONOMY_LEVELS)
 
 
+# Use-case taxonomy -> behaviour, tried on the most specific name first (use case, subcategory,
+# category, domain). Agent job types use it; unclassified use cases get no behaviour of their own.
+TAXONOMY_KEYWORDS = [
+    ('Meeting Prep', r'meeting|calendar|agenda|schedul'),
+    ('Email Drafting', r'(draft|writ|compos|repl)\w*\W+(\w+\W+)?e?-?mail|e?-?mail\w*\W+(\w+\W+)?(draft|writ|compos|repl)'),
+    ('Email Summarising', r'e-?mail|inbox'),
+    ('Presentation Creation', r'presentation|slide|\bdeck|powerpoint'),
+    ('Excel Assistance', r'spreadsheet|excel|formula'),
+    ('Data & Reporting', r'\bdata\b|report|dashboard|metric|analytics|\bkpi'),
+    ('Research & Analysis', r'research|analy|insight|investigat|compar'),
+    ('Coaching', r'coach|mentor|learning|training|career|skill'),
+    ('Sales & Customer', r'sales|customer|\bcrm\b|revenue|marketing'),
+    ('HR & People', r'\bhr\b|human resource|recruit|talent|onboard|hiring|employee'),
+    ('Compliance & Policy', r'policy|compliance|legal|contract|audit|risk|regulat'),
+    ('IT & Service Desk', r'service desk|helpdesk|help desk|ticket|incident|troubleshoot|\bit support'),
+    ('Document Summarising', r'summar|digest|recap'),
+    ('Document Drafting', r'draft|writ|document|content|edit|translat|proofread'),
+    ('Ideation & Creative', r'idea|brainstorm|creative|design|image'),
+    ('Enterprise Searching', r'search|lookup|look up|retriev|knowledge|find'),
+    ('Teams Messaging', r'teams|messag|communicat|collaborat'),
+]
+
+
+def taxonomy_behaviour(taxonomy, default='General Assistance'):
+    if not is_classified(taxonomy):
+        return default
+    for field in _TAXONOMY_LEVELS:
+        text = (_text(taxonomy.get(field)) or '').lower()
+        for behaviour, pattern in TAXONOMY_KEYWORDS:
+            if text and re.search(pattern, text):
+                return behaviour
+    return default
+
+
 def split_counts(total, weights):
     """Split an integer `total` across (item, weight) pairs by largest remainder; zero shares are dropped."""
     weights = [(item, w) for item, w in weights if w and w > 0]
@@ -1107,6 +1141,27 @@ def github_interactions(person, day, row):
                  person.get('Licensed', True), grade='Strong fit')]
 
 
+# Agent job types (agent_job_inputs) read the Agent 365 export's use-case metadata through these.
+AGENT_SOURCE = 'A365CategoryImpact'
+
+_TAXONOMY_KEEP = ('SubSubCategoryID', 'SubSubCategoryName', 'UseCaseName', 'Subcategory', 'Category', 'Domain',
+                  'HumanMinutesPerUseCase', 'AIMaxPerUseCase_AllAgents', 'AIMaxPerUseCase_Cowork')
+
+
+def _taxonomy_lookup(taxonomy_rows=(), usecase_dim_rows=()):
+    """Use-case ID -> taxonomy fields: the Agent 365 use-case metadata, then the task taxonomy over it."""
+    taxonomy = {}
+    for r in usecase_dim_rows or []:
+        uc = _text(r.get('UseCaseId'))
+        if uc:
+            taxonomy[uc] = {**{k: r.get(k) for k in _TAXONOMY_KEEP}, 'SubSubCategoryID': uc}
+    for r in taxonomy_rows or []:
+        uc = _text(r.get('SubSubCategoryID'))
+        if uc:
+            taxonomy[uc] = {k: r.get(k) for k in _TAXONOMY_KEEP}
+    return taxonomy
+
+
 def usecase_mix(agent_usecase_rows=(), usecase_dim_rows=()):
     """(PersonId, AgentId, day) -> [(use case, attributed sessions)], busiest first, from the Agent 365 export."""
     dim = {}
@@ -1184,3 +1239,85 @@ def build_interactions(m365_rows, agent_rows, billed_rows, cowork_rows, agent_di
         if day is None or not row.get('PersonId'):
             continue
         yield from github_interactions(person(row), day, row)
+
+
+# --- Agent job types and units of work -------------------------------------------------------
+# The processor writes the same agent_job_types and agent_output_day tables as the audit-log route, so
+# one set of model measures serves both. The rules live in agent_job.py, embedded after this module in
+# the notebook. Viva has no hand-off, autonomous-run or action signals, so those jobs come only from
+# overrides or agent names. Agent_Key is the AgentId, as in the A365 model.
+AGENT_JOB_SOURCE = 'A365'
+AGENT_JOB_OVERRIDES = 'agent_job_overrides'
+AGENT_JOB_TABLES = {
+    'agent_job_types': [('Agent_Key', 'text'), ('Agent_Name', 'text'), ('Job_Type', 'text'), ('Job_Group', 'text'),
+                        ('Unit', 'text'), ('Job_Basis', 'text'), ('Is_Primary', 'bool'), ('Evidence', 'number'),
+                        ('Source', 'text')],
+    'agent_output_day': [('Date', 'date'), ('Agent_Key', 'text'), ('Job_Type', 'text'), ('Unit', 'text'),
+                         ('Source', 'text'), ('Units', 'number'), ('Evaluated_Units', 'number'),
+                         ('Good_Units', 'number')],
+}
+
+
+def agent_job_inputs(agent_dim_rows=(), taxonomy_rows=(), usecase_rows=(), agent_impact_rows=(), agent_rows=(),
+                     billed_rows=(), usecase_dim_rows=(), agent_usecase_rows=()):
+    """(agents, activity) for agent_job.agent_job_rows and agent_job.output_rows, from the processed tables.
+
+    Use-case sessions for an agent-day come from one source only, so none is counted twice: agent sessions
+    (a365_agent_impact_session), else the activity view's A365CategoryImpact rows, else the Agent 365 export's
+    agent use cases. Evaluations and completions come with the first two. Each use case's behaviour is
+    taxonomy_behaviour(); Other / Unclassifiable use cases have none, but their sessions still count.
+    An agent-day with no use-case data counts its sessions as build_interactions does (per person, the larger
+    of billed and conversational sessions), without a behaviour, and those sessions don't count towards an
+    agent's behaviour shares.
+    """
+    taxonomy = _taxonomy_lookup(taxonomy_rows, usecase_dim_rows)
+    view = [r for r in usecase_rows or [] if _text(r.get('SourceDataset')) == AGENT_SOURCE]
+    days = {}
+    # Lowest priority first: each source replaces the ones before for every agent-day it covers.
+    for rows, id_field, sessions, evaluated, completed in (
+            (agent_usecase_rows, 'UseCaseId', 'UseCaseAttributedSessions', None, None),
+            (view, 'SubSubCategoryID', 'Sessions', 'TaskEvaluations', 'TaskCompletions'),
+            (agent_impact_rows, 'SubSubCategoryID', 'AgentSessions', 'AgentTaskEvaluations', 'AgentTaskCompletions')):
+        found = {}
+        for r in rows or []:
+            agent_id, day = _text(r.get('AgentId')), to_date(r.get('MetricDate'))
+            if agent_id is None or day is None:
+                continue
+            tax = taxonomy.get(_text(r.get(id_field))) or {}
+            behaviour = taxonomy_behaviour(tax) if is_classified(tax) else None
+            slot = found.setdefault((agent_id, day), {}).setdefault(behaviour, [0.0, None, None])
+            slot[0] += _f(r.get(sessions)) or 0.0
+            for i, field in ((1, evaluated), (2, completed)):
+                value = _f(r.get(field)) if field else None
+                if value is not None:
+                    slot[i] = (slot[i] or 0.0) + value
+        days.update(found)
+    billed, conversational = {}, {}
+    for r in billed_rows or []:
+        key = (_text(r.get('AgentId')), to_date(r.get('MetricDate')), _text(r.get('PersonId')))
+        billed[key] = billed.get(key, 0) + _n(r, 'AgentSessions')
+    for r in agent_rows or []:
+        key = (_text(r.get('AgentId')), to_date(r.get('MetricDate')), _text(r.get('PersonId')))
+        conversational[key] = conversational.get(key, 0) + _n(r, 'Conversational_agent_sessions')
+    plain = {}
+    for agent_id, day, pid in set(billed) | set(conversational):
+        if agent_id is not None and day is not None and (agent_id, day) not in days:
+            plain[(agent_id, day)] = plain.get((agent_id, day), 0) + max(billed.get((agent_id, day, pid), 0),
+                                                                           conversational.get((agent_id, day, pid), 0))
+    names = {_text(r.get('AgentId')): _text(r.get('AgentName')) for r in agent_dim_rows or [] if _text(r.get('AgentId'))}
+    mix, activity = {}, []
+    for (agent_id, day), bucket in days.items():
+        for behaviour, (n, evaluated, completed) in bucket.items():
+            behaviours = mix.setdefault(agent_id, {})
+            behaviours[behaviour] = behaviours.get(behaviour, 0.0) + n
+            activity.append({'Date': day, 'Agent_Key': agent_id, 'Source': AGENT_JOB_SOURCE, 'Behaviour': behaviour,
+                             'Sessions': n, 'Evaluated': evaluated, 'Completed': completed})
+    for (agent_id, day), n in plain.items():
+        if n:
+            activity.append({'Date': day, 'Agent_Key': agent_id, 'Source': AGENT_JOB_SOURCE, 'Behaviour': None,
+                             'Sessions': float(n), 'Evaluated': None, 'Completed': None})
+    keys = sorted(set(names) | {a['Agent_Key'] for a in activity})
+    agents = [{'Agent_Key': k, 'Agent_Name': names.get(k), 'Behaviour_Sessions': mix.get(k, {}),
+               'Source': AGENT_JOB_SOURCE} for k in keys]
+    activity.sort(key=lambda a: (a['Date'], a['Agent_Key'], a['Behaviour'] or ''))
+    return agents, activity

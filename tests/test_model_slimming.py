@@ -206,7 +206,7 @@ def reference(rows, groups):
                 else 8 if m == 0 and reads > 0 else 4 if m == 0 else 5 if b >= 2 or m >= 3
                 else 10 if surf == 1 else 7)
         band = 9 if r["ThreadId"] is None else 1 if n == 1 else 2 if n <= 3 else 3 if n <= 6 else 4
-        low = min(g["Model Cost Tier Sort"] for _, g in group)
+        low = min((g["Model Cost Tier Sort"] for _, g in group if g["Model Cost Tier Sort"] != 8), default=8)
         mtier = o["Model Cost Tier Sort"]
         o.update({
             "Session Turn Band Sort": band,
@@ -226,8 +226,9 @@ def reference(rows, groups):
                           4: "Chat only - nothing attached", 5: "Mixed or repeated sources",
                           8: "Read messages - nothing attached",
                           10: f"Worked in one app ({surf_list})"}.get(step, "Insufficient evidence"),
-            "Session Model Tier": {0: "Frontier (premium cost)", 1: "Workhorse (mid cost)"}.get(low, "Not attributed"),
-            "Session Model Tier Sort": {0: 1, 1: 2}.get(low, 3),
+            "Session Model Tier": {0: "Frontier (premium cost)", 1: "Workhorse (mid cost)",
+                                   9: "Unclassified"}.get(low, "Not attributed"),
+            "Session Model Tier Sort": {0: 1, 1: 2, 9: 3}.get(low, 4),
             "Is Usage Row": o["Is Prompt Row"] or o["Is_Cowork"],
             "Thread_Key": key(r["ThreadId"]),
             "Message_Key": key(r["Message_Id"]),
@@ -357,6 +358,37 @@ class DaxReferenceTests(unittest.TestCase):
             for model in models
         ]
         self.assertEqual(actual, expected)
+
+    def test_session_tier_skips_unlogged_turns_and_keeps_unclassified(self):
+        source = json.loads((GOLDEN / "modern_keep_agents.json").read_text(encoding="utf-8"))
+        names = [column[0] for column in source["columns"]]
+        base = dict(zip(names, source["rows"][0]))
+        base = {name: value for name, value in base.items() if name not in processor.SLIM_COLS}
+        sessions = {
+            "unlogged-sonnet": ([None, "claude-sonnet-5"], ("Workhorse (mid cost)", 2)),
+            "unlogged-grok": ([None, "grok-4.7"], ("Unclassified", 3)),
+            "grok-sonnet": (["grok-4.7", "claude-sonnet-5"], ("Workhorse (mid cost)", 2)),
+            "unlogged": ([None, None], ("Not attributed", 4)),
+        }
+        rows = []
+        for thread, (models, _) in sessions.items():
+            for index, model in enumerate(models):
+                row = base.copy()
+                row.update({"AI_Model": model, "ThreadId": thread, "Message_Id": f"{thread}-{index}"})
+                rows.append(row)
+
+        con = processor.duckdb.connect()
+        try:
+            con.from_df(pd.DataFrame(rows)).create("tier_input")
+            frame = processor.Frame(con, '"tier_input"', "tier_test")
+            processor._slim(frame)
+            actual = frame.rel.project(
+                '"ThreadId", "Session Model Tier", "Session Model Tier Sort"').fetchall()
+        finally:
+            con.close()
+
+        self.assertEqual({(t, tier, sort) for t, tier, sort in actual},
+                         {(t, *tier) for t, (_, tier) in sessions.items()})
 
     def test_goldens_cover_every_branch(self):
         data = json.loads((GOLDEN / "modern_keep_agents.json").read_text(encoding="utf-8"))

@@ -44,6 +44,7 @@ import {
 } from "./destinations";
 import { AccessScopeChip, NoScopeNotice } from "./access-scope";
 import { FilterBar } from "./filter-bar";
+import { ManagedDiagnosticsPanel } from "./managed-diagnostics-panel";
 import { NavDrawer } from "./nav-drawer";
 import { ReportHeader } from "./report-header";
 import { PackActions } from "./report-pack-actions";
@@ -412,6 +413,7 @@ export function AppShell({ view, onNavigate, onOpenPack, children }: AppShellPro
                     <HiddenPagesNote pages={hidden} />
 
                     <SharePanel />
+                    {import.meta.env.MODE === "managed" && <ManagedDiagnosticsPanel page={viewKey} />}
 
                     <UpdateNotice />
                 </>
@@ -539,9 +541,9 @@ export function AppShell({ view, onNavigate, onOpenPack, children }: AppShellPro
                         >
                             {activeStage === "impact-samples" ? "Interactive demo · Public reference datasets · No tenant connection" : "Interactive demo · Synthetic sample data · No sign-in · Changes stay in this browser session"}
                             <a href="https://ai-datalab.github.io/#solutions" className="ml-200 font-semibold text-primary underline-offset-4 hover:underline">Back to solutions</a>
-                            {active === "work-patterns" && <p className="mt-100">The published sample pack has no Microsoft 365 telemetry. The empty state below is intentional; this demo cannot collect live data.</p>}
-                            {active === "agent-evaluation" && <p className="mt-100">Evaluation conversations are not included in the published sample pack. No live agent or environment is connected.</p>}
-                            {active === "governance" && <p className="mt-100">Agent 365 registry data is included. Defender and Resource Graph exports are not included; their configuration checks are unavailable, not verified clear.</p>}
+                            {active === "work-patterns" && <p className="mt-100">Microsoft 365 activity is synthetic: invented daily Teams, Outlook, Office app and file activity for the sample people. No tenant is connected.</p>}
+                            {active === "agent-evaluation" && <p className="mt-100">Mock-up: synthetic Copilot Studio conversations for the demo&apos;s Studio agents, with credits that match the Consumption page. No live agent or environment is connected. The page&apos;s date, department and agent choices apply.</p>}
+                            {active === "governance" && <p className="mt-100">Agent 365 registry data is included. The Defender and Azure Resource Graph figures are synthetic sample exports matched to that registry, not checks of a real tenant.</p>}
                             {active === "cross-vendor" && <p className="mt-100">Separate seeded comparison scenario; not the published CSV cohort on the other pages.</p>}
                             {active === "business-impact" && activeStage !== "impact-samples" && <p className="mt-100">The SAP and D365 scenarios use synthetic data. Personas, mappings and fit labels are authored examples, not discovered from your organisation. No live sources are connected. App-wide filters do not apply.</p>}
                             {active === "github-copilot" && <p className="mt-100">Mock-up: synthetic GitHub Copilot usage for some of the demo&apos;s people. No GitHub source is connected. The date range and Group By filters apply.</p>}

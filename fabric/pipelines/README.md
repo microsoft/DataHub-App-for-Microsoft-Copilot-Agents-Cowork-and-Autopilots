@@ -47,7 +47,7 @@ Don't also schedule a refresh in the Power BI service.
 
 ## Optional sources
 
-Each one is off by default. To turn one on, set its parameter to `true` and replace its notebook
+Most are off by default. To turn one on, set its parameter to `true` and replace its notebook
 placeholder. Import the notebook first.
 
 | Parameter | Notebook | Placeholder | Before it runs |
@@ -61,6 +61,7 @@ placeholder. Import the notebook first.
 | `EnableDefender` | `Copilot_Defender_Ingester` | `REPLACE_WITH_DEFENDER_NOTEBOOK_ID` | Grant `ThreatHunting.Read.All` and `CloudApp-Discovery.Read.All` ([permissions](../../docs/PERMISSIONS.md)). Needs Defender for Endpoint P2 or Defender for Cloud Apps; a probe you aren't licensed for is skipped. Edit the AI watchlist at `Files/defender/ai_watchlist.csv` after the first run. |
 | `EnableDataverse` | `Copilot_Agent_Transcript_Parser`, from [Add Agent Evaluator](../Add%20Agent%20Evaluator/) | `REPLACE_WITH_TRANSCRIPT_PARSER_NOTEBOOK_ID` | Add the app registration as an application user in Dataverse. |
 | `EnableConsumption` | Retired | `REPLACE_WITH_CREDIT_CONSUMPTION_NOTEBOOK_ID` | Leave it `false`. Use [Add Credit Consumption](../Add%20Credit%20Consumption/) instead. |
+| `EnableAgentOutput` | `DataHub_Agent_Output_Builder` | `REPLACE_WITH_AGENT_OUTPUT_BUILDER_NOTEBOOK_ID` | Nothing. It runs after the processor succeeds and the other loads finish, and writes each agent's job types and units of work. |
 
 ### Separate M365 Usage Analytics refresh
 

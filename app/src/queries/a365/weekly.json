@@ -4,17 +4,19 @@
   "height": "container",
   "mark": { "type": "line", "point": true },
   "transform": [
-    { "calculate": "toDate(datum['Week Start'])", "as": "Week Date" },
-    { "calculate": "time(datum['Week Date'])", "as": "Week Order" },
-    { "calculate": "timeFormat(datum['Week Date'], '%-d %b')", "as": "Week" }
+    { "calculate": "toDate(datum['Week Start'])", "as": "Week Date" }
   ],
   "encoding": {
     "x": {
-      "field": "Week",
-      "type": "ordinal",
+      "field": "Week Date",
+      "type": "temporal",
       "title": null,
-      "sort": { "field": "Week Order", "op": "min", "order": "ascending" },
-      "axis": { "labelAngle": 0, "labelOverlap": "greedy" }
+      "axis": {
+        "tickCount": { "interval": "week", "step": 1 },
+        "labelExpr": "timeFormat(datum.value, '%-d %b')",
+        "labelAngle": 0,
+        "labelOverlap": true
+      }
     },
     "y": { "field": "Users", "type": "quantitative", "title": "Active people" },
     "color": {

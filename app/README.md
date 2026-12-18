@@ -7,6 +7,9 @@ or to change it.
 It covers Microsoft 365 Copilot, agents and Cowork, including estimated value, Cowork fit and
 readiness. Cowork credits and cost need optional credit consumption data.
 
+The same app also runs as a [Copilot Managed App](../docs/MANAGED-APP.md) (preview) for the
+Dataverse Lite path, built with `npm run build:managed` and deployed with the `ms` CLI.
+
 The app keeps no copy of your data. Each page queries the semantic model live, as the person
 viewing it, so row-level security applies. How each figure is worked out is in the
 [methodology](../docs/METHODOLOGY.md).
@@ -366,7 +369,7 @@ Studio, Azure and GitHub are excluded; their allocation mappings and native unit
 Cowork right-sizing under Optimise reads the model's existing seat actions, recommended limits,
 usage cohorts and breach signals from the latest billing snapshot. It does not recompute
 thresholds, mutate policies or equate lower allowances with realised savings. The public CSV
-demo has no recommendation snapshot and shows that limitation rather than inventing actions.
+demo derives a synthetic snapshot from its Cowork credits, so its actions are illustrative.
 
 Forecast is a local what-if planner under Cost & consumption. It uses up to four reported complete
 weeks available to the viewer, with explicit adoption, intensity, rollout-wave and prepaid-credit
@@ -392,7 +395,8 @@ only with people who should.
 The app saves these in a small SQL database under its item. The Power BI report doesn't see them.
 See the [customisation guide](../docs/CUSTOMISE.md) for common changes and the
 [security and privacy guide](../docs/CUSTOMIZATION-AND-SECURITY.md) for access boundaries, RLS and
-identity-privacy limitations.
+identity-privacy limitations. As a [Managed App](../docs/MANAGED-APP.md), the app keeps them in each
+viewer's browser instead, so they apply only to that viewer.
 
 ## Reports
 
@@ -404,8 +408,8 @@ A report pack is a named, ordered list of sections taken from any page. Packs ar
 - **Your packs.** **New pack** opens an editor where you name the pack, tick sections from each
   page, and put them in order. On Fabric anyone who can open the app can save, edit or delete a
   pack, and it changes for everyone. On Azure that needs the `AnalyticsHub.Admin` role. Packs are
-  stored with the other settings: in the app's SQL database on Fabric, and in Table Storage on
-  Azure.
+  stored with the other settings: in the app's SQL database on Fabric, in Table Storage on
+  Azure, and in each viewer's browser as a Copilot Managed App.
 - **Missing sections.** A pack skips a section whose page is hidden because its optional data
   hasn't arrived, and says which ones it left out.
 - **Download PDF** and **Download PowerPoint** are on every page and every pack. Both show the
@@ -421,6 +425,8 @@ A report pack is a named, ordered list of sections taken from any page. Packs ar
 | Task | How |
 |---|---|
 | Preview live | `npm run dev`, then open the app in Fabric with `&devUri=http://localhost:5173` on the URL |
+| Preview as a Copilot Managed App | Once it's [deployed](../docs/MANAGED-APP.md), `npm run dev:managed`, then open the **Local Play** URL it prints |
+| Build a Copilot Managed App | `npm run build:managed`. `ms app deploy` runs it for you |
 | Test | `npm test` and `npm run lint` |
 | Edit a query | `src/queries/<page>/`: a `.dax` query and a `.ts` definition per visual |
 | Edit a page | `src/screens/<page>/` |
@@ -430,7 +436,9 @@ Don't commit your IDs in `fabric.yaml` or the redirect URI that `rayfin up` adds
 
 The installer ships one build for every tenant, so it reads the model IDs from a
 `fabric.config.json` deployed next to the app. Newer files also include a `modules` block for the
-optional module choices. A deploy from this folder uses `fabric.yaml` instead. See
+optional module choices. A deploy from this folder uses `fabric.yaml` instead. A Copilot Managed App
+build reads `managed-app.config.json` (copy [`managed-app.config.example.json`](managed-app.config.example.json)),
+which is built into the app. It and the `ms.config.json` that `ms app init` writes are gitignored. See
 [`src/lib/runtime-config.ts`](src/lib/runtime-config.ts).
 [`AGENTS.md`](AGENTS.md) has the conventions for coding agents.
 

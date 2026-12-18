@@ -1,0 +1,7 @@
+SnapshotDate,EnvironmentId,EnvironmentName,EnvironmentType,IsDefault,IsManaged,Region,Source
+2026-08-31,632f5262-ff7c-664f-b383-4a8f0b395fde,AI Centre of Excellence,Production,false,true,unitedstates,Resource Graph
+2026-08-31,13a55d62-a7f3-b2e7-6d8f-5b05a74e8821,Member Services Live,Production,false,true,unitedstates,Resource Graph
+2026-08-31,59a0f3c4-0dbc-05fa-3114-e0e4a9ed627b,Clinical Assistant,Production,false,true,europe,Resource Graph
+2026-08-31,7eb9044d-c52b-a2dc-fc18-2b3c39fbb388,Care Plan Test,Sandbox,false,false,europe,Resource Graph
+2026-08-31,f148bf2c-e3b1-9c7e-ad62-fb4831aeb13f,Claims Automation,Production,false,true,unitedstates,Resource Graph
+2026-08-31,7d960589-9705-0481-efe6-363eddd13c10,Contoso Demo (default),Default,true,false,unitedstates,Resource Graph

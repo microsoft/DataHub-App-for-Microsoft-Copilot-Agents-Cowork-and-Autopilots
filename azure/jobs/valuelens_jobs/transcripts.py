@@ -39,7 +39,7 @@ SESSION_COLUMNS = [
     "knowledge_searched", "knowledge_answered", "knowledge_sources_count", "grounding_source", "error_count",
     "first_error_code", "feedback_offered_count", "feedback_submitted", "feedback_verdict", "feedback_comment",
     "first_user_prompt", "session_outcome_explicit", "session_outcome_reason_explicit", "is_authenticated",
-    "is_returning_user", "primary_topic_derived"]
+    "is_returning_user", "primary_topic_derived", "handoff_count"]
 TURN_COLUMNS = [
     "conversation_id", "turn_id", "turn_timestamp_utc", "turn_role", "turn_channel", "from_user_hash",
     "text_preview_500", "text_length", "intent_title", "intent_id", "intent_score", "knowledge_searched",
@@ -460,6 +460,12 @@ def _session_row(r, acts, msgs, user_msgs, bot_msgs, identity):
                         else "Ungrounded")
     errors = [_dict(a.get("value")).get("errorCode") or "Unknown"
               for a in acts if isinstance(a, dict) and a.get("valueType") == "ErrorTraceData"]
+    # Hand-offs to a person: Copilot Studio raises an event named 'handoff.initiate' when it transfers the
+    # conversation to a human agent (learn.microsoft.com/microsoft-copilot-studio/configure-generic-handoff).
+    # There is no unredacted sample transcript yet, so the rule stays exactly this narrow: type 'event' and
+    # that name (trimmed, any case). An event without a name is not a hand-off.
+    handoffs = sum(1 for a in acts if isinstance(a, dict) and a.get("type") == "event"
+                   and str(a.get("name") or "").strip().lower() == "handoff.initiate")
     feedback_offered = sum(1 for a in acts if isinstance(a, dict)
                            and isinstance(a.get("channelData"), dict) and "feedbackLoop" in a["channelData"])
     verdict, comment = extract_submitted_feedback(acts)
@@ -504,6 +510,7 @@ def _session_row(r, acts, msgs, user_msgs, bot_msgs, identity):
         "is_authenticated": bool(user_id_raw),
         "is_returning_user": None,  # needs every session: the collector sets it after the merge
         "primary_topic_derived": None,
+        "handoff_count": handoffs,
     }
 
 
@@ -608,6 +615,28 @@ def _subagent_rows(r, acts):
     return rows
 
 
+def _action_calls(acts) -> tuple[int, int]:
+    """(calls, successes) of actions (plugins) the generative planner ran: a DynamicPlanStepTriggered step of
+    type 'Action', except connected-agent calls (taskDialogId '...InvokeConnectedAgentTaskAction...', counted as
+    escalations). One call per distinct stepId (a trigger without one counts on its own); it succeeded when a
+    later DynamicPlanStepFinished for that stepId has state 'completed' (DynamicPlanStepBlocked = failed)."""
+    calls, done = set(), set()
+    for i, a in enumerate(acts):
+        if not isinstance(a, dict):
+            continue
+        v = a.get("value") if isinstance(a.get("value"), dict) else {}
+        sid = v.get("stepId")
+        sid = str(sid) if sid not in (None, "") else None
+        if "DynamicPlanStepTriggered" in (a.get("name"), a.get("valueType")):
+            if (v.get("type") == "Action"
+                    and ".InvokeConnectedAgentTaskAction." not in str(v.get("taskDialogId") or "")):
+                calls.add(sid or ("#", i))
+        elif ("DynamicPlanStepFinished" in (a.get("name"), a.get("valueType"))
+              and sid in calls and str(v.get("state") or "").strip().lower() == "completed"):
+            done.add(sid)
+    return len(calls), len(done)
+
+
 def _performance_row(r, acts, msgs, user_msgs, bot_msgs, identity):
     primary_agent, _agent_name, agent_bot_id, connected_agents = identity
     topics, last_intent_id = [], None
@@ -678,6 +707,7 @@ def _performance_row(r, acts, msgs, user_msgs, bot_msgs, identity):
                       for a in acts if isinstance(a, dict))
     generative = sum(1 for a in acts if isinstance(a, dict)
                      and a.get("valueType") in ("GenerativeAIResponseTraceData", "GenerativeResponseTraceData"))
+    action_calls, action_successes = _action_calls(acts)
     return {
         "ConversationTranscriptId": r.get("conversationtranscriptid", ""),
         "ConversationStartTime": r.get("conversationstarttime", "") or start_iso,
@@ -729,8 +759,8 @@ def _performance_row(r, acts, msgs, user_msgs, bot_msgs, identity):
         "PromptTokenCount": None,
         "CompletionTokenCount": None,
         "TotalTokenCount": None,
-        "PluginCallCount": None,
-        "PluginSuccessCount": None,
+        "PluginCallCount": action_calls,
+        "PluginSuccessCount": action_successes,
         "TopicsStarted": len(topics),
         "TopicsCompleted": None,
         "TopicCompletionRate": None,

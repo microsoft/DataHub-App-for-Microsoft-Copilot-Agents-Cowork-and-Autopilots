@@ -65,6 +65,7 @@ import { ensureAppResourceGraphAccess, resourceGraphOn } from './steps/resource-
 import { routerWanted } from './uploads.js';
 import { a365SkipForFirstLoad, checkData, chooseLoad, coworkSkipForFirstLoad, runDataCheck, runPipeline, status, TERMINAL } from './steps/run.js';
 import { recordPendingHistory } from './steps/history-progress.js';
+import { powerPlatformCommand } from './steps/powerplatform/index.js';
 import { loadCoworkNow, rerunFailed } from './steps/rerun.js';
 import { prepareNotebook, serialiseNotebook } from './transform/notebook.js';
 import { rlsOn, rlsSettings } from './transform/access.js';
@@ -931,6 +932,7 @@ export async function showPrereqs(ctx) {
  * @returns {Promise<boolean>} false when a run, refresh or resource group delete it waited for didn't succeed.
  */
 export async function runCommand(ctx, command, opts) {
+  if (ctx.config.target === 'powerplatform') return powerPlatformCommand(ctx, command, opts);
   switch (command) {
     case 'install':
       return install(ctx, opts);

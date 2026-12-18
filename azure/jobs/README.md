@@ -21,6 +21,7 @@ in step with the Fabric notebooks by the golden tests in `tests/`. No Spark or J
 | | Shadow AI and agent risk from Microsoft Defender (`ThreatHunting.Read.All`, `CloudApp-Discovery.Read.All`) | defender |
 | | Copilot Studio conversation transcripts from Dataverse (an application user with Bot Transcript Viewer and the installer's transcript reader role) | agentEvaluator |
 | process | Curates interactions with `valuelens_core.curate()` into `curated/copilot_interactions_curated`, recomputing only the months that changed or fall in the lookback window | core |
+| | Then builds the agent job types and units of work (`curated/agent_job_types`, `curated/agent_output_day`) from the curated interactions, the autonomous runs in the audit log and any transcripts, with `valuelens_core.agent_job`. Azure has no Viva (A365) source or job overrides | core |
 | publish | Loads curated and raw tables into Azure SQL, rewriting only the days that changed | per module |
 | refresh | Refreshes the configured Power BI semantic models and waits for them to finish. The Agent Evaluator model (`ae`) is skipped until `agentEvaluator` is in `VALUELENS_MODULES` and `VALUELENS_DATAVERSE_ENVIRONMENTS` lists an environment (`MODEL_MODULES` in `refresh.py`) | — |
 

@@ -16,11 +16,20 @@ export const VALUE_LENS = "vl";
  * an optional installer module: an install without it records
  * `modules.core: false` and leaves the `vl` model out, and the app then
  * hides every page that reads it. Installs from before it was optional, and
- * by-hand deploys with no `modules`, say nothing and keep it.
+ * by-hand deploys with no `modules`, say nothing and keep it. Lite never has it.
  */
 export function valueLensOn(): boolean {
     const config = runtimeConfig();
-    return Boolean(config.demo) || config.modules?.core !== false;
+    return Boolean(config.demo) || (config.modules?.core !== false && !liteOn());
+}
+
+/**
+ * Whether this is DataHub App (Lite): the A365 Core model reading Dataverse,
+ * with no Fabric or Azure. Only the A365 page has data; the rest need Fabric or Azure.
+ */
+export function liteOn(): boolean {
+    const config = runtimeConfig();
+    return !config.demo && config.modules?.lite === true;
 }
 
 /**

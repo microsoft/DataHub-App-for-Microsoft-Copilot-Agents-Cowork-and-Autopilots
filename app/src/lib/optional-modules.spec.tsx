@@ -18,7 +18,7 @@ vi.mock("@/lib/fabric-client", () => ({
     getFabricClient: () => ({ semanticModel: fabric.semanticModel }),
 }));
 
-import { availableDestinations, readsValueLens } from "@/components/destinations";
+import { availableDestinations, hiddenPages, readsValueLens } from "@/components/destinations";
 import { useSemanticModelQuery } from "@/hooks/use-semantic-model-query";
 import { businessImpactLive, exportDashboardOn } from "./optional-modules";
 
@@ -97,5 +97,17 @@ describe("optional ValueLens and cross-vendor modules", () => {
         const configured = { bi: { workspaceId: GUID, itemId: GUID } };
         expect(businessImpactLive(configured)).toBe(false);
         expect(availableDestinations(configured).map(item => item.id)).not.toContain("business-impact");
+    });
+
+    it("shows only the A365 page on Lite, says every other page needs Fabric or Azure, and never asks ValueLens", () => {
+        runtime.modules = { lite: true, crossVendor: true };
+        const lite = { ...models, dh: { workspaceId: GUID, itemId: GUID } };
+        expect(availableDestinations(lite).map((destination) => destination.id)).toEqual(["a365"]);
+        const hidden = hiddenPages(lite);
+        expect(hidden.map(({ id }) => id)).toContain("executive");
+        expect(hidden.map(({ id }) => id)).not.toContain("cross-vendor");
+        expect(hidden.every(({ reason }) => reason === "Needs Fabric or Azure.")).toBe(true);
+        renderHook(() => useSemanticModelQuery({ connection: "vl", query: "EVALUATE {1}" }));
+        expect(fabric.semanticModel).not.toHaveBeenCalled();
     });
 });

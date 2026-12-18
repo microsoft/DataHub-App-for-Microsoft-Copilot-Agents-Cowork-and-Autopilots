@@ -45,7 +45,7 @@ To check the data, run `ValueLens_Data_Check`. It changes nothing.
 
 ## Optional notebooks
 
-Run these before the processor.
+Run these before the processor, except the Agent Output Builder, which runs after it.
 
 | Notebook | Writes | Before you run it |
 |---|---|---|
@@ -60,6 +60,7 @@ Run these before the processor.
 | `AnalyticsHub_Load_Status` | `load_log` | The pipeline's last step, run whatever happened before it. It writes one row per source with its status and, for a failure, the reason in plain words. A source that loaded but couldn't read everything is a `Warning`, with `reason_kind` set to `empty`, `forbidden` or `unlicensed`. The notebook reads that from `arg_status`, `defender_status`, `evaluator_status` and `audit_source_status`. Then it refreshes the model's `Load Log` table (the pipeline sets `SEMANTIC_MODEL_ID`), so the app shows this run, not the one before. It fails when a load failed, so the run shows as failed; warnings don't fail it. Run by hand, it does nothing: it needs the pipeline's run ID. |
 | `AnalyticsHub_Support_File` | `Files/support/analyticshub-support-*.zip` | For a set-up done by hand, when you need help. It writes the same redacted support file as the installer: recent runs and their errors, `load_log`, row counts (never rows) and a log summary. Secrets are removed and people are hashed. Open it to check before you send it. |
 | `agent-evaluator/Copilot_Agent_Transcript_Parser` | `agent_*`, `evaluator_status` | Copilot Studio conversations for the [Agent Evaluator](../Add%20Agent%20Evaluator/README.md). An environment's first run reads `FIRST_READ_DAYS` (180) back, and each later run reads `LOOKBACK_DAYS`. `evaluator_status` holds one row per environment, saying how many transcripts it read over how many days, and why there were none. So a run that succeeds with nothing to show can still be explained. |
+| `DataHub_Agent_Output_Builder` | `agent_job_types`, `agent_output_day` | Run it **after** the processor and the transcript parser. It gives each agent its job types (Answer, Self-service, Hand-over, Assist, Process, Insight) and counts its units of work per day. Every input but `copilot_interactions_curated` is optional. Correct a job type in the optional `agent_job_overrides` table (columns `key`, `Job_Type`). |
 
 ## Settings you might change
 

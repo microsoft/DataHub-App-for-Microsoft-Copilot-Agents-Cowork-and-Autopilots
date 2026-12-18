@@ -1,8 +1,7 @@
 import { dateRange, groups, literals, orgAttribute, project, samples, sum, type RecordRow } from "./sample-data";
 
-/** Only source-backed allocations; the sample pack contains no recommendation snapshot. */
+/** Only source-backed allocations. */
 export function sampleCcAllocationRows(query: string, columns: readonly string[]): unknown[][] | undefined {
-    if (query.includes("'CoworkBilling'[Seat Action]")) return [];
     if (!query.includes('VAR _Basis = "') || !columns.includes("[Reconciled Credits]")) return undefined;
     const source = samples.consumption;
     const range = dateRange(query, "'Reporting Date'[Date]");

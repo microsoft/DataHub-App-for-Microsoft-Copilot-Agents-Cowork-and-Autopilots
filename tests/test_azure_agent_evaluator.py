@@ -351,6 +351,46 @@ def test_bot_or_unknown_sender_cannot_authenticate_a_user(ns, engine):
     assert (perf["UserMessageCount"], perf["BotMessageCount"], perf["IsAuthenticated"]) == ("0", "1", "FALSE")
 
 
+HELLO = {"type": "message", "text": "Hello", "from": {"role": 1, "aadObjectId": USER_A},
+         "recipient": {"name": "Helpdesk", "id": "bot-1"}}
+
+
+@pytest.mark.parametrize("engine", ["azure", "fabric"])
+def test_handoff_count_counts_handoff_initiate_events(ns, engine):
+    out = parse_role_fixture(ns, engine, [
+        HELLO,
+        {"type": "event", "name": " Handoff.Initiate ", "value": {"va_Scope": "bot"}},
+        {"type": "trace", "name": "handoff.initiate"},
+        {"type": "event", "valueType": "handoff.initiate"},
+    ])
+    assert out["agent_sessions"][0]["handoff_count"] == "1"
+    assert parse_role_fixture(ns, engine, [HELLO])["agent_sessions"][0]["handoff_count"] == "0"
+
+
+def _step(kind, step_id, **value):
+    return {"type": "event", "name": kind, "valueType": kind, "value": {"stepId": step_id, **value}}
+
+
+@pytest.mark.parametrize("engine", ["azure", "fabric"])
+def test_plugin_counts_come_from_action_plan_steps(ns, engine):
+    out = parse_role_fixture(ns, engine, [
+        HELLO,
+        _step("DynamicPlanStepTriggered", "s1", type="Action", taskDialogId="crb_hr.action.GetLeave"),
+        _step("DynamicPlanStepFinished", "s1", state="Completed"),
+        _step("DynamicPlanStepTriggered", "s2", type="Action", taskDialogId="crb_hr.action.BookLeave"),
+        _step("DynamicPlanStepBlocked", "s2"),
+        _step("DynamicPlanStepTriggered", "s3", type="Action",
+              taskDialogId="crb_hr.InvokeConnectedAgentTaskAction.crb_it"),
+        _step("DynamicPlanStepFinished", "s3", state="completed"),
+        _step("DynamicPlanStepTriggered", "s4", type="KnowledgeSource", taskDialogId="crb_hr.knowledge.hr"),
+        _step("DynamicPlanStepFinished", "s4", state="completed"),
+    ])
+    perf = out["agent_performance"][0]
+    assert (perf["PluginCallCount"], perf["PluginSuccessCount"]) == ("2", "1")
+    perf = parse_role_fixture(ns, engine, [HELLO])["agent_performance"][0]
+    assert (perf["PluginCallCount"], perf["PluginSuccessCount"]) == ("0", "0")
+
+
 def test_fact_and_catalogue_columns_match_the_notebook(ns):
     staged = [ns["staged_transcript_record"](r, env) for r, env in raw_records()]
     parsed, _ = ns["parsed_transcript_frame"](staged, "content", "conversationtranscriptid", True)
@@ -920,15 +960,28 @@ def _v008_tables() -> dict:
     return out
 
 
+def _added_columns() -> dict:
+    """Columns later migrations add to V008's tables, in order: {table: [(column, type)]}."""
+    out = {}
+    for _, path in sql_mod.migrations(V008.parent):
+        for t, c, typ in re.findall(r"ALTER TABLE dbo\.(agent_\w+|evaluator_status) ADD \[(\w+)\] "
+                                    r"([A-Z0-9]+(?:\(\d+\))?) NULL", path.read_text(encoding="utf-8")):
+            out.setdefault(t, []).append((c, typ))
+    return out
+
+
 def test_v008_matches_the_parser_columns():
     sql = V008.read_text(encoding="utf-8")
     assert sql_mod.batches(sql) and all(str(b).strip() for b in sql_mod.batches(sql))
     assert [v for v, _ in sql_mod.migrations(V008.parent)][:8] == list(range(1, 9))
     assert "WHERE version = 8)" in sql and "VALUES (8," in sql
-    tables = _v008_tables()
+    tables, added = _v008_tables(), _added_columns()
     assert list(tables) == pub.AGENT_EVALUATOR
     for t in tx.FACT_TABLES:
-        assert tables[t] == [(c, pub.sql_type(ae._type(c))) for c in tx.columns(t)], t
+        # ALTER TABLE ADD appends, so a later column follows V008's columns; publish inserts by name.
+        have = tables[t] + added.get(t, [])
+        assert len({c for c, _ in have}) == len(have), t
+        assert sorted(have) == sorted((c, pub.sql_type(ae._type(c))) for c in tx.columns(t)), t
         assert f"CREATE CLUSTERED INDEX cix_{t} ON dbo.{t} ([transcript_date]);" in sql
     assert tables["agent_catalogue"] == [(c, "NVARCHAR(4000)") for c in tx.CATALOGUE_COLUMNS]
     assert tables["evaluator_status"] == [(c, pub.sql_type(t)) for c, t in zip(tx.STATUS_COLUMNS, tx.STATUS_TYPES)]

@@ -94,6 +94,69 @@ the Full model's refresh failed. The notebook now adds missing columns to existi
 longer listed with the default data sources. They work as before; the installer never used them. If you
 run them from a copy you imported earlier, nothing changes.
 
+**Agent job types on DataHub (Viva).** The A365 Core processor now writes `agent_job_types` and
+`agent_output_day` from the Agent 365 export's use cases, so the Viva edition gets the same job types and units
+of work as the audit log route. The Agent Output Builder is left out of that pipeline.
+
+## 2026-12-18 — DataHub App installer 0.9.1
+
+**What changed since 0.9.0:** a fix for the ValueLens model refresh after upgrading to 0.9.0, and
+browser demo data for every page.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.9.1/install.ps1 | iex`,
+or open installer 0.9.1, and choose **Update**.
+
+- **Model refresh after a history rebuild.** When the processor rebuilds older data, the ValueLens
+  refresh now reloads every audit-log partition before the incremental refresh, not after. Upgrading
+  to 0.9.0 rebuilds history (Session Model Tier); the incremental refresh then kept older days with
+  the old tier sort, and failed with "Cannot order ... [Session Model Tier] by [Session Model Tier
+  Sort]" before the reload could run. Installs already hit: update, then run the pipeline again.
+- **Browser demo (DataHub (API)).** Synthetic data now fills Microsoft 365 activity, Agent
+  Evaluation, Governance (Resource Graph and Defender), Cost Management and Cowork right-sizing, so
+  no demo page is empty. The A365 Core page moves to the DataHub (Viva) demo. New samples in
+  `samples/agent-evaluator/` and
+  `samples/governance/`. App fixes found on the way: the A365 weekly trend is sorted by date, and
+  whole credit amounts in the Cost Management tables show two decimals.
+
+## 2026-12-18 — DataHub App installer 0.9.0
+
+**What changed since 0.8.1:** agent job types and units of work, a fairer Session Model Tier, the
+DataHub report review fixes, and a preview install on Dataverse for organisations without Fabric
+or Azure.
+
+**Update an existing install:** run
+`irm https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots/releases/download/installer-v0.9.0/install.ps1 | iex`,
+or open installer 0.9.0, and choose **Update**.
+
+- **DataHub App (Lite) on Dataverse (preview).** `install --target powerplatform` loads the data
+  into one Power Platform environment and publishes the **DataHub App (Lite)** model to a Power BI
+  Pro workspace. No app host ships for it yet. See [Dataverse Lite](docs/DATAVERSE-LITE.md).
+
+- **Agent job types and units of work (data only).** New tables `agent_job_types` and
+  `agent_output_day` sort agents into six job types (Answer, Self-service, Hand-over, Assist,
+  Process, Insight) and count each job's unit of work per day. Built on Fabric (audit log and A365
+  Core) and Azure. Optional `agent_job_overrides` table. Agent Evaluator now counts action steps
+  (`PluginCallCount`, `PluginSuccessCount`, previously blank) and hand-offs to a person
+  (`agent_sessions.handoff_count`). The model and app pages follow. See
+  [Methodology](docs/METHODOLOGY.md#agent-job-type-and-units-of-work).
+
+- **Session Model Tier.** Turns with no model logged no longer pull a session down to "Not
+  attributed", and sessions on a model with no tier read "Unclassified" (sort 3, before "Not
+  attributed"). Applies to the processor, notebook and the Fabric and DataHub PowerBI templates.
+  The processor rebuilds existing tables once (logic version 5).
+- **Agent Evaluator.** Blank LLM_Model, billable feature, product, channel and environment in
+  Credit Consumption (Agent) read "Not provided", as in Consumption Central.
+- **Copilot Managed App (preview, not released).** Moved back from `ideas/` into `app/` as the
+  app host for Dataverse Lite. It reads the Lite model through the Power BI connector. Nothing ships
+  until its [release gates](docs/MANAGED-APP.md#release-gates) hold.
+- **DataHub report review fixes.** The Studio by-agent table ("Credits by agent (snapshot)") falls
+  back to agent credits when no PPAC user export is loaded, so it is no longer empty on usage
+  reports API installs; the same applies in Consumption Central. Studio concentration reads "Needs
+  a PPAC user export" instead of blank. Pressed workload toggles keep readable colours, a stray
+  "FILTERS" label is hidden on Tasks & Value, the GitHub appendix title has the right alt text, the
+  Model fit table shows all columns, and the Adoption line chart starts at zero.
+
 ## 2026-12-17 — DataHub App installer 0.8.1
 
 **What changed since 0.8.0:** optional extra apps, the AI model shown as logged, and Cowork credits

@@ -1292,7 +1292,9 @@ def _slim(f: Frame):
     f.with_col("_reads", E(f"sum(CAST(({raw_type} = 'message') AS INTEGER)) {over_t}"))
     for name, flag in flags.items():
         f.with_col(name, E(f"max(CAST({flag} AS INTEGER)) {over_t}"))
-    f.with_col("_min_tier", E(f"min({col('Model Cost Tier Sort')}) {over_t}"))
+    # Unlogged turns (8) don't hide a logged model elsewhere in the session.
+    f.with_col("_min_tier", E(f"coalesce(min(CASE WHEN {col('Model Cost Tier Sort')} <> 8 "
+                              f"THEN {col('Model Cost Tier Sort')} END) {over_t}, 8)"))
     f.checkpoint()
 
     turns = col("_turns")
@@ -1350,9 +1352,11 @@ def _slim(f: Frame):
         (is_step(10), concat("Worked in one app (", surf_list, ")")),
     ], "Insufficient evidence"))
     mt = col("_min_tier")
-    f.with_col("Session Model Tier Sort", big(chain([(f"{mt} = 0", _n(1)), (f"{mt} = 1", _n(2))], _n(3))))
+    f.with_col("Session Model Tier Sort", big(chain(
+        [(f"{mt} = 0", _n(1)), (f"{mt} = 1", _n(2)), (f"{mt} = 9", _n(3))], _n(4))))
     f.with_col("Session Model Tier", chain([
         (f"{mt} = 0", "Frontier (premium cost)"), (f"{mt} = 1", "Workhorse (mid cost)"),
+        (f"{mt} = 9", "Unclassified"),
     ], "Not attributed"))
 
     # per-message (DAX ALLEXCEPT(..., Message_Id))

@@ -354,6 +354,19 @@ def _curate_months(con, store, interactions, month, *, compute, replaced, increm
     return written, rows
 
 
+def agent_jobs_step(store) -> dict:
+    """agent_job_types and agent_output_day, after `process` (and the transcripts `collect` read).
+
+    A failure is returned under ``error``: it doesn't stop the publish, and fails the job once it is done."""
+    from .agent_jobs import build_agent_jobs
+
+    try:
+        return build_agent_jobs(store)
+    except Exception as exc:
+        log.exception("agent jobs: build failed: %s", exc)
+        return {"error": f"{type(exc).__name__}: {exc}"}
+
+
 def _api(settings):
     from .api import Api, TokenSource
 
@@ -484,11 +497,15 @@ def _sql(settings):
 
 def publish_step(store, settings, conn=None):
     from .access import sync_access
-    from .publish import publish
+    from .publish import AGENT_JOBS, publish
 
+    targets = publish_targets(settings)
+    if "curated" in targets:
+        # Built by agent_jobs_step from the curated interactions; skipped until it has run.
+        targets = [*targets, *AGENT_JOBS]
     conn = conn or _sql(settings)
     try:
-        results = publish(conn, store, publish_targets(settings))
+        results = publish(conn, store, targets)
         try:
             access = sync_access(conn, store)
         except Exception as exc:
@@ -564,6 +581,8 @@ def main(argv=None, env=None) -> int:
         process(LocalStore(args.data_dir), exclude_agent_identities=not args.keep_agent_identities,
                 include_raw_passthrough=args.raw_passthrough,
                 **{**process_options, "full_rebuild": args.full_rebuild or process_options["full_rebuild"]})
+        if "error" in agent_jobs_step(LocalStore(args.data_dir)):
+            return 1
         return 0
     if args.cmd == "migrate":
         migrate_step(settings)
@@ -594,6 +613,9 @@ def main(argv=None, env=None) -> int:
                 collect_errors = collect(store, settings).get("errors", {})
         elif step == "process":
             process(store, **process_options)
+            jobs = agent_jobs_step(store)
+            if "error" in jobs:
+                collect_errors["agent_jobs"] = jobs["error"]
         elif step == "publish":
             published = publish_step(store, settings)
         elif step == "access":

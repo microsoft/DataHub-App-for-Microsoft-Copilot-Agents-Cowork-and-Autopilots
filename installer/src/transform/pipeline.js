@@ -216,10 +216,13 @@ export const SKIP_A365_PARAMETER = 'SkipA365';
 export const AUDIT_ACTIVITIES = ['Run_Audit_Log_Ingester', 'Run_Licensed_Users_Ingester', 'Run_Audit_Log_Processor'];
 
 /** Bump when the pipeline's layout changes, so re-running the installer updates a pipeline an older version built. */
-export const PIPELINE_VERSION = 10;
+export const PIPELINE_VERSION = 11;
 /** What this version changed, for people whose pipeline an older version built. */
 export const PIPELINE_CHANGE =
-  "This version refreshes the model's Load Log table after the last step records each load's outcome, so the app shows the latest run straight away. Existing loads are unchanged.";
+  'This version adds the Agent Output Builder, which works out each agent\'s job types and units of work once the other loads have finished. Existing loads are unchanged.';
+
+/** Optional agent job types and units of work. Runs once both lanes have finished, and only after the processor succeeds. */
+export const AGENT_OUTPUT_WRAPPER = 'Conditionally_Run_Agent_Output';
 
 /** Notebooks with the same tag share one high-concurrency Spark session (letters, digits and underscores only). */
 export const SESSION_TAG = 'analytics_hub';
@@ -543,9 +546,31 @@ function dataHubRefreshActivity(activities, settings) {
 function afterLanes(activities) {
   const has = (/** @type {string} */ name) => activities.some((a) => a.name === name);
   const dependsOn = [{ activity: has(REFRESH_ACTIVITY) ? REFRESH_ACTIVITY : 'Run_Audit_Log_Processor', dependencyConditions: ['Completed'] }];
-  const last = [...LANE_ORDER].reverse().find(has);
-  if (last) dependsOn.push({ activity: last, dependencyConditions: OWN_CONDITIONS.has(last) ? ['Completed', 'Skipped'] : ['Completed'] });
+  const last = lastLaneStep(activities);
+  if (last) dependsOn.push(last);
+  if (has(AGENT_OUTPUT_WRAPPER)) dependsOn.push({ activity: AGENT_OUTPUT_WRAPPER, dependencyConditions: ['Completed', 'Skipped'] });
   return dependsOn;
+}
+
+/**
+ * The last lane 2 step present, as a dependency that holds whether it succeeded or failed.
+ * @param {any[]} activities
+ */
+function lastLaneStep(activities) {
+  const last = [...LANE_ORDER].reverse().find((name) => activities.some((a) => a.name === name));
+  return last ? { activity: last, dependencyConditions: OWN_CONDITIONS.has(last) ? ['Completed', 'Skipped'] : ['Completed'] } : undefined;
+}
+
+/**
+ * The Agent Output Builder reads the processor's tables and the transcripts, so it waits for the
+ * processor to succeed and for lane 2 to finish. Nothing core waits for it.
+ * @param {any[]} activities
+ */
+function agentOutputAfterLanes(activities) {
+  const wrapper = activities.find((a) => a.name === AGENT_OUTPUT_WRAPPER);
+  if (!wrapper) return;
+  const last = lastLaneStep(activities);
+  wrapper.dependsOn = [{ activity: 'Run_Audit_Log_Processor', dependencyConditions: ['Succeeded'] }, ...(last ? [last] : [])];
 }
 
 /**
@@ -764,6 +789,14 @@ export function buildPipeline(template, settings) {
   if (agent365Csv) drop.add(AGENT365_FALLBACK);
   // The installer builds the manual add-on branch afresh with its actual model and inputs.
   drop.add(M365_USAGE_WRAPPER);
+  // Left out until its notebook is deployed; nothing else depends on it. With A365 as the usage source there's
+  // no audit processor to wait for, and the A365 Core processor writes the agent job tables itself.
+  if (!settings.notebookIds.agentOutput || a365Usage) {
+    drop.add(AGENT_OUTPUT_WRAPPER);
+    dropParams.add('EnableAgentOutput');
+  } else if (props.parameters?.EnableAgentOutput) {
+    props.parameters.EnableAgentOutput.defaultValue = true;
+  }
 
   props.activities = props.activities.filter((/** @type {any} */ a) => !drop.has(a.name));
   for (const activity of props.activities) {
@@ -874,6 +907,7 @@ export function buildPipeline(template, settings) {
   }
   // With A365 as the usage source, its lane refreshes the main model, so it runs after every other load.
   chainLanes(filled.properties.activities, a365Usage ? [...LANE_ORDER.filter((n) => n !== A365_WRAPPER_ACTIVITY), A365_WRAPPER_ACTIVITY] : LANE_ORDER);
+  agentOutputAfterLanes(filled.properties.activities);
   if (settings.dataHubModelId) filled.properties.activities.push(dataHubRefreshActivity(filled.properties.activities, settings));
   if (settings.agentMonitorModelId) filled.properties.activities.push(agentMonitorRefreshActivity(filled.properties.activities, settings));
   const status = !!settings.notebookIds.loadStatus;
@@ -893,6 +927,7 @@ export function buildPipeline(template, settings) {
     `${status ? `${STATUS_ACTIVITY} runs last: it writes each load's outcome to dbo.load_log${settings.semanticModelId ? ", refreshes the model's Load Log table" : ''} and fails the run if any load failed. ` : ''}` +
     `${settings.dataHubModelId ? 'The DataHub PowerBI model refreshes once the semantic model and lane 2 have finished. ' : ''}` +
     `${settings.agentMonitorModelId ? 'The Agent Monitor model refreshes last. ' : ''}` +
+    'Once both lanes finish, and only if the processor succeeded, the Agent Output Builder writes agent_job_types and agent_output_day (EnableAgentOutput=false leaves it out); the later model refreshes wait for it. ' +
     `Each load retries up to 3 times, ${RETRY_INTERVAL_SECONDS / 60} minutes apart. ` +
     'Scheduled runs use the parameter defaults (incremental audit load, merge into the curated table). ' +
     'The first run overrides them with AuditMode=backfill and ProcessorWriteMode=overwrite. ' +

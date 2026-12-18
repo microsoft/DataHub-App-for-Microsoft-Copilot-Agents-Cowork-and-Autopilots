@@ -1,0 +1,14 @@
+Tool,Category,Vendor,Posture,ProcessNames,Domains,InstallPrefixes
+Microsoft 365 Copilot,Assistant,Microsoft,Sanctioned,m365copilot.exe,m365.cloud.microsoft;copilot.cloud.microsoft,microsoft_365_copilot;microsoft 365 copilot
+GitHub Copilot,Coding assistant,GitHub,Sanctioned,copilot-language-server.exe,githubcopilot.com;copilot-proxy.githubusercontent.com,github_copilot;github copilot
+ChatGPT,Assistant,OpenAI,Not reviewed,chatgpt.exe,chatgpt.com;chat.openai.com;api.openai.com,chatgpt
+Claude,Assistant,Anthropic,Not reviewed,claude.exe,claude.ai;api.anthropic.com,claude
+Gemini,Assistant,Google,Not reviewed,,gemini.google.com;generativelanguage.googleapis.com,gemini
+Perplexity,Assistant,Perplexity,Not reviewed,perplexity.exe,perplexity.ai,perplexity
+DeepSeek,Assistant,DeepSeek,Unsanctioned,,deepseek.com,deepseek
+Grok,Assistant,xAI,Unsanctioned,,grok.com;api.x.ai,grok
+Mistral Le Chat,Assistant,Mistral AI,Not reviewed,,chat.mistral.ai;api.mistral.ai,
+Cursor,Coding assistant,Anysphere,Not reviewed,cursor.exe,cursor.sh;cursor.com,cursor
+Windsurf,Coding assistant,Windsurf,Unsanctioned,windsurf.exe,windsurf.com;codeium.com,windsurf;codeium
+Ollama,Local model runner,Ollama,Not reviewed,ollama.exe;ollama app.exe,ollama.com,ollama
+LM Studio,Local model runner,LM Studio,Not reviewed,lm studio.exe,lmstudio.ai,lm_studio;lm studio

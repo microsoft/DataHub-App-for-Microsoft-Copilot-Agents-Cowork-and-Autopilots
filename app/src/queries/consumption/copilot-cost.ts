@@ -16,9 +16,9 @@ const columnMetadata: ColumnMetadataMap = {
     "[As Of]": { name: "As Of", displayName: "Date" },
     "[Category]": { name: "Category", displayName: "Category" },
     "[Unit]": { name: "Unit", displayName: "Unit" },
-    "[Consumed]": { name: "Consumed", displayName: "Consumed", format: "#,##0.##" },
-    "[Purchased]": { name: "Purchased", displayName: "Purchased", format: "#,##0.##" },
-    "[Remaining]": { name: "Remaining", displayName: "Remaining", format: "#,##0.##" },
+    "[Consumed]": { name: "Consumed", displayName: "Consumed", format: "#,##0.00" },
+    "[Purchased]": { name: "Purchased", displayName: "Purchased", format: "#,##0.00" },
+    "[Remaining]": { name: "Remaining", displayName: "Remaining", format: "#,##0.00" },
 };
 
 /** Separate tenant-wide Graph preview grains, not person-level Cowork usage or a cost in currency. */

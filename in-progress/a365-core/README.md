@@ -114,6 +114,8 @@ If you skip this step, the first load leaves A365 Core out and its report stays 
 | `a365_agent_dim`, `a365_usecase_dim`, `a365_spending_policy_dim` | Agent, use case and spending policy details. |
 | `a365_person_map` | One row per export `PersonId`, with `PeopleHistoricalId`, `UPN_Normalized` and `MatchMethod` (`identified` or `export_attributes`). The model joins it to `copilot_org_data` by UPN. |
 | `a365_copilot_interactions` | Audit-shaped rows modelled from the M365, agent and Cowork exports, for the full template. Counts match the exports; sessions, hosts and timings within a day are modelled, not observed. |
+| `agent_job_types` | Each agent's job types (Answer, Self-service, Hand-over, Assist, Process, Insight), from use-case behaviours, then agent names, or the optional `agent_job_overrides` table (`key`, `Job_Type`). Same table as the audit-log route. Rebuilt on each load. |
+| `agent_output_day` | Units of work per agent, day and job: use-case sessions, with task evaluations and completions where Viva has them; agent sessions when an agent-day has no use cases. Rebuilt on each load. |
 | `a365_load_status` | Rows, date range and outcome for each table on each load. |
 
 Only the M365 Copilot and Agent 365 activity tables can fail a refresh. Any other table an export

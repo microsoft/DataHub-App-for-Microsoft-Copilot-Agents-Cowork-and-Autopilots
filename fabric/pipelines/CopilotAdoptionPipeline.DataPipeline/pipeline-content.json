@@ -363,6 +363,31 @@
         }
       },
       {
+        "name": "Conditionally_Run_Agent_Output",
+        "description": "Optional agent job types and units of work (agent_job_types, agent_output_day). Runs after the processor succeeds and once the last lane 2 step (after the Dataverse transcripts) has finished, so no more than two notebooks run at once. Every input but the curated table is optional. Nothing core depends on it, so a failure leaves the core loads untouched.",
+        "type": "IfCondition",
+        "dependsOn": [
+          { "activity": "Run_Audit_Log_Processor", "dependencyConditions": ["Succeeded"] },
+          { "activity": "Conditionally_Run_Credit_Consumption", "dependencyConditions": ["Completed"] }
+        ],
+        "typeProperties": {
+          "expression": { "value": "@pipeline().parameters.EnableAgentOutput", "type": "Expression" },
+          "ifTrueActivities": [
+            {
+              "name": "Run_Agent_Output_Builder",
+              "type": "TridentNotebook",
+              "dependsOn": [],
+              "policy": {               "timeout": "0.00:30:00", "retry": 3, "retryIntervalInSeconds": 300, "secureOutput": false, "secureInput": false },
+              "typeProperties": {
+                "notebookId": "REPLACE_WITH_AGENT_OUTPUT_BUILDER_NOTEBOOK_ID",
+                "workspaceId": "REPLACE_WITH_WORKSPACE_ID"
+              }
+            }
+          ],
+          "ifFalseActivities": []
+        }
+      },
+      {
         "name": "Run_Agent365_CSV_Fallback",
         "description": "Fallback for tenants without Agent 365 API access. Runs the Agents 365 Lander (Files/agent365/agents.csv -> agents_365) only when Conditionally_Run_Agent365 fails; skipped otherwise. If no CSV is present it keeps the existing agents_365 snapshot and succeeds. The processor proceeds when this activity succeeds or is skipped.",
         "type": "TridentNotebook",
@@ -417,6 +442,10 @@
         "defaultValue": false
       },
       "EnableAgent365": {
+        "type": "Boolean",
+        "defaultValue": false
+      },
+      "EnableAgentOutput": {
         "type": "Boolean",
         "defaultValue": false
       }

@@ -15,10 +15,10 @@ CORE = SETUP / "notebooks"
 # separately against its canonical source.
 SCHEMA_HASHES = {
     "ValueLens - Fabric.pbit": {
-        "DataModelSchema": "eb486c938d9413a379483f54108c15650ccf74001b6203e288c21f1fadc51c3d",
+        "DataModelSchema": "3f4af2dffb3749a09a8f64f2ab07cff0a83ed9ac4d1689dd4f13145cef2c614a",
     },
     "ValueLens - Fabric OneLake.pbit": {
-        "DataModelSchema": "33fa492699dcbcfe836d33cd2453e99363366f40ea574cb3a29b3f654e369f32",
+        "DataModelSchema": "67afb4f979653f39337d2576af7cded4a233fe7a061fb17cb76b87ccf714b0c8",
     },
 }
 

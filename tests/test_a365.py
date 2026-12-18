@@ -549,7 +549,7 @@ def test_full_template_builder_routes_a365_tables_and_is_current(full_template):
         textboxes = [n for n in old.namelist() if n.startswith(builder.PAGES) and n.endswith('/visual.json')
                      and json.loads(old.read(n).decode('utf-8-sig')).get('visual', {}).get('visualType') == 'textbox']
         stale = {n for n in textboxes if builder.stale_alt_text(json.loads(old.read(n).decode('utf-8-sig')))}
-        assert len(stale) == 3 and not any(builder.stale_alt_text(json.loads(new.read(n))) for n in textboxes)
+        assert len(stale) == 2 and not any(builder.stale_alt_text(json.loads(new.read(n))) for n in textboxes)
         for n in stale:
             before, after = json.loads(old.read(n).decode('utf-8-sig')), json.loads(new.read(n))
             after['visual']['visualContainerObjects']['general'][0]['properties'].pop('altText')

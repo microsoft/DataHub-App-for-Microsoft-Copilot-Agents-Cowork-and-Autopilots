@@ -272,6 +272,9 @@ test('with A365 as the usage source the pipeline has no audit loads and refreshe
   assert.equal(inner[2].typeProperties.parameters.CHECK_AUDIT_STATE.value, false);
   assert.deepEqual(inner[3].dependsOn, [{ activity: REFRESH_ACTIVITY, dependencyConditions: ['Completed'] }]);
   assert.deepEqual(findActivity(top, A365_WRAPPER_ACTIVITY).dependsOn, [{ activity: 'Conditionally_Run_M365_Activity', dependencyConditions: ['Completed'] }]);
+  const withOutput = pipeline({ a365Usage: true, a365FullModelId: 'model-full', notebookIds: { ...ids, agentOutput: 'nb-agent-output' } });
+  assert.equal(findActivity(withOutput.properties.activities, 'Conditionally_Run_Agent_Output'), undefined, 'the A365 processor writes the agent job tables');
+  assert.equal(withOutput.properties.parameters.EnableAgentOutput, undefined);
 
   const audit = pipeline({ a365FullModelId: 'model-full' });
   assert.equal(findActivity(audit.properties.activities, REFRESH_ACTIVITY).typeProperties.parameters.CHECK_AUDIT_STATE.value, true);

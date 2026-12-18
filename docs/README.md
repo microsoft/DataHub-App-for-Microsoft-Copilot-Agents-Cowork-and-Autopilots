@@ -67,5 +67,5 @@ The pages in this folder are also on the [wiki](https://github.com/microsoft/Ana
   [ValueLens for Microsoft Copilot](https://github.com/microsoft/ValueLens-for-Microsoft-Copilot).
   Existing installs keep working: see [I used ValueLens](FAQ.md#i-used-valuelens-what-changes).
 - What each folder holds: [Repository layout](../CONTRIBUTING.md#repository-layout).
-- Parked ideas, like the Copilot Managed App, are in [ideas](../ideas/README.md). They aren't
-  supported.
+- Preview, not released: the [Copilot Managed App](MANAGED-APP.md), the app host for Dataverse Lite.
+  Parked ideas are in [ideas](../ideas/README.md).

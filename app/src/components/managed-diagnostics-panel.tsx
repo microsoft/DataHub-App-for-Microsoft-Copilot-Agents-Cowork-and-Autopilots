@@ -85,7 +85,7 @@ function Diagnostics({ id }: { id: string }) {
     return (
         <section
             id={id}
-            aria-label="Copilot Managed App diagnostics"
+            aria-label="The app's diagnostics"
             className={cn(TEXT, "flex flex-col gap-400 rounded-md border border-border p-300 text-left")}
         >
             <ConnectorGroup connector={diagnostics.connector} />

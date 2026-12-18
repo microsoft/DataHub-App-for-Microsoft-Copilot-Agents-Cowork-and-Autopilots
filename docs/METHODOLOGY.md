@@ -404,6 +404,44 @@ agent name, `AppIdentity`, `PlatformAgentType` and the workload. The first match
   The Local CSV processor holds an exact copy of the Fabric code and `ValueLensDescribeAgent` a
   Power Query port; `tests/test_agent_type_parity.py` fails if either drifts.
 
+#### Agent job type and units of work
+
+Agent type says who built an agent. **Job type** says what job it does, from the Agent ROI
+framework's six types, and each job has its own **unit of work**. One agent can do several jobs;
+each counts its own unit. `agent_job_types` holds one row per agent and job (`Is_Primary` marks the
+strongest); `agent_output_day` holds the units per day
+([columns](DATA-DICTIONARY.md#9-agent-job-types-and-units-of-work)).
+
+| Job type | Does | Unit | Good unit |
+|---|---|---|---|
+| Answer | Answers from approved knowledge | Question answered | Resolved session (transcripts); task completed (Viva) |
+| Self-service | Completes a request in a system | Request completed | Action step completed (transcripts) |
+| Hand-over | Routes to a person or another agent | Hand-over with context | – |
+| Assist | Helps draft, summarise or decide | Draft or summary used | Task completed (Viva); none from the audit log |
+| Process | Runs on a trigger, unattended | Item processed | – (touchless share not known) |
+| Insight | Explains data in plain language | Insight delivered | As Answer |
+
+Rules, strongest first. An override replaces the rest; otherwise every rule that applies adds a job:
+
+| Basis | Rule |
+|---|---|
+| override | Key in the optional `agent_job_overrides` table (`key`, `Job_Type`, several rows per key allowed): agent key, name, bot ID or schema |
+| observed | Hand-offs to a person (`handoff.initiate`) or connected-agent escalations → Hand-over. Completed action steps (`DynamicPlanStep*` events of type `Action`, not connected-agent calls) → Self-service. Autonomous or workflow runs in the audit log → Process |
+| behaviour | Each job holding at least 20% of the agent's sessions, from what people used it for (audit behaviour, or the Viva use case). Domain behaviours such as *Sales & Customer* carry no job |
+| name | Only when nothing above applies: a known Microsoft agent (Researcher → Insight, Employee Self-Service → Self-service, …), then name keywords |
+| – | Nothing applies: **Unclassified** |
+
+- **Sources.** Audit log: agent sessions by behaviour, and autonomous and workflow runs (which the
+  usage pages exclude). Copilot Studio transcripts ([Agent Evaluator](../fabric/Add%20Agent%20Evaluator/)):
+  sessions, resolved sessions, escalations and hand-offs. Viva (A365 Core): use-case sessions, task
+  evaluations and completions. Each row's `Source` says which.
+- **Transcripts and the audit log** are joined on the Copilot Studio bot ID. Transcript agents with
+  no audit match keep their schema name as the key.
+- **Limits.** Actions are known only for Copilot Studio agents with transcripts; others get
+  Self-service from names and overrides. The audit log has no quality signal, so its Good units are
+  blank. Assist "used without rework" has no source anywhere; units are sessions.
+- Rules: `core/valuelens_core/agent_job.py`, copied into the Fabric notebooks and held to them by tests.
+
 ### 3.4 Signal → Impact reference
 
 What each Task Breakdown means, the audit signal that produces it, and the time a person would
