@@ -24,6 +24,7 @@ import { a365AgentConfiguration, a365AgentQuality, a365AzureResources, a365Daily
     a365OptionalEnrichment, a365OptionalSummary, a365ShadowAiTools, a365Sources, a365SpendCap, a365Stages, a365Weekly, analyses,
     exportFilterOptions, exportOrgValues, exportSummary, observations, type Analysis, type Dimension } from "@/queries/a365";
 import { Breakdown, DisplayTable } from "./explorer";
+import { KeyInsights } from "./dashboard-insights";
 import { ExpandReadiness } from "./dashboard-expand";
 import { AgentAssets } from "./dashboard-assets";
 import { AssumptionsPage, hourlyRate, ProductTasks, rateInput, useAssistedHours, UseCaseBand, useValueSettings, ValueMetrics,
@@ -680,6 +681,7 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
     const [top, main] = content[stage ? `${page}/${stage}` : page]?.() ?? [null, null];
     return <>
         {top}
+        <KeyInsights page={page} stage={stage} product={product} row={row} />
         {main}
         {row && <footer>
             <span>{prettyDate(row["[Data From]"])} – {prettyDate(row["[Data To]"])}. Groups of {format(row["[Threshold]"])}+. — means <TermLink term="Unavailable or withheld">unavailable or withheld</TermLink>.</span>
