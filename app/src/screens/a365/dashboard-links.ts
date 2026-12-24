@@ -35,10 +35,10 @@ export function termId(term: string) {
 }
 
 export function glossaryLink(term: string, filters: FilterState) {
-    return dashboardLink("appendix", filters, "glossary", termId(term));
+    return dashboardLink("help", filters, "glossary", termId(term));
 }
 
 /** The glossary section for a dashboard page. */
 export function glossarySectionLink(page: string, filters: FilterState) {
-    return dashboardLink("appendix", filters, "glossary", `page-${page}`);
+    return dashboardLink("help", filters, "glossary", `page-${page}`);
 }

@@ -217,6 +217,11 @@ Known gaps:
 
 ## App
 
+Sections run in order: **Overview**, **Adoption** (who uses AI), **Use cases** (for what), **Cost &
+consumption**, **Value**, **Opportunities** (idle licences, model fit, licence and Cowork readiness) and
+**Governance**. Each page ends with a link to the next. **Explore data**, **Data health**,
+**Assumptions** and **Help** sit below. Old page links redirect.
+
 Pick a product with **Activity** or choose **Explore data**. Set the dataset and breakdown,
 then select a row to see details. Check **Data health** for missing loads and **Governance** for
 agent activity and optional configuration. Use **Detailed reports** for the views below.

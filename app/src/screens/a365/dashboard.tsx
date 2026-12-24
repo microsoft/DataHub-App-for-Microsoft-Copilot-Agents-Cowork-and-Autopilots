@@ -35,30 +35,35 @@ import { Concentration, ExperienceDot, ExperienceTag, Heatmap, Metric, SpecChart
 import { experienceLabels, experiences, type Experience } from "./dashboard-experience";
 import "./dashboard.css";
 
-// Sections, order and stage tabs follow the API-only DataHub App, limited to what the exports hold.
+// Sections read as one story: who uses AI, for what, what it costs, what it's worth, where to act, and how it's governed.
 const sections = {
-    overview: "Overview", adoption: "Adoption", consumption: "Cost & consumption", value: "Value",
-    optimise: "Optimise", leaderboards: "Leaderboards", expand: "Expand", governance: "Governance",
+    overview: "Overview", adoption: "Adoption", "use-cases": "Use cases", consumption: "Cost & consumption", value: "Value",
+    opportunities: "Opportunities", governance: "Governance",
 };
-const resources = { explore: "Explore data", health: "Data health", assumptions: "Assumptions", appendix: "Appendix" };
+const resources = { explore: "Explore data", health: "Data health", assumptions: "Assumptions", help: "Help" };
 const pages = { ...sections, ...resources };
 type Page = keyof typeof pages;
+const sectionOrder = Object.keys(sections) as Page[];
 const stages: Partial<Record<Page, Record<string, string>>> = {
-    adoption: { adoption: "Adoption", activation: "Activation", "habit-formation": "Habit formation", "trend-heatmap": "Trend heatmap" },
-    consumption: { "consumption-overview": "Copilot credits", "budget-runway": "Budget runway", chargeback: "Chargeback",
-        forecast: "Forecast", "a365-credits": "Session credits" },
-    value: { "task-breakdown": "Task breakdown", "estimated-value": "Estimated value", "cost-vs-value": "Cost vs value" },
-    optimise: { "idle-licenses": "Idle licences", "cowork-fit": "Cowork fit", "model-fit": "Model fit" },
-    leaderboards: { leaderboard: "Leaderboard", agents: "Agents", assets: "Agent assets" },
-    expand: { "licence-readiness": "Licence readiness", "cowork-readiness": "Cowork readiness", overlap: "Overlap" },
+    adoption: { adoption: "Reach", activation: "Activation", "habit-formation": "Habits", "trend-heatmap": "Weekly trend", groups: "By group" },
+    "use-cases": { cases: "Use cases", agents: "Agents", assets: "Agent inventory" },
+    consumption: { "consumption-overview": "Copilot credits", chargeback: "Chargeback", "a365-credits": "Agent session cost",
+        forecast: "Forecast", "budget-runway": "Spending caps" },
+    value: { "estimated-value": "Estimated value", "cost-vs-value": "Cost vs value" },
+    opportunities: { "idle-licenses": "Idle licences", "model-fit": "Model fit", "licence-readiness": "Licence readiness",
+        "cowork-readiness": "Cowork readiness", overlap: "Cowork by group" },
     assumptions: { "time-per-use-case": "Time per use case", "copilot-minutes": "Copilot features", "other-assumptions": "Other assumptions" },
-    appendix: { glossary: "Glossary", notes: "How to read" },
+    help: { glossary: "Glossary", notes: "How to read" },
 };
 // Optional-module stages, shown only when the install records the module.
 const moduleStages = ["azure-ai", "configuration", "defender", "agent-quality"];
-// Earlier page names still open, on the page that replaced them.
-const redirects: Record<string, [Page, string?]> = {
-    cost: ["consumption"], fit: ["optimise", "model-fit"], readiness: ["expand"], definitions: ["appendix", "glossary"],
+// Earlier page and stage names still open, on the page that replaced them. `page/stage` wins over `page`;
+// without a stage, a stage the new page also has is kept.
+const redirects: Record<string, [Page, string?, Audience?]> = {
+    cost: ["consumption"], fit: ["opportunities", "model-fit"], readiness: ["opportunities", "licence-readiness"],
+    definitions: ["help", "glossary"], appendix: ["help"], optimise: ["opportunities"], expand: ["opportunities"],
+    leaderboards: ["adoption", "groups"], "leaderboards/agents": ["use-cases", "agents"], "leaderboards/assets": ["use-cases", "assets"],
+    "value/task-breakdown": ["use-cases", "cases"], "optimise/cowork-fit": ["adoption", "adoption", "cowork"],
 };
 type Product = "copilot" | "agents" | "cowork" | "github" | "autopilot";
 // Each export shows as its experience. Autopilots are the Microsoft-built Autopilot agents in the Agent 365 export.
@@ -74,26 +79,26 @@ const heatColumns: Record<Product, HeatColumn> = { copilot: "Copilot", agents: "
 const detailAnchors: Record<string, string> = {
     "habit-formation": "adoption", "trend-heatmap": "trend", "budget-runway": "spend-cap", forecast: "cost",
     "consumption-overview": "cost", chargeback: "orgs", "a365-credits": "session-cost", "model-fit": "session-cost",
-    leaderboard: "orgs", expand: "orgs", "licence-readiness": "orgs", "cowork-readiness": "cowork", overlap: "orgs", agents: "agents", assets: "agents", governance: "agents", "cowork-fit": "cowork",
+    groups: "orgs", opportunities: "orgs", "licence-readiness": "orgs", "cowork-readiness": "cowork", overlap: "orgs", agents: "agents", assets: "agents", governance: "agents",
     "azure-ai": "cost", configuration: "agents", defender: "agents", "agent-quality": "agents",
-    "task-breakdown": "value", "estimated-value": "value", "cost-vs-value": "value", activation: "highlights",
+    cases: "value", "estimated-value": "value", "cost-vs-value": "value", activation: "highlights",
     "idle-licenses": "highlights", health: "sources",
 };
 const productAnchors: Record<Product, string> = { copilot: "concentration", agents: "agents", cowork: "cowork", github: "trend", autopilot: "agents" };
 const valueAnalyses: Partial<Record<Product, Analysis>> = { copilot: "copilot", cowork: "cowork" };
-const descriptions: Record<Page, string> = {
-    overview: "Use, activity and recorded spend across Copilot Chat, Agents, Cowork, Code and Autopilots.",
-    adoption: "Reach, activation and habit by experience. Pick an activity to see its detail.",
-    consumption: "The total comes from daily credits. Session costs explain charges, not extra spend.",
-    value: "Assisted hours estimate human effort. They are not measured savings.",
-    optimise: "Find idle licences, Cowork fit and cheaper models. Lower cost does not establish quality.",
-    leaderboards: "Rank groups and agents by use, and find possible duplicate agents. Groups below the minimum size are withheld.",
-    expand: "Who to license or offer Cowork next, from observed use. Missing activity does not establish eligibility.",
-    governance: "Review active agents separately from configuration evidence. A name is not a verified identity.",
-    explore: "Compare a metric, select a group or open the table for all results and CSV export.",
-    health: "Latest refresh of each export table, across all groups and dates. A table not in this refresh keeps its earlier data.",
-    assumptions: "The value method and settings behind the numbers. Edits last for this session.",
-    appendix: "Definitions for every page, and how to read the numbers.",
+// Each section header asks its question first, then says what the numbers can't show.
+const descriptions: Record<Page, [string, string]> = {
+    overview: ["How is AI landing?", "Use, activity and recorded spend across Copilot Chat, Agents, Cowork, Code and Autopilots."],
+    adoption: ["Who is using AI, and is it sticking?", "Reach, activation and habit by experience and group. Groups below the minimum size are withheld."],
+    "use-cases": ["What are people using AI for?", "Use cases, the agents behind them and the agent inventory. Attribution is from the exports, not observed outcomes."],
+    consumption: ["What is it costing?", "The total comes from daily credits. Session costs explain charges, not extra spend."],
+    value: ["What is it worth?", "Assisted hours estimate human effort. They are not measured savings."],
+    opportunities: ["Where can you save or grow?", "Right-size seats and models, then find who to license or offer Cowork next. Observed use doesn't prove eligibility, and a cheaper model isn't proven equal."],
+    governance: ["Which agents are active, and what evidence is there?", "Review active agents separately from configuration evidence. A name is not a verified identity."],
+    explore: ["", "Compare a metric, select a group or open the table for all results and CSV export."],
+    health: ["", "Latest refresh of each export table, across all groups and dates. A table not in this refresh keeps its earlier data."],
+    assumptions: ["", "The value method and settings behind the numbers. Edits last for this session."],
+    help: ["", "Definitions for every page, and how to read the numbers."],
 };
 const productDescriptions: Record<Product, string> = {
     copilot: "Compare people, counted actions and assisted hours in the Copilot export.",
@@ -139,14 +144,16 @@ export function dashboardFilters(page: Page, audience: Audience, stage = validSt
         case "adoption":
             if (stage === "activation" || stage === "habit-formation") return BASE;
             if (stage === "trend-heatmap") return WITH_ACTIVITY;
+            if (stage === "groups") return BASE;
             return audience === "agents" || audience === "autopilot" ? ACTIVITY_AND_AGENTS : WITH_ACTIVITY;
-        case "value":
-            if (stage === "cost-vs-value") return BASE;
-            return stage === "task-breakdown" && (audience === "agents" || audience === "autopilot") ? ACTIVITY_AND_AGENTS : WITH_ACTIVITY;
-        case "optimise": return stage === "model-fit" ? WITH_AGENTS : BASE;
-        case "leaderboards": return stage === "agents" || stage === "assets" ? WITH_AGENTS : BASE;
+        case "use-cases":
+            if (stage === "agents" || stage === "assets") return WITH_AGENTS;
+            return audience === "agents" || audience === "autopilot" ? ACTIVITY_AND_AGENTS : WITH_ACTIVITY;
+        case "value": return stage === "cost-vs-value" ? BASE : WITH_ACTIVITY;
+        case "opportunities":
+            if (stage === "model-fit") return WITH_AGENTS;
+            return stage === "licence-readiness" ? BASE.filter(key => key !== "licence") : BASE;
         case "governance": case "explore": return WITH_AGENTS;
-        case "expand": return stage === "licence-readiness" ? BASE.filter(key => key !== "licence") : BASE;
         case "consumption": return BASE;
         default: return NONE;
     }
@@ -161,10 +168,11 @@ export function dashboardLocation(hash: string): { page: Page; stage: string; te
     if (Object.hasOwn(products, key)) {
         return { page: "adoption", stage: "adoption", filters: { ...filters, audience: productAudiences[key as Product] } };
     }
-    const [page, redirected]: [Page, string?] = Object.hasOwn(redirects, key) ? redirects[key]
-        : [Object.hasOwn(pages, key) ? key as Page : "overview"];
+    const moved = redirects[`${key}/${requested}`] ?? (Object.hasOwn(redirects, key) ? redirects[key] : undefined);
+    const [page, redirected, audience]: [Page, string?, Audience?] = moved ?? [Object.hasOwn(pages, key) ? key as Page : "overview"];
     const stage = validStage(page, redirected ?? requested);
-    return stage === "glossary" && term ? { page, stage, term, filters } : { page, stage, filters };
+    const movedFilters = audience ? { ...filters, audience } : filters;
+    return stage === "glossary" && term ? { page, stage, term, filters: movedFilters } : { page, stage, filters: movedFilters };
 }
 
 export function dashboardLink(page: Page, filters: FilterState, stage = "", term = "") {
@@ -535,7 +543,7 @@ function Overview({ row, product }: { row?: SummaryRow; product?: Product }) {
                 {attention("value", number("Rate") ? "Review assisted value" : "No hourly rate configured", "See reported hours and model a scenario.", "estimated-value")}
                 {readText(row, "[Cowork status]") === "missing"
                     ? attention("health", "Cowork missing from latest load", "Only earlier activity is available.")
-                    : attention("expand", "Who to offer Cowork next", "Copilot users ranked by readiness.", "cowork-readiness")}
+                    : attention("opportunities", "Who to offer Cowork next", "Copilot users ranked by readiness.", "cowork-readiness")}
             </section>
         </div>
         <section className="dh-products">
@@ -572,7 +580,7 @@ const notes = [
     ["Activity", "Picks the experience a page shows: Copilot Chat, Agents, Cowork, Code or Autopilots. It doesn’t filter people. Autopilots are Microsoft-built Autopilot agents in the Agent 365 export, so they are also counted in Agents."],
     ["Credit cost", "Recorded daily USD cost only. Billing, session, Azure and entitlement views must not be added to it. Pay-as-you-go billed in Azure is part of it: reconcile, don’t add."],
     ["Assisted hours", "Copilot modelled hours + agent assisted hours + Cowork assisted hours. Copilot uses researched minutes per feature action. Agents and Cowork use Agent 365’s own minutes, completion and AI share per use case. Assumptions can change any minutes. Multiply by the hourly rate to estimate value."],
-    ["Expand", "Licence readiness ranks people the Copilot export doesn’t show as Copilot-enabled by their agent, Cowork and Chat use. Cowork readiness ranks Copilot users with no Cowork activity. Overlap needs the same identifier in both exports. None of these proves eligibility or a missing licence."],
+    ["Opportunities", "Idle licences counts enabled people with no Copilot activity. Model fit compares each agent session’s model tier with how heavy its work is; a lighter model isn’t proven equal. Licence readiness ranks people the Copilot export doesn’t show as Copilot-enabled by their agent, Cowork and Chat use. Cowork readiness ranks Copilot users with no Cowork activity. Cowork by group needs the same identifier in both exports. None of these proves eligibility or a missing licence."],
     ["Governance", "Configuration and activity have separate scopes. An inventory row does not prove usage, compliance or inactivity."],
     ["Optional modules", "Azure AI, Configuration, Defender and Agent quality tabs appear only when installed. Each is a module-wide snapshot that dashboard filters don’t reach. Installed modules also add figures to cost, adoption, licence readiness and agent views, where only dates apply. Azure AI cost stays in its billing currency and is never added to credit cost."],
 ];
@@ -648,19 +656,18 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
             <SpecChart source={dailyCostSource} tone="spend" title="Credit run rate" empty="No daily Consumption Insights cost for this selection."
                 note="Daily Consumption Insights cost in USD. The figures above project the month from the last seven days with data." />],
         "consumption/a365-credits": () => [<InsightBand view="sessions" />, breakdown("sessions")],
-        "value/task-breakdown": () => taskBreakdown(),
+        "adoption/groups": () => [band("leaders"), breakdown("leaders")],
+        "use-cases/cases": () => taskBreakdown(),
+        "use-cases/agents": () => [band("agents"), <>{breakdown("agents", { group: "Agent" })}<Enrichment view="agents" /></>],
+        "use-cases/assets": () => [null, <AgentAssets cowork={breakdown("cowork", { group: "Organisation", metric: "Skill use" })} />],
         "value/estimated-value": () => [band("value"),
             breakdown(value || "copilot", { choices: value ? undefined : ["copilot", "cowork"], page: "value" })],
         "value/cost-vs-value": () => [band("costValue"), <>{breakdown("costValue")}<Enrichment view="cost" /></>],
-        "optimise/idle-licenses": () => [band("activation"), breakdown("licences", { metric: "Idle licences" })],
-        "optimise/cowork-fit": () => [band("cowork"), breakdown("cowork")],
-        "optimise/model-fit": () => [<InsightBand view="fit" />, breakdown("fit")],
-        "leaderboards/leaderboard": () => [band("leaders"), breakdown("leaders")],
-        "leaderboards/agents": () => [band("agents"), <>{breakdown("agents", { group: "Agent" })}<Enrichment view="agents" /></>],
-        "leaderboards/assets": () => [null, <AgentAssets cowork={breakdown("cowork", { group: "Organisation", metric: "Skill use" })} />],
-        "expand/licence-readiness": () => [null, <><ExpandReadiness stage="licence-readiness" /><Enrichment view="reach" /></>],
-        "expand/cowork-readiness": () => [null, <ExpandReadiness stage="cowork-readiness" />],
-        "expand/overlap": () => [band("expand"), breakdown("readiness")],
+        "opportunities/idle-licenses": () => [band("activation"), breakdown("licences", { metric: "Idle licences" })],
+        "opportunities/model-fit": () => [<InsightBand view="fit" />, breakdown("fit")],
+        "opportunities/licence-readiness": () => [null, <><ExpandReadiness stage="licence-readiness" /><Enrichment view="reach" /></>],
+        "opportunities/cowork-readiness": () => [null, <ExpandReadiness stage="cowork-readiness" />],
+        "opportunities/overlap": () => [band("expand"), breakdown("readiness")],
         governance: () => [band("governance"), <>{breakdown("agents", { group: "Publisher" })}<Enrichment view="agents" /></>],
         "governance/agents": () => [band("governance"), <>{breakdown("agents", { group: "Publisher" })}<Enrichment view="agents" /></>],
         "governance/configuration": () => [<ModuleBand view="configuration" />, <ModuleTable view="configuration" />],
@@ -684,15 +691,17 @@ export default function Dashboard({ hash }: { hash: string }) {
     const { isDark, toggleTheme } = useThemeContext();
     const { page, stage, term, filters } = dashboardLocation(hash);
     const product = audienceProducts[filters.audience];
-    const shown = page === "adoption" || page === "overview" || page === "value" ? product : undefined;
-    const global = page === "health" || page === "assumptions" || page === "appendix";
+    const shown = page === "adoption" || page === "overview" || page === "value" || page === "use-cases" ? product : undefined;
+    const global = page === "health" || page === "assumptions" || page === "help";
     const applicable = global ? NONE : dashboardFilters(page, filters.audience, stage);
     const tabs = stageList(page).length > 1;
     const nav = (items: Partial<Record<Page, string>>) => Object.keys(items).map(id => {
         const target = id as Page;
         return <a key={target} href={dashboardLink(target, filters)} aria-current={page === target ? "page" : undefined}>{pages[target]}</a>;
     });
-    const body = page === "appendix" ? stage === "glossary" ? <GlossaryStage target={term ?? ""} /> : <Notes items={notes as [string, string][]} />
+    const next = sectionOrder[sectionOrder.indexOf(page) + 1];
+    const [question, caveat] = descriptions[page];
+    const body = page === "help" ? stage === "glossary" ? <GlossaryStage target={term ?? ""} /> : <Notes items={notes as [string, string][]} />
         : page === "assumptions" ? <AssumptionsPage stage={stage} />
         : global ? <SourceTable />
         : <Activity page={page} stage={stage} product={shown} />;
@@ -709,7 +718,8 @@ export default function Dashboard({ hash }: { hash: string }) {
             </aside>
             <main key={page} data-page={page} data-stage={stage || undefined}>
                 <header><div><h1>{pages[page]}</h1>
-                    <p>{page === "adoption" && stage === "adoption" && product ? productDescriptions[product] : descriptions[page]}
+                    <p>{page === "adoption" && stage === "adoption" && product ? productDescriptions[product]
+                        : <>{question && <b>{question} </b>}{caveat}</>}
                         {hasSection(page) && <> <SectionLink page={page}>Definitions</SectionLink></>}</p></div>
                     {applicable.includes("audience") && <div className="dh-filters"><ActivityFilter labels={experienceLabels} /></div>}</header>
                 {applicable.length > 0 && <div className="dh-filters">
@@ -719,6 +729,9 @@ export default function Dashboard({ hash }: { hash: string }) {
                 {page === "governance" && !tabs && <div className="dh-notice">
                     <p>No governance module is installed. Only export activity is shown.</p></div>}
                 {tabs ? <div role="tabpanel" id="dh-stage" aria-labelledby={`dh-tab-${stage}`}>{body}</div> : body}
+                {next && next !== "overview" && <div className="dh-next">
+                    <a href={dashboardLink(next, filters)} aria-label={`Next: ${pages[next]}`}><span><small>Next</small><b>{pages[next]}</b></span><ArrowRight size={18} aria-hidden /></a>
+                </div>}
             </main>
         </div>
         </ValueSettingsProvider>

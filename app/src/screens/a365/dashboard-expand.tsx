@@ -59,7 +59,7 @@ const specs: Record<ExpandStage, StageSpec> = {
             empty: "Nobody without a Copilot licence has recorded use in this selection.",
             by: "by priority score",
         },
-        note: "Unlicensed means the Copilot export doesn't show the person as Copilot-enabled, not a confirmed missing licence. Review idle seats in Optimise before buying more.",
+        note: "Unlicensed means the Copilot export doesn't show the person as Copilot-enabled, not a confirmed missing licence. Check Idle licences before buying more.",
     },
     "cowork-readiness": {
         summary: expandCoworkSummary(),

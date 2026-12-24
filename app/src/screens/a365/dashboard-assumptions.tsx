@@ -251,7 +251,7 @@ const twoDecimals = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2,
 const perTaskText = (value?: number) => value == null ? "—" : twoDecimals.format(value);
 const minutesText = (value?: number) => value == null ? "—" : String(Math.round(value * 10) / 10);
 
-/** Task breakdown's figures: agent sessions, and the value they stand for at the Assumptions settings. */
+/** Use cases' figures: agent sessions, and the value they stand for at the Assumptions settings. */
 export function UseCaseBand({ row }: { row: SummaryRow }) {
     const { filters } = useFilterContext();
     const { rate, overrides } = useValueSettings();
@@ -493,7 +493,7 @@ export function AssumptionsPage({ stage }: { stage: string }) {
     </>;
 }
 
-/** Task breakdown for Copilot or Cowork: the product's figures, then its features or use cases. */
+/** Use cases for Copilot or Cowork: the product's figures, then its features or use cases. */
 export function ProductTasks({ product, row }: { product: "copilot" | "cowork"; row: SummaryRow }) {
     const { filters } = useFilterContext();
     const { rate, overrides, features, band } = useValueSettings();

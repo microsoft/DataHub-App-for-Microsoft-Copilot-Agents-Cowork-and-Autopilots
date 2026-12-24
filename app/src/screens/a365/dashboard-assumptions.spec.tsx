@@ -130,7 +130,7 @@ describe("Value assumptions", () => {
         expect(band.getByRole("button", { name: "Typical" }).getAttribute("aria-pressed")).toBe("true");
     });
 
-    it("breaks Task breakdown down by Copilot feature or Cowork use case when Activity picks one", () => {
+    it("breaks Use cases down by Copilot feature or Cowork use case when Activity picks one", () => {
         const metric = (name: string) => {
             const strong = screen.getByRole("link", { name }).closest("div")!.querySelector("strong")!;
             return (strong.querySelector("[aria-hidden]") ?? strong).textContent;
@@ -154,9 +154,9 @@ describe("Glossary", () => {
         const ids = glossaryTerms.map(termId);
         expect(new Set(ids).size).toBe(ids.length);
         expect(dashboardLocation(glossaryLink("Activation rate", defaultFilters))).toEqual({
-            page: "appendix", stage: "glossary", term: "activation-rate", filters: defaultFilters,
+            page: "help", stage: "glossary", term: "activation-rate", filters: defaultFilters,
         });
-        expect(dashboardLocation("#/dashboard/value/task-breakdown/activation-rate").term).toBeUndefined();
+        expect(dashboardLocation("#/dashboard/use-cases/cases/activation-rate").term).toBeUndefined();
     });
 
     it("defines every figure title and linked term on the dashboard", () => {

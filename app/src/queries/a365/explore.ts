@@ -76,7 +76,7 @@ export const analyses = {
     readiness: view("Licence & Cowork signals", readiness, ["Active people", "Enabled people", "Also active in Cowork"]),
     licences: view("Licences", licences, ["Enabled people", "Active people", "Idle licences", "Activation rate", "Idle share"]),
     costValue: view("Cost vs value", costValue, ["People", "Assisted hours", "Cost USD", "Cost per hour"]),
-    leaders: view("Leaderboard", leaders, ["Active people", "Actions per person", "Hours per person", "Agent users", "Cowork people"]),
+    leaders: view("By group", leaders, ["Active people", "Actions per person", "Hours per person", "Agent users", "Cowork people"]),
 };
 export type Analysis = keyof typeof analyses;
 

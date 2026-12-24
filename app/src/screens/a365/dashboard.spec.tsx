@@ -40,13 +40,22 @@ describe("Export dashboard", () => {
         const { page, filters } = dashboardLocation('#/dashboard/overview?org=A%22B%26C&from=2026-11-01&to=2026-11-28&licence=licensed');
         expect(page).toBe("overview");
         const drill = dashboardLocation(dashboardLink("value", filters));
-        expect(drill).toEqual({ page: "value", stage: "task-breakdown", filters });
+        expect(drill).toEqual({ page: "value", stage: "estimated-value", filters });
         expect(dashboardLocation(dashboardLink("value", filters, "cost-vs-value"))).toEqual({ page: "value", stage: "cost-vs-value", filters });
-        expect(dashboardLocation("#/dashboard/value/unknown").stage).toBe("task-breakdown");
+        expect(dashboardLocation("#/dashboard/value/unknown").stage).toBe("estimated-value");
         expect(dashboardLocation("#/dashboard/cost")).toMatchObject({ page: "consumption", stage: "consumption-overview" });
-        expect(dashboardLocation("#/dashboard/fit")).toMatchObject({ page: "optimise", stage: "model-fit" });
-        expect(dashboardLocation("#/dashboard/readiness")).toMatchObject({ page: "expand", stage: "licence-readiness" });
-        expect(dashboardLocation("#/dashboard/definitions").page).toBe("appendix");
+        expect(dashboardLocation("#/dashboard/fit")).toMatchObject({ page: "opportunities", stage: "model-fit" });
+        expect(dashboardLocation("#/dashboard/readiness")).toMatchObject({ page: "opportunities", stage: "licence-readiness" });
+        expect(dashboardLocation("#/dashboard/definitions")).toMatchObject({ page: "help", stage: "glossary" });
+        expect(dashboardLocation("#/dashboard/appendix/glossary/idle-share")).toMatchObject({ page: "help", stage: "glossary", term: "idle-share" });
+        expect(dashboardLocation("#/dashboard/value/task-breakdown")).toMatchObject({ page: "use-cases", stage: "cases" });
+        expect(dashboardLocation("#/dashboard/leaderboards/leaderboard")).toMatchObject({ page: "adoption", stage: "groups" });
+        expect(dashboardLocation("#/dashboard/leaderboards/agents")).toMatchObject({ page: "use-cases", stage: "agents" });
+        expect(dashboardLocation("#/dashboard/optimise/idle-licenses")).toMatchObject({ page: "opportunities", stage: "idle-licenses" });
+        expect(dashboardLocation("#/dashboard/optimise/cowork-fit?org=Sales")).toMatchObject({
+            page: "adoption", stage: "adoption", filters: { audience: "cowork", organizations: ["Sales"] },
+        });
+        expect(dashboardLocation("#/dashboard/expand/overlap")).toMatchObject({ page: "opportunities", stage: "overlap" });
         expect(drill.filters.organizations).toEqual(['A"B&C']);
         expect(dashboardLocation("#/dashboard/github?org=Sales")).toMatchObject({
             page: "adoption", stage: "adoption", filters: { audience: "code", organizations: ["Sales"] },
@@ -56,8 +65,8 @@ describe("Export dashboard", () => {
 
     it("keeps extra org filters across the dashboard's links", () => {
         const filters = { ...dashboardLocation("#/dashboard/overview?org=Sales").filters, orgFilters: { FunctionType: ["R&D", "Ops"] } };
-        const hash = dashboardLink("value", filters, "task-breakdown");
-        expect(dashboardLocation(hash)).toEqual({ page: "value", stage: "task-breakdown", filters });
+        const hash = dashboardLink("use-cases", filters, "cases");
+        expect(dashboardLocation(hash)).toEqual({ page: "use-cases", stage: "cases", filters });
         expect(dashboardLocation("#/dashboard/overview?of.FunctionType=").filters).not.toHaveProperty("orgFilters");
     });
 
@@ -68,19 +77,20 @@ describe("Export dashboard", () => {
         expect(dashboardFilters("consumption", "all")).toEqual(["dateRange", "organizations", "licence"]);
         expect(dashboardFilters("adoption", "agents", "activation")).toEqual(["dateRange", "organizations", "licence"]);
         expect(dashboardFilters("value", "all", "estimated-value")).toContain("audience");
-        expect(dashboardFilters("value", "all", "task-breakdown")).toContain("audience");
-        expect(dashboardFilters("value", "all", "task-breakdown")).not.toContain("agentNames");
-        expect(dashboardFilters("value", "agents", "task-breakdown")).toContain("agentNames");
+        expect(dashboardFilters("use-cases", "all", "cases")).toContain("audience");
+        expect(dashboardFilters("use-cases", "all", "cases")).not.toContain("agentNames");
+        expect(dashboardFilters("use-cases", "agents", "cases")).toContain("agentNames");
+        expect(dashboardFilters("adoption", "all", "groups")).toEqual(["dateRange", "organizations", "licence"]);
         expect(dashboardFilters("value", "all", "cost-vs-value")).not.toContain("audience");
-        expect(dashboardFilters("optimise", "all", "model-fit")).toContain("agentTypes");
-        expect(dashboardFilters("optimise", "all", "idle-licenses")).not.toContain("agentTypes");
-        expect(dashboardFilters("appendix", "all")).toEqual([]);
+        expect(dashboardFilters("opportunities", "all", "model-fit")).toContain("agentTypes");
+        expect(dashboardFilters("opportunities", "all", "idle-licenses")).not.toContain("agentTypes");
+        expect(dashboardFilters("help", "all")).toEqual([]);
         expect(dashboardFilters("governance", "all")).not.toContain("audience");
         expect(dashboardFilters("health", "all")).toEqual([]);
-        expect(dashboardFilters("expand", "all", "licence-readiness")).toEqual(["dateRange", "organizations"]);
-        expect(dashboardFilters("expand", "all", "cowork-readiness")).toEqual(["dateRange", "organizations", "licence"]);
-        expect(dashboardLocation("#/dashboard/leaderboards/assets").stage).toBe("assets");
-        expect(dashboardFilters("leaderboards", "all", "assets")).toEqual(["dateRange", "organizations", "licence", "agentTypes", "agentNames"]);
+        expect(dashboardFilters("opportunities", "all", "licence-readiness")).toEqual(["dateRange", "organizations"]);
+        expect(dashboardFilters("opportunities", "all", "cowork-readiness")).toEqual(["dateRange", "organizations", "licence"]);
+        expect(dashboardLocation("#/dashboard/leaderboards/assets")).toMatchObject({ page: "use-cases", stage: "assets" });
+        expect(dashboardFilters("use-cases", "all", "assets")).toEqual(["dateRange", "organizations", "licence", "agentTypes", "agentNames"]);
     });
 
     it("counts same-name agent copies as possible duplicates, not Autopilot copies, and shows the agents behind a use case", () => {
@@ -210,23 +220,24 @@ describe("Export dashboard", () => {
         const at = () => dashboardLocation(location.hash);
         const { rerender } = render(<Page hash="#/dashboard/adoption/activation?org=Sales" />);
         const tabs = screen.getByRole("tablist", { name: "Adoption stages" });
-        expect(within(tabs).getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Adoption", "Activation", "Habit formation", "Trend heatmap"]);
+        expect(within(tabs).getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Reach", "Activation", "Habits", "Weekly trend", "By group"]);
         const selected = within(tabs).getByRole("tab", { selected: true });
         expect(selected.textContent).toBe("Activation");
-        expect(within(tabs).getAllByRole("tab").map(tab => tab.tabIndex)).toEqual([-1, 0, -1, -1]);
+        expect(within(tabs).getAllByRole("tab").map(tab => tab.tabIndex)).toEqual([-1, 0, -1, -1, -1]);
         expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(selected.id);
+        expect(screen.getByRole("link", { name: "Next: Use cases" }).getAttribute("href")).toMatch(/^#\/dashboard\/use-cases\?.*org=Sales/);
         fireEvent.keyDown(selected, { key: "ArrowRight" });
         expect(at()).toMatchObject({ page: "adoption", stage: "habit-formation", filters: { organizations: ["Sales"] } });
-        expect(document.activeElement?.textContent).toBe("Habit formation");
+        expect(document.activeElement?.textContent).toBe("Habits");
         rerender(<Page hash={location.hash} />);
         fireEvent.keyDown(screen.getByRole("tab", { selected: true }), { key: "End" });
-        expect(at().stage).toBe("trend-heatmap");
+        expect(at().stage).toBe("groups");
         rerender(<Page hash={location.hash} />);
         fireEvent.keyDown(screen.getByRole("tab", { selected: true }), { key: "ArrowRight" });
         expect(at().stage).toBe("adoption");
         rerender(<Page hash={location.hash} />);
         fireEvent.keyDown(screen.getByRole("tab", { selected: true }), { key: "ArrowLeft" });
-        expect(at().stage).toBe("trend-heatmap");
+        expect(at().stage).toBe("groups");
         fireEvent.keyDown(screen.getByRole("tab", { selected: true }), { key: "Home" });
         expect(at()).toMatchObject({ stage: "adoption", filters: { organizations: ["Sales"] } });
         location.hash = "";
@@ -243,7 +254,7 @@ describe("Export dashboard", () => {
         const rate = () => screen.getByText("Activation rate").closest("div")!;
         summary.mockReturnValue({ row: { "[Enabled]": 100, "[Copilot]": 120 }, loaded: true, error: undefined, refetch: vi.fn() });
         const { rerender } = render(<Page />);
-        expect(within(rate()).getByRole("link", { name: "Activation rate" }).getAttribute("href")).toMatch(/^#\/dashboard\/appendix\/glossary\/activation-rate/);
+        expect(within(rate()).getByRole("link", { name: "Activation rate" }).getAttribute("href")).toMatch(/^#\/dashboard\/help\/glossary\/activation-rate/);
         expect(within(rate()).getByText("Active includes unlicensed use")).toBeTruthy();
         expect(within(rate()).queryByText(/%/)).toBeNull();
         summary.mockReturnValue({ row: { "[Enabled]": 100, "[Copilot]": 80 }, loaded: true, error: undefined, refetch: vi.fn() });

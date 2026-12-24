@@ -164,7 +164,7 @@
 .dh-product-list .dh-spark { min-width: 0; }
 .dh-dashboard [data-page="consumption"] section.dh-band > div:first-child,
 .dh-dashboard [data-page="adoption"] section.dh-band > div:first-child,
-.dh-dashboard [data-page="expand"] section.dh-band > div:first-child {
+.dh-dashboard [data-page="opportunities"] section.dh-band > div:first-child {
   background: var(--accent);
   border-radius: var(--radius-lg);
   color: var(--paper);
@@ -172,9 +172,9 @@
   margin: calc(-1 * var(--spacing-200)) var(--spacing-400) calc(-1 * var(--spacing-200)) calc(-1 * var(--spacing-300));
 }
 .dh-dashboard [data-page="consumption"] section.dh-band > div:first-child { background: var(--teal); }
-.dh-dashboard :is([data-page="consumption"], [data-page="adoption"], [data-page="expand"]) section.dh-band > div:first-child :is(small, strong, b, a, a:hover) { color: inherit; }
-.dh-dashboard :is([data-page="consumption"], [data-page="adoption"], [data-page="expand"]) section.dh-band > div:first-child .dh-xdot { box-shadow: 0 0 0 2px var(--paper); }
-.dh-dashboard :is([data-page="consumption"], [data-page="adoption"], [data-page="expand"]) section.dh-band > div:nth-child(2) { border: none; }
+.dh-dashboard :is([data-page="consumption"], [data-page="adoption"], [data-page="opportunities"]) section.dh-band > div:first-child :is(small, strong, b, a, a:hover) { color: inherit; }
+.dh-dashboard :is([data-page="consumption"], [data-page="adoption"], [data-page="opportunities"]) section.dh-band > div:first-child .dh-xdot { box-shadow: 0 0 0 2px var(--paper); }
+.dh-dashboard :is([data-page="consumption"], [data-page="adoption"], [data-page="opportunities"]) section.dh-band > div:nth-child(2) { border: none; }
 .dh-toggle { display: inline-flex; background: var(--wash); }
 .dh-analysis [data-headline] { font-size: var(--text-300); color: var(--ink); overflow-wrap: anywhere; margin-top: var(--spacing-300); }
 .dh-analysis [data-export] { height: auto; gap: 0; }
@@ -255,6 +255,12 @@
 .dh-attention a + a { border-top: 1px solid var(--rule); }
 .dh-attention b { color: var(--ink); }
 .dh-attention svg { flex-shrink: 0; }
+.dh-next { display: flex; justify-content: flex-end; }
+.dh-dashboard .dh-next a { display: flex; align-items: center; gap: 14px; min-width: min(100%, 260px); padding: 12px 16px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); }
+.dh-next span { display: grid; flex: 1; }
+.dh-next small { color: var(--dim); font-weight: 400; }
+.dh-next b { font-size: 17px; }
+@media (hover: hover) { .dh-dashboard .dh-next a:hover { border-color: var(--accent); text-decoration: none; } }
 .dh-scroll { overflow: auto; margin-block: 8px; }
 /* Agent inventory: only "Published from" wraps, so all columns fit a desktop card. */
 .dh-dashboard #assets td:nth-child(4) { white-space: normal; min-width: 9rem; }
@@ -417,7 +423,7 @@
   .dh-band > div + div, .dh-band[data-size="4"] > div:nth-child(3) { border: none; border-top: 1px solid var(--rule); padding: 9px 0 0; margin-top: 9px; }
   .dh-band strong { grid-area: 1 / 2 / 3 / 3; font-size: 21px; }
   .dh-line h2 { min-width: 100%; }
-  .dh-dashboard :is([data-page="consumption"], [data-page="adoption"], [data-page="expand"]) section.dh-band > div:first-child { margin: 0; }
+  .dh-dashboard :is([data-page="consumption"], [data-page="adoption"], [data-page="opportunities"]) section.dh-band > div:first-child { margin: 0; }
   .dh-compare { --rank-row: 2.75rem; }
   .dh-dashboard .dh-ranks button { gap: var(--spacing-200); padding: var(--spacing-200); }
   .dh-product-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }

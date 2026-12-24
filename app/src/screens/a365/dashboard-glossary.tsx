@@ -43,6 +43,34 @@ const groups: readonly Group[] = [
         ["AI credits", "Credits recorded in the GitHub export. Not additional daily credit cost."],
         ["M365 active people", "People active in any Microsoft 365 app, from Graph usage reports. M365 activity module."],
         ["Copilot share of M365 active", "Copilot active people ÷ M365 active people. Matched by UPN when the export is identifiable; otherwise the counts are compared, capped at 100%."],
+        ["Actions per person", "A group’s Copilot actions ÷ its active people."],
+        ["Assisted hours per person", "A group’s Copilot assisted hours ÷ its active people."],
+        ["Cowork people", "People in the group with Cowork activity."],
+        ["Completed tasks", "Completed Cowork tasks. Counts tasks, not distinct people."],
+        ["Scheduled share", "Scheduled tasks ÷ scheduled and user-initiated Cowork tasks."],
+        ["Scheduled", "Scheduled tasks ÷ scheduled and user-initiated Cowork tasks."],
+        ["Plugin use", "The share of completed Cowork tasks that used a plugin."],
+        ["Skill use", "The share of completed Cowork tasks that used a skill."],
+        ["Output rate", "The share of completed Cowork tasks with an output. An output doesn’t establish quality."],
+    ] },
+    { key: "use-cases", title: "Use cases", entries: [
+        ["Use case sessions", "Agent sessions attributed to any use case, including unclassified ones. Attribution, not completions."],
+        ["Attributed sessions", "Agent sessions attributed to the use case."],
+        ["Share of use case", "The agent’s attributed sessions ÷ all attributed sessions for that use case."],
+        ["Sessions per person", "Agent sessions ÷ people."],
+        ["Sessions", "Agent sessions linked to a person ID."],
+        ["Agent sessions", "Agent sessions linked to a person ID. Billed sessions are a separate measure."],
+        ["Autopilot sessions", "Sessions on Microsoft-built Autopilot agents. Also counted in Agent sessions."],
+        ["Autopilot agents", "Microsoft-built Autopilot agents used in the period. Each person has their own copy."],
+        ["Agents in use", "Named agents, not Autopilots, with at least the minimum group size of people in the period."],
+        ["Possible duplicates", "Agent names with more than one copy. Same name doesn’t prove same agent: the export has no version."],
+        ["Autopilot people", "People using a Microsoft-built Autopilot. Each person has their own copy, so copies aren’t duplicates."],
+        ["Not in the agent list", "People with agent sessions whose agent the export can’t name, and their share of agent sessions."],
+        ["Built by", "Who created the agent, as the export records it: Microsoft, your organisation or a user."],
+        ["Published from", "Where the agent was published from, as the export records it."],
+        ["Copies", "Agent IDs that share this name."],
+        ["Copies used", "Copies with at least one session in the period."],
+        ["People trend", "Change in people from the earlier half of the period to the later half. Blank when either half is below the minimum group size."],
     ] },
     { key: "consumption", title: "Cost & consumption", entries: [
         ["Recorded credit cost", "Recorded daily USD cost. Billing, session, Azure and entitlement views must not be added to it."],
@@ -75,8 +103,6 @@ const groups: readonly Group[] = [
         ["Copilot modelled hours", "Copilot actions × researched minutes per feature ÷ 60, plus the meeting hours recapped. Typical band by default."],
         ["Assisted hours", "Copilot modelled hours + agent assisted hours + Cowork assisted hours. An estimate of human effort, not measured savings."],
         ["Value scenario", "Assisted hours × the hourly rate. Not realised ROI."],
-        ["Use case sessions", "Agent sessions attributed to any use case, including unclassified ones. Attribution, not completions."],
-        ["Attributed sessions", "Agent sessions attributed to the use case."],
         ["Agent assisted hours", "Per use case: sessions × completion rate × AI share × minutes ÷ 60, using Agent 365’s own values."],
         ["Agent assisted value", "Agent assisted hours × hourly rate. An estimate, not realised ROI."],
         ["Copilot modelled value", "Copilot modelled hours × hourly rate. An estimate, not realised ROI."],
@@ -85,15 +111,9 @@ const groups: readonly Group[] = [
         ["Hours per task", "Agent 365’s Cowork use cases: AI share × minutes ÷ 60, weighted by tasks. The Cowork export has no use cases."],
         ["Cost per assisted hour", "Recorded daily credit cost ÷ assisted hours. Not a return on investment."],
     ] },
-    { key: "optimise", title: "Optimise", entries: [
+    { key: "opportunities", title: "Opportunities", entries: [
         ["Idle licences", "People enabled for Copilot with no Copilot activity in the period. Not an unassigned licence."],
         ["Idle share", "Idle licences ÷ enabled people."],
-        ["Completed tasks", "Completed Cowork tasks. Counts tasks, not distinct people."],
-        ["Scheduled share", "Scheduled tasks ÷ scheduled and user-initiated Cowork tasks."],
-        ["Scheduled", "Scheduled tasks ÷ scheduled and user-initiated Cowork tasks."],
-        ["Plugin use", "The share of completed Cowork tasks that used a plugin."],
-        ["Skill use", "The share of completed Cowork tasks that used a skill."],
-        ["Output rate", "The share of completed Cowork tasks with an output. An output doesn’t establish quality."],
         ["Billed sessions", "Agent sessions with a billing record."],
         ["Cost per session (USD)", "Recorded agent cost ÷ billed sessions. There is no observed link to quality."],
         ["Model", "The AI model as logged in billing."],
@@ -101,28 +121,6 @@ const groups: readonly Group[] = [
         ["Good match", "Judged sessions where the model tier suits the work grade."],
         ["Lighter model may do", "Judged sessions where a cheaper tier would likely suit the work: Frontier on Fair or lighter work, Workhorse on Worth a look work. A saving prompt, not a quality finding."],
         ["Try stronger", "Judged sessions on a Light model with Strong-fit work only. A prompt to test a stronger model."],
-    ] },
-    { key: "leaderboards", title: "Leaderboards", entries: [
-        ["Actions per person", "A group’s Copilot actions ÷ its active people."],
-        ["Assisted hours per person", "A group’s Copilot assisted hours ÷ its active people."],
-        ["Cowork people", "People in the group with Cowork activity."],
-        ["Sessions per person", "Agent sessions ÷ people."],
-        ["Sessions", "Agent sessions linked to a person ID."],
-        ["Agent sessions", "Agent sessions linked to a person ID. Billed sessions are a separate measure."],
-        ["Autopilot sessions", "Sessions on Microsoft-built Autopilot agents. Also counted in Agent sessions."],
-        ["Autopilot agents", "Microsoft-built Autopilot agents used in the period. Each person has their own copy."],
-        ["Agents in use", "Named agents, not Autopilots, with at least the minimum group size of people in the period."],
-        ["Possible duplicates", "Agent names with more than one copy. Same name doesn’t prove same agent: the export has no version."],
-        ["Autopilot people", "People using a Microsoft-built Autopilot. Each person has their own copy, so copies aren’t duplicates."],
-        ["Not in the agent list", "People with agent sessions whose agent the export can’t name, and their share of agent sessions."],
-        ["Built by", "Who created the agent, as the export records it: Microsoft, your organisation or a user."],
-        ["Published from", "Where the agent was published from, as the export records it."],
-        ["Copies", "Agent IDs that share this name."],
-        ["Copies used", "Copies with at least one session in the period."],
-        ["People trend", "Change in people from the earlier half of the period to the later half. Blank when either half is below the minimum group size."],
-        ["Share of use case", "The agent’s attributed sessions ÷ all attributed sessions for that use case."],
-    ] },
-    { key: "expand", title: "Expand", entries: [
         ["Active unlicensed people", "People with agent, Cowork or Chat use whom the Copilot export doesn’t show as Copilot-enabled. A blank flag means missing from the export, not a confirmed missing licence."],
         ["Priority score", "Licence readiness, 0–100: 60% activity a week (agent sessions, Cowork tasks and Chat prompts, full marks at 30) and 40% active days a week (full marks at 5)."],
         ["People yet to try Cowork", "People active in Microsoft 365 Copilot with no Cowork activity in the period."],
@@ -225,7 +223,7 @@ export function GlossaryStage({ target }: { target: string }) {
                 <small role="status" aria-live="polite">{count} {count === 1 ? "term" : "terms"}</small>
             </div>
             <div className="dh-jump" role="navigation" aria-label="Glossary sections">
-                {shown.map(page => <a key={page.page} href={dashboardLink("appendix", filters, "glossary", `page-${keys.get(page.page)}`)}>{page.page}</a>)}
+                {shown.map(page => <a key={page.page} href={dashboardLink("help", filters, "glossary", `page-${keys.get(page.page)}`)}>{page.page}</a>)}
             </div>
         </section>
         {shown.length ? shown.map(page => {
