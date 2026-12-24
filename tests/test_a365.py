@@ -633,6 +633,25 @@ def test_full_template_builder_routes_a365_tables_and_is_current(full_template):
     assert 'export window' in measures['License Evidence Notice'] and 'audit' not in measures['License Evidence Notice']
 
 
+def test_base_readiness_counts_per_day_and_the_full_template_inherits_it(full_template):
+    import importlib.util
+    from pathlib import Path
+    builder, base, rebuilt = full_template
+    spec = importlib.util.spec_from_file_location(
+        'readiness', Path(__file__).resolve().parents[1] / 'scripts' / 'Update-DataHub-Readiness.py')
+    readiness = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(readiness)
+    assert readiness.main(['--check']) == 0
+    name = readiness.MEASURE
+
+    def expression(data):
+        return next(builder.text_of(m['expression']) for t in builder.model_of(data)['tables']
+                    for m in t.get('measures', []) if m['name'] == name)
+
+    assert expression(base) == expression(rebuilt) == '\n'.join(readiness.EXPRESSION)
+    assert 'SUMMARIZE' not in expression(base)
+
+
 def test_full_report_keeps_the_base_design_and_lays_out_the_a365_pages(full_template):
     from itertools import combinations
     builder, base, rebuilt = full_template

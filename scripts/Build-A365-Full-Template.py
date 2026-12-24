@@ -337,42 +337,8 @@ RETURN
             & FORMAT(_j, "#,0") & " judged, " & FORMAT(_s - _j, "#,0") & " not judged. A prompt to test, not a quality score."
     )''',
 }
-# Same result as the base measure, but as per-day (and per-surface) distinct user counts the storage engine can
-# group by an org attribute. The base form builds a user x day x surface table per group, which ran past a 1 GB
-# query memory limit by Function Type (56 groups, about 5,000 users).
-_READINESS_FILTERS = f'''KEEPFILTERS({AUDIT}[Is Prompt Row] = TRUE()),
-        KEEPFILTERS({AUDIT}[Is_Cowork] = FALSE()),
-        KEEPFILTERS(NOT ISBLANK({AUDIT}[InteractionDate])),
-        KEEPFILTERS(
-            FILTER(
-                VALUES({AUDIT}[AppHost_Norm]),
-                LEN(TRIM({AUDIT}[AppHost_Norm])) > 0
-            )
-        )'''
-SURFACES_PER_DAY = f'''VAR _UserDaySurfaces =
-    CALCULATE(
-        SUMX(
-            VALUES({AUDIT}[InteractionDate]),
-            SUMX(
-                VALUES({AUDIT}[AppHost_Norm]),
-                CALCULATE(DISTINCTCOUNT({AUDIT}[Audit_UserId]))
-            )
-        ),
-        {_READINESS_FILTERS}
-    )
-VAR _UserDays =
-    CALCULATE(
-        SUMX(
-            VALUES({AUDIT}[InteractionDate]),
-            CALCULATE(DISTINCTCOUNT({AUDIT}[Audit_UserId]))
-        ),
-        {_READINESS_FILTERS}
-    )
-RETURN
-    DIVIDE(_UserDaySurfaces, _UserDays)'''
 # (table, measure) -> new expression, or (old text, new text) pairs (one or a list) to replace within it.
 MEASURES = {
-    (AUDIT_TABLE, 'Cowork Readiness: Surfaces Per Day'): SURFACES_PER_DAY,
     ('Settings', 'Complete Week (Audit)'): COMPLETE_WEEK,
     (AUDIT_TABLE, 'Audit Data Through Note'): THROUGH_NOTE,
     (AUDIT_TABLE, 'Activity per User per Week'): (WEEKS, COMPLETE_WEEKS),
