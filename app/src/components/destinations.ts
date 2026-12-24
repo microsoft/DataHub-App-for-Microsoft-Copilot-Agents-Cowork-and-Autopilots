@@ -29,10 +29,22 @@ import {
 } from "lucide-react";
 import { isConnectionConfigured, type ModelReferences } from "@/lib/connections";
 import type { FilterKey } from "@/lib/filters";
-import { businessImpactLive, crossVendorOn, finopsOn, githubCopilotOn, liteOn, outcomeSamplesOn, valueLensOn } from "@/lib/optional-modules";
+import { businessImpactLive, crossVendorOn, finopsOn, githubCopilotOn, liteOn, outcomeSamplesOn, valueLensOn, vivaUsageOn } from "@/lib/optional-modules";
 import { isAbsent, type SourceAvailability } from "@/lib/optional-sources";
 import { runtimeConfig } from "@/lib/runtime-config";
 import { a365Connection, consumptionConnection, evaluatorConnection } from "@/queries/shared";
+
+const processEvidenceReady = () => businessImpactLive() || import.meta.env.VITE_BUSINESS_IMPACT_DEMO === "true";
+// The audit log version keeps every process stage until an A365 install or a saved outcomes plan narrows them.
+const impactStageReady = () => (!vivaUsageOn() && !outcomePlanReady()) || processEvidenceReady();
+const outcomePlanReady = () => runtimeConfig().businessOutcomes?.enabled === true;
+const a365CreditsReady = () => isConnectionConfigured(runtimeConfig().semanticModels, a365Connection);
+const billingDetailsReady = () => isConnectionConfigured(runtimeConfig().semanticModels, consumptionConnection) || !a365CreditsReady();
+
+/** The audit log version with Consumption Central keeps its credit views; A365 add-on credits get their own stage. */
+export function consumptionCreditsLegacy(): boolean {
+    return isConnectionConfigured(runtimeConfig().semanticModels, consumptionConnection) && !vivaUsageOn();
+}
 
 /**
  * The top-level destinations the report pages were folded into, each
@@ -123,13 +135,14 @@ export const destinations = [
         filters: ["dateRange", "organizations", "agentNames"] as FilterKey[],
         connection: consumptionConnection,
         stages: [
-            { id: "consumption-overview", label: "All products", ready: true },
-            { id: "budget-runway", label: "Budget runway", ready: true },
-            { id: "chargeback", label: "Chargeback", ready: true },
-            { id: "forecast", label: "Forecast", ready: true },
+            { id: "consumption-overview", get label() { return a365CreditsReady() && !consumptionCreditsLegacy() ? "Copilot credits" : "All products"; }, ready: true },
+            { id: "budget-runway", label: "Budget runway", get ready() { return billingDetailsReady(); } },
+            { id: "chargeback", label: "Chargeback", get ready() { return billingDetailsReady(); } },
+            { id: "forecast", label: "Forecast", get ready() { return billingDetailsReady(); } },
             { id: "cowork-credits", label: "Cowork / Work IQ", ready: true },
-            { id: "studio-credits", label: "Copilot Studio", ready: true },
-            { id: "azure-spend", label: "Azure", ready: true },
+            { id: "studio-credits", label: "Copilot Studio", get ready() { return billingDetailsReady(); } },
+            { id: "azure-spend", label: "Azure", get ready() { return billingDetailsReady(); } },
+            { id: "a365-credits", label: "A365 credits", get ready() { return a365CreditsReady() && consumptionCreditsLegacy(); } },
         ],
     },
     {
@@ -154,15 +167,18 @@ export const destinations = [
         demo: true,
         dataRange: "4 May – 26 Oct 2026",
         stages: [
-            { id: "impact-summary", label: "The bottom line", ready: true },
+            { id: "outcomes-overview", label: "Observed outcomes", get ready() { return outcomePlanReady(); } },
+            { id: "outcomes-value", label: "Outcome value", get ready() { return outcomePlanReady(); } },
+            { id: "impact-summary", label: "The bottom line", get ready() { return impactStageReady(); } },
+            { id: "outcomes-setup", label: "Measurement setup", get ready() { return vivaUsageOn() || outcomePlanReady(); } },
             { id: "impact-samples", label: "Outcome explorer", get ready() { return outcomeSamplesOn(); } },
-            { id: "impact-personas", label: "Team impact", ready: true },
-            { id: "impact-processes", label: "Process outcomes", ready: true, within: "impact-personas" },
-            { id: "impact-connect", label: "Connect", ready: true, within: "impact-personas" },
-            { id: "impact-agents", label: "Agent impact", ready: true },
-            { id: "impact-cost", label: "Cost per transaction", ready: true, within: "impact-agents" },
-            { id: "impact-opportunities", label: "Next opportunities", ready: true },
-            { id: "impact-method", label: "Data & method", ready: true },
+            { id: "impact-personas", label: "Team impact", get ready() { return impactStageReady(); } },
+            { id: "impact-processes", label: "Process outcomes", get ready() { return impactStageReady(); }, within: "impact-personas" },
+            { id: "impact-connect", label: "Connect", get ready() { return impactStageReady(); }, within: "impact-personas" },
+            { id: "impact-agents", label: "Agent impact", get ready() { return impactStageReady(); } },
+            { id: "impact-cost", label: "Cost per transaction", get ready() { return impactStageReady(); }, within: "impact-agents" },
+            { id: "impact-opportunities", label: "Next opportunities", get ready() { return impactStageReady(); } },
+            { id: "impact-method", label: "Data & method", get ready() { return impactStageReady(); } },
         ],
     },
     {
@@ -278,15 +294,20 @@ export const destinations = [
         label: "A365 Core",
         blurb: "Copilot, agents, Cowork, credits and GitHub from the Viva Insights exports",
         icon: Layers as LucideIcon,
-        filters: [] as FilterKey[],
+        filters: ["dateRange", "organizations"] as FilterKey[],
         connection: a365Connection,
         stages: [
             { id: "a365-overview", label: "Overview", ready: true },
+            { id: "a365-highlights", label: "Highlights", ready: true },
             { id: "a365-adoption", label: "Adoption stages", ready: true },
             { id: "a365-trend", label: "Weekly trend", ready: true },
+            { id: "a365-concentration", label: "Concentration", ready: true },
+            { id: "a365-cowork", label: "Cowork behaviour", ready: true },
             { id: "a365-agents", label: "Top agents", ready: true },
             { id: "a365-value", label: "Value by use case", ready: true },
-            { id: "a365-credits", label: "Credits and policies", ready: true },
+            { id: "a365-cost", label: "Credit run rate", ready: true },
+            { id: "a365-session-cost", label: "Cost by service and agent", ready: true },
+            { id: "a365-spend-cap", label: "Spending cap what-if", ready: true },
             { id: "a365-orgs", label: "By organisation", ready: true },
             { id: "a365-sources", label: "Data sources", ready: true },
         ],
@@ -370,7 +391,7 @@ export function isPackable(destination: Destination): boolean {
 
 /** Whether a synthetic demo destination is on: a build flag, or the cross-vendor installer module. */
 export function isDemoEnabled(id: DestinationId, models?: ModelReferences): boolean {
-    if (id === "business-impact") return businessImpactLive(models) || import.meta.env.VITE_BUSINESS_IMPACT_DEMO === "true";
+    if (id === "business-impact") return businessImpactLive(models) || outcomePlanReady() || vivaUsageOn() || import.meta.env.VITE_BUSINESS_IMPACT_DEMO === "true";
     if (id === "github-copilot") return githubCopilotOn();
     if (id === "finops") return finopsOn();
     return crossVendorOn();
@@ -398,7 +419,9 @@ export function availableDestinations(models: ModelReferences, sources?: SourceA
             (!lite || destination.id === "a365") &&
             (!("demo" in destination) || isDemoEnabled(destination.id, models)) &&
             (valueLens || !readsValueLens(destination)) &&
-            (!("connection" in destination) || isConnectionConfigured(models, destination.connection)) &&
+            (!("connection" in destination) || isConnectionConfigured(models, destination.connection) ||
+                (destination.id === "consumption" && isConnectionConfigured(models, a365Connection))) &&
+            (destination.id !== "optimization" || !vivaUsageOn()) &&
             (runtimeConfig().demo || !sources || !("source" in destination) || !isAbsent(sources, destination.source)),
     );
 }

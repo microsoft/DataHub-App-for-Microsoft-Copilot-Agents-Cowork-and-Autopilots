@@ -12,7 +12,7 @@ import { FilterContext } from "@/hooks/filter.context";
 import { defaultFilters, filterLabel, tenantDefaultFilters, type FilterState } from "@/lib/filters";
 import type { FilterOptions } from "@/queries/filters/filter-options";
 import { DEFAULT_ORG_ATTRIBUTE, describeOrgAttribute } from "@/lib/org-attribute";
-import { FilterBar } from "./filter-bar";
+import { ActivityFilter, FilterBar } from "./filter-bar";
 
 type FilterContextValue = ComponentProps<typeof FilterContext.Provider>["value"];
 
@@ -130,6 +130,54 @@ describe("FilterBar", () => {
             expect(document.querySelector(`[role="dialog"][aria-label="${name}"]`)?.closest("[hidden]"), name).toBeNull();
         }
     });
+
+    it("adds a filter on another org column, keeps it through a regroup and removes it", () => {
+        const requestOrgValues = vi.fn();
+        let seen = defaultFilters;
+        function Bar() {
+            const [filters, setFilters] = useState<FilterState>({ ...defaultFilters, organizations: ["Sales"] });
+            seen = filters;
+            return (
+                <FilterContext.Provider
+                    value={{
+                        filters,
+                        setFilters,
+                        options: undefined,
+                        optionsError: undefined,
+                        applicable: ["organizations"],
+                        orgAttribute: describeOrgAttribute(filters.orgAttribute),
+                        orgAttributes: [DEFAULT_ORG_ATTRIBUTE, "Department"],
+                        orgValues: ["Sales"],
+                        requestFilterChoices: () => {},
+                        extraOrgValues: (column) => (column === "Department" ? ["Finance", "Legal"] : ["Sales", "Ops"]),
+                        requestOrgValues,
+                    }}
+                >
+                    <FilterBar destinationLabel="Value" />
+                </FilterContext.Provider>
+            );
+        }
+        const dialog = (name: string) => document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${name}"]`)!;
+        const organization = describeOrgAttribute(DEFAULT_ORG_ATTRIBUTE).label;
+        const department = describeOrgAttribute("Department").label;
+        render(<Bar />);
+
+        openMenu("Add filter");
+        fireEvent.click(within(dialog("Add filter")).getByRole("button", { name: department, hidden: true }));
+        expect(requestOrgValues).toHaveBeenCalledWith("Department");
+        openMenu(department);
+        fireEvent.click(within(dialog(department)).getByRole("checkbox", { name: "Finance", hidden: true }));
+        expect(seen).toMatchObject({ organizations: ["Sales"], orgFilters: { Department: ["Finance"] } });
+        expect(dialog("Add filter")).toBeNull();
+
+        openMenu("Group by");
+        fireEvent.click(within(dialog("Group by")).getByRole("button", { name: department, hidden: true }));
+        expect(seen).toMatchObject({ orgAttribute: "Department", organizations: ["Finance"], orgFilters: { [DEFAULT_ORG_ATTRIBUTE]: ["Sales"] } });
+
+        fireEvent.click(screen.getByRole("button", { name: `Remove ${organization} filter` }));
+        expect(seen).not.toHaveProperty("orgFilters");
+        expect(seen.organizations).toEqual(["Finance"]);
+    });
 });
 
 describe("FilterBar's tenant default dates", () => {
@@ -237,5 +285,34 @@ describe("FilterBar's tenant default dates", () => {
         const licence = screen.getByRole("group", { name: filterLabel("licence", "") });
         fireEvent.click(within(licence).getByRole("button", { name: "Licensed" }));
         expect(screen.getByRole("button", { name: "More filters (1)" })).toBeTruthy();
+    });
+
+    it("leaves a filter shown elsewhere out of the bar, under the destination's own labels", () => {
+        const setFilters = vi.fn();
+        render(
+            <FilterContext.Provider
+                value={{
+                    filters: tenantDefaultFilters,
+                    setFilters,
+                    options: { ...options(false), activities: ["Copilot", "Code"] },
+                    optionsError: undefined,
+                    applicable: ["dateRange", "licence", "audience"],
+                    orgAttribute: describeOrgAttribute(DEFAULT_ORG_ATTRIBUTE),
+                    orgAttributes: [DEFAULT_ORG_ATTRIBUTE],
+                    orgValues: undefined,
+                }}
+            >
+                <ActivityFilter labels={{ code: "GitHub Copilot" }} />
+                <FilterBar destinationLabel="Adoption" omit={["audience"]} />
+            </FilterContext.Provider>,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "More filters" }));
+        expect(screen.getAllByRole("group", { name: filterLabel("audience", "") })).toHaveLength(1);
+        expect(screen.getByRole("group", { name: filterLabel("licence", "") })).toBeTruthy();
+        const activity = screen.getByRole("group", { name: filterLabel("audience", "") });
+        expect(activity.closest("[role=group][aria-label=Filters]")).toBeNull();
+        expect((within(activity).getByRole("button", { name: "Cowork" }) as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(within(activity).getByRole("button", { name: "GitHub Copilot" }));
+        expect(setFilters).toHaveBeenCalled();
     });
 });

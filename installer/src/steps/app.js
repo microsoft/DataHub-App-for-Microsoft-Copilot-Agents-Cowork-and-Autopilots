@@ -8,10 +8,13 @@ import { spawn } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { a365UsageOn, editionAppName } from '../catalog.js';
+import { PRODUCT_APP_NAME } from '../config.js';
 import { HttpError } from '../http.js';
 import { inCloudShell } from '../launch.js';
 import { publicAccess } from './access.js';
-import { agentEvaluatorModelDeployed, clearPending, consumptionModelDeployed, createItem, noteRenamed } from './fabric.js';
+import { a365CoreModelDeployed, agentEvaluatorModelDeployed, azureAiOn, clearPending, consumptionModelDeployed, createItem, noteRenamed } from './fabric.js';
+import { BUSINESS_OUTCOMES_ALIAS, parseBusinessOutcomes } from '../business-outcomes.js';
 
 /** @typedef {import('../install.js').Ctx} Ctx */
 
@@ -21,6 +24,8 @@ export const APP_ALIAS = 'vl';
 export const CONSUMPTION_ALIAS = 'cc';
 /** The alias the app's agent evaluation pages query (`evaluatorConnection` in the app). */
 export const EVALUATOR_ALIAS = 'ae';
+/** The alias the app's A365 pages query (`a365Connection` in the app): the A365 Core model, when A365 is the usage source. */
+export const A365_ALIAS = 'dh';
 export const RAYFIN_CLI = join('node_modules', '@microsoft', 'rayfin-cli', 'scripts', 'main');
 export const DATA_CLI = join('node_modules', '@microsoft', 'fabric-app-data-cli', 'dist', 'cli.js');
 export const GENERATED = 'src/fabric.generated.ts';
@@ -144,7 +149,17 @@ export const deploymentKey = (name) =>
  */
 export function appIdentity(dir) {
   const rayfinYml = dir ? readText(join(dir, 'rayfin', 'rayfin.yml')) : null;
-  return { id: yamlValue(rayfinYml, 'id') ?? 'valuelens', name: yamlValue(rayfinYml, 'name') ?? 'DataHub App' };
+  return { id: yamlValue(rayfinYml, 'id') ?? 'valuelens', name: yamlValue(rayfinYml, 'name') ?? PRODUCT_APP_NAME };
+}
+
+/**
+ * The main app item's name: the edition's (`DataHub - Viva`), unless the app's build carries a name of its own.
+ * @param {import('../config.js').InstallConfig} config
+ * @param {string | undefined} dir
+ */
+export function mainAppName(config, dir) {
+  const { name } = appIdentity(dir);
+  return name === PRODUCT_APP_NAME ? editionAppName(config) : name;
 }
 
 /**
@@ -219,6 +234,7 @@ async function claimAppItem(ctx, dir, ws, { app, key } = mainSlot(ctx)) {
   }
 
   const identity = appIdentity(dir);
+  if (fa === config.fabricApp) identity.name = mainAppName(config, dir);
   const apps = await api.fabric.listItems(ws, 'AppBackend');
   const clash = clashingApp(apps, identity);
   const made = await createItem(ctx, key, 'AppBackend', identity.name, apps, (name, ref) => api.fabric.createItem(ws, 'AppBackend', name, ref));
@@ -236,14 +252,16 @@ export const appModels = (config) => [
   APP_ALIAS,
   ...(consumptionModelDeployed(config) ? [CONSUMPTION_ALIAS] : []),
   ...(agentEvaluatorModelDeployed(config) ? [EVALUATOR_ALIAS] : []),
+  ...(a365UsageOn(config) && a365CoreModelDeployed(config) ? [A365_ALIAS] : []),
+  ...(config.target !== 'azure' && config.businessOutcomes?.enabled && config.businessOutcomes.model ? [BUSINESS_OUTCOMES_ALIAS] : []),
 ];
 
 /** Pages each optional alias adds to the app. */
-const ALIAS_PAGES = { [CONSUMPTION_ALIAS]: 'credit consumption', [EVALUATOR_ALIAS]: 'agent evaluation' };
+const ALIAS_PAGES = { [CONSUMPTION_ALIAS]: 'credit consumption', [EVALUATOR_ALIAS]: 'agent evaluation', [A365_ALIAS]: 'A365 credits and agents', [BUSINESS_OUTCOMES_ALIAS]: 'business outcomes' };
 
 /**
- * Gives the app item the name in `rayfin.yml` when it still has Rayfin's default (the app id) or
- * a name the app shipped under before. A name the customer chose is left alone.
+ * Gives the app item its name (see `mainAppName`) when it still has Rayfin's default (the app id), the name in
+ * `rayfin.yml` or a name the app shipped under before. A name the customer chose is left alone.
  * @param {Ctx} ctx
  * @param {string} ws
  * @param {string} itemId
@@ -253,8 +271,9 @@ const ALIAS_PAGES = { [CONSUMPTION_ALIAS]: 'credit consumption', [EVALUATOR_ALIA
 async function nameApp(ctx, ws, itemId, current) {
   const dir = ctx.sources.appDir;
   const rayfinYml = dir ? readText(join(dir, 'rayfin', 'rayfin.yml')) : null;
-  const wanted = yamlValue(rayfinYml, 'name');
-  if (!wanted || current === wanted || ![yamlValue(rayfinYml, 'id'), ...FORMER_APP_NAMES].includes(current)) return current;
+  const built = yamlValue(rayfinYml, 'name');
+  const wanted = built && mainAppName(ctx.config, dir);
+  if (!wanted || current === wanted || ![yamlValue(rayfinYml, 'id'), built, ...FORMER_APP_NAMES].includes(current)) return current;
   try {
     await ctx.api.fabric.renameItem(ws, itemId, wanted);
   } catch (err) {
@@ -297,7 +316,8 @@ export async function ensureFabricApp(ctx) {
       const prebuilt = !!ctx.sources.appDir && isPrebuilt(ctx.sources.appDir);
       const currencyChanged = prebuilt && !!config.reporting && reportingKey(fa.reporting) !== reportingKey(config.reporting);
       const accessChanged = accessKey(fa.access) !== accessKey(publicAccess(config));
-      const changed = versionChanged || pagesChanged || currencyChanged || accessChanged;
+      const outcomesChanged = JSON.stringify(fa.businessOutcomes) !== JSON.stringify(config.businessOutcomes);
+      const changed = versionChanged || pagesChanged || currencyChanged || accessChanged || outcomesChanged;
       const again = prebuilt ? 'Deploy it again?' : 'Build and deploy it again?';
       const why = [
         versionChanged
@@ -308,6 +328,7 @@ export async function ensureFabricApp(ctx) {
         pagesChanged ? pagesChange(fa.models ?? [APP_ALIAS], appModels(config)) : '',
         currencyChanged ? `show the Value page in ${config.reporting?.currency}` : '',
         accessChanged ? 'show who can view it and how to share it' : '',
+        outcomesChanged ? 'show the current business measurement plan and source model' : '',
       ].filter(Boolean).join(' and ');
       const question = changed
         ? `The app "${item.displayName}" needs ${prebuilt ? 'redeploying' : 'rebuilding'} to ${why}. ${again}`
@@ -379,7 +400,7 @@ export async function deployApp(ctx) {
   const { record, profile } = prebuilt ? await deployPrebuilt(ctx, dir, ws, models) : await buildAndDeploy(ctx, dir, ws, models);
 
   const item = await api.fabric.getItem(ws, record.fabricItemId).catch(() => null);
-  const name = item ? await nameApp(ctx, ws, record.fabricItemId, item.displayName) : yamlValue(readText(join(dir, 'rayfin', 'rayfin.yml')), 'name');
+  const name = item ? await nameApp(ctx, ws, record.fabricItemId, item.displayName) : mainAppName(config, dir);
   Object.assign(fa, {
     enabled: true,
     itemId: record.fabricItemId,
@@ -394,6 +415,8 @@ export async function deployApp(ctx) {
   const access = publicAccess(config);
   if (access) fa.access = access;
   else delete fa.access;
+  if (config.businessOutcomes) fa.businessOutcomes = parseBusinessOutcomes(config.businessOutcomes);
+  else delete fa.businessOutcomes;
   ctx.save();
   ui.ok(`Deployed the app "${name}"`);
 }
@@ -452,6 +475,7 @@ async function buildAndDeploy(ctx, dir, ws, models) {
   for (const [alias, id] of /** @type {const} */ ([
     [CONSUMPTION_ALIAS, config.consumption.model.id],
     [EVALUATOR_ALIAS, config.agentEvaluator.model.id],
+    [A365_ALIAS, config.a365?.model?.id],
   ])) {
     if (models.includes(alias)) {
       await data('add', 'semanticModel', alias, '--workspace', ws, '--item', /** @type {string} */ (id), '--profile', profile);
@@ -560,15 +584,26 @@ export function fabricConfigFile(config, ws, models) {
     [APP_ALIAS]: config.semanticModel.id,
     [CONSUMPTION_ALIAS]: config.consumption.model.id,
     [EVALUATOR_ALIAS]: config.agentEvaluator.model.id,
+    [A365_ALIAS]: config.a365?.model?.id,
   };
-  /** @type {{ semanticModels: Record<string, { workspaceId: string, itemId: string | undefined }>, modules?: Record<string, boolean>, reporting?: import('../currency.js').ReportingConfig, access?: Record<string, string | boolean>, ask?: { workspaceId: string, itemId: string } }} */
-  const body = { semanticModels: Object.fromEntries(models.map((alias) => [alias, { workspaceId: ws, itemId: ids[alias] }])) };
+  /** @type {{ semanticModels: Record<string, { workspaceId: string, itemId: string | undefined }>, modules?: Record<string, boolean>, reporting?: import('../currency.js').ReportingConfig, businessOutcomes?: import('../business-outcomes.js').BusinessOutcomesConfig, access?: Record<string, string | boolean>, ask?: { workspaceId: string, itemId: string } }} */
+  const body = { semanticModels: Object.fromEntries(models.filter((alias) => alias !== BUSINESS_OUTCOMES_ALIAS).map((alias) => [alias, { workspaceId: ws, itemId: ids[alias] }])) };
+  const outcomes = parseBusinessOutcomes(config.businessOutcomes);
+  if (config.target !== 'azure' && outcomes) {
+    body.businessOutcomes = outcomes;
+    if (outcomes.enabled && outcomes.model) body.semanticModels[BUSINESS_OUTCOMES_ALIAS] = { ...outcomes.model };
+  }
   if (config.modules) {
     body.modules = {
       ...Object.fromEntries(
         ['m365Activity', 'agent365', 'productFeedback', 'consumption', 'agentEvaluator', 'defender'].map((id) => [id, Boolean(config.modules[id])]),
       ),
       resourceGraph: config.dataSources?.resourceGraph === 'api',
+      azureAi: azureAiOn(config),
+      // The main model reads the A365 tables; the app words its pages for that.
+      ...(a365UsageOn(config) ? { vivaUsage: true } : {}),
+      // Opt-in lists of individual people in A365 breakdowns.
+      ...(a365UsageOn(config) && config.a365?.personDetail ? { personDetail: true } : {}),
     };
   }
   if (config.reporting) body.reporting = { ...config.reporting };

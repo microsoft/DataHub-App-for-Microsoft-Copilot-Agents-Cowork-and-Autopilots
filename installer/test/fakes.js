@@ -291,6 +291,7 @@ export function fakeFabric() {
     /** @param {string} _ws @param {string} id @param {string} name */
     renameItem: async (_ws, id, name) => {
       calls.push(`renameItem ${find(id).displayName} -> ${name}`);
+      badName(find(id).type, name);
       find(id).displayName = name;
       return null;
     },
@@ -302,6 +303,7 @@ export function fakeFabric() {
     /** @param {string} _ws @param {string} type @param {string} name @param {ItemRef} [ref] */
     createItem: async (_ws, type, name, ref) => {
       calls.push(`createItem ${type} ${name}`);
+      badName(type, name);
       const item = add(type, name, null, ref);
       return { id: item.id, type, displayName: name };
     },
@@ -459,6 +461,10 @@ export function throttledThenTaken(fabric, listed = {}) {
 /** @param {number} [status] @param {string} [message] */
 export const httpError = (status = 404, message = 'Not found') => new HttpError(message, { status, method: 'GET', url: 'https://x' });
 const notFound = () => httpError(404);
+/** Fabric rejects app items named with parentheses. @param {string} type @param {string} name */
+const badName = (type, name) => {
+  if (type === 'AppBackend' && /[()]/.test(name)) throw httpError(400, `DisplayName is Invalid for ArtifactType. DisplayName: ${name}`);
+};
 
 /** Microsoft Graph calls for app secrets. */
 export function fakeGraph() {

@@ -1,0 +1,20 @@
+EVALUATE
+FILTER (
+    SELECTCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_consumption_person_day'[ServiceName],
+            "@users", [Credit Users],
+            "@cost", [Credits Cost (USD)],
+            "@credits", [Credits Used],
+            "@limit", [Credit Users With a Limit],
+            "@above", [Credit Users With Observed Exceedance]
+        ),
+        "Group", 'a365_consumption_person_day'[ServiceName],
+        "People", [@users],
+        "Cost USD", [@cost],
+        "Credits", [@credits],
+        "With a limit", IF ( [@limit] >= MAX ( 5, [Min Group Size Value] ), [@limit] ),
+        "Above limit", IF ( [@above] >= MAX ( 5, [Min Group Size Value] ), [@above] )
+    ),
+    [People] >= MAX ( 5, [Min Group Size Value] )
+)

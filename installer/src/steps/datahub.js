@@ -4,6 +4,7 @@
  * same Lakehouse tables. It has no org-scoped access roles yet, so it isn't deployed when that's on.
  */
 import { semanticModelDefinition } from '../clients/fabric.js';
+import { a365UsageOn } from '../catalog.js';
 import { DATAHUB_MODEL_NAME, FORMER_DATAHUB_MODEL_NAME } from '../config.js';
 import { rlsOn } from '../transform/access.js';
 import { buildDataHubModel, loadTemplateModel, PBISM } from '../transform/model.js';
@@ -13,10 +14,11 @@ import { bindModel, deployModel, waitForSqlEndpoint } from './model.js';
 /** @typedef {import('../install.js').Ctx} Ctx */
 
 /**
- * The model is only for its report, so it follows the reports.
+ * The model is only for its report, so it follows the reports. The A365 exports version doesn't load the audit
+ * log tables it reads; its A365 full report takes its place.
  * @param {import('../config.js').InstallConfig} config
  */
-const dataHubTarget = (config) => config.target !== 'azure' && !!(config.semanticModel.enabled && config.semanticModel.reports);
+const dataHubTarget = (config) => config.target !== 'azure' && !!(config.semanticModel.enabled && config.semanticModel.reports) && !a365UsageOn(config);
 
 /** @param {Pick<Ctx, 'config' | 'sources'>} ctx */
 export const dataHubModelWanted = ({ config, sources }) => dataHubTarget(config) && !!sources.dataHubModelFile && !rlsOn(config);

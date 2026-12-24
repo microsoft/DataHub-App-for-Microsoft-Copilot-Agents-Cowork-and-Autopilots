@@ -57,6 +57,11 @@ export interface FilterState {
     orgAttribute: string;
     /** Values of `orgAttribute`; empty means all of them. */
     organizations: string[];
+    /**
+     * More org columns to narrow by, each with the values to keep, on top of
+     * `organizations`. Only the export dashboard sets them.
+     */
+    orgFilters?: Readonly<Record<string, readonly string[]>>;
     licence: Licence;
     audience: Audience;
     /** Empty means every agent type. */
@@ -281,6 +286,29 @@ export function unlicensedOnly(state: FilterState, applicable: readonly FilterKe
     return applicable.includes("licence") && state.licence === "unlicensed";
 }
 
+/** Each org column the filters narrow, with its values: the grouping column first. */
+export function orgSelections(state: FilterState): [string, readonly string[]][] {
+    const more = Object.entries(state.orgFilters ?? {})
+        .filter(([column, values]) => column !== state.orgAttribute && values.length > 0);
+    return state.organizations.length > 0 ? [[state.orgAttribute, state.organizations], ...more] : more;
+}
+
+/** The filters with `orgFilters` set to `columns`, left out when none narrow anything. */
+export function withOrgFilters(state: FilterState, columns: Readonly<Record<string, readonly string[]>>): FilterState {
+    const kept = Object.entries(columns).filter(([column, values]) => column !== state.orgAttribute && values.length > 0);
+    const next = { ...state };
+    if (kept.length > 0) next.orgFilters = Object.fromEntries(kept);
+    else delete next.orgFilters;
+    return next;
+}
+
+/** Groups by another org column but keeps every org selection, so the old column's values become an extra filter. */
+export function regroupOrgFilters(state: FilterState, column: string): FilterState {
+    const pool: Record<string, readonly string[]> = { ...state.orgFilters, [state.orgAttribute]: state.organizations };
+    const organizations = Object.hasOwn(pool, column) ? [...pool[column]] : [];
+    return withOrgFilters({ ...state, orgAttribute: column, organizations }, pool);
+}
+
 /**
  * Whether a query takes a filter at all. The tenant default always counts:
  * each query decides in the model whether it narrows, so the query is the
@@ -291,7 +319,7 @@ export function isFilterActive(state: FilterState, key: FilterKey): boolean {
         case "dateRange":
             return state.dateRange !== undefined;
         case "organizations":
-            return state.organizations.length > 0;
+            return orgSelections(state).length > 0;
         case "licence":
             return state.licence !== "all";
         case "audience":

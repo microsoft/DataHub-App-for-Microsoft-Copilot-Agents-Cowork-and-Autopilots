@@ -1,0 +1,23 @@
+// Agent session quality from parsed transcripts (Agent Evaluator), per agent.
+EVALUATE
+SELECTCOLUMNS (
+    FILTER (
+        SUMMARIZECOLUMNS (
+            'agent_sessions'[agent_name],
+            "@Sessions", COUNTROWS ( 'agent_sessions' ),
+            "@Messages", AVERAGE ( 'agent_sessions'[msg_count] ),
+            "@Errors", DIVIDE ( CALCULATE ( COUNTROWS ( 'agent_sessions' ), 'agent_sessions'[error_count] > 0 ), COUNTROWS ( 'agent_sessions' ) ),
+            "@Latency", DIVIDE ( SUM ( 'agent_sessions'[total_latency_ms] ), COUNTROWS ( 'agent_sessions' ) * 1000 ),
+            "@Up", CALCULATE ( COUNTROWS ( 'agent_sessions' ), 'agent_sessions'[feedback_verdict] = "Positive" ),
+            "@Down", CALCULATE ( COUNTROWS ( 'agent_sessions' ), 'agent_sessions'[feedback_verdict] = "Negative" )
+        ),
+        NOT ISBLANK ( 'agent_sessions'[agent_name] )
+    ),
+    "Agent", 'agent_sessions'[agent_name],
+    "Sessions", [@Sessions],
+    "Messages per session", [@Messages],
+    "Error rate", [@Errors],
+    "Seconds per session", [@Latency],
+    "Thumbs up", [@Up] + 0,
+    "Thumbs down", [@Down] + 0
+)

@@ -1,0 +1,80 @@
+// Active people without a Copilot licence, by organisation: groups below the
+// minimum group size are left out. Scores weigh activity per week (60) and
+// active days per week (40), as in the API edition.
+EVALUATE
+VAR __Threshold = MAX(5, [Min Group Size Value])
+VAR __Weeks =
+    MAX(
+        1,
+        COUNTROWS(
+            FILTER(
+                VALUES('Calendar'[Week Start]),
+                CALCULATE(
+                    COUNTROWS('a365_agent_person_day') + COUNTROWS('a365_cowork_person_day') + COUNTROWS('a365_m365_person_week')
+                ) > 0
+            )
+        )
+    )
+VAR __Unlicensed =
+    CALCULATETABLE(
+        SUMMARIZE('a365_person_map', 'a365_person_map'[PersonId], 'a365_person_map'[Organization]),
+        FILTER(ALL('a365_person_map'[IsCopilotLicensed]), NOT (LOWER('a365_person_map'[IsCopilotLicensed]) IN {"true", "1", "yes", "y"}))
+    )
+VAR __People =
+    FILTER(
+        ADDCOLUMNS(
+            __Unlicensed,
+            "@Activity",
+                CALCULATE(
+                    COALESCE(SUM('a365_agent_person_day'[Conversational_agent_sessions]), 0)
+                        + COALESCE(SUM('a365_cowork_person_day'[Cowork_tasks_completed]), 0)
+                        + COALESCE(SUM('a365_m365_person_week'[Copilot_Chat_prompts_submitted]), 0)
+                ),
+            "@Days",
+                CALCULATE(
+                    MAX(
+                        COALESCE(
+                            COUNTROWS(
+                                DISTINCT(
+                                    UNION(
+                                        CALCULATETABLE(VALUES('a365_agent_person_day'[MetricDate]), 'a365_agent_person_day'[Conversational_agent_sessions] > 0),
+                                        CALCULATETABLE(VALUES('a365_cowork_person_day'[MetricDate]), 'a365_cowork_person_day'[Is_active_in_Microsoft_365_Copilot_Cowork] > 0)
+                                    )
+                                )
+                            ),
+                            0
+                        ),
+                        COALESCE(SUM('a365_m365_person_week'[Total_Copilot_active_days]), 0)
+                    )
+                )
+        ),
+        [@Activity] > 0 || [@Days] > 0
+    )
+VAR __Scored =
+    ADDCOLUMNS(
+        __People,
+        "@Score",
+            ROUND(60 * MIN(DIVIDE([@Activity], 30 * __Weeks), 1) + 40 * MIN(DIVIDE([@Days], 5 * __Weeks), 1), 0)
+    )
+VAR __Groups =
+    GROUPBY(
+        __Scored,
+        'a365_person_map'[Organization],
+        "@n", SUMX(CURRENTGROUP(), 1),
+        "@Score", AVERAGEX(CURRENTGROUP(), [@Score]),
+        "@Activity", SUMX(CURRENTGROUP(), [@Activity]),
+        "@Days", SUMX(CURRENTGROUP(), [@Days])
+    )
+RETURN
+SELECTCOLUMNS(
+    FILTER(__Groups, [@n] >= __Threshold && NOT ISBLANK('a365_person_map'[Organization]) && 'a365_person_map'[Organization] <> ""),
+    "Organization", 'a365_person_map'[Organization],
+    "Priority Score", ROUND([@Score], 0),
+    "Active Unlicensed Users", [@n],
+    "Team People",
+        VAR __Org = 'a365_person_map'[Organization]
+        RETURN CALCULATE(DISTINCTCOUNT('a365_person_map'[PersonId]), 'a365_person_map'[Organization] = __Org),
+    "Activity Per User Per Week", DIVIDE([@Activity], [@n] * __Weeks),
+    "Active Days Per Week", DIVIDE([@Days], [@n] * __Weeks)
+)
+ORDER BY [Priority Score] DESC, [Active Unlicensed Users] DESC

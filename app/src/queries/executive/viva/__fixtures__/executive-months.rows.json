@@ -1,0 +1,35 @@
+[
+  {
+    "[Month Start]": "2026-05-01T00:00:00",
+    "[Copilot Tasks]": 761,
+    "[Agent Tasks]": 1741,
+    "[Cowork Tasks]": null,
+    "[Tasks]": 2502,
+    "[Seats In Use Pct]": 0.6577777777777778,
+    "[Habit Pct]": 0.15261044176706828,
+    "[Satisfaction]": 0.6133333333333333,
+    "[Feedback]": 150
+  },
+  {
+    "[Month Start]": "2026-06-01T00:00:00",
+    "[Copilot Tasks]": 865,
+    "[Agent Tasks]": 2240,
+    "[Cowork Tasks]": null,
+    "[Tasks]": 3105,
+    "[Seats In Use Pct]": 0.6577777777777778,
+    "[Habit Pct]": 0.21653543307086615,
+    "[Satisfaction]": 0.6464088397790055,
+    "[Feedback]": 181
+  },
+  {
+    "[Month Start]": "2026-07-01T00:00:00",
+    "[Copilot Tasks]": 219,
+    "[Agent Tasks]": 474,
+    "[Cowork Tasks]": null,
+    "[Tasks]": 693,
+    "[Seats In Use Pct]": 0.5422222222222223,
+    "[Habit Pct]": null,
+    "[Satisfaction]": 0.5172413793103449,
+    "[Feedback]": 29
+  }
+]

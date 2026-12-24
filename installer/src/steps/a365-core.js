@@ -5,6 +5,7 @@
  * Import model reads the result. Off unless selected; nothing else changes.
  */
 import { semanticModelDefinition } from '../clients/fabric.js';
+import { a365UsageOn, API_EDITION_NAME, VIVA_EDITION_NAME } from '../catalog.js';
 import { A365_DATAFLOW_NAME } from '../config.js';
 import { rlsOn } from '../transform/access.js';
 import { A365_EXPORT_IDS, A365_EXPORTS, a365DataflowDefinition, a365DataflowSignature, a365Exports } from '../transform/a365-dataflow.js';
@@ -27,7 +28,8 @@ export const a365CoreModelWanted = ({ config, sources }) => a365CoreOn(config) &
 export const a365FullModelWanted = ({ config, sources }) => a365CoreOn(config) && !!config.semanticModel.enabled && !!sources.a365FullModelFile;
 
 /**
- * A365 Core is Fabric only, needs org data, and has no org-scoped access yet.
+ * A365 Core is Fabric only, needs org data, and has no org-scoped access yet. With A365 as the usage
+ * source there's no audit load, so M365 Usage Analytics, which reads the audit log, can't run.
  * @param {InstallConfig} config
  */
 export function validateA365CoreTarget(config) {
@@ -36,6 +38,54 @@ export function validateA365CoreTarget(config) {
   if (config.target === 'azure') throw new Error('A365 Core is Fabric only. Set its data source to Skip before using the Azure target.');
   if (rlsOn(config)) throw new Error('A365 Core doesn\'t support org-scoped access yet. Turn org-scoped access off, or set A365 Core to Skip.');
   if (config.modules.orgData === false) throw new Error('A365 Core needs org data (Entra ID) to map people. Turn org data on, or set A365 Core to Skip.');
+  if (a365UsageOn(config) && config.modules.m365Usage) throw new Error(`M365 Usage Analytics reads the audit log, which ${VIVA_EDITION_NAME} doesn't load. Set M365 Usage Analytics to Skip.`);
+}
+
+/** Nothing is deployed yet, so the version can still be chosen. @param {InstallConfig} config */
+export const isNewInstall = (config) => !config.semanticModel.id && !config.fabric.pipelineId;
+
+const VERSION_FIXED = `This install is ${VIVA_EDITION_NAME}, which needs A365 Core. The edition can't be changed on an existing install; install into a new workspace instead.`;
+
+/**
+ * The DataHub App edition: Copilot and agent usage from the audit log, or from the A365 exports. Both
+ * read the same optional APIs. Chosen once, on a new Fabric install; an update never switches it.
+ * @param {Ctx} ctx
+ */
+export async function planVersion(ctx) {
+  const { ui, config } = ctx;
+  if (config.target === 'azure' || !isNewInstall(config)) return;
+  ui.heading('DataHub App edition');
+  ui.note(`${API_EDITION_NAME}: Copilot and agent usage from the Purview audit log. Needs Purview auditing.`);
+  ui.note(`${VIVA_EDITION_NAME} (preview, Fabric only): usage from the Agent 365 Business Analytics exports in Viva Insights. Needs an Insights Analyst to create the export queries, and one Dataflow sign-in.`);
+  ui.note('Both read the same optional APIs, such as org data, Microsoft 365 activity, Defender and consumption. The edition can\'t be changed later.');
+  const version = await ui.select('Which edition?', [
+    { name: API_EDITION_NAME, value: 'audit' },
+    { name: VIVA_EDITION_NAME, value: 'a365' },
+  ], config.a365.replaceAudit === true ? 'a365' : 'audit');
+  config.a365.replaceAudit = version === 'a365';
+  if (config.a365.replaceAudit) {
+    config.dataSources.a365Core = 'api';
+    config.dataSources.m365Usage = 'skip';
+  }
+}
+
+/**
+ * Keeps the data sources in line with the version. On a new install, turning A365 Core off picks the
+ * audit log version; on an existing A365 install it's refused, because the version is fixed.
+ * @param {Pick<Ctx, 'ui' | 'config'>} ctx
+ */
+export function settleVersion({ ui, config }) {
+  if (config.a365?.replaceAudit !== true || config.target === 'azure') return;
+  if (config.dataSources.a365Core !== 'api') {
+    if (!isNewInstall(config)) throw new Error(VERSION_FIXED);
+    config.a365.replaceAudit = false;
+    ui.note(`A365 Core is set to Skip, so this install is ${API_EDITION_NAME}.`);
+    return;
+  }
+  if (config.dataSources.m365Usage && config.dataSources.m365Usage !== 'skip' && isNewInstall(config)) {
+    config.dataSources.m365Usage = 'skip';
+    ui.note(`M365 Usage Analytics reads the audit log, so ${VIVA_EDITION_NAME} leaves it out.`);
+  }
 }
 
 /** The A365 Dataflow in Fabric, to open and sign in. @param {InstallConfig} config */
@@ -102,12 +152,13 @@ export async function planA365Core(ctx) {
   if (config.dataSources.a365Core !== 'api') return;
   validateA365CoreTarget(config);
   const a = config.a365;
-  ui.note('A365 Core reads the Agent 365 Business Analytics exports from Viva Insights. An Insights Analyst creates each export query in Viva Insights (with Auto-refresh on) and copies its partition and query IDs from Analysis results.');
+  ui.note('A365 Core reads the Agent 365 Business Analytics exports from Viva Insights. An Insights Analyst creates each export query in Viva Insights with Group by Daily, a rolling Time period (MTD or QTD) and Auto-refresh on, then copies its partition and query IDs from Connect data.');
   ui.note(`Guide: ${DATAFLOW_GUIDE}`);
   const skip = () => {
     config.dataSources.a365Core = 'skip';
     config.modules.a365Core = false;
     ui.note('A365 Core is set to Skip. Run the installer again to add it later.');
+    settleVersion(ctx);
   };
   const guid = 'It looks like 00000000-0000-0000-0000-000000000000.';
   const tenant = config.tenantId ?? ctx.user?.tenantId;
@@ -134,6 +185,7 @@ export async function planA365Core(ctx) {
     validate: (v) => (/^\d+$/.test(v.trim()) ? true : 'Enter a whole number, 0 or more.'),
   }));
   a.minGroupSize = Number.isFinite(size) && size > 0 ? Math.floor(size) : 0;
+  a.personDetail = await ui.confirm('Let app viewers list individual people in breakdowns? Lists show only when they hold at least the minimum group size (5 or more).', a.personDetail === true);
   const rate = Number(await ui.input('Hourly rate for time-saved value (0 to leave value out)', {
     default: String(a.hourlyRate ?? 0),
     validate: (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? true : 'Enter a number, 0 or more.'),
@@ -280,9 +332,10 @@ export function a365CoreSummary({ config, ui }) {
   if (!a365CoreOn(config)) return;
   ui.heading('A365 Core (preview)');
   const exports = Object.keys(config.a365.queries ?? {}).map((id) => A365_EXPORTS[/** @type {import('../transform/a365-dataflow.js').A365ExportId} */ (id)]?.label).filter(Boolean);
-  ui.info(`Exports: ${exports.length ? exports.join(', ') : 'none yet'}. People are ${config.a365.identified ? 'identified (UPN)' : 'de-identified'}; minimum group size ${config.a365.minGroupSize || 'off'}.`);
+  ui.info(`Exports: ${exports.length ? exports.join(', ') : 'none yet'}. People are ${config.a365.identified ? 'identified (UPN)' : 'de-identified'}; minimum group size ${config.a365.minGroupSize || 'off'}; people lists ${config.a365.personDetail ? 'on' : 'off'}.`);
   ui.info('Tables: a365_* in the Lakehouse; person mapping: a365_person_map; load outcome: a365_load_status.');
-  const reports = [config.a365.fullModel?.report?.name, config.a365.model?.report?.name].filter(Boolean);
-  if (reports.length) ui.info(`Reports: ${reports.join(', ')}.`);
+  if (a365UsageOn(config)) ui.info(`Edition: ${VIVA_EDITION_NAME}. The main model and the app read the A365 tables; the audit log isn't loaded.`);
+  const report = config.a365.fullModel?.report?.name;
+  if (report) ui.info(`Report: ${report}.`);
   if (a365DataflowOn(config)) ui.note(`If the A365 exports load fails with a sign-in error: ${a365SignInSteps(config).join(' ')}`);
 }

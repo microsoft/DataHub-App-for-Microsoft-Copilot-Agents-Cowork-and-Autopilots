@@ -20,6 +20,7 @@ import {
     isTenantDefaultRange,
     LARGE_TENANT_PEOPLE,
     presetRange,
+    regroupOrgFilters,
     shownDateRange,
     TENANT_DEFAULT_RANGE,
     tenantDefaultDates,
@@ -33,6 +34,22 @@ import {
 } from "./filters";
 
 const ALL_KEYS: FilterKey[] = ["dateRange", "organizations", "licence", "audience", "agentTypes", "agentNames"];
+
+describe("extra org filters", () => {
+    const state: FilterState = { ...defaultFilters, orgAttribute: "Organization", organizations: ["Sales"] };
+
+    it("count as the org filter, and swap places with the grouping column's values", () => {
+        expect(isFilterActive({ ...defaultFilters, orgFilters: { FunctionType: ["R&D"] } }, "organizations")).toBe(true);
+        expect(isFilterActive({ ...defaultFilters, orgFilters: { FunctionType: [] } }, "organizations")).toBe(false);
+
+        const byFunction = regroupOrgFilters({ ...state, orgFilters: { FunctionType: ["R&D"] } }, "FunctionType");
+        expect(byFunction).toMatchObject({ orgAttribute: "FunctionType", organizations: ["R&D"], orgFilters: { Organization: ["Sales"] } });
+        expect(regroupOrgFilters(byFunction, "Organization")).toMatchObject({
+            orgAttribute: "Organization", organizations: ["Sales"], orgFilters: { FunctionType: ["R&D"] },
+        });
+        expect(regroupOrgFilters({ ...state, organizations: [] }, "FunctionType")).not.toHaveProperty("orgFilters");
+    });
+});
 
 describe("filterExpressions", () => {
     it("emits nothing for the default state", () => {

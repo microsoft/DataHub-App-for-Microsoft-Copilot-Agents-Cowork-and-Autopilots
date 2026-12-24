@@ -95,6 +95,13 @@ export function useHueColors(vars: readonly string[]): readonly string[] | undef
     }, [theme, vars]);
 }
 
+const CARD_VARS = ["--color-card"] as const;
+
+/** The card surface for the current theme, for label halos that should blend into it. */
+export function useCardColor(): string {
+    return useHueColors(CARD_VARS)?.[0] ?? "#ffffff";
+}
+
 /** The habit ladder's CSS variables, Power first. */
 export const LADDER_VARS = ["--vl-ladder-4", "--vl-ladder-3", "--vl-ladder-2", "--vl-ladder-1", "--vl-ladder-0"] as const;
 

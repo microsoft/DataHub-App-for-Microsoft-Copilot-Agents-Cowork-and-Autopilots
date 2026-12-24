@@ -1,0 +1,12 @@
+EVALUATE
+ROW(
+    "Study", SELECTEDVALUE('params'[preset_name]),
+    "Source", SELECTEDVALUE('params'[outcome_system]),
+    "Data Kind", SELECTEDVALUE('params'[data_kind]),
+    "Go Live", FORMAT(SELECTEDVALUE('params'[go_live]), "yyyy-MM-dd"),
+    "Baseline Months", SELECTEDVALUE('params'[months_before]),
+    "Followup Months", SELECTEDVALUE('params'[months_after]),
+    "Observed Months", SELECTEDVALUE('params'[months_observed]),
+    "Studies", COUNTROWS('params'),
+    "KPIs", COALESCE(COUNTROWS('dim_kpi'), 0)
+)

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "width": "container",
+  "height": "container",
+  "transform": [{ "calculate": "toDate(datum.Timestamp)", "as": "Period" }],
+  "encoding": {
+    "x": {
+      "field": "Period", "type": "temporal", "scale": { "type": "utc", "nice": false, "padding": 12 },
+      "axis": {
+        "title": null, "labelExpr": "utcFormat(datum.value, '%-d %b')", "labelAngle": 0,
+        "labelOverlap": "greedy", "labelSeparation": 10, "labelPadding": 8, "grid": false, "ticks": false
+      }
+    },
+    "y": {
+      "field": "Amount", "type": "quantitative", "stack": null, "scale": { "zero": true },
+      "axis": {
+        "title": null, "tickCount": 3, "labelOverlap": "greedy", "labelSeparation": 8,
+        "labelPadding": 8, "gridDash": [4, 4], "domain": false, "ticks": false
+      }
+    },
+    "detail": { "field": "Segment", "type": "nominal" },
+    "tooltip": [
+      { "field": "Date", "type": "nominal" },
+      { "field": "Reading", "type": "nominal" }
+    ]
+  },
+  "layer": [
+    { "mark": { "type": "area", "opacity": 0.1 }, "encoding": { "y2": { "value": "height" } } },
+    { "mark": { "type": "line", "strokeWidth": 3, "strokeJoin": "round" } },
+    { "mark": { "type": "point", "filled": true, "size": 54, "opacity": 1 } }
+  ]
+}

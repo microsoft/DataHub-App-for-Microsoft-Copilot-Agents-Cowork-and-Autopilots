@@ -1,0 +1,33 @@
+// AI tools seen on devices in the last 30 days of Defender data, excluding
+// tools an admin marked Sanctioned. Devices and people are the larger of the
+// run and network counts, so a floor; events add both.
+EVALUATE
+VAR LastDay = CALCULATE ( MAX ( 'defender_shadow_ai_daily'[Day] ), 'defender_shadow_ai_daily'[Window] = "30d" )
+VAR Sanctioned = CALCULATETABLE ( VALUES ( 'defender_ai_watchlist'[Tool] ), 'defender_ai_watchlist'[Posture] = "Sanctioned" )
+VAR Seen =
+    FILTER (
+        'defender_shadow_ai_daily',
+        'defender_shadow_ai_daily'[Window] = "30d"
+            && 'defender_shadow_ai_daily'[Day] = LastDay
+            && 'defender_shadow_ai_daily'[Devices] > 0
+            && NOT ( 'defender_shadow_ai_daily'[Tool] IN Sanctioned )
+    )
+RETURN
+    ADDCOLUMNS (
+        DISTINCT ( SELECTCOLUMNS ( Seen, "Tool", 'defender_shadow_ai_daily'[Tool] ) ),
+        "Category",
+            VAR T = [Tool]
+            RETURN CALCULATE ( MAX ( 'defender_ai_watchlist'[Category] ), 'defender_ai_watchlist'[Tool] = T ),
+        "Posture",
+            VAR T = [Tool]
+            RETURN COALESCE ( CALCULATE ( MAX ( 'defender_ai_watchlist'[Posture] ), 'defender_ai_watchlist'[Tool] = T ), "Not on watchlist" ),
+        "Devices",
+            VAR T = [Tool]
+            RETURN MAXX ( FILTER ( Seen, 'defender_shadow_ai_daily'[Tool] = T ), 'defender_shadow_ai_daily'[Devices] ),
+        "People",
+            VAR T = [Tool]
+            RETURN MAXX ( FILTER ( Seen, 'defender_shadow_ai_daily'[Tool] = T ), 'defender_shadow_ai_daily'[Users] ),
+        "Events",
+            VAR T = [Tool]
+            RETURN SUMX ( FILTER ( Seen, 'defender_shadow_ai_daily'[Tool] = T ), 'defender_shadow_ai_daily'[Events] )
+    )
