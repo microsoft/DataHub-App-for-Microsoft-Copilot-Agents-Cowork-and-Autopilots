@@ -277,12 +277,13 @@ describe("Export dashboard", () => {
         const table = screen.getByRole("table");
         expect(within(table).getAllByRole("columnheader")).toHaveLength(13);
         expect(within(table).getAllByRole("rowheader").map(cell => cell.textContent)).toEqual(["Sales", "Not mapped", "Ops"]);
+        expect(table.closest("section")!.dataset.experience).toBe("agents");
         const [sales, , ops] = within(table).getAllByRole("row").slice(1).map(tr => [...tr.querySelectorAll("td")]);
         const shade = (cell: HTMLElement) => cell.getAttribute("style") ?? "";
-        expect(shade(sales.at(-1)!)).toContain("82%");
+        expect(shade(sales.at(-1)!)).toContain("--heat: 1");
         expect(sales.at(-1)!.hasAttribute("data-strong")).toBe(true);
-        expect(shade(sales[0])).toContain("47%");
-        expect(shade(ops.at(-1)!)).toContain("29.5%");
+        expect(shade(sales[0])).toContain("--heat: 0.5");
+        expect(shade(ops.at(-1)!)).toContain("--heat: 0.25");
         expect(ops.at(-1)!.hasAttribute("data-strong")).toBe(false);
         expect(ops.at(-2)!.textContent).toBe("—");
         expect(shade(ops.at(-2)!)).toBe("");

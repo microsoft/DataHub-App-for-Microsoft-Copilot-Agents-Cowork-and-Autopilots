@@ -504,6 +504,7 @@ function Trend({ result, filtered, locked }: { result: TableResult; filtered: bo
             </label>}
         </div>
         <Timeline key={product} title={`Weekly people using ${products[product]}`} points={points} compare={!filtered && product === "copilot"}
+            experience={productAudiences[product]}
             unit={product === "github" ? "people, week of" : "active users, week of"} />
         <small>Weekly {product === "github" ? "people" : "active users"}. Weeks start Monday. Missing weeks aren’t zero.</small>
     </section>;

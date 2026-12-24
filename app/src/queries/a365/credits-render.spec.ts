@@ -47,6 +47,14 @@ async function renderBars(spec: unknown, rows: Row[], columns: ColumnMetadataMap
 }
 
 describe("A365 credit geometry from captured results", () => {
+    it("colours a trend in its experience hue, but money stays teal", () => {
+        const points = observations([["2026-09-07T00:00:00", 3], ["2026-09-14T00:00:00", 4]], 1);
+        const colour = (style: "area" | "spend") =>
+            (dashboardTrend(points, "People", String, false, style, undefined, "#c4501a").spec as { encoding: { color: { value: string } } }).encoding.color.value;
+        expect(colour("area")).toBe("#c4501a");
+        expect(colour("spend")).toBe("#0b6f79");
+    });
+
     it.each(["area", "columns", "spend"] as const)("keeps %s in date order across months and preserves gaps", async style => {
         const rows = activityRows.map(row => [row["[Week Start]"], row["[Active Users]"]]);
         rows.splice(4, 1);

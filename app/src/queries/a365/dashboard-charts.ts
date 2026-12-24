@@ -52,10 +52,11 @@ export function observations(rows: DataTable["rows"], index: number, daily = fal
 }
 
 export function dashboardTrend(points: Observation[], label: string, format: (value: number) => string,
-    dark: boolean, style: "area" | "columns" | "spend", numberFormat?: string) {
+    dark: boolean, style: "area" | "columns" | "spend", numberFormat?: string, hue?: string) {
     const { layer, encoding, ...base } = trend;
     const money = style === "spend" || label.includes("USD");
-    const colour = colours[dark ? "dark" : "light"][money ? "spend" : "activity"];
+    // Money is always teal; otherwise the experience's own colour when there is one.
+    const colour = money ? colours[dark ? "dark" : "light"].spend : hue ?? colours[dark ? "dark" : "light"].activity;
     const bars = style !== "area";
     const days = points.length > 1 ? (points[points.length - 1].time - points[0].time) / day : 0;
     const periods = days / (style === "spend" ? 1 : 7) + 1;

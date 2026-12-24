@@ -17,7 +17,7 @@ import { FORMAT_PERCENT } from "@/queries/shared";
 import { useChartPlot } from "@/hooks/use-chart-plot";
 import { useCardColor, useHueColors } from "@/hooks/use-palette-theme";
 import { EXPANSION_TIER_FALLBACKS, EXPANSION_TIER_VARS } from "@/lib/expansion-map";
-import { experiences, type Experience } from "./dashboard-experience";
+import { experienceHues, experiences, type Experience } from "./dashboard-experience";
 import { cell, format, prettyDate } from "./dashboard-format";
 import { hasTerm, TermLink } from "./dashboard-glossary";
 
@@ -54,6 +54,15 @@ const defaultMetric: Record<Analysis, string> = {
 };
 const fields = (table: DataTable, key: string) => table.columns.findIndex(column => column.name === key);
 
+/** The experience each analysis reports on, which colours its bars, rings, heat cells and trend. Cost and mixed analyses keep the default. */
+const analysisExperience: Partial<Record<Analysis, Experience>> = {
+    copilot: "copilot", licences: "copilot", leaders: "copilot", agents: "agents", fit: "agents",
+    autopilot: "autopilot", cowork: "cowork", readiness: "cowork", github: "code",
+};
+
+/** A heat cell's share, 0 to 1: dashboard.css turns it into a tint of the experience colour. */
+const heat = (share: number) => ({ "--heat": Math.round(Math.min(Math.max(share, 0), 1) * 1000) / 1000 }) as CSSProperties;
+
 function selectedValue(events: InteractionEvent[], name: string) {
     const event = events.at(-1);
     if (event?.action !== "select") return;
@@ -72,13 +81,16 @@ interface TimelineProps {
     onDate?: (time: number) => void;
     selected?: number;
     compare?: boolean;
+    /** Colours the line or columns; money is always teal. */
+    experience?: Experience;
 }
 
-export function Timeline({ points, title, unit, style = "area", reading = format, numberFormat, onDate, selected, compare }: TimelineProps) {
+export function Timeline({ points, title, unit, style = "area", reading = format, numberFormat, onDate, selected, compare, experience }: TimelineProps) {
     const { theme, isDark } = useThemeContext();
     const [pinned, setPinned] = useState<number>();
     if (!points.length) return <p role="status">No dates meet the reporting threshold for this measure.</p>;
-    const { data, spec } = dashboardTrend(points, title, reading, isDark, style, numberFormat);
+    const hue = experience && experienceHues[experience][isDark ? 1 : 0];
+    const { data, spec } = dashboardTrend(points, title, reading, isDark, style, numberFormat, hue);
     const index = points.findIndex(point => point.time === (selected ?? pinned));
     const active = index === -1 && selected === undefined ? points.length - 1 : index;
     const observation = points[active];
@@ -149,7 +161,7 @@ function History({ id, threshold, page }: ComparisonProps) {
     return <div>
         <h2>{title}</h2>
         <small>{daily ? "USD on each reported day. Missing days aren’t zero." : "Weekly totals across the selected groups and dates. Weeks start Monday."}</small>
-        <Timeline title={title} unit={daily ? "credit cost on" : `${measure}, week of`} points={points}
+        <Timeline title={title} unit={daily ? "credit cost on" : `${measure}, week of`} points={points} experience={daily ? undefined : "copilot"}
             style={daily ? "spend" : value ? "area" : "columns"} reading={n => cell(n, table.columns[index])} />
     </div>;
 }
@@ -234,7 +246,7 @@ function TaskMap({ table, rows, select, title, note }: {
                 return <button key={`${row[0]}-${column.name}`} onClick={() => select(row)}
                     aria-label={`${cell(row[0], table.columns[0])}, ${label(column)}: ${value}`}
                     data-strong={typeof rate === "number" && rate > 0.55 ? "" : undefined}
-                    style={typeof rate === "number" ? { backgroundColor: `color-mix(in srgb, var(--plot) ${12 + Math.min(rate, 1) * 70}%, var(--paper))` } : undefined}>
+                    style={typeof rate === "number" ? heat(rate) : undefined}>
                     {value}
                 </button>;
             })}</Fragment>)}
@@ -264,7 +276,7 @@ function Share({ table, row, kind }: { table: DataTable; row: Row; kind: ShareKi
         <h2>{title}</h2>
         <small>{cell(row[0], table.columns[0])}</small>
         {typeof share === "number" && share >= 0 && share <= 1 ? <div className="dh-share">
-            <div className="dh-ring" style={{ background: `conic-gradient(var(--plot) ${share * 100}%, var(--tint) 0)` }}>
+            <div className="dh-ring" style={{ "--share": `${share * 100}%` } as CSSProperties}>
                 <strong>{format(share, "percent")}</strong>
             </div>
             <div><b>{reading}</b><p>{note}</p></div>
@@ -279,7 +291,7 @@ export function SpecChart({ source, title, note, empty, height, tone }: {
     const { theme, isDark } = useThemeContext();
     const result = useTableQuery(source);
     const spec = tone ? tonedSpec(source.vegaLiteSpec, tone, isDark) : source.vegaLiteSpec;
-    return <section>
+    return <section className="dh-spec">
         <h2>{hasTerm(title) ? <TermLink term={title} /> : title}</h2>
         <small>{note}</small>
         {result.error ? <QueryError message={result.error} onRetry={result.refetch} />
@@ -315,7 +327,7 @@ export function Heatmap({ column }: { column: HeatColumn }) {
     const orgs = [...cells.keys()].sort((a, b) => peak(b) - peak(a) || a.localeCompare(b)).slice(0, HEAT_ORGS);
     const max = Math.max(1, ...orgs.map(peak));
     const label = (week: string) => prettyDate(week).slice(0, -5);
-    return <section>
+    return <section data-experience={heatExperiences[column]}>
         <h2>Weekly active people in <ExperienceTag experience={heatExperiences[column]} /></h2>
         <small>Top {Math.min(HEAT_ORGS, orgs.length)} organisations by peak week. Darker means more people. A blank cell is withheld or missing.</small>
         {orgs.length ? <div className="dh-scroll"><table className="dh-heatmap" style={{ minWidth: `${8 + weeks.length * 3.5}rem` }}>
@@ -325,7 +337,7 @@ export function Heatmap({ column }: { column: HeatColumn }) {
                 {weeks.map(week => {
                     const value = cells.get(org)!.get(week);
                     return <td key={week} title={`${org}, week of ${label(week)}: ${value == null ? "withheld or missing" : format(value)}`}
-                        style={value == null ? undefined : { backgroundColor: `color-mix(in srgb, var(--plot) ${12 + value / max * 70}%, var(--paper))` }}
+                        style={value == null ? undefined : heat(value / max)}
                         data-strong={value != null && value / max > 0.55 ? "" : undefined}>
                         {value == null ? "—" : format(value)}
                     </td>;
@@ -336,11 +348,11 @@ export function Heatmap({ column }: { column: HeatColumn }) {
 }
 
 const concentrationSource = { ...a365Concentration(), filters: A365_DASHBOARD };
-const concentrationRows: { label: ReactNode; name: string }[] = [
+const concentrationRows: { label: ReactNode; name: string; experience?: Experience }[] = [
     { label: "Credit cost, all experiences", name: "credit cost" },
-    { label: <>Actions in <ExperienceTag experience="copilot" /></>, name: "Copilot Chat actions" },
-    { label: <>Sessions with <ExperienceTag experience="agents" /></>, name: "agent sessions" },
-    { label: <>Tasks in <ExperienceTag experience="cowork" /></>, name: "Cowork tasks" },
+    { label: <>Actions in <ExperienceTag experience="copilot" /></>, name: "Copilot Chat actions", experience: "copilot" },
+    { label: <>Sessions with <ExperienceTag experience="agents" /></>, name: "agent sessions", experience: "agents" },
+    { label: <>Tasks in <ExperienceTag experience="cowork" /></>, name: "Cowork tasks", experience: "cowork" },
 ];
 
 /** How much of each total the heaviest people account for: one row per measure, ranked separately. */
@@ -356,13 +368,13 @@ export function Concentration() {
             : !result.table ? <QueryLoading />
             : filled ? <div className="dh-scroll"><table className="dh-heatmap dh-concentration" aria-label="Concentration">
                 <thead><tr><th scope="col">Measure</th>{tops.map(row => <th key={String(row[0])} scope="col">Top {String(row[0])}%</th>)}</tr></thead>
-                <tbody>{concentrationRows.map(({ label, name }, index) => <tr key={name}>
+                <tbody>{concentrationRows.map(({ label, name, experience }, index) => <tr key={name} data-experience={experience}>
                     <th scope="row">{label}</th>
                     {tops.map(row => {
                         const share = row[index + 1];
                         const value = typeof share === "number" ? share : undefined;
                         return <td key={String(row[0])} title={`Top ${String(row[0])}% of people: ${value == null ? "no data" : format(value, "percent")} of ${name}`}
-                            style={value == null ? undefined : { backgroundColor: `color-mix(in srgb, var(--plot) ${12 + value * 70}%, var(--paper))` }}
+                            style={value == null ? undefined : heat(value)}
                             data-strong={value != null && value > 0.55 ? "" : undefined}>
                             {format(value, "percent")}
                         </td>;
@@ -449,6 +461,7 @@ export function Comparison(props: ComparisonProps) {
     const companion = calendar ? <div>
         <h2>{title}</h2>
         <Timeline key={metric} points={weeks} title={title} unit={`${midSentence(display)}, week of`} reading={n => cell(n, column)}
+            experience={analysisExperience[id]}
             style={money ? "columns" : "area"} numberFormat={column.format} selected={weekStart(current)}
             onDate={time => { const week = rows.find(row => weekStart(row) === time); if (week) select(week); }} />
     </div> : id === "cowork" ? <TaskMap table={table} rows={rows} select={select} title={`Cowork task mix by ${group.toLowerCase()}`}
@@ -465,7 +478,7 @@ export function Comparison(props: ComparisonProps) {
     const label = current[0];
     return <>
         <Headlined text={headline}>
-            <div className="dh-compare">{historyFirst ? <>{companion}{ranking}</> : <>{ranking}{companion}</>}</div>
+            <div className="dh-compare" data-experience={analysisExperience[id]}>{historyFirst ? <>{companion}{ranking}</> : <>{ranking}{companion}</>}</div>
         </Headlined>
         <div className="dh-focus" role="region" aria-label="Selected breakdown" aria-live="polite">
             <b>{name(current)}</b>
