@@ -29,9 +29,10 @@ export const EXPANSION_TIER_FALLBACKS = ["#7f215d", "#09b39d", "#f1963a", "#8793
 
 /** The columns the plan adds to each kept row, for the chart to read. */
 export const TIER_COLUMN = "Tier";
-const LABEL_DX = "Label Dx";
-const LABEL_ALIGN = "Label Align";
-const LABELLED = "Labelled";
+/** The columns {@link bubbleLabelLayers} reads: where a name sits, and whether it's drawn. */
+export const LABEL_DX = "Label Dx";
+export const LABEL_ALIGN = "Label Align";
+export const LABELLED = "Labelled";
 
 /** At most this many bubbles carry a name; the rest have a tooltip. */
 const MAX_LABELS = 8;
@@ -142,7 +143,7 @@ export function scoreDomain(scores: readonly number[]): [number, number] {
 }
 
 /** A bubble's area for its value, matching a linear size scale from zero. */
-function bubbleArea(value: number, max: number, range: readonly [number, number] = SIZE_RANGE): number {
+export function bubbleArea(value: number, max: number, range: readonly [number, number] = SIZE_RANGE): number {
     return range[0] + ((range[1] - range[0]) * Math.max(0, value)) / (max || 1);
 }
 

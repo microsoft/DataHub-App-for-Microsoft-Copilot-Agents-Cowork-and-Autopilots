@@ -96,6 +96,33 @@ describe("A365 credit geometry from captured results", () => {
         view.finalize();
     });
 
+    it("splits dots into named quarters at the medians, sized and labelled, and falls back below four dots", async () => {
+        const table = {
+            columns: [{ name: "Agent" }, { name: "People" }, { name: "Sessions" }, { name: "Per person" }],
+            rows: [["A", 40, 400, 10], ["B", 5, 150, 30], ["C", 60, 120, 2], ["D", 8, 16, 2], ["E", 30, 600, 20], ["F", 12, 36, 3]],
+        };
+        const corners = ["Scale it", "Deepen use", "Promote", "Experiments"] as const;
+        const colors = ["#7f215d", "#09b39d", "#f1963a", "#8793a3"];
+        const chart = dashboardScatter(table, 1, 3, false, { corners, colors, size: 2 });
+        expect(chart.quadrants?.counts).toEqual([2, 1, 1, 2]);
+        const values = chart.data.rows.map(row => Object.fromEntries(chart.data.columns.map((col, i) => [col.name, row[i]])));
+        const spec = { ...chart.spec, width: 560, height: 300, data: { values } } as TopLevelSpec;
+        const view = new View(parse(compile(spec).spec), { renderer: "none" });
+        await view.runAsync();
+        const dots = marks(view, "symbol");
+        expect(dots).toHaveLength(table.rows.length);
+        const quarter = Object.fromEntries(dots.map(dot => [(dot.datum as Row).Label, (dot.datum as Row).Quadrant]));
+        expect(quarter).toEqual({ A: "Scale it", B: "Promote", C: "Deepen use", D: "Experiments", E: "Scale it", F: "Experiments" });
+        const area = (label: string) => dots.find(dot => (dot.datum as Row).Label === label)!.bounds.width();
+        expect(area("E")).toBeGreaterThan(area("D"));
+        expect(values.filter(row => row.Labelled).length).toBeGreaterThan(0);
+        view.finalize();
+
+        const few = dashboardScatter({ ...table, rows: table.rows.slice(0, 3) }, 1, 3, false, { corners, colors, size: 2 });
+        expect(few.quadrants).toBeUndefined();
+        expect(few.data.columns.map(col => col.name)).toEqual(["Label", "Horizontal", "Vertical"]);
+    });
+
     it("keeps a single date and a flat run visible without drawing blank readings", async () => {
         const rows = activityRows.map(row => [row["[Week Start]"], row["[Active Users]"], row["[Prepaid Cost]"]]);
         expect(observations(rows.slice(0, 1), 2)).toEqual([]);

@@ -187,19 +187,25 @@
   margin-top: var(--spacing-300);
   padding-block: var(--spacing-400);
 }
-.dh-compare > div { min-width: 0; }
+.dh-compare > div { min-width: 0; display: flex; flex-direction: column; }
 .dh-compare > div:first-child { padding-right: var(--spacing-600); }
 .dh-compare > div + div { border-left: 1px solid var(--rule); padding-left: var(--spacing-600); }
 .dh-compare h2 { display: flex; align-items: center; min-height: 2.15rem; }
 .dh-compare { --rank-row: clamp(2.125rem, 4.65dvh, 3rem); }
+/* Side by side, both halves fill the taller one: the list grows its rows, the chart grows its plot. */
+.dh-compare > div > :is(.dh-chart, .dh-share) { flex: 1 0 auto; }
+.dh-ranking > .dh-paging { margin-top: auto; }
 .dh-ranks {
+  --rank-rows: 6.5;
   position: relative;
   display: grid;
   align-content: start;
+  grid-auto-rows: minmax(var(--rank-row), calc(var(--rank-row) * 1.5));
   margin-block: var(--spacing-200);
   gap: var(--spacing-100-nudge);
+  flex: 1 1 0;
   /* About six rows, with the next one peeking so the scroll is obvious. */
-  max-height: calc(6.5 * var(--rank-row) + 6 * var(--spacing-100-nudge));
+  min-height: calc(var(--rank-rows) * var(--rank-row) + (var(--rank-rows) - 1) * var(--spacing-100-nudge));
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
@@ -207,6 +213,8 @@
 .dh-dashboard .dh-ranks button {
   display: grid;
   grid-template-columns: minmax(0, 38%) minmax(0, 1fr) minmax(4.25rem, auto);
+  align-items: center;
+  align-content: center;
   width: 100%;
   max-width: none;
   color: var(--ink);
@@ -238,6 +246,12 @@
 .dh-guidance { margin-top: var(--spacing-300); }
 .dh-list { list-style: disc; padding-left: 1.25em; display: grid; gap: 4px; margin-top: var(--spacing-200); }
 .dh-share { justify-content: center; min-height: 13rem; }
+.dh-scatter .dh-chart { height: clamp(18rem, 42dvh, 25rem); }
+.dh-quads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-100); margin: 0; padding: 0; list-style: none; font-size: var(--text-200); color: var(--dim); }
+.dh-quads li { display: flex; align-items: center; gap: var(--spacing-200); min-width: 0; padding: var(--spacing-100) var(--spacing-200); border-radius: var(--radius-md); }
+.dh-quads li[data-focus] { background: color-mix(in srgb, var(--quad) 10%, transparent); color: var(--ink); }
+.dh-quads i { flex: none; width: .75rem; aspect-ratio: 1; border-radius: 50%; background: var(--quad); }
+.dh-quads b { margin-left: auto; color: var(--ink); font-variant-numeric: tabular-nums; }
 .dh-share > div + div { max-width: 12rem; }
 .dh-ring { width: clamp(8rem, 13vw, 12rem); aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; }
 .dh-ring strong { width: 76%; aspect-ratio: 1; display: grid; place-items: center; background: var(--paper); border-radius: 50%; font-size: clamp(1.2rem, 2vw, 1.75rem); }
@@ -406,6 +420,9 @@
   .dh-compare { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-400); }
   .dh-compare > div:first-child { padding-right: 0; }
   .dh-compare > div + div { border: none; border-top: 1px solid var(--rule); padding: var(--spacing-400) 0 0; }
+  /* Stacked, nothing to fill: the list keeps to about six rows and scrolls. */
+  .dh-ranks { flex: none; min-height: 0; max-height: calc(6.5 * var(--rank-row) + 6 * var(--spacing-100-nudge)); grid-auto-rows: auto; }
+  .dh-compare > div > :is(.dh-chart, .dh-share) { flex: none; }
   .dh-product-list { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: var(--spacing-400); }
   .dh-dashboard .dh-product-list > :is(a, div):nth-child(3n) { padding-right: 0; }
   .dh-dashboard .dh-product-list > :is(a, div):nth-child(3n + 1) { padding-left: 0; border-left: none; }

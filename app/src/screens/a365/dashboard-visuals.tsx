@@ -11,9 +11,12 @@ import { useTableQuery, type TableSource } from "@/hooks/use-table-query";
 import { A365_DASHBOARD } from "@/lib/filter-profiles";
 import { formatKpi, type KpiFormat } from "@/lib/format-kpi";
 import { fitFontSize } from "@/lib/kpi-fit";
-import { a365Concentration, a365DailyCost, dashboardScatter, dashboardTrend, exploreQuery, exportTrendHeatmap, observations, tonedSpec,
-    type Analysis, type ChartTone, type Dimension, type Observation } from "@/queries/a365";
+import { a365Concentration, a365DailyCost, CORNERS, dashboardScatter, dashboardTrend, exploreQuery, exportTrendHeatmap, observations, tonedSpec,
+    type Analysis, type ChartTone, type Corner, type Dimension, type Observation } from "@/queries/a365";
 import { FORMAT_PERCENT } from "@/queries/shared";
+import { useChartPlot } from "@/hooks/use-chart-plot";
+import { useCardColor, useHueColors } from "@/hooks/use-palette-theme";
+import { EXPANSION_TIER_FALLBACKS, EXPANSION_TIER_VARS } from "@/lib/expansion-map";
 import { experiences, type Experience } from "./dashboard-experience";
 import { cell, format, prettyDate } from "./dashboard-format";
 import { hasTerm, TermLink } from "./dashboard-glossary";
@@ -151,30 +154,64 @@ function History({ id, threshold, page }: ComparisonProps) {
     </div>;
 }
 
-function Scatter({ table, id, select }: ComparisonProps & { select: (row: Row) => void }) {
+interface QuadrantSetup {
+    axes: [x: string, y: string];
+    size?: string;
+    /** Each quarter's name: top right, bottom right, top left, bottom left. */
+    corners: [string, string, string, string];
+    focus?: Corner;
+}
+
+const quadrantSetups: Partial<Record<Analysis, QuadrantSetup>> = {
+    models: { axes: ["Billed sessions", "USD per session"], size: "People",
+        corners: ["Review first", "Efficient at scale", "Check need", "Low use"] },
+    sessions: { axes: ["Costed sessions", "Cost USD"], size: "People",
+        corners: ["Biggest spend", "Efficient volume", "Costly per session", "Low use"] },
+    cases: { axes: ["People", "Attributed sessions"], corners: ["Proven, scale it", "Deepen use", "Spread it", "Emerging"] },
+    costValue: { axes: ["Assisted hours", "Cost USD"], size: "People", focus: "BR",
+        corners: ["High cost, high value", "Best value", "Cost ahead of value", "Low use"] },
+    leaders: { axes: ["Active people", "Actions per person"], size: "Agent users",
+        corners: ["Leaders", "Deepen use", "Champions", "Build habits"] },
+};
+const defaultSetup: QuadrantSetup = { axes: ["People", "Per person"], size: "Sessions", corners: ["Scale it", "Deepen use", "Promote", "Experiments"] };
+/** The key mirrors the plot: top left, top right, bottom left, bottom right. */
+const KEY_ORDER: readonly Corner[] = ["TL", "TR", "BL", "BR"];
+
+function Scatter({ table, id, select, current }: ComparisonProps & { select: (row: Row) => void; current?: Row }) {
     const { theme, isDark } = useThemeContext();
-    const axes: Partial<Record<Analysis, [x: string, y: string]>> = {
-        models: ["Billed sessions", "USD per session"],
-        sessions: ["Costed sessions", "Cost USD"],
-        cases: ["People", "Attributed sessions"],
-        costValue: ["Assisted hours", "Cost USD"],
-        leaders: ["Active people", "Actions per person"],
-    };
-    const [across, up] = axes[id] ?? ["People", "Per person"];
+    const colors = useHueColors(EXPANSION_TIER_VARS) ?? EXPANSION_TIER_FALLBACKS;
+    const halo = useCardColor();
+    const [chartRef, plot] = useChartPlot<HTMLDivElement>();
+    const setup = quadrantSetups[id] ?? defaultSetup;
+    const [across, up] = setup.axes;
     const x = fields(table, across), y = fields(table, up);
+    const sizeAt = setup.size ? fields(table, setup.size) : -1;
     const shown = (index: number) => table.columns[index]?.displayName ?? table.columns[index]?.name ?? "";
     const title = `${shown(y)} against ${midSentence(shown(x))}`;
-    const { data, spec } = dashboardScatter(table, x, y, isDark);
-    return <div>
+    const { data, spec, quadrants } = dashboardScatter(table, x, y, isDark, {
+        corners: setup.corners, colors, focus: setup.focus, halo, plot,
+        size: sizeAt === -1 ? undefined : sizeAt, selected: current?.[0] ?? undefined,
+    });
+    const group = table.columns[0].displayName?.toLowerCase() ?? "group";
+    const sized = quadrants && sizeAt !== -1 ? `, sized by ${midSentence(shown(sizeAt))}` : "";
+    return <div className="dh-scatter">
         <h2>{title}</h2>
-        <small>One dot per {table.columns[0].displayName?.toLowerCase()}. Select a dot to inspect it.</small>
-        {data.rows.length ? <div className="dh-chart">
+        <small>One dot per {group}{sized}.{quadrants ? " Dashed lines are the medians." : ""} Select a dot to inspect it.</small>
+        {data.rows.length ? <div className="dh-chart" ref={chartRef}>
             <VegaVisual chromeless label={title} data={data} spec={spec} theme={theme} onInteraction={events => {
                 const label = selectedValue(events, "Label");
                 const matches = table.rows.filter(row => (row[0] ?? "Not mapped") === label);
                 if (matches.length === 1) select(matches[0]);
             }} />
         </div> : <p>No published pairs for this comparison.</p>}
+        {quadrants && <ul className="dh-quads" aria-label={`How the ${plural(group)} split at the medians`}>
+            {KEY_ORDER.map(corner => {
+                const at = CORNERS.indexOf(corner);
+                return <li key={corner} style={{ "--quad": colors[at] } as CSSProperties} data-focus={corner === (setup.focus ?? "TR") ? "" : undefined}>
+                    <i aria-hidden />{setup.corners[at]}<b>{quadrants.counts[at]}</b>
+                </li>;
+            })}
+        </ul>}
     </div>;
 }
 
@@ -363,6 +400,18 @@ export function Comparison(props: ComparisonProps) {
         if (top < box.scrollTop) box.scrollTop = top;
         else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
     }, [metric, position]);
+    // The list grows to fill its card, so whether it scrolls depends on the card, not just the count.
+    const [measured, setMeasured] = useState<{ count: number; scrolls: boolean }>();
+    const overflow = measured?.count === rows.length ? measured.scrolls : rows.length > size;
+    useEffect(() => {
+        const box = list.current, count = rows.length;
+        if (!box || typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(() => {
+            if (box.clientHeight > 0) setMeasured({ count, scrolls: box.scrollHeight > box.clientHeight + 1 });
+        });
+        observer.observe(box);
+        return () => observer.disconnect();
+    }, [rows.length]);
     const name = (row: Row) => cell(row[0], table.columns[0]);
     const display = column.displayName ?? metric;
     const title = `${display} by ${group.toLowerCase()}`;
@@ -377,7 +426,7 @@ export function Comparison(props: ComparisonProps) {
                 {table.columns.slice(1).map(col => <option key={col.name} value={col.name}>{col.displayName ?? col.name}</option>)}
             </select>
         </div>
-        <div ref={list} className="dh-ranks" role="group" aria-label={title}>
+        <div ref={list} className="dh-ranks" role="group" aria-label={title} style={{ "--rank-rows": Math.min(rows.length, size + 0.5) } as CSSProperties}>
             {rows.map((row, i) => {
                 const value = row[index], peer = row[enabled];
                 return <button key={i} aria-pressed={row === current} onClick={() => select(row)}>
@@ -392,7 +441,7 @@ export function Comparison(props: ComparisonProps) {
         </div>
         <div className="dh-line dh-paging">
             <small>{paired ? "Bars show active people. Markers show enabled people." : calendar ? "Latest first" : "Highest first"}</small>
-            {rows.length > size && <small>Scroll to see all {rows.length}</small>}
+            {overflow && <small>Scroll to see all {rows.length}</small>}
         </div>
     </div>;
     const weeks = calendar ? observations(rows, index) : [];
@@ -408,8 +457,9 @@ export function Comparison(props: ComparisonProps) {
             note={`Share of judged sessions in each ${group.toLowerCase()}. Darker means a higher share.`} />
         : id === "readiness" || id === "github" || id === "licences"
             ? <Share table={table} row={current} kind={id === "licences" ? page === "idle-licenses" ? "idle" : "activation" : id === "github" ? "github" : "cowork"} />
-        : id === "models" || id === "agents" || id === "sessions" || id === "costValue" || id === "leaders" || (id === "cases" && page !== "value")
-            ? <Scatter {...props} select={select} />
+        : id === "models" || id === "agents" || id === "autopilot" || id === "sessions" || id === "costValue" || id === "leaders"
+            || (id === "cases" && page !== "value")
+            ? <Scatter {...props} select={select} current={current} />
             : <History {...props} />;
     const historyFirst = calendar || id === "cost" || page === "value";
     const label = current[0];
