@@ -8,6 +8,8 @@ SECURITY_GUIDE_URL = (
     "https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots"
     "/blob/main/docs/CUSTOMIZATION-AND-SECURITY.md"
 )
+# The two edition titles are deliberate product names, not unbranded "DataHub".
+EDITION_TITLES = ('"DataHub (API version)"', '"DataHub (Viva)"')
 
 
 def text(path):
@@ -17,6 +19,8 @@ def text(path):
 def has_unbranded_datahub(source):
     source = source.replace(f'"{SECURITY_GUIDE_URL}"', '""')
     source = source.replace("DataHub-App-Guide.pdf", "")
+    for title in EDITION_TITLES:
+        source = source.replace(title, '""')
     return bool(re.search(r"\bDataHub\b(?! App)", " ".join(source.split())))
 
 
@@ -28,6 +32,9 @@ def test_branding_check_excludes_only_the_security_guide_url_literal():
     assert not has_unbranded_datahub('"DataHub\n  App"')
     assert not has_unbranded_datahub('"DataHub-App-Guide.pdf"')
     assert has_unbranded_datahub('"DataHub-App-Guide.pdf" + "DataHub"')
+    assert not has_unbranded_datahub('const title = "DataHub (Viva)";')
+    assert not has_unbranded_datahub('const title = "DataHub (API version)";')
+    assert has_unbranded_datahub('const title = "DataHub (Lite)";')
 
 
 def test_readme_branding_and_legacy_destinations():
@@ -69,7 +76,7 @@ def test_app_source_uses_requested_brand_and_keeps_named_flow():
     assert "<title>DataHub App</title>" in text("app/index.html")
     assert 'DEFAULT_APP_NAME = "DataHub App"' in text("app/src/lib/app-brand.ts")
     assert 'PREVIEW_APP_NAME = "DataHub App"' in text("app/src/lib/app-brand.ts")
-    assert "pptx.author = appDisplayName()" in text("app/src/lib/report-export.ts")
+    assert "pptx.author = appTitle()" in text("app/src/lib/report-export.ts")
 
 
 def test_public_descriptions_include_cowork_and_optional_credits():
@@ -115,7 +122,8 @@ def test_installer_branding_and_deployment_identity_are_separate():
         assert copy in wizard
     assert "'DataHub App is set up'" in wizard
     assert "name: DataHub App" in text("app/rayfin/rayfin.yml")
-    assert "?? 'DataHub App'" in text("installer/src/steps/app.js")
+    assert "?? PRODUCT_APP_NAME" in text("installer/src/steps/app.js")
+    assert "PRODUCT_APP_NAME = 'DataHub App'" in text("installer/src/config.js")
     assert "FORMER_APP_NAMES = ['AI in One 2.0', 'Analytics Hub']" in text("installer/src/steps/app.js")
     assert "DEFAULT_WORKSPACE_NAME = 'Analytics Hub'" in text("installer/src/steps/plan.js")
     assert "MODEL_NAME = 'Analytics Hub Model'" in text("installer/src/config.js")
