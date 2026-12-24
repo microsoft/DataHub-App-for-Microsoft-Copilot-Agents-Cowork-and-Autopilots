@@ -75,6 +75,8 @@ export const DEFAULT_CONFIG_FILE = 'valuelens-install.json';
  * @property {Partial<Record<import('./transform/a365-dataflow.js').A365ExportId, string>>} queries  Query ID per export.
  * @property {boolean} identified  The exports are identified (UPN), so people join to org data directly.
  * @property {number} minGroupSize  Groups smaller than this are hidden in the model. 0 shows every group.
+ * @property {boolean} [personDetail]  The app may list individual people in breakdowns, when the list holds at least
+ *   the minimum group size. Gates the app only: anyone who can query the model can read PersonId.
  * @property {number} hourlyRate  Value of an hour saved, in the reporting currency. 0 leaves value blank.
  * @property {string} [dataflowId]
  * @property {string} [dataflowName]
@@ -477,7 +479,7 @@ export function emptyConfig() {
     consumption: { model: { name: CONSUMPTION_MODEL_NAME } },
     agentEvaluator: { environments: [], model: { name: AGENT_EVALUATOR_MODEL_NAME } },
     m365Usage: { graphHistory: false, model: { name: M365_USAGE_MODEL_NAME } },
-    a365: { queries: {}, identified: false, minGroupSize: 0, hourlyRate: 0, model: { name: A365_CORE_MODEL_NAME }, fullModel: { name: A365_FULL_MODEL_NAME } },
+    a365: { queries: {}, identified: false, minGroupSize: 0, personDetail: false, hourlyRate: 0, model: { name: A365_CORE_MODEL_NAME }, fullModel: { name: A365_FULL_MODEL_NAME } },
         dataHub: { model: { name: DATAHUB_MODEL_NAME } },
     agentMonitor: { model: { name: AGENT_MONITOR_MODEL_NAME } },
     resourceGraph: { managementGroup: '', agents: true, foundry: true },
@@ -572,6 +574,7 @@ function normaliseConfig(raw, file) {
       queries: { ...(raw.a365?.queries ?? {}) },
       identified: raw.a365?.identified === true,
       minGroupSize: nonNegative(raw.a365?.minGroupSize),
+      personDetail: raw.a365?.personDetail === true,
       hourlyRate: nonNegative(raw.a365?.hourlyRate),
       model: { ...base.a365.model, ...(raw.a365?.model ?? {}) },
       fullModel: { ...base.a365.fullModel, ...(raw.a365?.fullModel ?? {}) },

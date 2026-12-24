@@ -185,6 +185,7 @@ export async function planA365Core(ctx) {
     validate: (v) => (/^\d+$/.test(v.trim()) ? true : 'Enter a whole number, 0 or more.'),
   }));
   a.minGroupSize = Number.isFinite(size) && size > 0 ? Math.floor(size) : 0;
+  a.personDetail = await ui.confirm('Let app viewers list individual people in breakdowns? Lists show only when they hold at least the minimum group size (5 or more).', a.personDetail === true);
   const rate = Number(await ui.input('Hourly rate for time-saved value (0 to leave value out)', {
     default: String(a.hourlyRate ?? 0),
     validate: (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? true : 'Enter a number, 0 or more.'),
@@ -331,7 +332,7 @@ export function a365CoreSummary({ config, ui }) {
   if (!a365CoreOn(config)) return;
   ui.heading('A365 Core (preview)');
   const exports = Object.keys(config.a365.queries ?? {}).map((id) => A365_EXPORTS[/** @type {import('../transform/a365-dataflow.js').A365ExportId} */ (id)]?.label).filter(Boolean);
-  ui.info(`Exports: ${exports.length ? exports.join(', ') : 'none yet'}. People are ${config.a365.identified ? 'identified (UPN)' : 'de-identified'}; minimum group size ${config.a365.minGroupSize || 'off'}.`);
+  ui.info(`Exports: ${exports.length ? exports.join(', ') : 'none yet'}. People are ${config.a365.identified ? 'identified (UPN)' : 'de-identified'}; minimum group size ${config.a365.minGroupSize || 'off'}; people lists ${config.a365.personDetail ? 'on' : 'off'}.`);
   ui.info('Tables: a365_* in the Lakehouse; person mapping: a365_person_map; load outcome: a365_load_status.');
   if (a365UsageOn(config)) ui.info(`Edition: ${VIVA_EDITION_NAME}. The main model and the app read the A365 tables; the audit log isn't loaded.`);
   const report = config.a365.fullModel?.report?.name;

@@ -59,6 +59,7 @@ test('A365 Core is off by default and only on when its source is selected', () =
   const config = emptyConfig();
   assert.equal(config.a365.minGroupSize, 0);
   assert.equal(config.a365.identified, false);
+  assert.equal(config.a365.personDetail, false);
 });
 
 test('A365 Core is Fabric only, needs org data and refuses org-scoped access', () => {
@@ -135,13 +136,14 @@ test('planning asks for the IDs and options, and a blank partition skips A365 Co
   const config = emptyConfig();
   config.dataSources.a365Core = 'api';
   config.modules.a365Core = true;
-  const ui = fakeUi({ answers: [G(3), G(4), G(5), '', '', '', '', true, '10', '50'] });
+  const ui = fakeUi({ answers: [G(3), G(4), G(5), '', '', '', '', true, '10', true, '50'] });
   const { ctx } = fakeCtx({ config, ui: ui.ui });
   await planA365Core(ctx);
   assert.equal(config.a365.partitionId, G(3));
   assert.deepEqual(config.a365.queries, { m365: G(4), agent365: G(5) });
   assert.equal(config.a365.identified, true);
   assert.equal(config.a365.minGroupSize, 10);
+  assert.equal(config.a365.personDetail, true);
   assert.equal(config.a365.hourlyRate, 50);
 
   const blank = emptyConfig();
@@ -303,6 +305,8 @@ test('with A365 as the usage source the main model, report, app and permissions 
   assert.ok(reportsWanted(addOn).some((r) => r.name === 'DataHub (API version)'));
   assert.deepEqual(appModels(addOn.config), ['vl']);
   assert.equal(fabricConfigFile(addOn.config, G(1), ['vl']).modules?.vivaUsage, undefined);
+  addOn.config.a365.personDetail = true;
+  assert.equal(fabricConfigFile(addOn.config, G(1), ['vl']).modules?.personDetail, undefined);
   assert.equal(needsManagementFeed(addOn.config), true);
 
   config.a365.replaceAudit = true;
@@ -311,6 +315,9 @@ test('with A365 as the usage source the main model, report, app and permissions 
   assert.deepEqual(appModels(config), ['vl', 'dh']);
   const body = fabricConfigFile(config, G(1), appModels(config));
   assert.equal(body.modules?.vivaUsage, true);
+  assert.equal(body.modules?.personDetail, undefined);
+  config.a365.personDetail = true;
+  assert.equal(fabricConfigFile(config, G(1), appModels(config)).modules?.personDetail, true);
   assert.equal(body.semanticModels.dh.itemId, 'model-a365');
   assert.equal(needsManagementFeed(config), false);
 

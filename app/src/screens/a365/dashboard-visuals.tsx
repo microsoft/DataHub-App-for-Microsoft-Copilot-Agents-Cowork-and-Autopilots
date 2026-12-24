@@ -131,6 +131,8 @@ interface ComparisonProps {
     page: string;
     threshold?: number;
     onGroup?: (org: string) => void;
+    /** Filters to the group and lists its people. */
+    onPeople?: (org: string) => void;
     /** The metric to rank by first, when the table has it. */
     metric?: string;
 }
@@ -387,7 +389,7 @@ export function Concentration() {
 const size = 6;
 
 export function Comparison(props: ComparisonProps) {
-    const { id, group, table, onGroup, page } = props;
+    const { id, group, table, onGroup, onPeople, page } = props;
     const [metric, setMetric] = useState(props.metric && fields(table, props.metric) !== -1 ? props.metric : defaultMetric[id]);
     const [selected, setSelected] = useState<Row>();
     const list = useRef<HTMLDivElement>(null);
@@ -486,6 +488,7 @@ export function Comparison(props: ComparisonProps) {
                 <dt>{col.displayName ?? col.name}</dt><dd>{cell(current[i + 1], col)}</dd>
             </div>)}</dl>
             {onGroup && typeof label === "string" && label && <button onClick={() => onGroup(label)}>Filter to group <ArrowRight size={15} /></button>}
+            {onPeople && typeof label === "string" && label && <button onClick={() => onPeople(label)}>See people <ArrowRight size={15} /></button>}
         </div>
     </>;
 }

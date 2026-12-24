@@ -58,7 +58,10 @@ only manual step is one Dataflow sign-in.
 3. Say whether identifiable export is on.
 4. Set the **minimum group size**. The Viva connector doesn't apply it. Setting 0 disables the
    configurable model threshold, but the new app dashboard still requires at least five people.
-5. Set the **hourly rate** for time-saved value, or 0 to leave value out.
+5. Optional: let app viewers **list individual people** in breakdowns (off by default). Lists read the
+   export's columns, show only when they hold at least the minimum group size (5 or more), and stop at
+   1,000 people. This gates the app only: anyone who can query the model can still read `PersonId`.
+6. Set the **hourly rate** for time-saved value, or 0 to leave value out.
 
 The installer creates:
 

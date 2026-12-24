@@ -602,6 +602,8 @@ export function fabricConfigFile(config, ws, models) {
       azureAi: azureAiOn(config),
       // The main model reads the A365 tables; the app words its pages for that.
       ...(a365UsageOn(config) ? { vivaUsage: true } : {}),
+      // Opt-in lists of individual people in A365 breakdowns.
+      ...(a365UsageOn(config) && config.a365?.personDetail ? { personDetail: true } : {}),
     };
   }
   if (config.reporting) body.reporting = { ...config.reporting };

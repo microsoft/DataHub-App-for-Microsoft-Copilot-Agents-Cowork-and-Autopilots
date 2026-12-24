@@ -7,7 +7,7 @@ import * as runtime from "@/lib/runtime-config";
 import { ThemeContext } from "@/hooks/theme.context";
 import { useCssTheme } from "@microsoft/fabric-visuals";
 import type { DataTable } from "@microsoft/fabric-visuals-core";
-import { exploreQuery, exportTrendHeatmap } from "@/queries/a365/explore";
+import { breakdownGroups, exploreQuery, exportTrendHeatmap } from "@/queries/a365/explore";
 import { creditsServices } from "@/queries/a365/credits-services";
 import sourceRows from "@/queries/a365/credits-services.rows.json";
 import groups from "@/queries/a365/credits-by-group.rows.json";
@@ -28,11 +28,13 @@ vi.mock("@/components/vega-visual", () => ({
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-function CostView({ onGroup, threshold }: { onGroup: (name: string, column: string) => void; threshold: number }) {
+function Themed({ children }: { children: React.ReactNode }) {
     const theme = useCssTheme();
-    return <ThemeContext.Provider value={{ theme, isDark: false, toggleTheme: vi.fn() }}>
-        <Breakdown initial="cost" group="Organisation" page="consumption-overview" onGroup={onGroup} threshold={threshold} />
-    </ThemeContext.Provider>;
+    return <ThemeContext.Provider value={{ theme, isDark: false, toggleTheme: vi.fn() }}>{children}</ThemeContext.Provider>;
+}
+
+function CostView({ onGroup, threshold }: { onGroup: (name: string, column: string) => void; threshold: number }) {
+    return <Themed><Breakdown initial="cost" group="Organisation" page="consumption-overview" onGroup={onGroup} threshold={threshold} /></Themed>;
 }
 
 describe("Export dashboard", () => {
@@ -303,6 +305,46 @@ describe("Export dashboard", () => {
         expect(autopilot).toContain(`'a365_agent_dim'[CreatorType] = "Microsoft"`);
         expect(autopilot).toContain(`'a365_agent_dim'[AgentName]`);
         expect(autopilot).not.toContain("'a365_person_map'[Organization]");
+    });
+
+    it("lists people only when the install allows it, from export columns, withheld whole below the group size", () => {
+        const config = runtime.runtimeConfig();
+        expect(breakdownGroups("copilot")).not.toContain("Person");
+        expect(() => exploreQuery("copilot", "Person")).toThrow();
+        vi.spyOn(runtime, "runtimeConfig").mockReturnValue({ ...config, modules: { ...config.modules, personDetail: true } } as never);
+        expect(breakdownGroups("copilot")).toContain("Person");
+        expect(breakdownGroups("cost")).not.toContain("Person");
+        expect(() => exploreQuery("cost", "Person")).toThrow();
+        const { query, columnMetadata } = exploreQuery("copilot", "Person");
+        expect(query).toContain("VAR __all =");
+        expect(query).toContain("TOPN ( 1000");
+        expect(query).toContain("COUNTROWS ( __all ) >= __threshold");
+        expect(query).toContain(`"Group", 'a365_person_map'[PersonId]`);
+        expect(query).not.toContain("[Copilot Actions]");
+        expect(columnMetadata?.["[Group]"]?.displayName).toBe("Person");
+        expect(exploreQuery("autopilot", "Person").query).toContain("KEEPFILTERS ( __autopilots )");
+    });
+
+    it("filters to a group and lists its people from the row detail", () => {
+        const config = runtime.runtimeConfig();
+        vi.spyOn(runtime, "runtimeConfig").mockReturnValue({ ...config, modules: { ...config.modules, personDetail: true } } as never);
+        const table = (group: "Organisation" | "Person", rows: unknown[][]) =>
+            ({ columns: Object.values(exploreQuery("copilot", group).columnMetadata!), rows }) as DataTable;
+        const orgs = table("Organisation", [["Sales", 20, 500, 200, 80], ["Ops", 10, 300, 100, 40]]);
+        const people = table("Person", [["p1", 50, 20, 4], ["p2", 30, 10, 2]]);
+        vi.spyOn(queries, "useTableQuery").mockImplementation(source => ({
+            table: source.query.includes("VAR __all") ? people : orgs, error: undefined, isLoading: false, refetch: vi.fn(),
+        }));
+        const choose = vi.fn();
+        render(<Themed><Breakdown initial="copilot" group="Organisation" page="explore" onGroup={choose} /></Themed>);
+        fireEvent.click(screen.getByRole("button", { name: "Table" }));
+        fireEvent.click(screen.getByRole("button", { name: "Sales" }));
+        fireEvent.click(screen.getByRole("button", { name: "See people in this group" }));
+        expect(choose).toHaveBeenCalledWith("Sales", "Organization");
+        expect((screen.getByRole("combobox", { name: "Break down by" }) as HTMLSelectElement).value).toBe("Person");
+        expect(screen.queryByRole("button", { name: "Table" })).toBeNull();
+        expect(screen.getByRole("table", { name: "Copilot Chat by Person" }).textContent).toContain("p1");
+        expect(screen.getByText(/Listed only when the selection holds at least the minimum group size/)).toBeTruthy();
     });
 
     it("opens with chart rankings, keeps the whole table available and only plots publishable dates", () => {

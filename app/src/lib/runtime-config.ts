@@ -111,6 +111,8 @@ export interface RuntimeModules {
     vivaUsage?: boolean;
     /** DataHub App (Lite): the A365 Core model over Dataverse, with no Fabric or Azure. Only the A365 page has data. */
     lite?: boolean;
+    /** Breakdowns can list individual people (export PersonId). Off unless the installer recorded it as chosen. */
+    personDetail?: boolean;
 }
 
 export class RuntimeConfigError extends Error {
@@ -455,6 +457,7 @@ export function parseModules(json: unknown): RuntimeModules | undefined {
         ...(typeof modules.crossVendor === "boolean" ? { crossVendor: modules.crossVendor } : {}),
         ...(typeof modules.vivaUsage === "boolean" ? { vivaUsage: modules.vivaUsage } : {}),
         ...(typeof modules.lite === "boolean" ? { lite: modules.lite } : {}),
+        ...(typeof modules.personDetail === "boolean" ? { personDetail: modules.personDetail } : {}),
     };
 }
 

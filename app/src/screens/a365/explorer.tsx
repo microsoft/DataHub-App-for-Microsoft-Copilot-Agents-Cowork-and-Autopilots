@@ -6,7 +6,7 @@ import { QueryError, QueryLoading } from "@/components/query-states";
 import { SegmentedControl } from "@/components/segmented-control";
 import { useTableQuery, type TableResult } from "@/hooks/use-table-query";
 import { downloadTableCsv } from "@/lib/table-csv";
-import { analyses, exploreQuery, type Analysis, type Dimension } from "@/queries/a365";
+import { analyses, breakdownGroups, exploreQuery, PERSON_LIMIT, type Analysis, type Dimension } from "@/queries/a365";
 import { cell } from "./dashboard-format";
 import { Comparison } from "./dashboard-visuals";
 
@@ -26,10 +26,15 @@ interface TableProps {
     result: TableResult;
     title: string;
     onGroup?: (org: string) => void;
+    /** Filters to the group and lists its people. */
+    onPeople?: (org: string) => void;
     initialSort?: number;
+    empty?: string;
 }
 
-export function DisplayTable({ result, title, onGroup, initialSort = 0 }: TableProps) {
+const EMPTY = "No publishable rows. Check the source, reporting dates or group size in Data health.";
+
+export function DisplayTable({ result, title, onGroup, onPeople, initialSort = 0, empty = EMPTY }: TableProps) {
     const [sort, setSort] = useState(initialSort);
     const [desc, setDesc] = useState(initialSort > 0);
     const [search, setSearch] = useState("");
@@ -38,7 +43,7 @@ export function DisplayTable({ result, title, onGroup, initialSort = 0 }: TableP
     const { error, refetch, table } = result;
     if (error) return <QueryError message={error} onRetry={refetch} />;
     if (!table) return <QueryLoading />;
-    if (!table.rows.length) return <p role="status">No publishable rows. Check the source, reporting dates or group size in Data health.</p>;
+    if (!table.rows.length) return <p role="status">{empty}</p>;
     const rows = orderRows(table, sort, desc, search);
     const more = Math.min(MORE_ROWS, rows.length - shown);
     function reset() { setShown(FIRST_ROWS); setSelected(undefined); }
@@ -74,6 +79,8 @@ export function DisplayTable({ result, title, onGroup, initialSort = 0 }: TableP
                             <div className="dh-line"><h2>{cell(group, table.columns[0])}</h2>
                                 {onGroup && typeof group === "string" && group &&
                                     <button onClick={() => onGroup(group)}>Filter dashboard to this group</button>}
+                                {onPeople && typeof group === "string" && group &&
+                                    <button onClick={() => onPeople(group)}>See people in this group</button>}
                                 <button aria-label="Close detail" onClick={() => setSelected(undefined)}><X size={16} /></button>
                             </div>
                             <dl>{table.columns.slice(1).map((column, index) => <div key={column.name}>
@@ -124,16 +131,27 @@ interface BreakdownProps {
 
 const groupColumns: Partial<Record<Dimension, string>> = { Organisation: "Organization", Function: "FunctionType" };
 
+const PEOPLE_GUIDANCE = `Individual people. Listed only when the selection holds at least the minimum group size; up to ${PERSON_LIMIT.toLocaleString("en")}.`;
+const PEOPLE_EMPTY = "No people to list. The selection may hold fewer than the minimum group size.";
+
+interface ResultsProps extends BreakdownProps {
+    view: string;
+    /** Switches the breakdown to Person, when the dataset can list people. */
+    onPeople?: () => void;
+}
+
 // A different dataset or dimension must never display the previous query's columns during a refresh.
-function Results({ initial: id, group, page, threshold, onGroup, view, metric }: BreakdownProps & { view: string }) {
+function Results({ initial: id, group, page, threshold, onGroup, onPeople, view, metric }: ResultsProps) {
     const result = useTableQuery(exploreQuery(id, group));
+    const title = `${analyses[id].title} by ${group}`;
+    if (group === "Person") return <DisplayTable title={title} result={result} initialSort={1} empty={PEOPLE_EMPTY} />;
     const column = groupColumns[group];
     const filter = column ? (value: string) => onGroup(value, column) : undefined;
+    const people = column && onPeople ? (value: string) => { onGroup(value, column); onPeople(); } : undefined;
     if (view === "table" || result.error || !result.table?.rows.length) {
-        return <DisplayTable title={`${analyses[id].title} by ${group}`} result={result}
-            initialSort={group === "Week" ? 0 : 2} onGroup={filter} />;
+        return <DisplayTable title={title} result={result} initialSort={group === "Week" ? 0 : 2} onGroup={filter} onPeople={people} />;
     }
-    return <Comparison id={id} group={group} table={result.table} page={page} onGroup={filter} threshold={threshold} metric={metric} />;
+    return <Comparison id={id} group={group} table={result.table} page={page} onGroup={filter} onPeople={people} threshold={threshold} metric={metric} />;
 }
 
 const views = [{ id: "charts", label: "Charts" }, { id: "table", label: "Table" }] as const;
@@ -143,19 +161,22 @@ export function Breakdown(props: BreakdownProps) {
     const [group, setGroup] = useState(props.group);
     const [view, setView] = useState<(typeof views)[number]["id"]>("charts");
     const choices = props.choices ?? (props.page === "explore" ? Object.keys(analyses) as Analysis[] : [props.initial]);
+    const groups = breakdownGroups(id);
+    const people = group === "Person";
     return <section className="dh-analysis">
         <div className="dh-line">
-            <SegmentedControl label="View" options={views} value={view} onChange={setView} className="dh-toggle" />
+            {!people && <SegmentedControl label="View" options={views} value={view} onChange={setView} className="dh-toggle" />}
             {choices.length > 1 && <select value={id} aria-label="Dataset" onChange={e => {
                 const next = e.target.value as Analysis;
                 setId(next);
                 setGroup(analyses[next].groups[0]);
             }}>{choices.map(key => <option key={key} value={key}>{analyses[key].title}</option>)}</select>}
             <label>By<select aria-label="Break down by" value={group} onChange={e => setGroup(e.target.value as Dimension)}>
-                {analyses[id].groups.map(key => <option key={key}>{key}</option>)}
+                {groups.map(key => <option key={key}>{key}</option>)}
             </select></label>
         </div>
-        <Results key={`${id}-${group}`} {...props} initial={id} group={group} view={view} />
-        <small className="dh-guidance">{descriptions[id]}</small>
+        <Results key={`${id}-${group}`} {...props} initial={id} group={group} view={view}
+            onPeople={groups.includes("Person") ? () => setGroup("Person") : undefined} />
+        <small className="dh-guidance">{people ? PEOPLE_GUIDANCE : descriptions[id]}</small>
     </section>;
 }
