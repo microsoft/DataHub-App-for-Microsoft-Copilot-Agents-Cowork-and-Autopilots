@@ -11,8 +11,8 @@ type Group = { key: string; title: string; entries: readonly (readonly [term: st
 const groups: readonly Group[] = [
     { key: "general", title: "Reading the numbers", entries: [
         ["People", "Distinct export identifiers within an experience and selection. Organisational attributes don’t establish a verified identity."],
-        ["Experiences", "Copilot Chat: Microsoft 365 Copilot export, Chat and in-app. Agents: Agent 365 export. Cowork: Cowork export. Code: GitHub Copilot export. Autopilots: no export yet. Each has its own colour."],
-        ["Activity filter", "Picks the experience a page shows. It doesn’t filter people. Autopilots have no export yet."],
+        ["Experiences", "Copilot Chat: Microsoft 365 Copilot export, Chat and in-app. Agents: Agent 365 export. Cowork: Cowork export. Code: GitHub Copilot export. Autopilots: Microsoft-built Autopilot agents in the Agent 365 export, also counted in Agents. Each has its own colour."],
+        ["Activity filter", "Picks the experience a page shows. It doesn’t filter people."],
         ["Coverage", "Filters select reporting dates, not individual events. A weekly record isn’t spread across its days."],
         ["Unavailable or withheld", "A dash (—) means missing or withheld, not zero."],
         ["Minimum group size", "Groups with fewer people than the minimum group size are withheld. The floor is 5 people."],
@@ -25,6 +25,7 @@ const groups: readonly Group[] = [
         ["Active Copilot users", "People with at least one day of Microsoft 365 Copilot use in the period. Can include unlicensed Chat use."],
         ["Active people", "People with at least one active day in the period."],
         ["Agent users", "Distinct people with agent sessions linked to a person ID."],
+        ["Autopilot users", "Distinct people with sessions on Microsoft-built Autopilot agents. Also counted in Agent users."],
         ["Active Cowork users", "People with Cowork activity in the period."],
         ["Code people", "People represented in the GitHub Copilot export."],
         ["Copilot actions", "Counted Microsoft 365 Copilot actions. Chat prompts are part of actions."],
@@ -108,6 +109,8 @@ const groups: readonly Group[] = [
         ["Sessions per person", "Agent sessions ÷ people."],
         ["Sessions", "Agent sessions linked to a person ID."],
         ["Agent sessions", "Agent sessions linked to a person ID. Billed sessions are a separate measure."],
+        ["Autopilot sessions", "Sessions on Microsoft-built Autopilot agents. Also counted in Agent sessions."],
+        ["Autopilot agents", "Microsoft-built Autopilot agents used in the period. Each person has their own copy."],
         ["Agents in use", "Named agents, not Autopilots, with at least the minimum group size of people in the period."],
         ["Possible duplicates", "Agent names with more than one copy. Same name doesn’t prove same agent: the export has no version."],
         ["Autopilot people", "People using a Microsoft-built Autopilot. Each person has their own copy, so copies aren’t duplicates."],

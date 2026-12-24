@@ -45,7 +45,7 @@ export function Metric({ value, title, detail, unit = "whole", experience }: Met
 
 type Row = DataTable["rows"][number];
 const defaultMetric: Record<Analysis, string> = {
-    copilot: "Active people", agents: "Sessions", cases: "Attributed sessions", cowork: "Completed tasks",
+    copilot: "Active people", agents: "Sessions", autopilot: "Sessions", cases: "Attributed sessions", cowork: "Completed tasks",
     cost: "Cost USD", sessions: "Costed sessions", github: "Acceptance", models: "USD per session", readiness: "Active people",
     licences: "Active people", costValue: "Cost USD", leaders: "Active people", fit: "Judged sessions",
 };
@@ -253,9 +253,9 @@ export function SpecChart({ source, title, note, empty, height, tone }: {
     </section>;
 }
 
-const heatColumns = ["Copilot", "Agents", "Cowork", "GitHub"] as const;
+const heatColumns = ["Copilot", "Agents", "Cowork", "GitHub", "Autopilot"] as const;
 export type HeatColumn = (typeof heatColumns)[number];
-const heatExperiences: Record<HeatColumn, Experience> = { Copilot: "copilot", Agents: "agents", Cowork: "cowork", GitHub: "code" };
+const heatExperiences: Record<HeatColumn, Experience> = { Copilot: "copilot", Agents: "agents", Cowork: "cowork", GitHub: "code", Autopilot: "autopilot" };
 const HEAT_ORGS = 12;
 const HEAT_WEEKS = 12;
 

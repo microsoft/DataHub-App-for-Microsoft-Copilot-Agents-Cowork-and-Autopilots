@@ -1,0 +1,25 @@
+// Autopilots: Microsoft-built agents named Autopilot in the Agent 365 export. Also counted in Agents.
+// The first group is the organisation, so swapping the group never rewrites the Autopilot filter.
+EVALUATE
+VAR autopilotAgents =
+    FILTER (
+        ALL ( 'a365_agent_dim'[AgentName], 'a365_agent_dim'[CreatorType] ),
+        SEARCH ( "Autopilot", 'a365_agent_dim'[AgentName], 1, 0 ) > 0 && 'a365_agent_dim'[CreatorType] = "Microsoft"
+    )
+RETURN
+FILTER (
+    SELECTCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_person_map'[Organization],
+            KEEPFILTERS ( autopilotAgents ),
+            "@users", [Agent Users],
+            "@sessions", [Agent Sessions],
+            "@perUser", [Agent Sessions per User]
+        ),
+        "Group", 'a365_person_map'[Organization],
+        "People", [@users],
+        "Sessions", [@sessions],
+        "Per person", [@perUser]
+    ),
+    [People] >= MAX ( 5, [Min Group Size Value] )
+)

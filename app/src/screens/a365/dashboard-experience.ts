@@ -9,7 +9,7 @@ export const experiences: Record<Experience, { label: string; source: string }> 
     agents: { label: "Agents", source: "Agent 365 export" },
     cowork: { label: "Cowork", source: "Cowork export" },
     code: { label: "Code", source: "GitHub Copilot export" },
-    autopilot: { label: "Autopilots", source: "No Business Analytics export yet" },
+    autopilot: { label: "Autopilots", source: "Agent 365 export: Microsoft-built Autopilot agents" },
 };
 
 /** Activity filter labels for the A365 dashboard. */

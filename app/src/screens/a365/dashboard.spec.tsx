@@ -254,7 +254,7 @@ describe("Export dashboard", () => {
 
     it("shades heatmap cells by their share of the busiest week and keeps the latest twelve weeks", () => {
         const weeks = Array.from({ length: 13 }, (_, i) => new Date(Date.UTC(2026, 8, 7 + i * 7)).toISOString().slice(0, 19));
-        const row = (org: string | null, week: string, agents: number | null) => [org, week, 1, agents, null, null];
+        const row = (org: string | null, week: string, agents: number | null) => [org, week, 1, agents, null, null, null];
         const rows = [
             ...weeks.map((week, i) => row("Sales", week, i === 12 ? 40 : 20)),
             row("Ops", weeks[12], 10), row(null, weeks[12], 20), row("Ops", weeks[11], null), row("Old", weeks[0], 90),
@@ -286,6 +286,11 @@ describe("Export dashboard", () => {
         expect(fit).toContain(`"Group", 'a365_model_fit_day'[AI_Model]`);
         expect(fit).not.toContain("'a365_model_fit_day'[Session_Model_Tier]");
         expect(exploreQuery("fit", "Organisation").query).toContain(`"Group", 'a365_person_map'[Organization]`);
+        const autopilot = exploreQuery("autopilot", "Agent").query;
+        expect(autopilot).toContain(`SEARCH ( "Autopilot"`);
+        expect(autopilot).toContain(`'a365_agent_dim'[CreatorType] = "Microsoft"`);
+        expect(autopilot).toContain(`'a365_agent_dim'[AgentName]`);
+        expect(autopilot).not.toContain("'a365_person_map'[Organization]");
     });
 
     it("opens with chart rankings, keeps the whole table available and only plots publishable dates", () => {

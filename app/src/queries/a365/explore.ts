@@ -4,6 +4,7 @@ import { A365_DASHBOARD, A365_METADATA } from "@/lib/filter-profiles";
 import type { ColumnMetadataMap } from "@/lib/to-data-table";
 import { a365Connection, FORMAT_HOURS, FORMAT_MONEY, FORMAT_PERCENT, FORMAT_RATE, FORMAT_WHOLE } from "../shared";
 import agents from "./explore-agents.dax?raw";
+import autopilot from "./explore-autopilot.dax?raw";
 import copilot from "./explore-copilot.dax?raw";
 import cost from "./explore-cost.dax?raw";
 import costValue from "./explore-cost-value.dax?raw";
@@ -61,6 +62,9 @@ function view(title: string, query: string, columns: string[], specific: Dimensi
 export const analyses = {
     copilot: view("Copilot Chat", copilot, ["Active people", "Actions", "Chat prompts", "Assisted hours"]),
     agents: view("Agents", agents, ["People", "Sessions", "Per person"], ["Agent", "Publisher"]),
+    // Organisation leads, so choosing a group never rewrites the query's Autopilot filter on agent names.
+    autopilot: { title: "Autopilots", query: autopilot, columns: ["People", "Sessions", "Per person"],
+        groups: ["Organisation", "Agent", "Function", "Week"] as Dimension[] },
     cowork: view("Cowork", cowork, ["Active people", "Completed tasks", "Scheduled", "Plugin use", "Skill use", "Output rate"]),
     github: view("Code", github, ["People", "Chat requests", "Accepted", "Acceptance", "AI credits"]),
     cost: view("Daily credits", cost, ["People", "Cost USD", "Credits", "With a limit", "Above limit"], ["Service", "Policy"]),
@@ -88,7 +92,7 @@ export function exploreQuery(id: Analysis, group: Dimension): TableSource {
 export const exportSummary = { query: overview, connection: a365Connection, filters: A365_DASHBOARD, lead: true };
 export const exportTrendHeatmap: TableSource = {
     query: trendHeatmap, connection: a365Connection, filters: A365_DASHBOARD,
-    columnMetadata: Object.fromEntries(["Org", "Week Start", "Copilot", "Agents", "Cowork", "GitHub"].map((name) => [`[${name}]`, { name, displayName: name }])),
+    columnMetadata: Object.fromEntries(["Org", "Week Start", "Copilot", "Agents", "Cowork", "GitHub", "Autopilot"].map((name) => [`[${name}]`, { name, displayName: name }])),
 };
 export const exportFilterOptions = { query: filterOptions, connection: a365Connection, filters: A365_METADATA };
 const plainColumns = (names: string[]): ColumnMetadataMap =>

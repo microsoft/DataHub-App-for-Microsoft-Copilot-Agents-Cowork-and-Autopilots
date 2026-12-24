@@ -23,7 +23,7 @@
       "field": "Product",
       "type": "nominal",
       "title": null,
-      "sort": ["Microsoft 365 Copilot", "Agents", "Cowork", "GitHub Copilot"],
+      "sort": ["Microsoft 365 Copilot", "Agents", "Autopilots", "Cowork", "GitHub Copilot"],
       "legend": { "orient": "top", "direction": "horizontal", "labelLimit": 240 }
     },
     "tooltip": [

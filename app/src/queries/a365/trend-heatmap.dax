@@ -2,6 +2,12 @@
 // Cells below the minimum group size are blanked.
 EVALUATE
 VAR threshold = MAX ( 5, [Min Group Size Value] )
+// Autopilots: Microsoft-built agents named Autopilot. Also counted in Agents.
+VAR autopilotAgents =
+    FILTER (
+        ALL ( 'a365_agent_dim'[AgentName], 'a365_agent_dim'[CreatorType] ),
+        SEARCH ( "Autopilot", 'a365_agent_dim'[AgentName], 1, 0 ) > 0 && 'a365_agent_dim'[CreatorType] = "Microsoft"
+    )
 VAR grid =
     SUMMARIZECOLUMNS (
         'a365_person_map'[Organization],
@@ -9,7 +15,8 @@ VAR grid =
         "@copilot", [Copilot Active Users],
         "@agents", [Agent Users],
         "@cowork", [Cowork Active Users],
-        "@github", [GitHub Copilot Users]
+        "@github", [GitHub Copilot Users],
+        "@autopilot", CALCULATE ( [Agent Users], KEEPFILTERS ( autopilotAgents ) )
     )
 VAR shown =
     SELECTCOLUMNS (
@@ -19,8 +26,9 @@ VAR shown =
         "Copilot", IF ( [@copilot] >= threshold, [@copilot] ),
         "Agents", IF ( [@agents] >= threshold, [@agents] ),
         "Cowork", IF ( [@cowork] >= threshold, [@cowork] ),
-        "GitHub", IF ( [@github] >= threshold, [@github] )
+        "GitHub", IF ( [@github] >= threshold, [@github] ),
+        "Autopilot", IF ( [@autopilot] >= threshold, [@autopilot] )
     )
 RETURN
-FILTER ( shown, NOT ISBLANK ( [Copilot] ) || NOT ISBLANK ( [Agents] ) || NOT ISBLANK ( [Cowork] ) || NOT ISBLANK ( [GitHub] ) )
+FILTER ( shown, NOT ISBLANK ( [Copilot] ) || NOT ISBLANK ( [Agents] ) || NOT ISBLANK ( [Cowork] ) || NOT ISBLANK ( [GitHub] ) || NOT ISBLANK ( [Autopilot] ) )
 ORDER BY [Org], [Week Start]

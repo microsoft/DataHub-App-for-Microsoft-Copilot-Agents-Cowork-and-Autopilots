@@ -60,16 +60,16 @@ const moduleStages = ["azure-ai", "configuration", "defender", "agent-quality"];
 const redirects: Record<string, [Page, string?]> = {
     cost: ["consumption"], fit: ["optimise", "model-fit"], readiness: ["expand"], definitions: ["appendix", "glossary"],
 };
-type Product = "copilot" | "agents" | "cowork" | "github";
-// Each export shows as its experience; Autopilots have no export of their own yet.
-const productAudiences: Record<Product, Experience> = { copilot: "copilot", agents: "agents", cowork: "cowork", github: "code" };
+type Product = "copilot" | "agents" | "cowork" | "github" | "autopilot";
+// Each export shows as its experience. Autopilots are the Microsoft-built Autopilot agents in the Agent 365 export.
+const productAudiences: Record<Product, Experience> = { copilot: "copilot", agents: "agents", cowork: "cowork", github: "code", autopilot: "autopilot" };
 const productKeys = Object.keys(productAudiences) as Product[];
 const products = Object.fromEntries(productKeys.map(key => [key, experiences[productAudiences[key]].label])) as Record<Product, string>;
 // The weekly query names each export, not its experience.
-const weeklyNames: Record<Product, string> = { copilot: "Microsoft 365 Copilot", agents: "Agents", cowork: "Cowork", github: "GitHub Copilot" };
+const weeklyNames: Record<Product, string> = { copilot: "Microsoft 365 Copilot", agents: "Agents", cowork: "Cowork", github: "GitHub Copilot", autopilot: "Autopilots" };
 // Activity picks the product a page shows.
-const audienceProducts: Partial<Record<Audience, Product>> = { copilot: "copilot", agents: "agents", cowork: "cowork", code: "github" };
-const heatColumns: Record<Product, HeatColumn> = { copilot: "Copilot", agents: "Agents", cowork: "Cowork", github: "GitHub" };
+const audienceProducts: Partial<Record<Audience, Product>> = { copilot: "copilot", agents: "agents", cowork: "cowork", code: "github", autopilot: "autopilot" };
+const heatColumns: Record<Product, HeatColumn> = { copilot: "Copilot", agents: "Agents", cowork: "Cowork", github: "GitHub", autopilot: "Autopilot" };
 
 const detailAnchors: Record<string, string> = {
     "habit-formation": "adoption", "trend-heatmap": "trend", "budget-runway": "spend-cap", forecast: "cost",
@@ -79,10 +79,10 @@ const detailAnchors: Record<string, string> = {
     "task-breakdown": "value", "estimated-value": "value", "cost-vs-value": "value", activation: "highlights",
     "idle-licenses": "highlights", health: "sources",
 };
-const productAnchors: Record<Product, string> = { copilot: "concentration", agents: "agents", cowork: "cowork", github: "trend" };
+const productAnchors: Record<Product, string> = { copilot: "concentration", agents: "agents", cowork: "cowork", github: "trend", autopilot: "agents" };
 const valueAnalyses: Partial<Record<Product, Analysis>> = { copilot: "copilot", cowork: "cowork" };
 const descriptions: Record<Page, string> = {
-    overview: "Use, activity and recorded spend across Copilot Chat, Agents, Cowork and Code.",
+    overview: "Use, activity and recorded spend across Copilot Chat, Agents, Cowork, Code and Autopilots.",
     adoption: "Reach, activation and habit by experience. Pick an activity to see its detail.",
     consumption: "The total comes from daily credits. Session costs explain charges, not extra spend.",
     value: "Assisted hours estimate human effort. They are not measured savings.",
@@ -100,6 +100,7 @@ const productDescriptions: Record<Product, string> = {
     agents: "Only sessions with a person ID count here. Billed sessions are a separate measure.",
     cowork: "Task characteristics overlap. An output does not establish task quality.",
     github: "Acceptance is the share of suggested code completions accepted, not a measure of quality.",
+    autopilot: "Microsoft-built agents named Autopilot in the Agent 365 export. They are also counted in Agents.",
 };
 
 const BASE: readonly FilterKey[] = ["dateRange", "organizations", "licence"];
@@ -138,10 +139,10 @@ export function dashboardFilters(page: Page, audience: Audience, stage = validSt
         case "adoption":
             if (stage === "activation" || stage === "habit-formation") return BASE;
             if (stage === "trend-heatmap") return WITH_ACTIVITY;
-            return audience === "agents" ? ACTIVITY_AND_AGENTS : WITH_ACTIVITY;
+            return audience === "agents" || audience === "autopilot" ? ACTIVITY_AND_AGENTS : WITH_ACTIVITY;
         case "value":
             if (stage === "cost-vs-value") return BASE;
-            return stage === "task-breakdown" && audience === "agents" ? ACTIVITY_AND_AGENTS : WITH_ACTIVITY;
+            return stage === "task-breakdown" && (audience === "agents" || audience === "autopilot") ? ACTIVITY_AND_AGENTS : WITH_ACTIVITY;
         case "optimise": return stage === "model-fit" ? WITH_AGENTS : BASE;
         case "leaderboards": return stage === "agents" || stage === "assets" ? WITH_AGENTS : BASE;
         case "governance": case "explore": return WITH_AGENTS;
@@ -286,6 +287,10 @@ function Band({ row, view }: { row: SummaryRow; view: View }) {
             <Metric value={number("Scheduled")} unit="percent" title="Scheduled share" detail="Of scheduled and user-initiated tasks" experience="cowork" /></>,
         github: <>{github}<Metric value={number("Chat")} title="Chat requests" detail="User initiated" experience="code" />
             <Metric value={number("Acceptance")} unit="percent" title="Code acceptance" detail={`${n("Accepted")} accepted completions`} experience="code" /></>,
+        autopilot: <><Metric value={number("Autopilot")} title="Autopilot users" experience="autopilot"
+                detail={`Through ${prettyDate(row["[Autopilot through]"])}. Also in Agents`} />
+            <Metric value={number("Autopilot sessions")} title="Autopilot sessions" detail="Also counted in agent sessions" experience="autopilot" />
+            <Metric value={number("Autopilot agents")} title="Autopilot agents" detail="Distinct Autopilot agents with activity" experience="autopilot" /></>,
         activation: <><Metric value={enabled} title="Enabled people" detail="Copilot enabled in the period" experience="copilot" />
             <Metric value={active} title="Active Copilot users" detail="At least one active day" experience="copilot" />
             <Metric value={rate != null && rate <= 1 ? rate : undefined} unit="percent" title="Activation rate" experience="copilot"
@@ -507,8 +512,9 @@ function Overview({ row, product }: { row?: SummaryRow; product?: Product }) {
     const actions = {
         copilot: `${n("Actions")} actions`, agents: `${n("Sessions")} sessions`,
         cowork: `${n("Tasks")} completed tasks`, github: `${format(number("Acceptance"), "percent")} code acceptance`,
+        autopilot: `${n("Autopilot sessions")} sessions`,
     };
-    const fields = { copilot: "Copilot", agents: "Agents", cowork: "Cowork", github: "GitHub" };
+    const fields = { copilot: "Copilot", agents: "Agents", cowork: "Cowork", github: "GitHub", autopilot: "Autopilot" };
     const data = productKeys.map(key => ({
         key, people: number(fields[key]), through: readText(row, `[${fields[key]} through]`)?.slice(0, 10),
     })).sort((a, b) => (b.people ?? -1) - (a.people ?? -1));
@@ -516,8 +522,7 @@ function Overview({ row, product }: { row?: SummaryRow; product?: Product }) {
     const dates = number("Cost dates");
     const summary: DataTable = {
         columns: ["Experience", "People", "Activity", "Latest reporting date"].map(name => ({ name })),
-        rows: [...data.map(({ key, people, through }) => [products[key], people ?? null, people == null ? null : actions[key], through ?? null]),
-            [experiences.autopilot.label, null, experiences.autopilot.source, null]],
+        rows: data.map(({ key, people, through }) => [products[key], people ?? null, people == null ? null : actions[key], through ?? null]),
     };
     const attention = (key: Page, title: string, detail: string, stage = "") => <a href={dashboardLink(key, filters, stage)}>
         <span><b>{title}</b><small>{detail}</small></span><ArrowRight size={17} aria-hidden />
@@ -547,15 +552,8 @@ function Overview({ row, product }: { row?: SummaryRow; product?: Product }) {
                     <small>{people == null ? "Unavailable" : actions[key]}</small>
                     <small>Through {prettyDate(through)}</small>
                 </a>)}
-                <div data-experience="autopilot" aria-disabled="true">
-                    <span><ExperienceTag experience="autopilot" /></span>
-                    <span><strong>—</strong></span>
-                    <span className="dh-track" aria-hidden />
-                    <small>No export yet</small>
-                    <small>Not in Business Analytics</small>
-                </div>
             </div>
-            <small>People by experience. Bars compare reach. Lines show each experience’s own trend. People can use several.</small>
+            <small>People by experience. Bars compare reach. Lines show each experience’s own trend. People can use several. Autopilot users are also in Agents.</small>
         </section>
     </>;
 }
@@ -571,7 +569,7 @@ function SourceTable() {
 const notes = [
     ["People", "Distinct export identifiers within an experience and selection. Organisational attributes do not establish a verified identity."],
     ["Coverage", "Filters select reporting dates, not individual events. A weekly record is not spread across its days. A dash means missing or withheld, not zero."],
-    ["Activity", "Picks the experience a page shows: Copilot Chat, Agents, Cowork, Code or Autopilots. It doesn’t filter people. Autopilots have no export yet."],
+    ["Activity", "Picks the experience a page shows: Copilot Chat, Agents, Cowork, Code or Autopilots. It doesn’t filter people. Autopilots are Microsoft-built Autopilot agents in the Agent 365 export, so they are also counted in Agents."],
     ["Credit cost", "Recorded daily USD cost only. Billing, session, Azure and entitlement views must not be added to it. Pay-as-you-go billed in Azure is part of it: reconcile, don’t add."],
     ["Assisted hours", "Copilot modelled hours + agent assisted hours + Cowork assisted hours. Copilot uses researched minutes per feature action. Agents and Cowork use Agent 365’s own minutes, completion and AI share per use case. Assumptions can change any minutes. Multiply by the hourly rate to estimate value."],
     ["Expand", "Licence readiness ranks people the Copilot export doesn’t show as Copilot-enabled by their agent, Cowork and Chat use. Cowork readiness ranks Copilot users with no Cowork activity. Overlap needs the same identifier in both exports. None of these proves eligibility or a missing licence."],
@@ -619,13 +617,14 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
     const value = product && valueAnalyses[product];
     const loadingBand = <QueryLoading className="min-h-[96px]" />;
     const taskBreakdown = (): [ReactNode, ReactNode] => {
-        if (filters.audience === "code" || filters.audience === "autopilot") {
-            return [null, <p role="status">{filters.audience === "code" ? "The Code (GitHub Copilot) export has no task or use case data." : "Autopilots have no export yet."}</p>];
+        if (filters.audience === "code") {
+            return [null, <p role="status">The Code (GitHub Copilot) export has no task or use case data.</p>];
         }
         if (product === "copilot" || product === "cowork") return [row ? <ProductTasks product={product} row={row} /> : loadingBand, null];
         return [row ? <UseCaseBand row={row} /> : loadingBand, <>
             {!product && <p className="dh-aside">Showing agent use cases. Pick Copilot Chat or Cowork under Activity for theirs.</p>}
-            {breakdown("cases")}</>];
+            {product === "autopilot" && <p className="dh-aside">Use cases for all agents. Autopilot rows are listed by agent name.</p>}
+            {breakdown("cases", product === "autopilot" ? { group: "Agent" } : {})}</>];
     };
     const content: Record<string, () => [ReactNode, ReactNode]> = {
         overview: () => [band("overview"), <Overview row={row} product={product} />],

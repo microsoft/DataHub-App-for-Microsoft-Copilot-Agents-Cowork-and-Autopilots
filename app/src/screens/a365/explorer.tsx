@@ -95,6 +95,7 @@ export function DisplayTable({ result, title, onGroup, initialSort = 0 }: TableP
 const descriptions: Record<Analysis, string> = {
     copilot: "Active means at least one day with Copilot use. Chat prompts are part of actions.",
     agents: "Activity by export label. Several agents can share a label. Unmatched activity stays under Not mapped.",
+    autopilot: "Microsoft-built agents named Autopilot in the Agent 365 export. The same people and sessions are also in Agents.",
     cowork: "Scheduled share uses scheduled and user-initiated tasks. Output, plugin and skill rates use completed tasks.",
     github: "People represent the GitHub export population. AI credits are not additional daily credit cost.",
     cases: "Attribution, not completions. Agent and Cowork assisted hours use Agent 365's minutes per use case on Assumptions.",
