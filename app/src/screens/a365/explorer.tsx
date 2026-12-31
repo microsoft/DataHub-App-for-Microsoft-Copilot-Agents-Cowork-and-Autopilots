@@ -46,6 +46,11 @@ export function DisplayTable({ result, title, onGroup, onPeople, initialSort = 0
     if (!table.rows.length) return <p role="status">{empty}</p>;
     const rows = orderRows(table, sort, desc, search);
     const more = Math.min(MORE_ROWS, rows.length - shown);
+    // Words read from the left; figures and dates line up on the right.
+    const textual = table.columns.map((column, j) => {
+        const sample = j > 0 && table.rows.find(row => row[j] != null && row[j] !== "")?.[j];
+        return typeof sample === "string" && cell(sample, column) === sample ? "" : undefined;
+    });
     function reset() { setShown(FIRST_ROWS); setSelected(undefined); }
     return <>
         <div className="dh-line dh-search">
@@ -58,7 +63,7 @@ export function DisplayTable({ result, title, onGroup, onPeople, initialSort = 0
         </div>
         <div className="dh-scroll"><table aria-label={title}>
             <thead><tr>{table.columns.map(({ name, displayName }, index) =>
-                <th key={name} aria-sort={sort !== index ? undefined : desc ? "descending" : "ascending"}>
+                <th key={name} data-text={textual[index]} aria-sort={sort !== index ? undefined : desc ? "descending" : "ascending"}>
                     <button onClick={() => { setSort(index); setDesc(sort === index ? !desc : index !== 0); reset(); }}>
                         {displayName ?? name}{sort === index && (desc ? " ↓" : " ↑")}
                     </button>
@@ -72,7 +77,7 @@ export function DisplayTable({ result, title, onGroup, onPeople, initialSort = 0
                             <button aria-expanded={expanded} title={cell(group, column)} onClick={() => setSelected(expanded ? undefined : i)}>
                                 {cell(group, column)}
                             </button>
-                        </th> : <td key={column.name}>{cell(row[j], column)}</td>)}
+                        </th> : <td key={column.name} data-text={textual[j]}>{cell(row[j], column)}</td>)}
                     </tr>
                     {expanded && <tr><td colSpan={table.columns.length}>
                         <div className="dh-detail" role="region" aria-label="Row detail">
@@ -127,6 +132,8 @@ interface BreakdownProps {
     choices?: readonly Analysis[];
     /** The metric to rank by first. */
     metric?: string;
+    /** Already inside a card, so it draws none of its own. */
+    plain?: boolean;
 }
 
 const groupColumns: Partial<Record<Dimension, string>> = { Organisation: "Organization", Function: "FunctionType" };
@@ -163,7 +170,8 @@ export function Breakdown(props: BreakdownProps) {
     const choices = props.choices ?? (props.page === "explore" ? Object.keys(analyses) as Analysis[] : [props.initial]);
     const groups = breakdownGroups(id);
     const people = group === "Person";
-    return <section className="dh-analysis">
+    const Frame = props.plain ? "div" : "section";
+    return <Frame className="dh-analysis">
         <div className="dh-line">
             {!people && <SegmentedControl label="View" options={views} value={view} onChange={setView} className="dh-toggle" />}
             {choices.length > 1 && <select value={id} aria-label="Dataset" onChange={e => {
@@ -178,5 +186,5 @@ export function Breakdown(props: BreakdownProps) {
         <Results key={`${id}-${group}`} {...props} initial={id} group={group} view={view}
             onPeople={groups.includes("Person") ? () => setGroup("Person") : undefined} />
         <small className="dh-guidance">{people ? PEOPLE_GUIDANCE : descriptions[id]}</small>
-    </section>;
+    </Frame>;
 }

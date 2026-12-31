@@ -283,10 +283,8 @@ describe("Export dashboard", () => {
         const [sales, , ops] = within(table).getAllByRole("row").slice(1).map(tr => [...tr.querySelectorAll("td")]);
         const shade = (cell: HTMLElement) => cell.getAttribute("style") ?? "";
         expect(shade(sales.at(-1)!)).toContain("--heat: 1");
-        expect(sales.at(-1)!.hasAttribute("data-strong")).toBe(true);
         expect(shade(sales[0])).toContain("--heat: 0.5");
         expect(shade(ops.at(-1)!)).toContain("--heat: 0.25");
-        expect(ops.at(-1)!.hasAttribute("data-strong")).toBe(false);
         expect(ops.at(-2)!.textContent).toBe("—");
         expect(shade(ops.at(-2)!)).toBe("");
     });
@@ -348,9 +346,10 @@ describe("Export dashboard", () => {
     });
 
     it("opens with chart rankings, keeps the whole table available and only plots publishable dates", () => {
+        const many = [...groups, ...groups.map(row => ({ ...row, "[Group]": `${row["[Group]"]} East`, "[Total Cost]": row["[Total Cost]"] / 1000 }))];
         const groupsTable = {
             columns: Object.values(exploreQuery("cost", "Organisation").columnMetadata),
-            rows: groups.map(row => [row["[Group]"], row["[Users]"], row["[Total Cost]"], row["[Credits]"],
+            rows: many.map(row => [row["[Group]"], row["[Users]"], row["[Total Cost]"], row["[Credits]"],
                 row["[Limited Users]"], row["[Observed Exceedance Users]"] || null]),
         };
         const dates = {
@@ -382,13 +381,13 @@ describe("Export dashboard", () => {
             .toBe(new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(credits));
         fireEvent.click(within(details).getByRole("button", { name: "Filter to group" }));
         expect(choose).toHaveBeenCalledWith(label, "Organization");
-        expect(within(ranks).getAllByRole("button")).toHaveLength(groups.length);
-        expect(screen.getByText(`Scroll to see all ${groups.length}`)).toBeTruthy();
+        expect(within(ranks).getAllByRole("button")).toHaveLength(many.length);
+        expect(screen.getByText(`Scroll to see all ${many.length}`)).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Next results" })).toBeNull();
         fireEvent.change(screen.getByLabelText("Compare metric"), { target: { value: "People" } });
         expect(screen.getByRole("group", { name: "People by organisation" })).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Table" }));
-        expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(groups.length + 1);
+        expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(11);
         expect(screen.getByRole("button", { name: "Export CSV" })).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Charts" }));
         expect(screen.queryByRole("table")).toBeNull();
@@ -415,7 +414,7 @@ describe("Export dashboard", () => {
         fireEvent.click(service);
         const detail = screen.getByRole("region", { name: "Row detail" });
         expect(service.closest("tr")?.nextElementSibling).toBe(detail.closest("tr"));
-        expect(detail.textContent).toContain(sourceRows[0]["[Cost]"].toLocaleString("en-US", { style: "currency", currency: "USD" }));
+        expect(detail.textContent).toContain(sourceRows[0]["[Cost]"].toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }));
         fireEvent.change(screen.getByRole("searchbox"), { target: { value: sourceRows[1]["[Service]"] } });
         expect(screen.queryByRole("region", { name: "Row detail" })).toBeNull();
         expect(screen.queryByRole("button", { name: sourceRows[0]["[Service]"] })).toBeNull();

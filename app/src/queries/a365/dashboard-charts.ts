@@ -2,7 +2,7 @@
 import type { VisualizationSpec } from "@microsoft/fabric-visuals";
 import type { DataTable } from "@microsoft/fabric-visuals-core";
 import { bubbleArea, bubbleLabelLayers, LABEL_ALIGN, LABEL_DX, LABELLED, middle, placeBubbleLabels } from "@/lib/expansion-map";
-import { FORMAT_PERCENT } from "../shared";
+import { FORMAT_MONEY, FORMAT_PERCENT } from "../shared";
 import trend from "./dashboard-trend.json";
 import scatter from "./dashboard-scatter.json";
 
@@ -25,14 +25,17 @@ export function tonedSpec(spec: VisualizationSpec, tone: ChartTone, dark: boolea
     return { ...spec, encoding: { ...encoding, color } } as VisualizationSpec;
 }
 
-/** Log scale only when every value is positive and they span at least 50×. */
+/** Log scale only when every value is positive and they span at least 20×. */
 function spread(values: number[]) {
     const low = Math.min(...values), high = Math.max(...values);
-    return values.length > 2 && low > 0 && high / low >= 50 ? { type: "log" } : { zero: true };
+    return values.length > 2 && low > 0 && high / low >= 20 ? { type: "log" } : { zero: true };
 }
 
-/** Vega crowds a log axis with unlabelled ticks, so label powers of ten, adding 2s and 5s over a short span. */
-function logAxis(low: number, high: number, percent: boolean) {
+/**
+ * Vega crowds a log axis with unlabelled ticks, so label powers of ten, adding 2s and 5s over a short span.
+ * A label expression, because the visual host replaces a plain axis format with the column's own.
+ */
+function logAxis(low: number, high: number, { percent, money }: { percent: boolean; money: boolean }) {
     const ticks = (steps: number[]) => {
         const values: number[] = [];
         for (let power = Math.floor(Math.log10(low)); power <= Math.ceil(Math.log10(high)); power++)
@@ -43,7 +46,8 @@ function logAxis(low: number, high: number, percent: boolean) {
         return values;
     };
     const tens = ticks([1]);
-    return { values: tens.length > 2 ? tens : ticks([1, 2, 5]), format: percent ? "~%" : low < 1 ? "~g" : "~s" };
+    const format = percent ? "~%" : low < 1 ? "~g" : "~s";
+    return { values: tens.length > 2 ? tens : ticks([1, 2, 5]), labelExpr: `${money ? "'$' + " : ""}format(datum.value, '${format}')` };
 }
 
 export interface Observation {
@@ -131,6 +135,11 @@ const RULE = "#8a8886";
 const TAG_INSET = 6;
 const ONCE = [{ aggregate: [{ op: "count", as: "Dots" }] }];
 
+/** A leftover group rather than a real one, so it never leads a ranking or skews the medians. */
+export function isCatchAll(value: unknown) {
+    return value == null || value === "" || (typeof value === "string" && /^(other|unclassified)$/i.test(value));
+}
+
 /** Which quarter a dot sits in: right at or past the median across, top at or past the median up. */
 export function cornerOf(x: number, y: number, xMid: number, yMid: number): Corner {
     return x >= xMid ? (y >= yMid ? "TR" : "BR") : y >= yMid ? "TL" : "BL";
@@ -139,22 +148,26 @@ export function cornerOf(x: number, y: number, xMid: number, yMid: number): Corn
 /**
  * One dot per row. With quadrant options and enough dots, the medians split
  * the plot into named, coloured quarters, dots are sized by a column, and the
- * clearest dots carry their name.
+ * clearest dots carry their name. Leftover groups are left out of the split and named in `omitted`.
  */
 export function dashboardScatter(table: DataTable, x: number, y: number, dark: boolean, options?: QuadrantOptions) {
     const horizontal = table.columns[x], vertical = table.columns[y];
     const palette = colours[dark ? "dark" : "light"];
     const { encoding } = scatter;
-    const kept = table.rows.filter(row => Number.isFinite(row[x]) && Number.isFinite(row[y]));
+    const all = table.rows.filter(row => Number.isFinite(row[x]) && Number.isFinite(row[y]));
+    const named = all.filter(row => !isCatchAll(row[0]));
+    const kept = options && named.length >= QUADRANT_MIN ? named : all;
     const values = (i: number) => kept.map(row => row[i] as number);
     const xScale = spread(values(x)), yScale = spread(values(y));
     const axisTitle = (column: typeof horizontal, scale: { type?: string }) =>
         `${column.displayName ?? column.name}${scale.type ? " (log scale)" : ""}`;
     const log = (scale: { type?: string }) => scale.type === "log";
     const axis = (base: object, column: typeof horizontal, scale: { type?: string }, [low, high]: readonly [number, number]) =>
-        log(scale) ? { ...base, ...logAxis(low, high, column.format === FORMAT_PERCENT) } : base;
+        log(scale) ? { ...base, ...logAxis(low, high, {
+            percent: column.format === FORMAT_PERCENT, money: column.format === FORMAT_MONEY || column.name.includes("USD"),
+        }) } : base;
     const tooltipTitles = [table.columns[0], horizontal, vertical].map(column => column.displayName);
-    if (!options || kept.length < QUADRANT_MIN) {
+    if (!options || kept !== named) {
         const range = (i: number) => [Math.min(...values(i)), Math.max(...values(i))] as const;
         const data: DataTable = {
             columns: [{ name: "Label" }, { ...horizontal, name: "Horizontal" }, { ...vertical, name: "Vertical" }],
@@ -171,7 +184,7 @@ export function dashboardScatter(table: DataTable, x: number, y: number, dark: b
                 tooltip: encoding.tooltip.map((field, i) => ({ ...field, title: tooltipTitles[i] })),
             },
         };
-        return { data, spec: spec as VisualizationSpec, quadrants: undefined };
+        return { data, spec: spec as VisualizationSpec, quadrants: undefined, omitted: [] as string[] };
     }
 
     const { corners, colors, focus = "TR", halo = dark ? "#292929" : "#ffffff" } = options;
@@ -282,5 +295,6 @@ export function dashboardScatter(table: DataTable, x: number, y: number, dark: b
         ],
     };
     const counts = CORNERS.map(corner => quarters.filter(quarter => quarter === corner).length);
-    return { data, spec: spec as unknown as VisualizationSpec, quadrants: { counts, xMid, yMid } };
+    const omitted = [...new Set(all.filter(row => isCatchAll(row[0])).map(row => String(row[0] || "Not mapped")))];
+    return { data, spec: spec as unknown as VisualizationSpec, quadrants: { counts, xMid, yMid }, omitted };
 }

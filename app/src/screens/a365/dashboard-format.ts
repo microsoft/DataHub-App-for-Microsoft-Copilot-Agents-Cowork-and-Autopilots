@@ -11,7 +11,8 @@ const amount = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maxi
 
 export function format(value: unknown, style: "whole" | "percent" | "usd" = "whole") {
     if (typeof value !== "number" || !Number.isFinite(value)) return "—";
-    return style === "usd" ? formatKpi(value, "money", { prefix: "$" }) : formatKpi(value, style);
+    // Cents only matter on small amounts.
+    return style === "usd" ? formatKpi(value, Math.abs(value) >= 1000 ? "currency" : "money", { prefix: "$" }) : formatKpi(value, style);
 }
 export function prettyDate(value: unknown) {
     const text = String(value ?? "").slice(0, 10);
@@ -25,7 +26,7 @@ export function cell(value: unknown, column: ColumnDef) {
         if (column.format === FORMAT_MONEY) return format(value, "usd");
         if (column.format === FORMAT_AMOUNT) return amount.format(value);
         if (column.name === "USD per session") return formatKpi(value, "price", { prefix: "$" });
-        if (column.format === FORMAT_HOURS || column.format === FORMAT_RATE) return oneDecimal.format(value);
+        if (column.format === FORMAT_HOURS || column.format === FORMAT_RATE) return (Math.abs(value) >= 1000 ? whole : oneDecimal).format(value);
         if (column.format === FORMAT_WHOLE) return whole.format(value);
         return decimal.format(value);
     }

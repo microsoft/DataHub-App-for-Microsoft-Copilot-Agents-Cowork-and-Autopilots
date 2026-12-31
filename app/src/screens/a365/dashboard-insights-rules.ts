@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation. Licensed under the MIT license.
 import type { DataTable } from "@microsoft/fabric-visuals-core";
 import { readNumber, readText, type SummaryRow } from "@/lib/summary-row";
-import type { Analysis, Dimension, Observation } from "@/queries/a365";
+import { isCatchAll, type Analysis, type Dimension, type Observation } from "@/queries/a365";
 import { experiences } from "./dashboard-experience";
 import { cell, format, prettyDate } from "./dashboard-format";
 
@@ -167,7 +167,7 @@ const peopleColumns = ["People", "Active people", "Enabled people"];
 
 /**
  * Who leads a breakdown. Additive metrics give the leader's share of the groups listed; rates give the highest and
- * lowest. Unmapped groups, blanks and groups below the minimum size are never named.
+ * lowest. Unmapped groups, blanks, "Other" and groups below the minimum size are never named.
  */
 export function groupLine(table: DataTable, spec: InsightGroups, threshold: number): string | undefined {
     const index = table.columns.findIndex(column => column.name === spec.metric);
@@ -180,22 +180,24 @@ export function groupLine(table: DataTable, spec: InsightGroups, threshold: numb
         const named = typeof row[0] === "string" && row[0] !== "";
         return named && amount != null && (people < 1 || (size != null && size >= threshold)) ? [{ name: String(row[0]), amount, row }] : [];
     }).sort((a, b) => b.amount - a.amount);
-    if (rows.length < 2) return;
+    const named = rows.filter(row => !isCatchAll(row.name));
+    if (named.length < 2) return;
     const noun = nouns[spec.group] ?? "groups";
     const metric = midSentence(column.displayName ?? column.name);
-    const [top] = rows, bottom = rows[rows.length - 1];
+    const [top] = named, bottom = named[named.length - 1];
     type Ranked = (typeof rows)[number];
     const name = (item: Ranked) => item.name;
     const value = (item: Ranked) => cell(item.amount, column);
     if (!spec.additive) {
         if (top.amount === bottom.amount) return;
-        return `${column.displayName ?? column.name} is highest for ${name(top)} (${value(top)}) and lowest for ${name(bottom)} (${value(bottom)}), across ${rows.length} ${noun}.`;
+        return `${column.displayName ?? column.name} is highest for ${name(top)} (${value(top)}) and lowest for ${name(bottom)} (${value(bottom)}), across ${named.length} ${noun}.`;
     }
     const total = rows.reduce((sum, item) => sum + Math.max(0, item.amount), 0);
     if (total <= 0) return;
     const share = (item: Ranked) => item.amount / total;
-    const lead = `${name(top)} leads on ${metric} with ${value(top)}, ${whole.format(share(top))} of the total for the ${rows.length} ${noun} listed.`;
-    const topThree = rows.slice(0, 3).reduce((sum, row) => sum + share(row), 0);
+    const place = top === rows[0] ? "leads" : `leads the named ${noun}`;
+    const lead = `${name(top)} ${place} on ${metric} with ${value(top)}, ${whole.format(share(top))} of the total for the ${rows.length} ${noun} listed.`;
+    const topThree = named.slice(0, 3).reduce((sum, row) => sum + share(row), 0);
     return rows.length >= 6 && topThree >= 0.6 ? `${lead} The top three hold ${whole.format(topThree)}.` : lead;
 }
 

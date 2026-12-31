@@ -12,7 +12,7 @@
       "sort": { "field": "Cap", "op": "min", "order": "ascending" },
       "axis": { "labelAngle": 0 }
     },
-    "y": { "field": "Saved", "type": "quantitative", "title": "Cost above the cap (USD)" },
+    "y": { "field": "Saved", "type": "quantitative", "title": "Cost above the cap (USD)", "axis": { "labelExpr": "'$' + format(datum.value, '~s')" } },
     "tooltip": [
       { "field": "Cap Label", "type": "nominal", "title": "Monthly cap" },
       { "field": "Saved", "type": "quantitative", "title": "Cost above the cap (USD)", "format": "$,.0f" },

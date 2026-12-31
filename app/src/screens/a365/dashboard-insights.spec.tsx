@@ -29,6 +29,8 @@ describe("Key insights rules", () => {
         const table = people([["Sales", 60], ["Finance", 30], [null, 200], ["", 90], ["Tiny", 3]]);
         expect(groupLine(table, additive, 5)).toBe("Sales leads on active people with 60, 67% of the total for the 2 groups listed.");
         expect(groupLine(people([["Sales", 60], [null, 30]]), additive, 5)).toBeUndefined();
+        expect(groupLine(people([["Other", 100], ["Sales", 60], ["Finance", 40]]), additive, 5))
+            .toBe("Sales leads the named groups on active people with 60, 30% of the total for the 3 groups listed.");
     });
 
     it("adds the top-three share only when a few of many groups dominate", () => {

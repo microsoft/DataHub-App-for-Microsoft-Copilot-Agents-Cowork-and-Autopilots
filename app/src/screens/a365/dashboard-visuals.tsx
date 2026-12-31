@@ -11,7 +11,7 @@ import { useTableQuery, type TableSource } from "@/hooks/use-table-query";
 import { A365_DASHBOARD } from "@/lib/filter-profiles";
 import { formatKpi, type KpiFormat } from "@/lib/format-kpi";
 import { fitFontSize } from "@/lib/kpi-fit";
-import { a365Concentration, a365DailyCost, CORNERS, dashboardScatter, dashboardTrend, exploreQuery, exportTrendHeatmap, observations, tonedSpec,
+import { a365Concentration, a365DailyCost, CORNERS, dashboardScatter, dashboardTrend, exploreQuery, exportTrendHeatmap, isCatchAll, observations, tonedSpec,
     type Analysis, type ChartTone, type Corner, type Dimension, type Observation } from "@/queries/a365";
 import { FORMAT_PERCENT } from "@/queries/shared";
 import { useChartPlot } from "@/hooks/use-chart-plot";
@@ -202,7 +202,7 @@ function Scatter({ table, id, select, current }: ComparisonProps & { select: (ro
     const sizeAt = setup.size ? fields(table, setup.size) : -1;
     const shown = (index: number) => table.columns[index]?.displayName ?? table.columns[index]?.name ?? "";
     const title = `${shown(y)} against ${midSentence(shown(x))}`;
-    const { data, spec, quadrants } = dashboardScatter(table, x, y, isDark, {
+    const { data, spec, quadrants, omitted } = dashboardScatter(table, x, y, isDark, {
         corners: setup.corners, colors, focus: setup.focus, halo, plot,
         size: sizeAt === -1 ? undefined : sizeAt, selected: current?.[0] ?? undefined,
     });
@@ -210,7 +210,8 @@ function Scatter({ table, id, select, current }: ComparisonProps & { select: (ro
     const sized = quadrants && sizeAt !== -1 ? `, sized by ${midSentence(shown(sizeAt))}` : "";
     return <div className="dh-scatter">
         <h2>{title}</h2>
-        <small>One dot per {group}{sized}.{quadrants ? " Dashed lines are the medians." : ""} Select a dot to inspect it.</small>
+        <small>One dot per {group}{sized}.{quadrants ? " Dashed lines are the medians." : ""}
+            {omitted.length ? ` ${omitted.join(" and ")} ${omitted.length > 1 ? "are" : "is"} left off.` : ""} Select a dot to inspect it.</small>
         {data.rows.length ? <div className="dh-chart" ref={chartRef}>
             <VegaVisual chromeless label={title} data={data} spec={spec} theme={theme} onInteraction={events => {
                 const label = selectedValue(events, "Label");
@@ -339,8 +340,7 @@ export function Heatmap({ column }: { column: HeatColumn }) {
                 {weeks.map(week => {
                     const value = cells.get(org)!.get(week);
                     return <td key={week} title={`${org}, week of ${label(week)}: ${value == null ? "withheld or missing" : format(value)}`}
-                        style={value == null ? undefined : heat(value / max)}
-                        data-strong={value != null && value / max > 0.55 ? "" : undefined}>
+                        style={value == null ? undefined : heat(value / max)}>
                         {value == null ? "—" : format(value)}
                     </td>;
                 })}
@@ -376,8 +376,7 @@ export function Concentration() {
                         const share = row[index + 1];
                         const value = typeof share === "number" ? share : undefined;
                         return <td key={String(row[0])} title={`Top ${String(row[0])}% of people: ${value == null ? "no data" : format(value, "percent")} of ${name}`}
-                            style={value == null ? undefined : heat(value)}
-                            data-strong={value != null && value > 0.55 ? "" : undefined}>
+                            style={value == null ? undefined : heat(value)}>
                             {format(value, "percent")}
                         </td>;
                     })}
@@ -386,7 +385,8 @@ export function Concentration() {
     </section>;
 }
 
-const size = 6;
+/** A ranked list shows this many rows in full. A longer one scrolls, with a row cut off to show there is more. */
+const FULL_ROWS = 10, PEEK_ROWS = 8.5;
 
 export function Comparison(props: ComparisonProps) {
     const { id, group, table, onGroup, onPeople, page } = props;
@@ -416,7 +416,7 @@ export function Comparison(props: ComparisonProps) {
     }, [metric, position]);
     // The list grows to fill its card, so whether it scrolls depends on the card, not just the count.
     const [measured, setMeasured] = useState<{ count: number; scrolls: boolean }>();
-    const overflow = measured?.count === rows.length ? measured.scrolls : rows.length > size;
+    const overflow = measured?.count === rows.length ? measured.scrolls : rows.length > FULL_ROWS;
     useEffect(() => {
         const box = list.current, count = rows.length;
         if (!box || typeof ResizeObserver === "undefined") return;
@@ -429,10 +429,11 @@ export function Comparison(props: ComparisonProps) {
     const name = (row: Row) => cell(row[0], table.columns[0]);
     const display = column.displayName ?? metric;
     const title = `${display} by ${group.toLowerCase()}`;
-    const leader = rows[0];
-    const headline = !calendar && rows.length > 1 && typeof leader[index] === "number" && typeof rows[1][index] === "number"
-        && leader[index] !== rows[1][index]
-        ? `${display}: ${name(leader)} ranks first at ${cell(leader[index], column)}.` : undefined;
+    const [leader, next] = rows.filter(row => !isCatchAll(row[0]));
+    const place = isCatchAll(rows[0][0]) ? `leads the named ${plural(midSentence(group))}` : "ranks first";
+    const headline = !calendar && next && typeof leader[index] === "number" && typeof next[index] === "number"
+        && leader[index] !== next[index]
+        ? `${display}: ${name(leader)} ${place} at ${cell(leader[index], column)}.` : undefined;
     const ranking = <div className="dh-ranking">
         <div className="dh-line">
             <h2>{calendar ? "Weeks, showing" : `${plural(group)} ranked by`}</h2>
@@ -440,7 +441,7 @@ export function Comparison(props: ComparisonProps) {
                 {table.columns.slice(1).map(col => <option key={col.name} value={col.name}>{col.displayName ?? col.name}</option>)}
             </select>
         </div>
-        <div ref={list} className="dh-ranks" role="group" aria-label={title} style={{ "--rank-rows": Math.min(rows.length, size + 0.5) } as CSSProperties}>
+        <div ref={list} className="dh-ranks" role="group" aria-label={title} style={{ "--rank-rows": rows.length > FULL_ROWS ? PEEK_ROWS : rows.length } as CSSProperties}>
             {rows.map((row, i) => {
                 const value = row[index], peer = row[enabled];
                 return <button key={i} aria-pressed={row === current} onClick={() => select(row)}>
@@ -487,8 +488,10 @@ export function Comparison(props: ComparisonProps) {
             <dl>{table.columns.slice(1).map((col, i) => <div key={col.name}>
                 <dt>{col.displayName ?? col.name}</dt><dd>{cell(current[i + 1], col)}</dd>
             </div>)}</dl>
-            {onGroup && typeof label === "string" && label && <button onClick={() => onGroup(label)}>Filter to group <ArrowRight size={15} /></button>}
-            {onPeople && typeof label === "string" && label && <button onClick={() => onPeople(label)}>See people <ArrowRight size={15} /></button>}
+            {(onGroup || onPeople) && typeof label === "string" && label && <div className="dh-actions">
+                {onGroup && <button onClick={() => onGroup(label)}>Filter to group <ArrowRight size={15} /></button>}
+                {onPeople && <button onClick={() => onPeople(label)}>See people <ArrowRight size={15} /></button>}
+            </div>}
         </div>
     </>;
 }

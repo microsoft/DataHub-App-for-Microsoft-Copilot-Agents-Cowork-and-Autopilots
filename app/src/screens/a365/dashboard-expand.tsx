@@ -120,7 +120,7 @@ function ReadinessMap({ spec, attribute, label }: { spec: StageSpec; attribute: 
     const { table, error, refetch } = useTableQuery(source);
     return <div>
         {error ? <QueryError className="h-[420px]" message={error} onRetry={refetch} />
-            : table ? <ExpansionMapView table={table} {...spec.map} />
+            : table ? <ExpansionMapView table={table} {...spec.map} emptyClassName="bg-card" />
             : <QueryLoading className="h-[420px]" />}
     </div>;
 }

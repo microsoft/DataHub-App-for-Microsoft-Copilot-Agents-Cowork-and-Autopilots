@@ -155,7 +155,7 @@
 .dh-unit { color: var(--dim); font-size: var(--text-300); }
 .dh-dashboard .dh-spark svg { color: var(--plot); height: var(--spacing-500); max-width: 7rem; }
 .dh-spark span[aria-hidden] { display: none; }
-.dh-product-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, .7fr); margin-block: var(--spacing-500) var(--spacing-200); }
+.dh-product-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, .7fr); margin-block: var(--spacing-500); }
 .dh-dashboard .dh-product-list > :is(a, div) { padding-inline: var(--spacing-500); color: var(--ink); min-width: 0; }
 .dh-dashboard .dh-product-list > :is(a, div):first-child { padding-left: 0; }
 .dh-dashboard .dh-product-list > :is(a, div):last-child { padding-right: 0; }
@@ -213,7 +213,7 @@
   flex: 1 1 0;
   /* Never taller than its rows, so a short list ends where its last bar does. */
   max-height: max-content;
-  /* About six rows, with the next one peeking so the scroll is obvious. */
+  /* A long list stops part way through a row, so the scroll is obvious. */
   min-height: calc(var(--rank-rows) * var(--rank-row) + (var(--rank-rows) - 1) * var(--spacing-200));
   overflow-y: auto;
   overscroll-behavior-y: contain;
@@ -251,8 +251,11 @@
 .dh-focus b { flex: 1 1 9rem; overflow-wrap: anywhere; }
 .dh-focus dl { flex: 3 1 auto; column-gap: clamp(1rem, 2.5vw, 3rem); }
 .dh-focus dd { font-size: 1.1rem; font-weight: 600; }
+.dh-actions { display: flex; flex-wrap: wrap; gap: var(--spacing-200); }
 .dh-dashboard .dh-focus button { color: var(--accent); }
 .dh-guidance { margin-top: var(--spacing-400); }
+.dh-dashboard section > p + :is(.dh-line, .dh-analysis) { margin-top: var(--spacing-400); }
+.dh-dashboard h2 + small { margin-top: 6px; }
 .dh-list { list-style: disc; padding-left: 1.25em; display: grid; gap: 8px; margin-top: var(--spacing-300); }
 .dh-share { justify-content: center; min-height: 13rem; }
 .dh-scatter .dh-chart { height: 23rem; }
@@ -266,14 +269,14 @@
   background: conic-gradient(var(--exp, var(--plot)) var(--share), color-mix(in srgb, var(--exp, var(--plot)) 16%, var(--paper)) 0); }
 .dh-ring strong { width: 76%; aspect-ratio: 1; display: grid; place-items: center; background: var(--paper); border-radius: 50%; font-size: clamp(1.2rem, 2vw, 1.75rem); }
 .dh-heat { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(var(--heat-cols, 4), minmax(0, 1fr)); gap: var(--spacing-200-nudge); margin-top: var(--spacing-400); align-items: center; text-align: center;
-  max-height: calc(8 * var(--rank-row, 2.5rem)); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; }
+  max-height: calc(11.5 * var(--rank-row, 2.5rem)); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; }
 .dh-heat > :is(span:first-child, small[data-head]) { position: sticky; top: 0; z-index: 1; align-self: stretch; background: var(--paper); }
 .dh-heat small { overflow-wrap: anywhere; }
 .dh-heat small[title] { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
-.dh-heat small[data-head] { text-align: center; }
+.dh-heat small[data-head] { text-align: center; white-space: normal; }
 .dh-dashboard .dh-heat button { border: none; padding-inline: var(--spacing-100); border-radius: var(--radius-md); font-size: var(--text-300); }
 @media (hover: hover) { .dh-dashboard .dh-heat button:hover { outline: 1px solid var(--accent); color: var(--ink); } }
-.dh-dashboard .dh-heat button[data-strong], .dh-dashboard .dh-heat button[data-strong]:hover { color: var(--ink); font-weight: 600; }
+.dh-dashboard .dh-heat button[data-strong], .dh-dashboard .dh-heat button[data-strong]:hover { color: var(--ink); }
 /* Heat cells tint the experience colour by --heat (0 to 1), capped so ink text keeps 4.5:1 in both themes. */
 .dh-dashboard { --heat-span: 52%; }
 .dark .dh-dashboard { --heat-span: 38%; }
@@ -294,10 +297,14 @@
 .dh-scroll { overflow: auto; margin-block: 14px 8px; }
 /* Agent inventory: only "Published from" wraps, so all columns fit a desktop card. */
 .dh-dashboard #assets td:nth-child(4) { white-space: normal; min-width: 9rem; }
+.dh-dashboard #assets :is(td, th):not(:first-child) { padding-left: 9px; }
+.dh-dashboard #assets :is(td, th):not(:last-child) { padding-right: 9px; }
+.dh-dashboard #assets thead button { white-space: normal; }
 .dh-dashboard table { width: 100%; border-collapse: collapse; text-align: right; white-space: nowrap; font-size: 13.5px; }
 .dh-dashboard :is(td, th) { padding: 11px 14px; }
 .dh-dashboard :is(td, th):first-child { padding-left: 2px; text-align: left; }
 .dh-dashboard :is(td, th):last-child { padding-right: 2px; }
+.dh-dashboard :is(td, th)[data-text] { text-align: left; }
 .dh-dashboard tr { border-bottom: 1px solid var(--rule); }
 .dh-dashboard tbody tr:last-child { border: none; }
 .dh-dashboard tr.dh-selected { background: var(--wash); }
@@ -327,9 +334,11 @@
 .dh-dashboard .dh-tabs [aria-selected=true] { color: var(--accent); background: var(--tint); font-weight: 600; }
 .dh-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--dh-gap); }
 .dh-pair > section { min-width: 0; }
+.dh-pair .dh-scroll { flex: 1; }
+.dh-pair .dh-concentration { height: 100%; }
 .dh-dashboard .dh-heatmap :is(td, th) { padding: 8px 8px; }
 .dh-dashboard .dh-heatmap td { text-align: center; font-size: 12px; }
-.dh-dashboard .dh-heatmap td[data-strong] { font-weight: 600; }
+.dh-dashboard .dh-heatmap thead th:not(:first-child) { text-align: center; }
 .dh-dashboard .dh-heatmap tbody th { text-align: left; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
 .dh-dashboard .dh-heatmap tr > th:first-child { width: 13rem; }
 .dh-dashboard .dh-concentration td { font-size: 14px; padding-block: 10px; }
@@ -411,8 +420,8 @@
   .dh-compare { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-600); }
   .dh-compare > div:first-child { padding-right: 0; }
   .dh-compare > div + div { border: none; border-top: 1px solid var(--rule); padding: var(--spacing-600) 0 0; }
-  /* Stacked, nothing to fill: the list keeps to about six rows and scrolls. */
-  .dh-ranks { flex: none; min-height: 0; max-height: calc(6.5 * var(--rank-row) + 6 * var(--spacing-200)); grid-auto-rows: auto; }
+  /* Stacked, nothing to fill: the list is as tall as its rows, and a long one scrolls. */
+  .dh-ranks { flex: none; min-height: 0; max-height: calc(var(--rank-rows) * var(--rank-row) + (var(--rank-rows) - 1) * var(--spacing-200)); grid-auto-rows: auto; }
   .dh-compare > div > :is(.dh-chart, .dh-share) { flex: none; }
 }
 @container dh-main (max-width: 900px) {

@@ -57,6 +57,8 @@ export interface ExpansionMapViewProps {
     empty: { title: (team: { noun: string; plural: string }) => string; description: string };
     /** The chart's title, given the team noun. */
     title?: (noun: string) => string;
+    /** Sizes the box shown when there are no teams. */
+    emptyClassName?: string;
 }
 
 export interface ExpansionMapProps extends Omit<ExpansionMapViewProps, "table"> {
@@ -92,7 +94,7 @@ export function ExpansionMap({ query, ...view }: ExpansionMapProps) {
 const expandTitle = (noun: string) => `Where to expand next, by ${noun}`;
 
 /** The expansion map for a table already in hand. */
-export function ExpansionMapView({ table, fields, titles, unit, size, details, method, empty, title = expandTitle }: ExpansionMapViewProps) {
+export function ExpansionMapView({ table, fields, titles, unit, size, details, method, empty, title = expandTitle, emptyClassName = "h-[420px]" }: ExpansionMapViewProps) {
     const { theme } = useThemeContext();
     const org = useOrgAttribute();
     const hues = useHueColors(EXPANSION_TIER_VARS);
@@ -117,7 +119,7 @@ export function ExpansionMapView({ table, fields, titles, unit, size, details, m
     );
 
     if (plan.teams.length === 0) {
-        return <QueryEmpty className="h-[420px]" title={empty.title(org)} description={empty.description} />;
+        return <QueryEmpty className={emptyClassName} title={empty.title(org)} description={empty.description} />;
     }
 
     const note = topNote(top, org.plural, unit);

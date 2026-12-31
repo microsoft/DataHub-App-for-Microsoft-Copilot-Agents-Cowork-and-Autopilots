@@ -151,8 +151,24 @@ describe("A365 credit geometry from captured results", () => {
         view.finalize();
         const layers = (chart.spec as unknown as { layer: { encoding: { x: { field?: string; axis: object }; y: { axis: object } } }[] }).layer;
         const { x, y } = layers.find(layer => layer.encoding.x?.field === "Horizontal")!.encoding;
-        expect(x.axis).toMatchObject({ values: [10, 100, 1000], format: "~s" });
-        expect(y.axis).toMatchObject({ values: [10, 100, 1000, 10000, 100000], format: "~s" });
+        expect(x.axis).toMatchObject({ values: [10, 100, 1000], labelExpr: "format(datum.value, '~s')" });
+        expect(y.axis).toMatchObject({ values: [10, 100, 1000, 10000, 100000], labelExpr: "format(datum.value, '~s')" });
+    });
+
+    it("leaves leftover groups out of the quarters and labels money on a log axis", () => {
+        const table = {
+            columns: [{ name: "Agent" }, { name: "People" }, { name: "Cost USD" }],
+            rows: [["A", 6, 9], ["B", 40, 120], ["C", 90, 150], ["D", 120, 200], ["Other", 9000, 90000], [null, 8000, 70000]],
+        };
+        const corners = ["Scale it", "Deepen use", "Promote", "Experiments"] as const;
+        const chart = dashboardScatter(table, 1, 2, false, { corners, colors: ["#7f215d", "#09b39d", "#f1963a", "#8793a3"], size: 2 });
+        const label = chart.data.columns.findIndex(col => col.name === "Label");
+        expect(chart.data.rows.map(row => row[label])).toEqual(["A", "B", "C", "D"]);
+        expect(chart.omitted).toEqual(["Other", "Not mapped"]);
+        const layers = (chart.spec as unknown as { layer: { encoding: { x: { field?: string; axis: object }; y: { axis: object } } }[] }).layer;
+        const { x, y } = layers.find(layer => layer.encoding.x?.field === "Horizontal")!.encoding;
+        expect(x.axis).toMatchObject({ labelExpr: "format(datum.value, '~s')" });
+        expect(y.axis).toMatchObject({ labelExpr: "'$' + format(datum.value, '~s')" });
     });
 
     it("keeps a single date and a flat run visible without drawing blank readings", async () => {

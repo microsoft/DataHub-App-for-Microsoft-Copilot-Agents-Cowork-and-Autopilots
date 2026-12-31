@@ -619,10 +619,10 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
     const row = result.row;
     if (!row && result.loaded) return <p role="status">No activity summary returned for this selection.</p>;
     const band = (view: View) => row ? <Band row={row} view={view} /> : <QueryLoading className="min-h-[96px]" />;
-    const breakdown = (analysis: Analysis, options: { group?: Dimension; metric?: string; choices?: readonly Analysis[]; page?: string } = {}) =>
+    const breakdown = (analysis: Analysis, options: { group?: Dimension; metric?: string; choices?: readonly Analysis[]; page?: string; plain?: boolean } = {}) =>
         <Breakdown key={`${page}/${stage}/${analysis}/${product ?? "all"}`} initial={analysis}
             group={options.group ?? analyses[analysis].groups[0]} page={options.page ?? (stage || page)}
-            metric={options.metric} choices={options.choices} threshold={readNumber(row, "[Threshold]")}
+            metric={options.metric} choices={options.choices} plain={options.plain} threshold={readNumber(row, "[Threshold]")}
             onGroup={(value, column) => setFilters(current => ({ ...current, orgAttribute: column, organizations: [value] }))} />;
     const value = product && valueAnalyses[product];
     const loadingBand = <QueryLoading className="min-h-[96px]" />;
@@ -657,11 +657,11 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
         "consumption/forecast": () => [<InsightBand view="forecast" />,
             <SpecChart source={dailyCostSource} tone="spend" title="Credit run rate" empty="No daily Consumption Insights cost for this selection."
                 note="Daily Consumption Insights cost in USD. The figures above project the month from the last seven days with data." />],
-        "consumption/a365-credits": () => [<InsightBand view="sessions" />, breakdown("sessions")],
+        "consumption/a365-credits": () => [<InsightBand view="sessions" />, breakdown("sessions", { metric: "Cost USD" })],
         "adoption/groups": () => [band("leaders"), breakdown("leaders")],
         "use-cases/cases": () => taskBreakdown(),
         "use-cases/agents": () => [band("agents"), <>{breakdown("agents", { group: "Agent" })}<Enrichment view="agents" /></>],
-        "use-cases/assets": () => [null, <AgentAssets cowork={breakdown("cowork", { group: "Organisation", metric: "Skill use" })} />],
+        "use-cases/assets": () => [null, <AgentAssets cowork={breakdown("cowork", { group: "Organisation", metric: "Skill use", plain: true })} />],
         "value/estimated-value": () => [band("value"),
             breakdown(value || "copilot", { choices: value ? undefined : ["copilot", "cowork"], page: "value", metric: "Assisted hours" })],
         "value/cost-vs-value": () => [band("costValue"), <>{breakdown("costValue")}<Enrichment view="cost" /></>],
