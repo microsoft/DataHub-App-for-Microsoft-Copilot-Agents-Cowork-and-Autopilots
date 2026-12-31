@@ -31,6 +31,21 @@ function spread(values: number[]) {
     return values.length > 2 && low > 0 && high / low >= 50 ? { type: "log" } : { zero: true };
 }
 
+/** Vega crowds a log axis with unlabelled ticks, so label powers of ten, adding 2s and 5s over a short span. */
+function logAxis(low: number, high: number, percent: boolean) {
+    const ticks = (steps: number[]) => {
+        const values: number[] = [];
+        for (let power = Math.floor(Math.log10(low)); power <= Math.ceil(Math.log10(high)); power++)
+            for (const step of steps) {
+                const value = Number(`${step}e${power}`);
+                if (value >= low && value <= high) values.push(value);
+            }
+        return values;
+    };
+    const tens = ticks([1]);
+    return { values: tens.length > 2 ? tens : ticks([1, 2, 5]), format: percent ? "~%" : low < 1 ? "~g" : "~s" };
+}
+
 export interface Observation {
     time: number;
     value: number;
@@ -135,8 +150,12 @@ export function dashboardScatter(table: DataTable, x: number, y: number, dark: b
     const xScale = spread(values(x)), yScale = spread(values(y));
     const axisTitle = (column: typeof horizontal, scale: { type?: string }) =>
         `${column.displayName ?? column.name}${scale.type ? " (log scale)" : ""}`;
+    const log = (scale: { type?: string }) => scale.type === "log";
+    const axis = (base: object, column: typeof horizontal, scale: { type?: string }, [low, high]: readonly [number, number]) =>
+        log(scale) ? { ...base, ...logAxis(low, high, column.format === FORMAT_PERCENT) } : base;
     const tooltipTitles = [table.columns[0], horizontal, vertical].map(column => column.displayName);
     if (!options || kept.length < QUADRANT_MIN) {
+        const range = (i: number) => [Math.min(...values(i)), Math.max(...values(i))] as const;
         const data: DataTable = {
             columns: [{ name: "Label" }, { ...horizontal, name: "Horizontal" }, { ...vertical, name: "Vertical" }],
             rows: kept.map(row => [row[0] ?? "Not mapped", row[x], row[y]]),
@@ -146,8 +165,8 @@ export function dashboardScatter(table: DataTable, x: number, y: number, dark: b
             mark: { ...scatter.mark, stroke: dark ? "#292929" : "#ffffff" },
             encoding: {
                 ...encoding,
-                x: { ...encoding.x, scale: xScale, title: axisTitle(horizontal, xScale) },
-                y: { ...encoding.y, scale: yScale, title: axisTitle(vertical, yScale) },
+                x: { ...encoding.x, scale: xScale, title: axisTitle(horizontal, xScale), axis: axis(encoding.x.axis, horizontal, xScale, range(x)) },
+                y: { ...encoding.y, scale: yScale, title: axisTitle(vertical, yScale), axis: axis(encoding.y.axis, vertical, yScale, range(y)) },
                 color: { value: vertical.name.includes("USD") ? palette.spend : palette.activity },
                 tooltip: encoding.tooltip.map((field, i) => ({ ...field, title: tooltipTitles[i] })),
             },
@@ -161,14 +180,17 @@ export function dashboardScatter(table: DataTable, x: number, y: number, dark: b
     const sizeOf = (row: Row) => sizeAt === undefined ? 0 : Math.max(0, Number(row[sizeAt]) || 0);
     const sizeMax = Math.max(0, ...kept.map(sizeOf));
     const xMid = middle(values(x)), yMid = middle(values(y));
-    const log = (scale: { type?: string }) => scale.type === "log";
-    const domain = (list: number[], scale: { type?: string }): [number, number] => {
+    /** Pad each end by a share of the data's span, so dots clear the edges and the quarter names. */
+    const domain = (list: number[], scale: { type?: string }, below: number, above: number): [number, number] => {
         const low = Math.min(...list), high = Math.max(...list);
-        if (log(scale)) return [low / 1.4, high * 1.4];
-        const top = high > 0 ? high * 1.08 : 1;
-        return [Math.min(0, low * 1.08), top];
+        if (log(scale)) {
+            const span = high / low;
+            return [low / Math.max(1.4, span ** below), high * Math.max(1.4, span ** above)];
+        }
+        const base = Math.min(0, low), span = Math.max(high, 0) - base || 1;
+        return [base - span * below, base + span * (1 + above)];
     };
-    const xDomain = domain(values(x), xScale), yDomain = domain(values(y), yScale);
+    const xDomain = domain(values(x), xScale, 0.04, 0.08), yDomain = domain(values(y), yScale, 0.15, 0.17);
     const share = (value: number, [low, high]: [number, number], scale: { type?: string }) => log(scale)
         ? (Math.log(value) - Math.log(low)) / (Math.log(high) - Math.log(low))
         : high > low ? (value - low) / (high - low) : 0.5;
@@ -204,9 +226,9 @@ export function dashboardScatter(table: DataTable, x: number, y: number, dark: b
         ]),
     };
     const xAxis = { type: "quantitative", title: axisTitle(horizontal, xScale),
-        scale: { ...xScale, domain: xDomain, nice: false, zero: false }, axis: encoding.x.axis };
+        scale: { ...xScale, domain: xDomain, nice: false, zero: false }, axis: axis(encoding.x.axis, horizontal, xScale, xDomain) };
     const yAxis = { type: "quantitative", title: axisTitle(vertical, yScale),
-        scale: { ...yScale, domain: yDomain, nice: false, zero: false }, axis: encoding.y.axis };
+        scale: { ...yScale, domain: yDomain, nice: false, zero: false }, axis: axis(encoding.y.axis, vertical, yScale, yDomain) };
     const xEnc = { ...xAxis, field: "Horizontal" }, yEnc = { ...yAxis, field: "Vertical" };
     const top = focus.startsWith("T");
     const tag = (corner: Corner) => {

@@ -136,7 +136,7 @@ export function headline(page: string, stage: string, row: SummaryRow, product?:
         case "value/estimated-value": {
             if (product === "cowork") return;
             const r = per("Hours", "Copilot");
-            return r == null ? undefined : `Copilot reported ${format(number("Hours"))} assisted hours, about ${one.format(r)} per active user.`;
+            return r == null ? undefined : `Microsoft’s own export puts Copilot at ${format(number("Hours"))} assisted hours, about ${one.format(r)} per active user. The value here uses this app’s modelled hours instead.`;
         }
         case "opportunities/cowork-readiness": case "opportunities/overlap": {
             const cowork = number("Cowork"), copilot = number("Copilot");
@@ -166,7 +166,7 @@ export function weekChange(points: readonly Observation[], product: InsightProdu
 const peopleColumns = ["People", "Active people", "Enabled people"];
 
 /**
- * Who leads a breakdown. Additive metrics give the leader's share of the groups shown; rates give the highest and
+ * Who leads a breakdown. Additive metrics give the leader's share of the groups listed; rates give the highest and
  * lowest. Unmapped groups, blanks and groups below the minimum size are never named.
  */
 export function groupLine(table: DataTable, spec: InsightGroups, threshold: number): string | undefined {
@@ -194,7 +194,7 @@ export function groupLine(table: DataTable, spec: InsightGroups, threshold: numb
     const total = rows.reduce((sum, item) => sum + Math.max(0, item.amount), 0);
     if (total <= 0) return;
     const share = (item: Ranked) => item.amount / total;
-    const lead = `${name(top)} leads on ${metric} with ${value(top)}, ${whole.format(share(top))} of the ${rows.length} ${noun} shown.`;
+    const lead = `${name(top)} leads on ${metric} with ${value(top)}, ${whole.format(share(top))} of the total for the ${rows.length} ${noun} listed.`;
     const topThree = rows.slice(0, 3).reduce((sum, row) => sum + share(row), 0);
     return rows.length >= 6 && topThree >= 0.6 ? `${lead} The top three hold ${whole.format(topThree)}.` : lead;
 }

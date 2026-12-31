@@ -27,13 +27,13 @@ const additive = { analysis: "copilot", group: "Organisation", metric: "Active p
 describe("Key insights rules", () => {
     it("names the leader and its share, skipping unmapped and small groups", () => {
         const table = people([["Sales", 60], ["Finance", 30], [null, 200], ["", 90], ["Tiny", 3]]);
-        expect(groupLine(table, additive, 5)).toBe("Sales leads on active people with 60, 67% of the 2 groups shown.");
+        expect(groupLine(table, additive, 5)).toBe("Sales leads on active people with 60, 67% of the total for the 2 groups listed.");
         expect(groupLine(people([["Sales", 60], [null, 30]]), additive, 5)).toBeUndefined();
     });
 
     it("adds the top-three share only when a few of many groups dominate", () => {
         const table = people([["A", 50], ["B", 20], ["C", 10], ["D", 8], ["E", 7], ["F", 5]]);
-        expect(groupLine(table, additive, 5)).toMatch(/of the 6 groups shown\. The top three hold 80%\.$/);
+        expect(groupLine(table, additive, 5)).toMatch(/for the 6 groups listed\. The top three hold 80%\.$/);
         expect(groupLine(people([["A", 20], ["B", 19], ["C", 18], ["D", 17], ["E", 16], ["F", 15]]), additive, 5)).not.toMatch(/top three/);
     });
 
@@ -100,7 +100,7 @@ describe("Key insights box", () => {
         expect([...box.querySelectorAll("li")].map(li => li.textContent)).toEqual([
             "Active Copilot users averaged 4.5 actions each.",
             "People using Copilot Chat each week rose 25% to 100 in the week of 2 Nov 2026.",
-            "Sales leads on active people with 60, 67% of the 2 groups shown.",
+            "Sales leads on active people with 60, 67% of the total for the 2 groups listed.",
         ]);
     });
 

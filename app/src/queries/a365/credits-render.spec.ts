@@ -131,6 +131,30 @@ describe("A365 credit geometry from captured results", () => {
         expect(few.data.columns.map(col => col.name)).toEqual(["Label", "Horizontal", "Vertical"]);
     });
 
+    it("labels a log axis and keeps dots clear of the quarter names", async () => {
+        const table = {
+            columns: [{ name: "Agent" }, { name: "People" }, { name: "Sessions" }],
+            rows: [["A", 6, 9], ["B", 40, 120], ["C", 300, 900], ["D", 2500, 48000], ["E", 90, 30]],
+        };
+        const corners = ["Scale it", "Deepen use", "Promote", "Experiments"] as const;
+        const height = 300;
+        const chart = dashboardScatter(table, 1, 2, false,
+            { corners, colors: ["#7f215d", "#09b39d", "#f1963a", "#8793a3"], size: 2, plot: { width: 560, height } });
+        const values = chart.data.rows.map(row => Object.fromEntries(chart.data.columns.map((col, i) => [col.name, row[i]])));
+        const spec = { ...chart.spec, width: 560, height, data: { values } } as TopLevelSpec;
+        const view = new View(parse(compile(spec).spec), { renderer: "none" });
+        await view.runAsync();
+        for (const { bounds } of marks(view, "symbol")) {
+            expect(bounds.y1).toBeGreaterThanOrEqual(18);
+            expect(bounds.y2).toBeLessThanOrEqual(height - 18);
+        }
+        view.finalize();
+        const layers = (chart.spec as unknown as { layer: { encoding: { x: { field?: string; axis: object }; y: { axis: object } } }[] }).layer;
+        const { x, y } = layers.find(layer => layer.encoding.x?.field === "Horizontal")!.encoding;
+        expect(x.axis).toMatchObject({ values: [10, 100, 1000], format: "~s" });
+        expect(y.axis).toMatchObject({ values: [10, 100, 1000, 10000, 100000], format: "~s" });
+    });
+
     it("keeps a single date and a flat run visible without drawing blank readings", async () => {
         const rows = activityRows.map(row => [row["[Week Start]"], row["[Active Users]"], row["[Prepaid Cost]"]]);
         expect(observations(rows.slice(0, 1), 2)).toEqual([]);

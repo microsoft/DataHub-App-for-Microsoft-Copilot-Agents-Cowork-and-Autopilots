@@ -663,7 +663,7 @@ function Activity({ page, stage, product }: { page: Page; stage: string; product
         "use-cases/agents": () => [band("agents"), <>{breakdown("agents", { group: "Agent" })}<Enrichment view="agents" /></>],
         "use-cases/assets": () => [null, <AgentAssets cowork={breakdown("cowork", { group: "Organisation", metric: "Skill use" })} />],
         "value/estimated-value": () => [band("value"),
-            breakdown(value || "copilot", { choices: value ? undefined : ["copilot", "cowork"], page: "value" })],
+            breakdown(value || "copilot", { choices: value ? undefined : ["copilot", "cowork"], page: "value", metric: "Assisted hours" })],
         "value/cost-vs-value": () => [band("costValue"), <>{breakdown("costValue")}<Enrichment view="cost" /></>],
         "opportunities/idle-licenses": () => [band("activation"), breakdown("licences", { metric: "Idle licences" })],
         "opportunities/model-fit": () => [<InsightBand view="fit" />, breakdown("fit")],

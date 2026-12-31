@@ -11,13 +11,19 @@ VAR __AgentNames =
         "Kind", "agentName",
         "Value", 'a365_agent_dim'[AgentName]
     )
+VAR __AutopilotAgents =
+    FILTER (
+        ALL ( 'a365_agent_dim'[AgentName], 'a365_agent_dim'[CreatorType] ),
+        SEARCH ( "Autopilot", 'a365_agent_dim'[AgentName], 1, 0 ) > 0 && 'a365_agent_dim'[CreatorType] = "Microsoft"
+    )
 VAR __Activities =
     FILTER (
         {
             ( "activity", IF ( CALCULATE ( COUNTROWS ( 'a365_m365_person_week' ), REMOVEFILTERS () ) > 0, "Copilot" ) ),
             ( "activity", IF ( CALCULATE ( COUNTROWS ( 'a365_agent_person_day' ), REMOVEFILTERS () ) > 0, "Agents" ) ),
             ( "activity", IF ( CALCULATE ( COUNTROWS ( 'a365_cowork_person_day' ), REMOVEFILTERS () ) > 0, "Cowork" ) ),
-            ( "activity", IF ( CALCULATE ( COUNTROWS ( 'a365_github_person_day' ), REMOVEFILTERS () ) > 0, "Code" ) )
+            ( "activity", IF ( CALCULATE ( COUNTROWS ( 'a365_github_person_day' ), REMOVEFILTERS () ) > 0, "Code" ) ),
+            ( "activity", IF ( CALCULATE ( COUNTROWS ( 'a365_agent_person_day' ), REMOVEFILTERS (), __AutopilotAgents ) > 0, "Autopilot" ) )
         },
         NOT ISBLANK ( [Value2] )
     )
