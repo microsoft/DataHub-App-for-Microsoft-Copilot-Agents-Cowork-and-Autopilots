@@ -4,7 +4,7 @@
  * install record points at; `update` pushes fresh notebook and pipeline content.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { auditSource, enabledModules, notebooksFor } from '../catalog.js';
+import { a365UsageOn, auditSource, enabledModules, notebooksFor } from '../catalog.js';
 import { routedSources, routerSignaturesJson, routerWanted } from '../uploads.js';
 import { statusConfigJson } from '../loads.js';
 import { parseResourceId } from '../clients/azure.js';
@@ -622,6 +622,7 @@ export const notebookOptions = (config) => ({
   azureAi: azureAiOn(config),
   dataverse: agentEvaluatorOn(config),
   access: rlsOn(config),
+  a365Usage: a365UsageOn(config),
   dataSources: config.dataSources,
 });
 
@@ -991,6 +992,7 @@ export function pipelineSignature(config) {
   if (a365DataflowOn(config)) parts.push(`a365=${config.a365.dataflowId}`);
   if (a365CoreModelDeployed(config)) parts.push(`a365Model=${config.a365.model.id}`);
   if (a365FullModelDeployed(config)) parts.push(`a365Full=${config.a365.fullModel.id}`);
+  if (a365UsageOn(config)) parts.push('a365Usage');
   if (dataHubModelDeployed(config)) parts.push(`dataHub=${config.dataHub.model.id}`);
   if (agentMonitorModelDeployed(config)) parts.push(`agentMonitor=${config.agentMonitor.model.id}`);
   if (resourceGraphNotebookOn(config)) parts.push('resourceGraph');
@@ -1006,10 +1008,16 @@ export function pipelineSignature(config) {
 export const resourceGraphNotebookOn = (config) => config.dataSources?.resourceGraph === 'api';
 
 /**
- * Cowork credits come from the Viva Insights Dataflow, so the pipeline refreshes it before the Viva load.
+ * The legacy Cowork Dataflow runs only without A365 export ownership; optional billing remains independent.
  * @param {import('../config.js').InstallConfig} config
  */
-export const coworkDataflowOn = (config) => !!(config.modules.consumption && config.dataSources?.coworkCredits === 'api' && config.consumption?.dataflowId);
+export const a365OwnsCredits = (config) => config.target !== 'azure'
+  && !!(config.modules.a365Core && config.dataSources?.a365Core === 'api' && config.a365?.queries?.consumption);
+
+/** @param {import('../config.js').InstallConfig} config */
+export const coworkDataflowOn = (config) => config.target !== 'azure'
+  && !a365OwnsCredits(config)
+  && !!(config.modules.consumption && config.dataSources?.coworkCredits === 'api' && config.consumption?.dataflowId);
 
 /**
  * A365 Core reads the Viva Insights exports Dataflow, so the pipeline refreshes it before the A365 processor.
@@ -1119,6 +1127,7 @@ export function pipelineSettings(config) {
     a365CoreDataflowId: a365DataflowOn(config) ? config.a365.dataflowId : undefined,
     a365CoreModelId: a365CoreModelDeployed(config) ? config.a365.model.id : undefined,
     a365FullModelId: a365FullModelDeployed(config) ? config.a365.fullModel.id : undefined,
+    ...(a365UsageOn(config) ? { a365Usage: true } : {}),
     dataHubModelId: dataHubModelDeployed(config) ? config.dataHub.model.id : undefined,
     agentMonitorModelId: agentMonitorModelDeployed(config) ? config.agentMonitor.model.id : undefined,
   };

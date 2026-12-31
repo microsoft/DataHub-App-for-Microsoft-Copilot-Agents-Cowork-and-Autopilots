@@ -1,0 +1,46 @@
+// One row per agent name in the Agent 365 export. Copies are agent IDs that share the name, so
+// more than one suggests duplicates. An Autopilot is one Microsoft agent with a personal copy per
+// person, never a duplicate. Trend compares people in the later half of the period's data days
+// with the earlier half, shown only when both halves reach the minimum group size.
+EVALUATE
+VAR __Threshold = MAX(5, [Min Group Size Value])
+VAR __First = MIN('a365_agent_person_day'[MetricDate])
+VAR __Last = MAX('a365_agent_person_day'[MetricDate])
+VAR __Mid = __First + INT((__Last - __First + 1) / 2)
+VAR __Assets =
+    SUMMARIZECOLUMNS(
+        'a365_agent_dim'[AgentName],
+        "@people", [Agent Users],
+        "@sessions", [Agent Sessions],
+        "@builtBy", CONCATENATEX(FILTER(VALUES('a365_agent_dim'[CreatorType]), 'a365_agent_dim'[CreatorType] <> ""), 'a365_agent_dim'[CreatorType], ", ", 'a365_agent_dim'[CreatorType]),
+        "@source", CONCATENATEX(FILTER(VALUES('a365_agent_dim'[PublishingSource]), 'a365_agent_dim'[PublishingSource] <> ""), 'a365_agent_dim'[PublishingSource], ", ", 'a365_agent_dim'[PublishingSource]),
+        "@copies", DISTINCTCOUNTNOBLANK('a365_agent_dim'[AgentId]),
+        "@copiesUsed", CALCULATE(DISTINCTCOUNTNOBLANK('a365_agent_person_day'[AgentId])),
+        "@earlier", CALCULATE([Agent Users], KEEPFILTERS('a365_agent_person_day'[MetricDate] < __Mid)),
+        "@later", CALCULATE([Agent Users], KEEPFILTERS('a365_agent_person_day'[MetricDate] >= __Mid)),
+        "@cases",
+            COUNTROWS(
+                FILTER(
+                    VALUES('a365_agent_usecase_person_day'[UseCaseId]),
+                    CALCULATE(DISTINCTCOUNTNOBLANK('a365_agent_usecase_person_day'[PersonId])) >= __Threshold
+                )
+            ),
+        "@cost", [Agent Cost]
+    )
+RETURN
+SELECTCOLUMNS(
+    FILTER(__Assets, [@people] >= __Threshold && 'a365_agent_dim'[AgentName] <> ""),
+    "Asset", 'a365_agent_dim'[AgentName],
+    "Type", IF(SEARCH("Autopilot", 'a365_agent_dim'[AgentName], 1, 0) > 0 && CONTAINSSTRING([@builtBy], "Microsoft"), "Autopilot", "Agent"),
+    "Built by", [@builtBy],
+    "Published from", [@source],
+    "Copies", [@copies],
+    "Copies used", [@copiesUsed],
+    "People", [@people],
+    "Sessions", [@sessions],
+    "Per person", DIVIDE([@sessions], [@people]),
+    "Trend", IF(__Last > __First && [@earlier] >= __Threshold && [@later] >= __Threshold, DIVIDE([@later] - [@earlier], [@earlier])),
+    "Use cases", [@cases] + 0,
+    "Cost", [@cost]
+)
+ORDER BY [People] DESC

@@ -4,7 +4,7 @@
  * sign-in for the next command, the way one terminal run does for its steps.
  */
 import { existsSync } from 'node:fs';
-import { collectedLabels } from './catalog.js';
+import { collectedLabels, editionAppName, editionName } from './catalog.js';
 import { archiveConfig, loadConfig, secretMode } from './config.js';
 import { connect as realConnect, createCtx, runCommand, showPrereqs } from './install.js';
 import { bundled, commandLine, installerWindow, launcher, reopenHint, updateHint } from './launch.js';
@@ -45,7 +45,7 @@ export function describeRecord(config) {
     schedule: f.scheduleId ? describeSchedule(config.schedule) : undefined,
     data: collectedLabels(config.modules),
     model: sm.id ? sm.name : undefined,
-    app: azure && az?.outputs?.webUrl ? { name: 'DataHub App', url: az.outputs.webUrl } : fa.itemId ? { name: fa.name ?? 'DataHub App', url: fa.url } : undefined,
+    app: azure && az?.outputs?.webUrl ? { name: editionName(config), url: az.outputs.webUrl } : fa.itemId ? { name: fa.name ?? editionAppName(config), url: fa.url } : undefined,
     secretExpires: (azure ? az?.sqlReader?.secretExpiry : config.app.secretExpires)?.slice(0, 10),
     firstRun: config.firstRun?.status,
     historyDays: config.history?.days,

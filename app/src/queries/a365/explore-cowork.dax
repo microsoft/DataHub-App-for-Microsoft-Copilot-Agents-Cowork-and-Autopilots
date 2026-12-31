@@ -1,0 +1,22 @@
+EVALUATE
+FILTER (
+    SELECTCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_person_map'[Organization],
+            "@people", [Cowork Active Users],
+            "@tasks", [Cowork Tasks Completed],
+            "@scheduled", [Cowork Scheduled Share],
+            "@plugins", [Cowork Plugin Task Share],
+            "@skills", [Cowork Skill Task Share],
+            "@output", [Cowork Output Rate]
+        ),
+        "Group", 'a365_person_map'[Organization],
+        "Active people", [@people],
+        "Completed tasks", [@tasks],
+        "Scheduled", [@scheduled],
+        "Plugin use", [@plugins],
+        "Skill use", [@skills],
+        "Output rate", [@output]
+    ),
+    [Active people] >= MAX ( 5, [Min Group Size Value] )
+)

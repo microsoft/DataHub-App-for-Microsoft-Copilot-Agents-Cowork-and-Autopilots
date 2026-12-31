@@ -1,0 +1,31 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+  "width": "container",
+  "height": "container",
+  "transform": [{ "fold": ["Billable", "Included", "Overage"], "as": ["Type", "Credits"] }],
+  "mark": { "type": "bar" },
+  "encoding": {
+    "y": {
+      "field": "Service",
+      "type": "nominal",
+      "title": null,
+      "sort": { "field": "Cost", "op": "max", "order": "descending" },
+      "axis": { "labelLimit": 220 }
+    },
+    "x": { "field": "Credits", "type": "quantitative", "title": "Credits", "stack": "zero" },
+    "color": {
+      "field": "Type",
+      "type": "nominal",
+      "title": null,
+      "sort": ["Billable", "Included", "Overage"],
+      "legend": { "orient": "top", "direction": "horizontal" }
+    },
+    "tooltip": [
+      { "field": "Service", "type": "nominal", "title": "Service" },
+      { "field": "Type", "type": "nominal", "title": "Credits" },
+      { "field": "Credits", "type": "quantitative", "title": "Amount", "format": ",.0f" },
+      { "field": "Cost", "type": "quantitative", "title": "Service cost (USD)", "format": "$,.0f" },
+      { "field": "Sessions", "type": "quantitative", "title": "Sessions", "format": ",.0f" }
+    ]
+  }
+}

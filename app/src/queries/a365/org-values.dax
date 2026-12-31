@@ -1,0 +1,14 @@
+EVALUATE
+FILTER (
+    SELECTCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_person_map'[Organization],
+            "@people", CALCULATE ( DISTINCTCOUNTNOBLANK ( 'a365_person_map'[PersonId] ), REMOVEFILTERS ( 'Calendar' ) )
+        ),
+        "Value", CONVERT ( 'a365_person_map'[Organization], STRING ),
+        "People", [@people]
+    ),
+    LEN ( TRIM ( [Value] ) ) > 0
+        && [People] >= MAX ( 5, [Min Group Size Value] )
+)
+ORDER BY [Value]

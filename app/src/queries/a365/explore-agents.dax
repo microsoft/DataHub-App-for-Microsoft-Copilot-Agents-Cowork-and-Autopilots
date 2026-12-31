@@ -1,0 +1,16 @@
+EVALUATE
+FILTER (
+    SELECTCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_agent_dim'[AgentName],
+            "@users", [Agent Users],
+            "@sessions", [Agent Sessions],
+            "@perUser", [Agent Sessions per User]
+        ),
+        "Group", 'a365_agent_dim'[AgentName],
+        "People", [@users],
+        "Sessions", [@sessions],
+        "Per person", [@perUser]
+    ),
+    [People] >= MAX ( 5, [Min Group Size Value] )
+)

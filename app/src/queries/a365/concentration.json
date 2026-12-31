@@ -1,0 +1,34 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+  "width": "container",
+  "height": "container",
+  "transform": [
+    { "fold": ["Credit cost", "Copilot actions", "Agent sessions", "Cowork tasks"], "as": ["Measure", "Share"] },
+    { "filter": "isValid(datum['Share'])" },
+    { "calculate": "'Top ' + datum['Top'] + '% of people'", "as": "Group" }
+  ],
+  "mark": { "type": "bar" },
+  "encoding": {
+    "x": {
+      "field": "Group",
+      "type": "ordinal",
+      "title": null,
+      "sort": { "field": "Top", "op": "min", "order": "ascending" },
+      "axis": { "labelAngle": 0 }
+    },
+    "xOffset": { "field": "Measure", "sort": ["Credit cost", "Copilot actions", "Agent sessions", "Cowork tasks"] },
+    "y": { "field": "Share", "type": "quantitative", "title": "Share of the total", "axis": { "format": "%" }, "scale": { "domain": [0, 1] } },
+    "color": {
+      "field": "Measure",
+      "type": "nominal",
+      "title": null,
+      "sort": ["Credit cost", "Copilot actions", "Agent sessions", "Cowork tasks"],
+      "legend": { "orient": "top", "direction": "horizontal" }
+    },
+    "tooltip": [
+      { "field": "Group", "type": "nominal", "title": "Group" },
+      { "field": "Measure", "type": "nominal", "title": "Measure" },
+      { "field": "Share", "type": "quantitative", "title": "Share of the total", "format": ".1%" }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+// Which agents account for each use case's attributed sessions. Share divides an agent's sessions
+// by all of the use case's sessions in the selection, withheld agents included.
+EVALUATE
+VAR __Threshold = MAX(5, [Min Group Size Value])
+VAR __Pairs =
+    SUMMARIZECOLUMNS(
+        'a365_usecase_dim'[UseCaseName],
+        'a365_agent_dim'[AgentName],
+        "@people", DISTINCTCOUNTNOBLANK('a365_agent_usecase_person_day'[PersonId]),
+        "@sessions", SUM('a365_agent_usecase_person_day'[UseCaseAttributedSessions])
+    )
+VAR __Cases =
+    SUMMARIZECOLUMNS(
+        'a365_usecase_dim'[UseCaseName],
+        "@caseSessions", SUM('a365_agent_usecase_person_day'[UseCaseAttributedSessions])
+    )
+RETURN
+SELECTCOLUMNS(
+    FILTER(NATURALINNERJOIN(__Pairs, __Cases), [@people] >= __Threshold),
+    "Use case", IF('a365_usecase_dim'[UseCaseName] = "", "Not classified", 'a365_usecase_dim'[UseCaseName]),
+    "Agent", IF('a365_agent_dim'[AgentName] = "", "Not in the agent list", 'a365_agent_dim'[AgentName]),
+    "People", [@people],
+    "Attributed sessions", [@sessions],
+    "Share of use case", DIVIDE([@sessions], [@caseSessions])
+)
+ORDER BY [Attributed sessions] DESC

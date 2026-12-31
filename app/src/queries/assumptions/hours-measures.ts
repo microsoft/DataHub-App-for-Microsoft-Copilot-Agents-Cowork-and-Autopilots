@@ -20,18 +20,30 @@ import type { ModelMeasure } from "../consumption/rate-measures";
  */
 /**
  * `[Expert Equivalent Hours]` in the A365 app model
- * (`scripts/Build-A365-App-Model.py`, EXPERT_HOURS): Agent and Cowork rows
- * with taxonomy use-case hours are valued on those, every other row as above.
+ * (`scripts/Build-A365-App-Model.py`, EXPERT_HOURS): A365 Cowork tasks are
+ * kept on the behaviour basis (at no minutes), audit-log Cowork rows valued on
+ * their task categories, meeting recaps at the meeting hours recapped, and
+ * agent sessions and Cowork tasks at Agent 365's own hours.
  */
 export const A365_EXPERT_EQUIVALENT_HOURS = String.raw`
 CALCULATE(
-    CALCULATE(
-        [Human Equivalent Hours (Behaviour Basis)],
-        KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] <> "Cowork")
-    ) + [Cowork Hours (Task Category Basis)],
-    KEEPFILTERS(ISBLANK('Chat + Agent Interactions (Audit Logs)'[Use Case Hours]))
-) + [Use Case Hours (Taxonomy Basis)]
+    [Human Equivalent Hours (Behaviour Basis)],
+    KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Agent Filter (Normalized)] <> "Cowork" || 'Chat + Agent Interactions (Audit Logs)'[Behavior_Enriched_Full] = "Cowork task")
+) + CALCULATE(
+    [Cowork Hours (Task Category Basis)],
+    KEEPFILTERS('Chat + Agent Interactions (Audit Logs)'[Behavior_Enriched_Full] <> "Cowork task")
+) + [Meeting Recap Hours] + [Agent 365 Assisted Hours]
 `;
+
+/** The behaviour A365 Cowork rows carry: valued on the behaviour basis, not the Cowork task categories. */
+export const A365_COWORK_TASK = "Cowork task";
+
+/**
+ * `[Agent 365 Assisted Hours]` in the A365 app model (A365_HOURS_DAX): each
+ * agent session's and Cowork task's hours from Agent 365 (completion rate ×
+ * human minutes per use case × AI share), scaled by the Agents adjustment.
+ */
+export const A365_ASSISTED_HOURS = String.raw`SUM('Chat + Agent Interactions (Audit Logs)'[A365 Assisted Hours]) * [Adj Agents]`;
 
 export const HOURS_MEASURES: readonly ModelMeasure[] = [
     {

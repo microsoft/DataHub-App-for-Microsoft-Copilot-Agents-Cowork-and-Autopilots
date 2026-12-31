@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { applyDataFlags, parseCli } from '../src/cli.js';
 import { emptyConfig } from '../src/config.js';
 import { connectCowork, COWORK_DATAFLOW_NAME, ensureCoworkDataflow, parseGroupIds, planCowork, planCoworkGroups } from '../src/steps/consumption.js';
-import { coworkDataflowOn, notebookSettings } from '../src/steps/fabric.js';
+import { coworkDataflowOn, notebookSettings, pipelineSettings, pipelineSignature } from '../src/steps/fabric.js';
 import { COWORK_DATAFLOW_TABLE, coworkDataflowDefinition, coworkMashup, coworkQueryMetadata, isVivaId } from '../src/transform/dataflow.js';
 import { buildPipeline, COWORK_DATAFLOW_ACTIVITY, COWORK_WRAPPER_ACTIVITY, findActivity } from '../src/transform/pipeline.js';
 import { UPLOAD_DIR } from '../src/uploads.js';
@@ -28,6 +28,43 @@ function setup(o = {}) {
 
 /** @param {any} def @param {string} path */
 const part = (def, path) => Buffer.from(def.parts.find((/** @type {any} */ p) => p.path === path).payload, 'base64').toString('utf8');
+
+test('A365 export ownership disables the overlapping Cowork refresh, without removing optional billing', () => {
+  const { config } = setup();
+  config.consumption.dataflowId = 'legacy-cowork';
+  assert.equal(coworkDataflowOn(config), true);
+  config.modules.a365Core = true;
+  config.dataSources.a365Core = 'api';
+  config.a365.dataflowId = 'a365-export';
+  assert.equal(coworkDataflowOn(config), true, 'without Consumption Insights there is no duplicate export to remove');
+  config.a365.queries.consumption = QUERY;
+  assert.equal(coworkDataflowOn(config), false);
+  assert.equal(pipelineSettings(config).coworkDataflowId, undefined);
+  assert.equal(pipelineSettings(config).a365CoreDataflowId, 'a365-export');
+  assert.doesNotMatch(pipelineSignature(config), /cowork=legacy-cowork/);
+  assert.equal(config.modules.consumption, true);
+  assert.equal(config.consumption.dataflowId, 'legacy-cowork', 'saved legacy configuration is retained');
+
+  config.a365.dataflowId = '';
+  assert.equal(coworkDataflowOn(config), false, 'a pending A365 connection must not silently restart legacy ingestion');
+  config.dataSources.a365Core = 'skip';
+  assert.equal(coworkDataflowOn(config), true, 'explicitly opting out restores the legacy lane');
+  config.target = 'azure';
+  assert.equal(coworkDataflowOn(config), false, 'Fabric Dataflows never run on the Azure host');
+});
+
+test('A365-owned credits do not create or sign in a duplicate Cowork Dataflow', async () => {
+  const { config, ctx, ui } = setup();
+  config.modules.a365Core = true;
+  config.dataSources.a365Core = 'api';
+  config.a365.queries.consumption = QUERY;
+  ctx.api.fabric.listItems = async () => { throw new Error('Legacy Dataflow must not be accessed'); };
+  await ensureCoworkDataflow(ctx);
+  assert.equal(await connectCowork(ctx), 'off');
+  assert.equal(config.dataSources.coworkCredits, 'api', 'legacy choice is retained, not converted to CSV');
+  assert.equal(config.consumption.dataflowId, undefined);
+  assert.deepEqual(ui.asked, []);
+});
 
 test('dataflow: reads the Viva query into a text staging table in the Lakehouse', () => {
   const mashup = coworkMashup({ partitionId: ` ${PARTITION} `, queryId: QUERY, workspaceId: 'ws-1', lakehouseId: 'lh-1' });

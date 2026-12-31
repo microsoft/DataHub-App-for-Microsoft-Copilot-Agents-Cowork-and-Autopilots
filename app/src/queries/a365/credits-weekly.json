@@ -1,0 +1,26 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "width": "container",
+  "height": "container",
+  "transform": [
+    { "calculate": "toDate(datum['Week Start'])", "as": "WeekDate" },
+    { "calculate": "time(datum.WeekDate)", "as": "WeekOrder" },
+    { "calculate": "timeFormat(datum.WeekDate, '%d %b %Y')", "as": "WeekLabel" }
+  ],
+  "mark": { "type": "bar", "tooltip": true },
+  "encoding": {
+    "x": {
+      "field": "WeekLabel",
+      "type": "ordinal",
+      "sort": { "field": "WeekOrder", "op": "min", "order": "ascending" },
+      "axis": { "title": null, "labelAngle": 0, "labelOverlap": true }
+    },
+    "y": { "field": "Credits", "type": "quantitative", "title": "Copilot credits", "scale": { "zero": true } },
+    "tooltip": [
+      { "field": "WeekDate", "type": "temporal", "title": "Week starting", "format": "%d %b %Y" },
+      { "field": "Credits", "type": "quantitative", "title": "Copilot credits", "format": ",.0f" },
+      { "field": "Cost", "type": "quantitative", "title": "Export cost (USD)", "format": ",.2f" },
+      { "field": "Active Users", "type": "quantitative", "title": "Consuming people", "format": ",.0f" }
+    ]
+  }
+}

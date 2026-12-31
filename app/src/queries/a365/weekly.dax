@@ -1,10 +1,18 @@
 // Active people each week, one row per product, for the weekly trend.
-DEFINE
+EVALUATE
+    VAR minimumPeople = MAX ( 5, [Min Group Size Value] )
+    // Autopilots: Microsoft-built agents named Autopilot. Also counted in Agents.
+    VAR autopilotAgents =
+        FILTER (
+            ALL ( 'a365_agent_dim'[AgentName], 'a365_agent_dim'[CreatorType] ),
+            SEARCH ( "Autopilot", 'a365_agent_dim'[AgentName], 1, 0 ) > 0 && 'a365_agent_dim'[CreatorType] = "Microsoft"
+        )
     VAR weeks =
         SUMMARIZECOLUMNS (
             'Calendar'[Week Start],
             "Copilot", [Copilot Active Users],
             "Agents", [Agent Users],
+            "Autopilots", CALCULATE ( [Agent Users], KEEPFILTERS ( autopilotAgents ) ),
             "Cowork", [Cowork Active Users],
             "GitHub Copilot", [GitHub Copilot Users]
         )
@@ -12,9 +20,9 @@ DEFINE
         UNION (
             SELECTCOLUMNS ( weeks, "Week Start", 'Calendar'[Week Start], "Product", "Microsoft 365 Copilot", "Users", [Copilot] ),
             SELECTCOLUMNS ( weeks, "Week Start", 'Calendar'[Week Start], "Product", "Agents", "Users", [Agents] ),
+            SELECTCOLUMNS ( weeks, "Week Start", 'Calendar'[Week Start], "Product", "Autopilots", "Users", [Autopilots] ),
             SELECTCOLUMNS ( weeks, "Week Start", 'Calendar'[Week Start], "Product", "Cowork", "Users", [Cowork] ),
             SELECTCOLUMNS ( weeks, "Week Start", 'Calendar'[Week Start], "Product", "GitHub Copilot", "Users", [GitHub Copilot] )
         )
-EVALUATE
-    FILTER ( byProduct, NOT ISBLANK ( [Users] ) )
+    RETURN FILTER ( byProduct, [Users] >= minimumPeople )
 ORDER BY [Week Start], [Product]

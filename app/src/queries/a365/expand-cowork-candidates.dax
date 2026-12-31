@@ -1,0 +1,66 @@
+// Who to offer Cowork next: Copilot users with no Cowork activity, the
+// broadest and deepest everyday users first. Nothing is listed below the
+// minimum group size, and an organisation shows only when it reaches that size.
+// People show as the export's de-identified PersonId unless identifiable export is on.
+EVALUATE
+VAR __Threshold = MAX(5, [Min Group Size Value])
+VAR __Eligible =
+    FILTER(
+        ADDCOLUMNS(
+            SUMMARIZE('a365_person_map', 'a365_person_map'[PersonId], 'a365_person_map'[Organization]),
+            "@Days", CALCULATE(SUM('a365_m365_person_week'[Total_Copilot_active_days])),
+            "@Cowork", CALCULATE(COUNTROWS('a365_cowork_person_day'), 'a365_cowork_person_day'[Is_active_in_Microsoft_365_Copilot_Cowork] > 0)
+        ),
+        [@Days] > 0 && ISBLANK([@Cowork])
+    )
+VAR __People =
+    ADDCOLUMNS(
+        __Eligible,
+        "@Actions", CALCULATE(SUM('a365_m365_person_week'[Total_Copilot_actions_taken])) + 0,
+        "@Apps",
+            CALCULATE(
+                DIVIDE(
+                    COUNTROWS(CALCULATETABLE(SUMMARIZE('a365_copilot_feature_person_week', 'a365_copilot_feature_person_week'[MetricDate], 'a365_copilot_feature_person_week'[App]), 'a365_copilot_feature_person_week'[Actions] > 0)),
+                    COUNTROWS(CALCULATETABLE(VALUES('a365_m365_person_week'[MetricDate]), 'a365_m365_person_week'[Total_Copilot_active_days] > 0))
+                )
+            ) + 0,
+        "@Agent", IF(CALCULATE(SUM('a365_agent_person_day'[Conversational_agent_sessions])) > 0, 1, 0)
+    )
+VAR __MaxApps = MAXX(__People, [@Apps])
+VAR __MaxDepth = MAXX(__People, DIVIDE([@Actions], [@Days]))
+VAR __Scored =
+    ADDCOLUMNS(
+        __People,
+        "@Score",
+            ROUND(
+                45 * MIN(DIVIDE([@Apps], __MaxApps), 1)
+                    + 35 * MIN(DIVIDE(DIVIDE([@Actions], [@Days]), __MaxDepth), 1)
+                    + 20 * [@Agent],
+                0
+            )
+    )
+VAR __Total = COUNTROWS(__Scored) + 0
+VAR __Sizes = GROUPBY(__Scored, 'a365_person_map'[Organization], "@n", SUMX(CURRENTGROUP(), 1))
+VAR __Top =
+    TOPN(1000,
+        FILTER(__Scored, __Total >= __Threshold),
+        [@Score], DESC,
+        [@Apps], DESC,
+        'a365_person_map'[PersonId], ASC
+    )
+VAR __Scores = SELECTCOLUMNS(__Scored, "@Value", [@Score])
+RETURN
+SELECTCOLUMNS(
+    __Top,
+    "Rank", VAR __Score = [@Score] RETURN COUNTROWS(FILTER(__Scores, [@Value] > __Score)) + 1,
+    "User", 'a365_person_map'[PersonId],
+    "Organization",
+        VAR __Org = 'a365_person_map'[Organization]
+        RETURN IF(MAXX(FILTER(__Sizes, 'a365_person_map'[Organization] = __Org), [@n]) >= __Threshold, __Org),
+    "Readiness Score", [@Score],
+    "Apps Per Week", [@Apps],
+    "Actions Per Active Day", DIVIDE([@Actions], [@Days]),
+    "Uses Agents", IF([@Agent] = 1, "Yes", "No"),
+    "Total", __Total
+)
+ORDER BY [Rank] ASC, [User] ASC

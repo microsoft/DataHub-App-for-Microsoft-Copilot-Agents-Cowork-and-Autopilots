@@ -1,0 +1,49 @@
+EVALUATE
+VAR __n = MAX ( 5, [Min Group Size Value] )
+VAR __features =
+    SUMMARIZECOLUMNS (
+        'a365_copilot_feature_person_week'[Feature],
+        'a365_copilot_feature_person_week'[Band],
+        "@people", DISTINCTCOUNTNOBLANK ( 'a365_copilot_feature_person_week'[PersonId] ),
+        "@actions", SUM ( 'a365_copilot_feature_person_week'[Actions] ),
+        "@meeting", SUM ( 'a365_copilot_feature_person_week'[MeetingHours] ),
+        "@app", IF ( DISTINCTCOUNT ( 'a365_copilot_feature_person_week'[App] ) = 1, MAX ( 'a365_copilot_feature_person_week'[App] ), "Several" ),
+        "@low", MAX ( 'a365_copilot_feature_person_week'[MinutesLow] ),
+        "@typical", MAX ( 'a365_copilot_feature_person_week'[MinutesTypical] ),
+        "@high", MAX ( 'a365_copilot_feature_person_week'[MinutesHigh] )
+    )
+VAR __shown = FILTER ( __features, [@people] >= __n )
+VAR __totalPeople = DISTINCTCOUNTNOBLANK ( 'a365_copilot_feature_person_week'[PersonId] )
+VAR __restActions = SUMX ( __features, [@actions] ) - SUMX ( __shown, [@actions] )
+VAR __restMeeting = SUMX ( __features, [@meeting] ) - SUMX ( __shown, [@meeting] )
+VAR __rest = __totalPeople >= __n && ( __restActions > 0 || __restMeeting > 0 )
+VAR __restMinutes = ( SUMX ( __features, [@actions] * [@typical] ) - SUMX ( __shown, [@actions] * [@typical] ) )
+RETURN
+    UNION (
+        SELECTCOLUMNS (
+            __shown,
+            "Feature", 'a365_copilot_feature_person_week'[Feature],
+            "App", [@app],
+            "Band", 'a365_copilot_feature_person_week'[Band],
+            "People", [@people],
+            "Actions", [@actions],
+            "Meeting hours", [@meeting],
+            "Low", [@low],
+            "Typical", [@typical],
+            "High", [@high],
+            "Kind", "case"
+        ),
+        ROW (
+            "Feature", "Smaller features",
+            "App", "",
+            "Band", "",
+            "People", BLANK (),
+            "Actions", IF ( __rest, __restActions ),
+            "Meeting hours", IF ( __rest, __restMeeting ),
+            "Low", IF ( __rest, DIVIDE ( SUMX ( __features, [@actions] * [@low] ) - SUMX ( __shown, [@actions] * [@low] ), __restActions ) ),
+            "Typical", IF ( __rest, DIVIDE ( __restMinutes, __restActions ) ),
+            "High", IF ( __rest, DIVIDE ( SUMX ( __features, [@actions] * [@high] ) - SUMX ( __shown, [@actions] * [@high] ), __restActions ) ),
+            "Kind", "rest"
+        )
+    )
+ORDER BY [Kind], [Actions] DESC

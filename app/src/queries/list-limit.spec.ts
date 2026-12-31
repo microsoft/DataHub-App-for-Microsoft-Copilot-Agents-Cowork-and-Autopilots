@@ -19,6 +19,8 @@ function topnCounts(query: string): number[] {
 // per query, which a list with a row per person passes in a large tenant.
 describe("per-person and per-agent lists", () => {
     const capped = [
+        "./a365/expand-cowork-candidates.dax",
+        "./a365/expand-licence-candidates.dax",
         "./agents/agent-leaderboard.dax",
         "./agents/cowork-candidates.dax",
         "./consumption/cowork-by-group.dax",

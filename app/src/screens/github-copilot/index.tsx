@@ -497,6 +497,7 @@ function Optimise() {
 
 const EXPAND_FIELDS = { score: "Habit score", people: "Below the line" };
 const EXPAND_TITLES = { score: "Habit conversion (%)", people: "People below the line" };
+const EXPAND_SIZE = { field: "Active", title: "Active people", unit: "active people" };
 const EXPAND_DETAILS = [
     { field: "Active", title: "Active people", format: "," },
     { field: "Deep share", title: "Above the line", format: ".0%" },
@@ -506,7 +507,7 @@ const EXPAND_EMPTY = {
     description: "Widen the dates or clear the Group By selection.",
 };
 const expandMethod = (noun: string) =>
-    `Each ${noun} is placed by habit conversion, the share of its active people using GitHub Copilot in ${ASSUMPTIONS.habitWeeks} of the last ${ASSUMPTIONS.habitWindow} weeks, and sized by its people still below the line.`;
+    `Each ${noun} is placed by habit conversion, the share of its active people using GitHub Copilot in ${ASSUMPTIONS.habitWeeks} of the last ${ASSUMPTIONS.habitWindow} weeks, and sized by its active people.`;
 const expandTitle = (noun: string) => `Where to deepen next, by ${noun}`;
 
 function expansionTable(groups: readonly GroupRow[]): DataTable {
@@ -526,6 +527,7 @@ function Expand() {
                 fields={EXPAND_FIELDS}
                 titles={EXPAND_TITLES}
                 unit="people below the line"
+                size={EXPAND_SIZE}
                 details={EXPAND_DETAILS}
                 method={expandMethod}
                 empty={EXPAND_EMPTY}

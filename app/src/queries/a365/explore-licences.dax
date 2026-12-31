@@ -1,0 +1,25 @@
+// Microsoft 365 Copilot licences by group: enabled, active and idle people.
+// Counts and shares below the minimum group size are blanked.
+EVALUATE
+VAR threshold = MAX ( 5, [Min Group Size Value] )
+RETURN
+FILTER (
+    SELECTCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_person_map'[Organization],
+            "@enabled", [Copilot Enabled Users],
+            "@active", [Copilot Active Users]
+        ),
+        "Group", 'a365_person_map'[Organization],
+        "Enabled people", [@enabled],
+        "Active people", IF ( [@active] >= threshold, [@active] ),
+        "Idle licences",
+            VAR idle = MAX ( 0, [@enabled] - [@active] )
+            RETURN IF ( idle >= threshold, idle ),
+        "Activation rate", IF ( [@active] >= threshold, DIVIDE ( [@active], [@enabled] ) ),
+        "Idle share",
+            VAR idle = MAX ( 0, [@enabled] - [@active] )
+            RETURN IF ( idle >= threshold, DIVIDE ( idle, [@enabled] ) )
+    ),
+    [Enabled people] >= threshold
+)

@@ -17,6 +17,8 @@ import { GrowingStage } from "./growing-stage";
 import { LandingStage } from "./landing-stage";
 import { useExecutiveData } from "./use-executive-data";
 import { CrossVendorPanel } from "@/screens/cross-vendor/page-panel-gate";
+import { vivaUsageOn } from "@/lib/optional-modules";
+import { VivaExecutiveStages } from "./viva/executive-stages";
 
 function ExecutiveStages() {
     const data = useExecutiveData();
@@ -64,7 +66,7 @@ function ExecutiveStages() {
 export function ExecutiveScreen() {
     return (
         <CommercialTermsProvider readModel={CONSUMPTION_CONFIGURED}>
-            <ExecutiveStages />
+            {vivaUsageOn() ? <VivaExecutiveStages /> : <ExecutiveStages />}
         </CommercialTermsProvider>
     );
 }

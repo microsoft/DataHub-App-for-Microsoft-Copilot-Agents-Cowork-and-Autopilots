@@ -20,9 +20,11 @@ import {
     isFilterInEffect,
     isTenantDefaultRange,
     presetRange,
+    regroupOrgFilters,
     shownDateRange,
     tenantDefaultFilters,
     summariseSelection,
+    withOrgFilters,
     type Audience,
     type FilterKey,
     type Licence,
@@ -179,25 +181,26 @@ function DateFilter() {
     );
 }
 
-interface MultiSelectFilterProps {
-    filterKey: "organizations" | "agentTypes" | "agentNames";
+interface MultiSelectMenuProps {
     label: string;
     allLabel: string;
     noun: string;
     choices: readonly string[] | undefined;
     /** What the choices are values of, such as the org column. A search typed among them ends when it changes. */
     choicesOf?: string;
+    selected: readonly string[];
+    /** Changes the selection from the latest one. */
+    onChange: (change: (values: readonly string[]) => string[]) => void;
+    onOpen?: () => void;
 }
 
-function MultiSelectFilter({ filterKey, label, allLabel, noun, choices, choicesOf }: MultiSelectFilterProps) {
-    const { filters, setFilters, requestFilterChoices } = useFilterContext();
+function MultiSelectMenu({ label, allLabel, noun, choices, choicesOf, selected, onChange, onOpen }: MultiSelectMenuProps) {
     const [search, setSearch] = useState("");
     const [searchedOf, setSearchedOf] = useState(choicesOf);
     if (searchedOf !== choicesOf) {
         setSearchedOf(choicesOf);
         setSearch("");
     }
-    const selected = filters[filterKey];
     const searchId = useId();
 
     const visible = useMemo(() => {
@@ -206,20 +209,14 @@ function MultiSelectFilter({ filterKey, label, allLabel, noun, choices, choicesO
     }, [choices, search]);
 
     const toggle = (choice: string) =>
-        setFilters((current) => {
-            const values = current[filterKey];
-            return {
-                ...current,
-                [filterKey]: values.includes(choice) ? values.filter((value) => value !== choice) : [...values, choice],
-            };
-        });
+        onChange((values) => (values.includes(choice) ? values.filter((value) => value !== choice) : [...values, choice]));
 
     return (
         <FilterMenu
             label={label}
             summary={summariseSelection(selected, allLabel, noun)}
             active={selected.length > 0}
-            onOpen={requestFilterChoices}
+            onOpen={onOpen}
         >
             {() => (
                 <div className="flex flex-col gap-200">
@@ -263,7 +260,7 @@ function MultiSelectFilter({ filterKey, label, allLabel, noun, choices, choicesO
                     {selected.length > 0 && (
                         <button
                             type="button"
-                            onClick={() => setFilters((current) => ({ ...current, [filterKey]: [] }))}
+                            onClick={() => onChange(() => [])}
                             className="self-start rounded-md px-200 py-100 text-[length:var(--text-200)] font-semibold text-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                         >
                             Show all {noun}
@@ -275,13 +272,102 @@ function MultiSelectFilter({ filterKey, label, allLabel, noun, choices, choicesO
     );
 }
 
+interface MultiSelectFilterProps extends Omit<MultiSelectMenuProps, "selected" | "onChange" | "onOpen"> {
+    filterKey: "organizations" | "agentTypes" | "agentNames";
+}
+
+function MultiSelectFilter({ filterKey, ...menu }: MultiSelectFilterProps) {
+    const { filters, setFilters, requestFilterChoices } = useFilterContext();
+    return (
+        <MultiSelectMenu
+            {...menu}
+            selected={filters[filterKey]}
+            onChange={(change) => setFilters((current) => ({ ...current, [filterKey]: change(current[filterKey]) }))}
+            onOpen={requestFilterChoices}
+        />
+    );
+}
+
+/**
+ * Filters by more org columns than the one charts group by, each narrowing
+ * the others. Shown only where the destination supplies their values.
+ */
+function ExtraOrgFilters() {
+    const { filters, setFilters, orgAttributes, extraOrgValues, requestOrgValues, describeOrgColumn = describeOrgAttribute } =
+        useFilterContext();
+    const [added, setAdded] = useState<readonly string[]>([]);
+    const set = filters.orgFilters ?? {};
+    const others = orgAttributes.filter((column) => column !== filters.orgAttribute);
+    const shown = others.filter((column) => added.includes(column) || (set[column]?.length ?? 0) > 0);
+    const remaining = others.filter((column) => !shown.includes(column));
+    const change = (column: string, values: (current: readonly string[]) => string[]) =>
+        setFilters((current) => withOrgFilters(current, { ...current.orgFilters, [column]: values(current.orgFilters?.[column] ?? []) }));
+
+    return (
+        <>
+            {shown.map((column) => {
+                const name = describeOrgColumn(column);
+                return (
+                    <div key={column} className="flex items-center gap-100">
+                        <MultiSelectMenu
+                            label={name.label}
+                            allLabel={`All ${name.plural}`}
+                            noun={name.plural}
+                            choices={extraOrgValues?.(column)}
+                            choicesOf={column}
+                            selected={set[column] ?? []}
+                            onChange={(values) => change(column, values)}
+                            onOpen={() => requestOrgValues?.(column)}
+                        />
+                        <button
+                            type="button"
+                            aria-label={`Remove ${name.label} filter`}
+                            onClick={() => {
+                                setAdded((current) => current.filter((value) => value !== column));
+                                change(column, () => []);
+                            }}
+                            className="flex size-[32px] items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        >
+                            <X className="icon-size-200" aria-hidden="true" />
+                        </button>
+                    </div>
+                );
+            })}
+            {remaining.length > 0 && (
+                <FilterMenu label="Add filter" summary="" active={false}>
+                    {(close) => (
+                        <ul className="flex flex-col gap-100" aria-label="Add filter">
+                            {remaining.map((column) => (
+                                <li key={column}>
+                                    <button
+                                        type="button"
+                                        className={optionClass(false)}
+                                        onClick={() => {
+                                            setAdded((current) => [...current, column]);
+                                            requestOrgValues?.(column);
+                                            close();
+                                        }}
+                                    >
+                                        {describeOrgColumn(column).label}
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </FilterMenu>
+            )}
+        </>
+    );
+}
+
 /**
  * Picks which column of the customer's org data the breakdowns group by —
  * department, function, location, whatever their export carried — and so
  * which values the filter beside it offers.
  */
 function GroupByFilter() {
-    const { filters, setFilters, orgAttributes, orgAttribute, requestFilterChoices } = useFilterContext();
+    const { filters, setFilters, orgAttributes, orgAttribute, requestFilterChoices, extraOrgValues, describeOrgColumn = describeOrgAttribute } =
+        useFilterContext();
 
     return (
         <FilterMenu label="Group by" summary={orgAttribute.label} active={false} onOpen={requestFilterChoices}>
@@ -301,13 +387,15 @@ function GroupByFilter() {
                                         className={optionClass(selected)}
                                         onClick={() => {
                                             if (!selected) {
-                                                // The old values belong to the old column.
-                                                setFilters((current) => ({ ...current, orgAttribute: column, organizations: [] }));
+                                                // Where org filters stack, the old column's values become one of them; otherwise they belong to the old column.
+                                                setFilters((current) => extraOrgValues
+                                                    ? regroupOrgFilters(current, column)
+                                                    : { ...current, orgAttribute: column, organizations: [] });
                                             }
                                             close();
                                         }}
                                     >
-                                        {describeOrgAttribute(column).label}
+                                        {describeOrgColumn(column).label}
                                         {selected && <Check className="icon-size-200" aria-hidden="true" />}
                                     </button>
                                 </li>
@@ -339,20 +427,54 @@ function LabelledSegment<T extends string>({ label, options, value, onChange }: 
 }
 
 /**
+ * Activity as its own segmented control, for a destination that shows it
+ * beside its title instead of under More filters.
+ */
+export function ActivityFilter({ labels }: { labels?: Partial<Record<Audience, string>> }) {
+    const { filters, setFilters, options } = useFilterContext();
+    // Offer Cowork even before the tenant has any, so the option is visible,
+    // but only make it selectable once the data holds Cowork activity.
+    const audienceOptions = (Object.keys(AUDIENCE_LABELS) as Audience[]).map((id) => {
+        const missing =
+            id !== "all" &&
+            options !== undefined &&
+            !options.activities.includes(AUDIENCE_VALUES[id]) &&
+            filters.audience !== id;
+        const label = labels?.[id] ?? AUDIENCE_LABELS[id];
+        return {
+            id,
+            label,
+            disabled: missing,
+            hint: missing ? `No ${label} activity in this data yet` : undefined,
+        };
+    });
+    return (
+        <LabelledSegment
+            label={filterLabel("audience", "")}
+            options={audienceOptions}
+            value={filters.audience}
+            onChange={(audience) => setFilters((current) => ({ ...current, audience }))}
+        />
+    );
+}
+
+/**
  * The slicers for the current destination, kept in reach at the top of the
  * canvas: dates and org on show, the rest one click away under More filters,
  * which counts the ones set. Filters persist between destinations; one that
  * is set but does not apply here is called out rather than silently dropped.
+ * `omit` leaves out filters the destination shows elsewhere on the page.
  */
-export function FilterBar({ destinationLabel }: { destinationLabel: string }) {
-    const { filters, setFilters, options, optionsError, applicable, orgAttribute, orgAttributes, orgValues } =
+export function FilterBar({ destinationLabel, omit = [] }: { destinationLabel: string; omit?: readonly FilterKey[] }) {
+    const { filters, setFilters, options, optionsError, applicable, orgAttribute, orgAttributes, orgValues, extraOrgValues } =
         useFilterContext();
     const refreshing = useIsRefreshing();
     const [moreOpen, setMoreOpen] = useState(false);
     const moreId = useId();
 
     const has = (key: FilterKey) => applicable.includes(key);
-    const more = MORE_FILTERS.filter(has);
+    const shows = (key: FilterKey) => has(key) && !omit.includes(key);
+    const more = MORE_FILTERS.filter(shows);
     // Fold them only beside dates or org; a page with nothing else shows them as they are.
     const folded = more.length > 0 && (has("dateRange") || has("organizations"));
     const moreSet = more.filter((key) => isFilterInEffect(filters, key, options)).length;
@@ -366,25 +488,9 @@ export function FilterBar({ destinationLabel }: { destinationLabel: string }) {
             !has(key),
     );
 
-    // Offer Cowork even before the tenant has any, so the option is visible,
-    // but only make it selectable once the data holds Cowork activity.
-    const audienceOptions = (Object.keys(AUDIENCE_LABELS) as Audience[]).map((id) => {
-        const missing =
-            id !== "all" &&
-            options !== undefined &&
-            !options.activities.includes(AUDIENCE_VALUES[id]) &&
-            filters.audience !== id;
-        return {
-            id,
-            label: AUDIENCE_LABELS[id],
-            disabled: missing,
-            hint: missing ? `No ${AUDIENCE_LABELS[id]} activity in this data yet` : undefined,
-        };
-    });
-
     const moreFilters = (
         <>
-            {has("licence") && (
+            {shows("licence") && (
                 <LabelledSegment
                     label={filterLabel("licence", "")}
                     options={LICENCE_OPTIONS}
@@ -392,15 +498,8 @@ export function FilterBar({ destinationLabel }: { destinationLabel: string }) {
                     onChange={(licence) => setFilters((current) => ({ ...current, licence }))}
                 />
             )}
-            {has("audience") && (
-                <LabelledSegment
-                    label={filterLabel("audience", "")}
-                    options={audienceOptions}
-                    value={filters.audience}
-                    onChange={(audience) => setFilters((current) => ({ ...current, audience }))}
-                />
-            )}
-            {has("agentTypes") && (
+            {shows("audience") && <ActivityFilter />}
+            {shows("agentTypes") && (
                 <MultiSelectFilter
                     filterKey="agentTypes"
                     label={filterLabel("agentTypes", "")}
@@ -409,7 +508,7 @@ export function FilterBar({ destinationLabel }: { destinationLabel: string }) {
                     choices={options?.agentTypes}
                 />
             )}
-            {has("agentNames") && (
+            {shows("agentNames") && (
                 <MultiSelectFilter
                     filterKey="agentNames"
                     label={filterLabel("agentNames", "")}
@@ -441,6 +540,7 @@ export function FilterBar({ destinationLabel }: { destinationLabel: string }) {
                     choicesOf={orgAttribute.column}
                 />
             )}
+            {has("organizations") && extraOrgValues && <ExtraOrgFilters />}
             {!folded && moreFilters}
             {folded && (
                 <button

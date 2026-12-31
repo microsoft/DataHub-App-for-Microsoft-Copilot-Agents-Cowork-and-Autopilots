@@ -1,0 +1,24 @@
+// Session-level credits by service: billable, included in a licence or plan,
+// and overage, with the cost and sessions behind them.
+EVALUATE
+SELECTCOLUMNS (
+    FILTER (
+        SUMMARIZECOLUMNS (
+            'a365_session_cost_day'[ServiceName],
+            "@Billable", [Billable Credits],
+            "@Included", [Included Credits],
+            "@Overage", [Overage Credits],
+            "@Cost", [Session Cost (USD)],
+            "@Sessions", [Costed Sessions]
+        ),
+        NOT ISBLANK ( 'a365_session_cost_day'[ServiceName] )
+            && ( [@Billable] > 0 || [@Included] > 0 || [@Overage] > 0 )
+    ),
+    "Service", 'a365_session_cost_day'[ServiceName],
+    "Billable", [@Billable],
+    "Included", [@Included],
+    "Overage", [@Overage],
+    "Cost", [@Cost],
+    "Sessions", [@Sessions]
+)
+ORDER BY [Cost] DESC

@@ -1,0 +1,22 @@
+EVALUATE
+FILTER (
+    SELECTCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_session_cost_day'[ServiceName],
+            "@people", [Costed Session Users],
+            "@sessions", [Costed Sessions],
+            "@cost", [Session Cost (USD)],
+            "@included", [Included Credits],
+            "@billable", [Billable Credits],
+            "@overage", [Overage Credits]
+        ),
+        "Group", 'a365_session_cost_day'[ServiceName],
+        "People", [@people],
+        "Costed sessions", [@sessions],
+        "Cost USD", [@cost],
+        "Included", [@included],
+        "Billable", [@billable],
+        "Overage", [@overage]
+    ),
+    [People] >= MAX ( 5, [Min Group Size Value] )
+)

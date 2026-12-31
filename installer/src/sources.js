@@ -3,9 +3,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NOTEBOOKS, NOTEBOOKS_DIR, SETUP_DIR } from './catalog.js';
+import { a365UsageOn, NOTEBOOKS, NOTEBOOKS_DIR, SETUP_DIR } from './catalog.js';
 import { loadAsk } from './transform/data-agent.js';
-import { A365_CORE_MODEL, A365_CORE_TEMPLATE, A365_FULL_TEMPLATE, AGENT_EVALUATOR_TEMPLATE, AGENT_MONITOR_MODEL, AGENT_MONITOR_REPORT, CONSUMPTION_TEMPLATE, DATAHUB_TEMPLATE, M365_USAGE_TEMPLATE, MODEL_TEMPLATE } from './transform/model.js';
+import { A365_APP_TEMPLATE, A365_CORE_MODEL, A365_FULL_TEMPLATE, AGENT_EVALUATOR_TEMPLATE, AGENT_MONITOR_MODEL, AGENT_MONITOR_REPORT, CONSUMPTION_TEMPLATE, DATAHUB_TEMPLATE, M365_USAGE_TEMPLATE, MODEL_TEMPLATE } from './transform/model.js';
 
 /** The source folder: the repo root when the installer runs from a checkout, `f` in the exe. */
 export const DEFAULT_SOURCE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -26,8 +26,8 @@ export const AM_APP_DIR = join('x', 'am');
  * @property {string} [agentEvaluatorModelFile]  `Agent Evaluator.pbit`, for the Agent Evaluator model.
  * @property {string} [m365UsageModelFile] The separate Fabric M365 Usage Analytics template.
  * @property {string} [a365CoreModelFile] The generated A365 Core model.bim (preview).
- * @property {string} [a365CoreReportFile] The A365 Core report's template (preview).
  * @property {string} [a365FullModelFile] The main DataHub App template on the A365 Core tables (preview).
+ * @property {string} [a365AppModelFile] The main model on the A365 tables, used when A365 is the usage source.
  * @property {string} [dataHubModelFile] The DataHub PowerBI report's template.
  * @property {string} [agentMonitorModelFile] The Agent Monitor model.bim.
  * @property {string} [agentMonitorReportDir] The Agent Monitor PBIR report folder.
@@ -59,8 +59,8 @@ export function loadSources(dir = DEFAULT_SOURCE_DIR) {
   const agentEvaluatorModelFile = join(root, AGENT_EVALUATOR_TEMPLATE);
   const m365UsageModelFile = join(root, M365_USAGE_TEMPLATE);
   const a365CoreModelFile = join(root, A365_CORE_MODEL);
-  const a365CoreReportFile = join(root, A365_CORE_TEMPLATE);
   const a365FullModelFile = join(root, A365_FULL_TEMPLATE);
+  const a365AppModelFile = join(root, A365_APP_TEMPLATE);
   const dataHubModelFile = join(root, DATAHUB_TEMPLATE);
   const agentMonitorModelFile = join(root, AGENT_MONITOR_MODEL);
   const agentMonitorReportDir = join(root, AGENT_MONITOR_REPORT);
@@ -76,8 +76,8 @@ export function loadSources(dir = DEFAULT_SOURCE_DIR) {
     agentEvaluatorModelFile: existsSync(agentEvaluatorModelFile) ? agentEvaluatorModelFile : undefined,
     m365UsageModelFile: existsSync(m365UsageModelFile) ? m365UsageModelFile : undefined,
     a365CoreModelFile: existsSync(a365CoreModelFile) ? a365CoreModelFile : undefined,
-    a365CoreReportFile: existsSync(a365CoreReportFile) ? a365CoreReportFile : undefined,
     a365FullModelFile: existsSync(a365FullModelFile) ? a365FullModelFile : undefined,
+    a365AppModelFile: existsSync(a365AppModelFile) ? a365AppModelFile : undefined,
     dataHubModelFile: existsSync(dataHubModelFile) ? dataHubModelFile : undefined,
     agentMonitorModelFile: existsSync(agentMonitorModelFile) ? agentMonitorModelFile : undefined,
     agentMonitorReportDir: existsSync(join(agentMonitorReportDir, 'definition', 'report.json')) ? agentMonitorReportDir : undefined,
@@ -87,6 +87,13 @@ export function loadSources(dir = DEFAULT_SOURCE_DIR) {
     ask: loadAsk(root),
   };
 }
+
+/**
+ * The main model's template: the A365 app model when A365 is the usage source, otherwise ValueLens.
+ * @param {import('./config.js').InstallConfig} config
+ * @param {Pick<Sources, 'modelFile' | 'a365AppModelFile'>} sources
+ */
+export const mainModelFile = (config, sources) => (a365UsageOn(config) ? sources.a365AppModelFile : sources.modelFile);
 
 /** @param {string} file */
 function readJson(file) {

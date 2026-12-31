@@ -1,0 +1,238 @@
+{
+  "columns": [
+    {
+      "name": "[Month]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Period]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Cohort]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Rate]",
+      "dataType": "unknown"
+    }
+  ],
+  "rows": [
+    [
+      "2025-06-01T00:00:00",
+      "Before",
+      "Agent group",
+      1.125
+    ],
+    [
+      "2025-06-01T00:00:00",
+      "Before",
+      "Comparison group",
+      1.75
+    ],
+    [
+      "2025-07-01T00:00:00",
+      "Before",
+      "Agent group",
+      1.5
+    ],
+    [
+      "2025-07-01T00:00:00",
+      "Before",
+      "Comparison group",
+      1.25
+    ],
+    [
+      "2025-08-01T00:00:00",
+      "Before",
+      "Agent group",
+      1.25
+    ],
+    [
+      "2025-08-01T00:00:00",
+      "Before",
+      "Comparison group",
+      1.875
+    ],
+    [
+      "2025-09-01T00:00:00",
+      "Before",
+      "Agent group",
+      1
+    ],
+    [
+      "2025-09-01T00:00:00",
+      "Before",
+      "Comparison group",
+      1.75
+    ],
+    [
+      "2025-10-01T00:00:00",
+      "Before",
+      "Agent group",
+      1.125
+    ],
+    [
+      "2025-10-01T00:00:00",
+      "Before",
+      "Comparison group",
+      1.875
+    ],
+    [
+      "2025-11-01T00:00:00",
+      "Before",
+      "Agent group",
+      1.875
+    ],
+    [
+      "2025-11-01T00:00:00",
+      "Before",
+      "Comparison group",
+      2.125
+    ],
+    [
+      "2025-12-01T00:00:00",
+      "Before",
+      "Agent group",
+      1.625
+    ],
+    [
+      "2025-12-01T00:00:00",
+      "Before",
+      "Comparison group",
+      1.75
+    ],
+    [
+      "2026-01-01T00:00:00",
+      "Before",
+      "Agent group",
+      2
+    ],
+    [
+      "2026-01-01T00:00:00",
+      "Before",
+      "Comparison group",
+      1.875
+    ],
+    [
+      "2026-02-01T00:00:00",
+      "Before",
+      "Agent group",
+      1.375
+    ],
+    [
+      "2026-02-01T00:00:00",
+      "Before",
+      "Comparison group",
+      1.375
+    ],
+    [
+      "2026-03-01T00:00:00",
+      "Before",
+      "Agent group",
+      1.75
+    ],
+    [
+      "2026-03-01T00:00:00",
+      "Before",
+      "Comparison group",
+      1.625
+    ],
+    [
+      "2026-04-01T00:00:00",
+      "Before",
+      "Agent group",
+      1.5
+    ],
+    [
+      "2026-04-01T00:00:00",
+      "Before",
+      "Comparison group",
+      1.625
+    ],
+    [
+      "2026-05-01T00:00:00",
+      "Before",
+      "Agent group",
+      1.75
+    ],
+    [
+      "2026-05-01T00:00:00",
+      "Before",
+      "Comparison group",
+      2.125
+    ],
+    [
+      "2026-06-01T00:00:00",
+      "After",
+      "Agent group",
+      1.5
+    ],
+    [
+      "2026-06-01T00:00:00",
+      "After",
+      "Comparison group",
+      1.375
+    ],
+    [
+      "2026-07-01T00:00:00",
+      "After",
+      "Agent group",
+      1.5
+    ],
+    [
+      "2026-07-01T00:00:00",
+      "After",
+      "Comparison group",
+      1.625
+    ],
+    [
+      "2026-08-01T00:00:00",
+      "After",
+      "Agent group",
+      2
+    ],
+    [
+      "2026-08-01T00:00:00",
+      "After",
+      "Comparison group",
+      2.375
+    ],
+    [
+      "2026-09-01T00:00:00",
+      "After",
+      "Agent group",
+      2.5
+    ],
+    [
+      "2026-09-01T00:00:00",
+      "After",
+      "Comparison group",
+      2.375
+    ],
+    [
+      "2026-10-01T00:00:00",
+      "After",
+      "Agent group",
+      1.625
+    ],
+    [
+      "2026-10-01T00:00:00",
+      "After",
+      "Comparison group",
+      1.75
+    ],
+    [
+      "2026-11-01T00:00:00",
+      "After",
+      "Agent group",
+      1.625
+    ],
+    [
+      "2026-11-01T00:00:00",
+      "After",
+      "Comparison group",
+      1.5
+    ]
+  ]
+}

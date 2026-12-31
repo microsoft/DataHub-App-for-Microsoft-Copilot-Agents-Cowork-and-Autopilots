@@ -1,0 +1,23 @@
+// Groups ranked by Microsoft 365 Copilot reach and intensity, with agent and Cowork reach.
+EVALUATE
+VAR threshold = MAX ( 5, [Min Group Size Value] )
+RETURN
+FILTER (
+    SELECTCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_person_map'[Organization],
+            "@people", [Copilot Active Users],
+            "@actions", [Copilot Actions],
+            "@hours", [Copilot Assisted Hours],
+            "@agents", [Agent Users],
+            "@cowork", [Cowork Active Users]
+        ),
+        "Group", 'a365_person_map'[Organization],
+        "Active people", [@people],
+        "Actions per person", DIVIDE ( [@actions], [@people] ),
+        "Hours per person", DIVIDE ( [@hours], [@people] ),
+        "Agent users", IF ( [@agents] >= threshold, [@agents] ),
+        "Cowork people", IF ( [@cowork] >= threshold, [@cowork] )
+    ),
+    [Active people] >= threshold
+)

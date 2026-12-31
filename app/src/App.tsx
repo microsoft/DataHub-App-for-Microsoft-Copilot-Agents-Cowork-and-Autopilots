@@ -5,7 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppShell, type AppView } from "./components/app-shell";
 import {
     availableDestinations,
@@ -28,6 +28,7 @@ import { SourceAvailabilityContext, useSourceAvailability } from "./hooks/source
 import { useSourceProbes } from "./hooks/use-source-probes";
 import { VendorScopeContext, useVendorScope } from "./hooks/vendor-scope.context";
 import { packFilters, packRuns } from "./lib/report-pack";
+import { exportDashboardOn } from "./lib/optional-modules";
 import { parseHash, routeHash, type Route } from "./lib/route";
 import { runtimeConfig } from "./lib/runtime-config";
 import { SCREENS } from "./screens/registry";
@@ -169,6 +170,7 @@ function RouteSync({ route, settled, takePush, onPop }: RouteSyncProps) {
 
     useEffect(() => {
         const restore = () => {
+            if (exportDashboardOn() && window.location.hash.startsWith("#/dashboard/")) return;
             const parsed = parseHash(window.location.hash);
             onPop(parsed.route ?? HOME);
             setScope(parsed.vendorScope);
@@ -181,7 +183,7 @@ function RouteSync({ route, settled, takePush, onPop }: RouteSyncProps) {
     return null;
 }
 
-function App() {
+function Reports() {
     const sources = useSourceProbes();
     return (
         <SourceAvailabilityContext.Provider value={sources}>
@@ -192,6 +194,20 @@ function App() {
             </TaskTimesProvider>
         </SourceAvailabilityContext.Provider>
     );
+}
+
+const Dashboard = lazy(() => import("./screens/a365/dashboard"));
+function subscribeHash(notify: () => void) {
+    window.addEventListener("hashchange", notify);
+    return () => window.removeEventListener("hashchange", notify);
+}
+
+function App() {
+    const hash = useSyncExternalStore(subscribeHash, () => window.location.hash);
+    if (exportDashboardOn() && (!hash || hash === "#/" || hash.startsWith("#/dashboard/"))) {
+        return <Suspense fallback={<QueryLoading />}><Dashboard hash={hash} /></Suspense>;
+    }
+    return <Reports />;
 }
 
 export default App;

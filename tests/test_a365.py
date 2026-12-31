@@ -1,10 +1,10 @@
 from datetime import date
-
+import json
 import pytest
 
 from valuelens_core.a365 import (
-    EXPORTS, OUTPUTS, PERSON_MAP_COLUMNS, apply_plan, build_person_map, column_plan, merge_history, norm,
-    raw_tables, reconcile_kinds, sanitise, to_number,
+    BEHAVIOURS, EXPORTS, OUTPUTS, PERSON_MAP_COLUMNS, apply_plan, build_person_map, column_plan, merge_history,
+    norm, raw_tables, reconcile_kinds, sanitise, to_number,
 )
 
 # Headers as the Viva Insights connector returns them for a large tenant's exports.
@@ -64,6 +64,29 @@ def test_apply_plan_types_values_dedupes_and_drops_undated_rows():
     assert kinds['Phase'] == 'text' and kinds['Flag'] == 'number'
     assert out == [{**{p['name']: None for p in plan}, 'PersonId': 'p1', 'MetricDate': date(2026, 1, 5),
                     'Cowork_tasks_completed': 4.0, 'Phase': 'Novice', 'Flag': 0.0}]
+
+
+def test_session_export_rolls_up_sessions_and_keeps_declared_columns_only():
+    raw = ['PersonId', 'SessionId', 'MetricDate', 'ServiceId', 'ServiceName', 'SpendingPolicyId', 'TenantCurrencyCode',
+           'ResourceId', 'AgentEntraId', 'AgentBlueprintId', 'EnvironmentId', 'UserGroupId', 'UserLimit',
+           'TotalCreditsConsumed', 'BillableCreditsConsumed', 'NonBillableCreditsConsumed', 'OverageCreditsConsumed',
+           'CostInUSD']
+    base = {'PersonId': 'p1', 'MetricDate': '2026-12-01', 'ServiceId': 's1', 'ServiceName': 'Cowork',
+            'SpendingPolicyId': 'pol', 'TenantCurrencyCode': 'USD', 'AgentEntraId': 'a1', 'EnvironmentId': None,
+            'ResourceId': None, 'TotalCreditsConsumed': '10', 'BillableCreditsConsumed': '8',
+            'NonBillableCreditsConsumed': '2', 'OverageCreditsConsumed': '0', 'CostInUSD': '0.08'}
+    rows = [dict(base, SessionId='x1'), dict(base, SessionId='x1', CostInUSD='0.02'), dict(base, SessionId='x2'),
+            dict(base, SessionId='x3', AgentEntraId='a2'), dict(base, SessionId='x4', MetricDate='')]
+    plan = column_plan('a365_session_cost_day', raw)
+    assert {p['name']: p['source'] for p in plan}['AgentId'] == 'AgentEntraId'
+    assert 'TenantCurrencyCode' not in {p['name'] for p in plan}
+    _, out = apply_plan('a365_session_cost_day', plan, rows)
+    names = [c['name'] for c in OUTPUTS['a365_session_cost_day']['columns']]
+    assert all(list(r) == names for r in out)
+    by_agent = {r['AgentId']: r for r in out}
+    assert (by_agent['a1']['Sessions'], by_agent['a1']['TotalCreditsConsumed']) == (2.0, 30.0)
+    assert round(by_agent['a1']['CostInUSD'], 2) == 0.18 and by_agent['a1']['ServiceName'] == 'Cowork'
+    assert by_agent['a2']['Sessions'] == 1.0 and len(out) == 2
 
 
 def test_numbers_accept_flags_and_reject_text():
@@ -165,8 +188,10 @@ def test_model_matches_generator_and_outputs():
     for name, out in OUTPUTS.items():
         sourced = [c["name"] for c in tables[name]["columns"] if c.get("type") != "calculated"]
         assert sourced == [c["name"] for c in out["columns"]]
-    assert ("a365_cowork_usecase_day", "SubSubCategoryID", "a365_task_taxonomy_dim", "SubSubCategoryID") in {
+    assert ("a365_agent_usecase_person_day", "UseCaseId", "a365_usecase_dim", "UseCaseId") in {
         (r["fromTable"], r["fromColumn"], r["toTable"], r["toColumn"]) for r in model["relationships"]}
+    assert not {"a365_task_taxonomy_dim", "a365_usecase_activity_day", "a365_agent_impact_session",
+                "a365_cowork_usecase_day"} & tables.keys()
     assert [c["name"] for c in tables["a365_person_map"]["columns"]] == PERSON_MAP_COLUMNS
     rels = {(r["fromTable"], r["fromColumn"], r["toTable"], r["toColumn"]) for r in model["relationships"]}
     assert ("a365_person_map", "UPN_Normalized", "Org Data", "PersonId_Normalized") in rels
@@ -188,54 +213,137 @@ def test_model_matches_generator_and_outputs():
         assert "otherwise #table(" in tables[name]["partitions"][0]["source"]["expression"]
     assert "Date.From(Text.Start(" in tables["agent_sessions"]["partitions"][0]["source"]["expression"]
 
-def test_template_matches_generator_and_model():
-    import importlib.util
+
+def test_credit_limits_count_people_not_policy_pairs_and_do_not_imply_a_reset_cadence():
     import json
-    import zipfile
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
-    spec = importlib.util.spec_from_file_location("a365_template", root / "scripts" / "Build-A365-Core-Template.py")
-    builder = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(builder)
-    with zipfile.ZipFile(builder.OUT_PBIT) as committed:
-        files = {n[len("Report/"):]: committed.read(n) for n in committed.namelist() if n.startswith("Report/")}
-        schema = json.loads(committed.read("DataModelSchema").decode("utf-16-le"))
-    with zipfile.ZipFile(builder.BASE_PBIT) as base:
-        assert files == builder.report_files(base)
-    expressions = {e["name"]: e["expression"] for e in schema["model"]["expressions"]}
-    assert all(str(expressions[p]).startswith("null meta") for p in builder.PROMPTED)
-    pages = json.loads(files["definition/pages/pages.json"])["pageOrder"]
-    assert pages == [p["name"] for p in builder.PAGES] and pages[0] == "overview" and pages[-1] == "guide"
-    assert {"adoption", "value", "agents", "policies"} <= set(pages)
-    fields = {(t["name"], o["name"]) for t in schema["model"]["tables"] for o in t.get("columns", []) + t.get("measures", [])}
-    def refs(node):
-        if isinstance(node, dict):
-            for kind in ("Measure", "Column"):
-                if isinstance(node.get(kind), dict) and "Property" in node[kind]:
-                    yield node[kind]["Expression"]["SourceRef"]["Entity"], node[kind]["Property"]
-            for v in node.values():
-                yield from refs(v)
-        elif isinstance(node, list):
-            for v in node:
-                yield from refs(v)
-    used = {r for n, d in files.items() if n.endswith("visual.json") for r in refs(json.loads(d))}
-    assert len(used) > 40 and used <= fields, used - fields
+    model = json.loads((root / "fabric" / "Add A365 Core" / "model.bim").read_text(encoding="utf-8"))["model"]
+    measures = {m["name"]: m for t in model["tables"] for m in t.get("measures", [])}
+    for name in ("Credit Users With a Limit", "Credit Users With Observed Exceedance"):
+        expression = measures[name]["expression"]
+        assert "DISTINCT(SELECTCOLUMNS(" in expression
+        assert "\"@Person\", 'a365_consumption_person_day'[PersonId]" in expression
+        assert "[Min Group Size Value]" in expression
+        assert "NOT ISBLANK([@l]) && [@l] > 0" in expression
+        assert "NOT ISBLANK('a365_consumption_person_day'[PersonId])" in expression
+    exceedance = measures["Credit Users With Observed Exceedance"]
+    assert "'a365_consumption_person_day'[MetricDate]" in exceedance["expression"]
+    assert "IF(COUNTROWS(observations) > 0," in exceedance["expression"]
+    assert "reset cadence is not supplied" in exceedance["description"]
+    assert not {"Credit Allowance Used", "Credit Limit Breach Rate", "People Under a Credit Limit", "People Over a Credit Limit"} & measures.keys()
+    assert measures["Blended Credit Rate"]["expression"] == "DIVIDE([Credits Cost (USD)], [Credits Used])"
+    assert "SUM('a365_consumption_person_day'[Cost_in_USD])" in measures["Credits Cost (USD)"]["expression"]
 
-def test_m365_interactions_emit_one_row_per_action_with_stable_keys():
+def test_m365_interactions_emit_one_row_per_activity_with_stable_keys():
     from valuelens_core.a365 import INTERACTION_COLUMNS, m365_interactions
     row = {'PersonId': 'p1', 'MetricDate': '2026-11-02', 'Total_Copilot_active_days': 2, 'Copilot_Enabled_User': 1,
            'Copilot_Chat_prompts_submitted': 5, 'Copilot_Chat_prompts_submitted_in_Microsoft_365_Copilot_app': 5,
-           'Copilot_Chat_Ask_and_find_prompts': 2, 'Copilot_actions_taken_in_Teams': 3,
-           'Intelligent_recap_actions_taken': 1, 'Copilot_Chat_prompts_submitted_in_Edge_without_Copilot_license': 1}
+           'Copilot_Chat_Ask_and_find_prompts': 2, 'Copilot_actions_taken_in_Teams': 3, 'Total_Copilot_actions_taken': 8,
+           'Intelligent_recap_actions_taken': 1, 'Compose_chat_message_actions_taken_using_Copilot_in_Teams': 1,
+           'Total_Meeting_hours_summarized_or_recapped_by_Copilot': 0.5,
+           'Copilot_Chat_prompts_submitted_in_Edge_without_Copilot_license': 1}
     rows = m365_interactions(row)
-    assert len(rows) == 5 + 3 + 1
+    assert len(rows) == 8 + 1
     assert {r['InteractionDate'] for r in rows} == {date(2026, 11, 2), date(2026, 11, 3)}
     assert all(set(r) == {c for c, _ in INTERACTION_COLUMNS} for r in rows)
     assert len({r['Message_Key'] for r in rows}) == len(rows)
     assert [r['Message_Key'] for r in m365_interactions(row)] == [r['Message_Key'] for r in rows]
-    teams = [r['Behavior_Enriched_Full'] for r in rows if r['AppHost'] == 'Microsoft Teams']
-    assert sorted(teams) == ['Meeting Prep', 'Teams Messaging', 'Teams Messaging']
+    chat = sorted(r['Behavior_Enriched_Full'] for r in rows if r['AppHost'] == 'Microsoft365Chat')
+    assert chat == ['Chat: Ask and find'] * 2 + ['Chat: Other prompts'] * 3
+    teams = {r['Behavior_Enriched_Full']: r['Meeting_Hours'] for r in rows if r['AppHost'] == 'Microsoft Teams'}
+    assert teams == {'Other Copilot actions': None, 'Teams: Compose a message': None, 'Teams: Meeting recap': 0.5}
     assert [r['License_Status'] for r in rows if r['AppHost'] == 'Microsoft Edge'] == ['Unlicensed']
+
+
+def test_m365_rows_reproduce_copilot_assisted_hours():
+    from valuelens_core.a365 import COPILOT_MINUTES, OTHER_ACTIONS, m365_plan
+    # Copilot assisted hours: meeting hours recapped + 6 minutes per chat prompt and named feature action.
+    row = {'PersonId': 'p1', 'MetricDate': '2026-11-02', 'Copilot_Enabled_User': 1, 'Total_Copilot_actions_taken': 20,
+           'Copilot_Chat_prompts_submitted': 10, 'Copilot_Chat_prompts_submitted_in_Teams': 4,
+           'Copilot_Chat_prompts_submitted_in_Microsoft_365_Copilot_app': 6, 'Copilot_Chat_Draft_and_brainstorm_prompts': 3,
+           'Chat_Copilot_in_Word_prompts_submitted': 2, 'Draft_Word_document_actions_taken_using_Copilot': 1,
+           'Intelligent_recap_actions_taken': 2, 'Summarize_meeting_actions_taken_using_Copilot_in_Teams': 1,
+           'Total_Meeting_hours_summarized_or_recapped_by_Copilot': 1.5, 'Copilot_assisted_hours': 2.8}
+    plan = m365_plan(row)
+    hours = sum(n * (h if h is not None else 0 if b == OTHER_ACTIONS else COPILOT_MINUTES / 60)
+                for _, b, _, _, n, h in plan)
+    assert hours == pytest.approx(row['Copilot_assisted_hours'])
+    assert sum(n for *_, n, _ in plan) == 20
+    # Meeting hours with no recap actions still count, on one recap row.
+    lone = m365_plan({'Total_Meeting_hours_summarized_or_recapped_by_Copilot': 2})
+    assert [(b, n, h) for _, b, _, _, n, h in lone] == [('Teams: Meeting recap', 1, 2)]
+
+
+def test_value_rows_time_copilot_by_band_and_leave_agents_to_agent_365():
+    from valuelens_core.a365 import (AGENT_NO_USE_CASE, AGENT_USE_CASE, BEHAVIOURS, COPILOT_BANDS, COWORK_TASK,
+                                     MEETING_RECAPS, OTHER_ACTIONS, TIME_BANDS, value_rows)
+    rows = {r['Behavior']: r for r in value_rows()}
+    unbanded = {AGENT_USE_CASE, AGENT_NO_USE_CASE, COWORK_TASK, OTHER_ACTIONS, 'Code Writing'} | {b for _, b in MEETING_RECAPS}
+    assert set(COPILOT_BANDS) == set(BEHAVIOURS) - unbanded
+    assert set(COPILOT_BANDS.values()) <= set(TIME_BANDS)
+    ask = rows['Chat: Ask and find']
+    assert (ask['Min Low'], ask['Min Typical'], ask['Min High']) == (8, 18, 25)
+    assert ask['Primary Source'].startswith('Enterprise Searching: McKinsey')
+    assert rows['Word: Draft a document']['Min Typical'] == 42 and rows['Outlook: Draft an email']['Min Typical'] == 8
+    assert 'Teams: Meeting recap' not in rows and 'Code Writing' not in rows
+    for behaviour in (AGENT_USE_CASE, AGENT_NO_USE_CASE, COWORK_TASK, OTHER_ACTIONS):
+        assert (rows[behaviour]['Min Low'], rows[behaviour]['Min Typical'], rows[behaviour]['Min High']) == (0, 0, 0)
+    assert rows['Cowork task']['Category'] == 'Cowork tasks' and rows['Agent use case']['Category'] == 'Agent use cases'
+    assert all(r['Category'] == BEHAVIOURS[b][3] for b, r in rows.items())
+
+
+def test_usecase_value_rows_apply_agent_365_per_use_case():
+    from valuelens_core.a365 import USECASE_VALUE_COLUMNS, cowork_rate, usecase_value_rows
+    meta = [{'UseCaseId': 'u1', 'UseCaseName': 'Triage', 'Domain': 'IT', 'HumanMinutes': 240, 'AIMaxAgents': 0.5,
+             'AIMaxCowork': 0.75, 'HourlyWage': 40},
+            {'UseCaseId': 'u2', 'UseCaseName': 'Draft', 'Domain': 'Sales', 'HumanMinutes': '120', 'AIMaxAgents': 0.25,
+             'AIMaxCowork': 0.5, 'HourlyWage': 60},
+            {'UseCaseId': '00.00.00.00', 'UseCaseName': 'Other', 'HumanMinutes': 0, 'AIMaxAgents': 0,
+             'AIMaxCowork': 0, 'HourlyWage': 0}]
+    agents = [{'UseCaseId': 'u1', 'Sessions': 10, 'Completions': 4}, {'UseCaseId': 'u2', 'Sessions': 5, 'Completions': None},
+              {'UseCaseId': '00.00.00.00', 'Sessions': 2, 'Completions': 3}]
+    rows = {r['UseCaseId']: r for r in usecase_value_rows(meta, agents, {'Sessions': 22, 'Completions': 8},
+                                                          [{'UseCaseId': 'u1', 'Tasks': 3}, {'UseCaseId': 'u2', 'Tasks': 1}])}
+    assert all(set(r) == {c for c, _ in USECASE_VALUE_COLUMNS} for r in rows.values())
+    u1, u2 = rows['u1'], rows['u2']
+    # Hours = completion x minutes / 60 x AI contribution. Completions can exceed sessions, as in Agent 365.
+    assert (u1['CompletionRate'], u1['CompletionSource']) == (0.4, 'Measured')
+    assert rows['00.00.00.00']['CompletionRate'] == 1.5
+    assert u1['AgentHoursPerSession'] == pytest.approx(0.4 * 4 * 0.5)
+    assert u1['AgentValuePerSession'] == pytest.approx(0.8 * 40)
+    # A suppressed use case takes the rate of the suppressed rest: (8 - 4 - 3) / (22 - 10 - 2).
+    assert (u2['CompletionRate'], u2['CompletionSource']) == (pytest.approx(0.1), 'Smaller use cases')
+    assert u2['AgentHoursPerSession'] == pytest.approx(0.1 * 2 * 0.25)
+    # With nothing suppressed, it falls back to the tenant's rate.
+    tenant = usecase_value_rows(meta[:2], agents[:1], {'Sessions': 10, 'Completions': 4}, [])
+    assert (tenant[1]['CompletionRate'], tenant[1]['CompletionSource']) == (0.4, 'Tenant')
+    assert u1['CoworkHoursPerTask'] == pytest.approx(3.0) and u2['CoworkValuePerTask'] == pytest.approx(60.0)
+    assert rows['00.00.00.00']['AgentHoursPerSession'] == 0 and rows['00.00.00.00']['CoworkHoursPerTask'] == 0
+    hours, value = cowork_rate(list(rows.values()))
+    assert hours == pytest.approx((3 * 3.0 + 1 * 1.0) / 4) and value == pytest.approx((3 * 120 + 60) / 4)
+    assert cowork_rate([]) == (None, None)
+    # Without a tenant total, a use case with no measured rate has no hours rather than a guessed one.
+    lone = usecase_value_rows(meta[:1], [], None, [])
+    assert (lone[0]['CompletionRate'], lone[0]['AgentHoursPerSession'], lone[0]['CompletionSource']) == (None, None, None)
+
+
+def test_copilot_feature_rows_carry_band_minutes_and_meeting_hours():
+    from valuelens_core.a365 import COPILOT_FEATURE_COLUMNS, copilot_feature_rows
+    row = {'PersonId': 'p1', 'MetricDate': '2026-11-02', 'Copilot_Enabled_User': 1, 'Total_Copilot_actions_taken': 6,
+           'Copilot_Chat_prompts_submitted': 3, 'Copilot_Chat_prompts_submitted_in_Microsoft_365_Copilot_app': 3,
+           'Copilot_Chat_Ask_and_find_prompts': 2, 'Draft_Word_document_actions_taken_using_Copilot': 1,
+           'Intelligent_recap_actions_taken': 2, 'Total_Meeting_hours_summarized_or_recapped_by_Copilot': 1.5,
+           'Copilot_Chat_prompts_submitted_in_Edge_without_Copilot_license': 2}
+    rows = copilot_feature_rows(row)
+    assert all(set(r) == {c for c, _ in COPILOT_FEATURE_COLUMNS} for r in rows)
+    got = {(r['Feature'], r['Licensed']): (r['Actions'], r['MinutesTypical'], r['MeetingHours'], r['Band']) for r in rows}
+    assert got[('Chat: Ask and find', True)] == (2, 18, None, 'Enterprise Searching')
+    assert got[('Chat: Other prompts', True)] == (1, 8, None, 'General Chat & Q&A')
+    assert got[('Chat: Other prompts', False)] == (2, 8, None, 'General Chat & Q&A')
+    assert got[('Word: Draft a document', True)] == (1, 42, None, 'Document Drafting')
+    assert got[('Teams: Meeting recap', True)] == (2, 0, pytest.approx(1.5), 'Meeting hours')
+    assert copilot_feature_rows({'MetricDate': '2026-11-02'}) == []
 
 
 def test_build_interactions_caps_agent_sessions_and_splits_cowork_tasks():
@@ -243,8 +351,8 @@ def test_build_interactions_caps_agent_sessions_and_splits_cowork_tasks():
     billed = [{'PersonId': 'p1', 'AgentId': 'a1', 'MetricDate': '2026-12-02', 'ServiceName': 'Scout',
                'Model': 'claude-opus', 'AgentSessions': 80}]
     convo = [{'PersonId': 'p1', 'AgentId': 'a2', 'MetricDate': '2026-12-02', 'Conversational_agent_sessions': 2}]
-    cowork = [{'PersonId': 'p1', 'MetricDate': '2026-12-03', 'Cowork_tasks_completed': 4,
-               'Cowork_tasks_with_output': 1, 'Cowork_tasks_with_plugin_usage': 1}]
+    cowork = [{'PersonId': 'p1', 'MetricDate': '2026-12-03', 'Cowork_tasks_completed': 5,
+               'Cowork_tasks_with_output': 1, 'Cowork_tasks_with_plugin_usage': 1, 'Cowork_tasks_with_skill_usage': 1}]
     dim = [{'AgentId': 'a2', 'AgentName': 'Sales helper', 'CreatorType': 'User', 'PublishingSource': 'Copilot Studio'}]
     rows = list(build_interactions([], convo, billed, cowork, dim, [{'PersonId': 'p1', 'Organization': 'Org A'}],
                                    max_agent_sessions=10))
@@ -252,15 +360,106 @@ def test_build_interactions_caps_agent_sessions_and_splits_cowork_tasks():
     assert len(scout) == 10 and scout[0]['AppHost'] == 'Microsoft Scout'
     assert scout[0]['Session_Model_Tier'] == 'Frontier (premium cost)'
     studio = [r for r in rows if r['AgentId'] == 'a2']
-    assert [(r['AppHost'], r['Behavior_Enriched_Full'], r['Agent_Type']) for r in studio] == \
-        [('Copilot Studio', 'Sales & Customer', 'Published by your organisation')] * 2
+    assert [(r['AppHost'], r['Behavior_Enriched_Full'], r['Task_Breakdown_Category'], r['Agent_Type']) for r in studio] == \
+        [('Copilot Studio', 'Agent session (no use case)', 'No use case attributed', 'Published by your organisation')] * 2
+    # Sessions with no use case aren't judged for model fit.
+    assert {r['Work_Weight_Grade'] for r in scout + studio} == {'Unclassified'}
     cw = [r for r in rows if r['Is_Cowork']]
     assert [r['Cowork_Task_Category'] for r in cw] == ['Document & content creation', 'Analysis & Research',
-                                                        'General assistance / Other', 'General assistance / Other']
+                                                        'Specialized workflows', 'General assistance / Other',
+                                                        'General assistance / Other']
+    assert {r['Behavior_Enriched_Full'] for r in cw} == {'Cowork task'}
     assert {r['Agent_Filter_Normalized'] for r in cw} == {'Cowork'} and cw[0]['Organization'] == 'Org A'
     assert {r['License_Status'] for r in rows} == {'Unlicensed'}
     licensed = build_interactions([], [], [], cowork, [], [{'PersonId': 'p1', 'IsCopilotLicensed': 'true'}])
     assert {r['License_Status'] for r in licensed} == {'M365 Copilot Licensed'}
+
+
+def test_agent_sessions_take_the_export_use_cases():
+    from valuelens_core.a365 import build_interactions
+    day = date(2026, 12, 2)
+    agent = [{'PersonId': 'p1', 'AgentId': 'a1', 'MetricDate': day, 'Conversational_agent_sessions': 4}]
+    export = [{'PersonId': 'p1', 'AgentId': 'a1', 'MetricDate': day, 'UseCaseId': 'u9', 'UseCaseAttributedSessions': 2},
+              {'PersonId': 'p1', 'AgentId': 'a1', 'MetricDate': day, 'UseCaseId': 'u0', 'UseCaseAttributedSessions': 1}]
+    dim = [{'UseCaseId': 'u9', 'UseCaseName': 'Triage tickets', 'Domain': 'IT', 'Category': 'Service desk',
+            'Subcategory': 'Tickets'},
+           {'UseCaseId': 'u0', 'UseCaseName': 'Other', 'Domain': 'Other', 'Category': 'Other', 'Subcategory': 'Other'}]
+    rows = list(build_interactions([], agent, [], [], [], [], agent_usecase_rows=export, usecase_dim_rows=dim))
+    got = [(r['Behavior_Enriched_Full'], r['Task_Breakdown_Category'], r['UseCase_Name'], r['UseCase_Domain'])
+           for r in rows]
+    assert got == [('Agent use case', 'IT', 'Triage tickets', 'IT')] * 2 + [
+        ('Agent session (no use case)', 'No use case attributed', 'Other', 'Other'),
+        ('Agent session (no use case)', 'No use case attributed', None, None)]
+    assert {r['Task_Breakdown_Group'] for r in rows} == {'Agent use cases'}
+    # Every session the export attributes to a use case is kept, beyond the cap, as Agent 365 values each one.
+    more = [{**export[0], 'UseCaseAttributedSessions': 6}]
+    capped = list(build_interactions([], agent, [], [], [], [], max_agent_sessions=5, agent_usecase_rows=more,
+                                     usecase_dim_rows=dim))
+    assert [r['Behavior_Enriched_Full'] for r in capped] == ['Agent use case'] * 6
+    only = list(build_interactions([], [], [], [], [], [], agent_usecase_rows=export, usecase_dim_rows=dim))
+    assert len(only) == 3 and {r['Meeting_Hours'] for r in only} == {None}
+    assert {r['A365_Assisted_Hours'] for r in rows} == {None}
+    # With Agent 365's per-use-case value, each session carries its use case's hours; the rest carry none.
+    value = [{'UseCaseId': 'u9', 'AgentHoursPerSession': 1.25, 'CoworkTasks': 4, 'CoworkHoursPerTask': 2.0},
+             {'UseCaseId': 'u0', 'AgentHoursPerSession': 0.0}]
+    cowork = [{'PersonId': 'p1', 'MetricDate': day, 'Cowork_tasks_completed': 2}]
+    valued = list(build_interactions([], agent, [], cowork, [], [], agent_usecase_rows=export, usecase_dim_rows=dim,
+                                     usecase_value_rows=value))
+    assert [r['A365_Assisted_Hours'] for r in valued if r['Source'] == 'agent'] == [1.25, 1.25, 0.0, 0.0]
+    assert [r['A365_Assisted_Hours'] for r in valued if r['Source'] == 'cowork'] == [2.0, 2.0]
+
+
+def test_model_tier_keeps_light_models_out_of_frontier():
+    from valuelens_core.a365 import model_tier
+    tiers = {m: model_tier(m)[0] for m in ('gpt-6-luna', 'gpt-5-chat-mini', 'claude-haiku-5-5', 'gpt-5-nano',
+                                           'claude-opus-5-5', 'gpt-6-astra', 'prod-gpt-61-sol', 'gpt-6.2-sol-substrate',
+                                           'anthropic-claude-fable-5-1', 'gpt-5-5-reasoning', 'claude-sonnet-5',
+                                           'gemini-pro', None)}
+    frontier, mid, light = 'Frontier (premium cost)', 'Workhorse (mid cost)', 'Light (low cost)'
+    assert tiers == {'gpt-6-luna': light, 'gpt-5-chat-mini': light, 'claude-haiku-5-5': light, 'gpt-5-nano': light,
+                     'claude-opus-5-5': frontier, 'gpt-6-astra': frontier, 'prod-gpt-61-sol': frontier,
+                     'gpt-6.2-sol-substrate': frontier, 'anthropic-claude-fable-5-1': frontier,
+                     'gpt-5-5-reasoning': frontier, 'claude-sonnet-5': mid, 'gemini-pro': 'Not attributed',
+                     None: 'Not attributed'}
+
+
+def test_agent_sessions_are_graded_by_use_case_minutes_or_coding_credits():
+    from valuelens_core.a365 import agent_grade, build_interactions
+    assert [agent_grade(m) for m in (480, 240, 239, 60, 59, 0, None)] == \
+        ['Strong fit', 'Strong fit', 'Fair fit', 'Fair fit', 'Worth a look', 'Unclassified', 'Unclassified']
+    assert [agent_grade(None, True, c) for c in (None, 50, 49, 10, 9.9, 0)] == \
+        ['Unclassified', 'Strong fit', 'Fair fit', 'Fair fit', 'Worth a look', 'Worth a look']
+    day = date(2026, 12, 2)
+    agent = [{'PersonId': 'p1', 'AgentId': a, 'MetricDate': day, 'Conversational_agent_sessions': 1}
+             for a in ('a1', 'a2', 'a3')]
+    export = [{'PersonId': 'p1', 'AgentId': 'a1', 'MetricDate': day, 'UseCaseId': u, 'UseCaseAttributedSessions': 1}
+              for u in ('u1', 'u2')]
+    dim = [{'UseCaseId': u, 'UseCaseName': n, 'Domain': 'IT', 'Category': 'C', 'Subcategory': 'S'}
+           for u, n in (('u1', 'Build a report'), ('u2', 'Look up a fact'))]
+    value = [{'UseCaseId': 'u1', 'HumanMinutes': 300}, {'UseCaseId': 'u2', 'HumanMinutes': 30}]
+    # Coding sessions take their credits per session: 2 sessions on 120 credits is 60 each.
+    billed = [{'PersonId': 'p1', 'AgentId': 'a3', 'MetricDate': day, 'ServiceName': 'Copilot Code',
+               'Model': 'claude-opus-5-5', 'AgentSessions': 2, 'CreditsUsed': 120},
+              {'PersonId': 'p1', 'AgentId': 'a3', 'MetricDate': day, 'ServiceName': 'Copilot Code',
+               'Model': 'claude-haiku-5-5', 'AgentSessions': 1, 'CreditsUsed': 0}]
+    rows = list(build_interactions([], agent, billed, [], [{'AgentId': 'a2', 'AgentName': 'Copilot Code'}], [],
+                                   agent_usecase_rows=export, usecase_dim_rows=dim, usecase_value_rows=value))
+    got = [(r['AgentId'], r['UseCase_Id'], r['Work_Weight_Grade']) for r in rows]
+    assert got == [('a3', None, 'Strong fit'), ('a3', None, 'Strong fit'), ('a3', None, 'Worth a look'),
+                   ('a1', 'u1', 'Strong fit'), ('a1', 'u2', 'Worth a look'), ('a2', None, 'Unclassified')]
+    # Without Agent 365's minutes, use cases stay ungraded rather than taking a default.
+    bare = list(build_interactions([], agent[:1], [], [], [], [], agent_usecase_rows=export, usecase_dim_rows=dim))
+    assert {r['Work_Weight_Grade'] for r in bare} == {'Unclassified'}
+
+
+def test_fit_verdict_leans_to_lighter_models():
+    from valuelens_core.a365 import fit_verdict
+    tiers = ('Frontier (premium cost)', 'Workhorse (mid cost)', 'Light (low cost)')
+    grades = ('Strong fit', 'Fair fit', 'Worth a look')
+    good, lighter, stronger = 'Good match', 'Lighter model may do', 'Try stronger'
+    assert [[fit_verdict(t, g) for g in grades] for t in tiers] == [
+        [good, lighter, lighter], [good, good, lighter], [stronger, good, good]]
+    assert fit_verdict('Not attributed', 'Strong fit') is None and fit_verdict(tiers[0], 'Unclassified') is None
 
 
 def test_build_interactions_adds_one_code_session_per_active_github_day():
@@ -276,16 +475,21 @@ def test_build_interactions_adds_one_code_session_per_active_github_day():
                                ('p2', 'Code', 'GitHub Copilot', 'Code Writing')]
     assert not any(r['Is_Agent_Activity'] or r['Is_Cowork'] for r in rows) and rows[0]['Organization'] == 'Org A'
 
-def test_full_template_builder_routes_a365_tables_and_is_current():
+@pytest.fixture(scope='module')
+def full_template():
     import importlib.util
-    import zipfile
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     spec = importlib.util.spec_from_file_location('build_full', root / 'scripts' / 'Build-A365-Full-Template.py')
     builder = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(builder)
     base = builder.BASE.read_bytes()
-    rebuilt = builder.build(base)
+    return builder, base, builder.build(base)
+
+
+def test_full_template_builder_routes_a365_tables_and_is_current(full_template):
+    import zipfile
+    builder, base, rebuilt = full_template
     model = builder.model_of(rebuilt)
     names = {e['name']: builder.text_of(e['expression']) for e in model['expressions']}
     assert builder.PARAMETER in names and 'A365Source' in names
@@ -293,8 +497,107 @@ def test_full_template_builder_routes_a365_tables_and_is_current():
     partitions = [builder.text_of(p['source'].get('expression', '')) for t in model['tables'] for p in t['partitions']]
     assert sum(text.count('(A365Enabled or List.Contains') for text in partitions) >= 4
     with zipfile.ZipFile(builder.io.BytesIO(base)) as old, zipfile.ZipFile(builder.io.BytesIO(rebuilt)) as new:
-        assert old.namelist() == new.namelist()
-        assert all(old.read(n) == new.read(n) for n in old.namelist() if n != 'DataModelSchema')
+        page = f'{builder.PAGES}{builder.PAGE}/'
+        assert new.namelist()[:len(old.namelist())] == old.namelist()
+        additions = new.namelist()[len(old.namelist()):]
+        assert {n.split('/')[3] for n in additions} == {builder.PAGE, builder.COVERAGE}
+        assert all(n.startswith(builder.PAGES) for n in additions)
+        changed = {'DataModelSchema', f'{builder.PAGES}pages.json'}
+        feedback = f'{builder.PAGES}{builder.FEEDBACK}/page.json'
+        assert json.loads(new.read(feedback)) == {**json.loads(old.read(feedback)), 'visibility': 'HiddenInViewMode'}
+        changed.add(feedback)
+        dropdown = f'{builder.PAGES}adoption/visuals/0ec5247b8deb34f99294/visual.json'
+        expected = json.loads(old.read(dropdown))
+        expected['position']['height'] = 48
+        assert json.loads(new.read(dropdown)) == expected
+        changed.add(dropdown)
+        # The GitHub appendix charts split by adoption phase; the export has no model or cost centre.
+        github_refs = set()
+        for key in builder.GITHUB_CHARTS:
+            path = f'{builder.PAGES}{builder.GITHUB_PAGE}/visuals/{key}/visual.json'
+            chart = new.read(path).decode()
+            assert 'AI Adoption Phase' in chart and not any(f'"{c}"' in chart for c in ('Model', 'Model Tier', 'Cost_Centre'))
+            github_refs |= {p['queryRef'] for s in json.loads(chart)['visual']['query']['queryState'].values()
+                            for p in s['projections']}
+            changed.add(path)
+        # Model Fit counts judged sessions only, and the model chart splits by model.
+        fit = {}
+        for key in (builder.FIT_CARD, builder.FIT_BY_MODEL, builder.FIT_BY_GROUP, builder.FIT_TABLE):
+            path = f'{builder.PAGES}{builder.FIT_PAGE}/visuals/{key}/visual.json'
+            fit[key] = new.read(path).decode()
+            assert 'Model: Not Judged Sessions' not in fit[key] and '"Model: Sessions"' not in fit[key]
+            github_refs |= {p['queryRef'] for s in json.loads(fit[key])['visual']['query']['queryState'].values()
+                            for p in s['projections']}
+            changed.add(path)
+        assert 'Agent Filter' not in fit[builder.FIT_BY_MODEL] and '"AI_Model"' in fit[builder.FIT_BY_MODEL]
+        assert '"ComparisonKind": 1' in fit[builder.FIT_TABLE]
+        guide = json.loads(new.read(builder.FIT_GUIDE))['visual']['objects']['general'][0]['properties']['paragraphs']
+        assert [p['textRuns'][0]['value'] for p in guide[2:]] == builder.FIT_GUIDE_TEXT
+        changed.add(builder.FIT_GUIDE)
+        # Cowork readiness hides small groups and Unassigned, and labels what each axis counts.
+        path = f'{builder.PAGES}{builder.READINESS_PAGE}/visuals/{builder.READINESS_SCATTER}/visual.json'
+        scatter = json.loads(new.read(path))
+        conditions = [f['filter']['Where'][0]['Condition'] for f in scatter['filterConfig']['filters']]
+        assert [[{'Literal': {'Value': 'null'}}], [{'Literal': {'Value': "'Unassigned'"}}]] in [
+            c['Not']['Expression']['In']['Values'] for c in conditions if 'Not' in c]
+        assert {'ComparisonKind': 2, 'Value': '5L', 'Property': 'Cowork Fit: Eligible Users'} in [
+            {'ComparisonKind': c['Comparison']['ComparisonKind'], 'Value': c['Comparison']['Right']['Literal']['Value'],
+             'Property': c['Comparison']['Left']['Measure']['Property']} for c in conditions if 'Comparison' in c]
+        assert 'excl. Cowork' in json.dumps(scatter['visual']['query']['queryState']['X'])
+        changed |= {path, path.replace(builder.READINESS_SCATTER, builder.READINESS_CARD)}
+        # Inherited headers keep their design; only alt text that no longer matches the header changes.
+        textboxes = [n for n in old.namelist() if n.startswith(builder.PAGES) and n.endswith('/visual.json')
+                     and json.loads(old.read(n).decode('utf-8-sig')).get('visual', {}).get('visualType') == 'textbox']
+        stale = {n for n in textboxes if builder.stale_alt_text(json.loads(old.read(n).decode('utf-8-sig')))}
+        assert len(stale) == 2 and not any(builder.stale_alt_text(json.loads(new.read(n))) for n in textboxes)
+        for n in stale:
+            before, after = json.loads(old.read(n).decode('utf-8-sig')), json.loads(new.read(n))
+            after['visual']['visualContainerObjects']['general'][0]['properties'].pop('altText')
+            before['visual']['visualContainerObjects']['general'][0]['properties'].pop('altText')
+            assert before == after
+        changed |= stale
+        # Group By slicers share one sync group and default; selections filter rather than highlight.
+        for n in old.namelist():
+            if n.startswith(builder.PAGES) and n.endswith('/visual.json'):
+                expected = json.loads(old.read(n).decode('utf-8-sig'))
+                if builder.group_slicer(expected):
+                    assert json.loads(new.read(n)) == expected
+                    changed.add(n)
+        # Inherited visuals on the audit experience column read the Experience table instead.
+        rebound = set()
+        for n in old.namelist():
+            if n.startswith(builder.PAGES) and n.endswith('/visual.json') and n not in changed:
+                expected = json.loads(old.read(n).decode('utf-8-sig'))
+                if builder.experience_visual(expected):
+                    assert json.loads(new.read(n)) == expected
+                    rebound.add(n)
+        assert len(rebound) == builder.EXPERIENCE_VISUALS
+        changed |= rebound
+        report_json = 'Report/definition/report.json'
+        expected = json.loads(old.read(report_json).decode('utf-8-sig'))
+        expected['settings']['defaultFilterActionIsDataFilter'] = True
+        assert json.loads(new.read(report_json)) == expected
+        changed.add(report_json)
+        assert all(old.read(n) == new.read(n) for n in old.namelist() if n not in changed)
+        order = json.loads(new.read(f'{builder.PAGES}pages.json'))['pageOrder']
+        assert [k for k in order if k not in {builder.PAGE, builder.COVERAGE}] == (
+            json.loads(old.read(f'{builder.PAGES}pages.json'))['pageOrder'])
+        assert order[order.index('credits') + 1] == builder.PAGE
+        assert order[order.index(builder.COVERAGE_BEFORE) - 1] == builder.COVERAGE
+        fields = {p['queryRef'] for n in new.namelist() if n.startswith(page) and n.endswith('visual.json')
+                  for s in json.loads(new.read(n))['visual'].get('query', {}).get('queryState', {}).values()
+                  for p in s['projections']}
+    # Every field the page shows is in the model, and nothing on it still points at the prototype's fields.
+    columns = {f"{t['name']}.{c['name']}" for t in model['tables'] for c in t['columns']}
+    measure_refs = {f"{t['name']}.{m['name']}" for t in model['tables'] for m in t.get('measures', [])}
+    assert fields and fields <= columns | measure_refs
+    assert 'GitHub Usage.AI Adoption Phase' in github_refs and github_refs <= columns | measure_refs
+    assert not any(f.split('.')[0] in ('CoworkBilling', 'CreditsWeekly', 'Group By', 'Org') for f in fields)
+    tables = {t['name'] for t in model['tables']}
+    assert {builder.SESSION_TABLE, builder.DAILY_TABLE, builder.SERVICE_TABLE, builder.CAP_TABLE, builder.SHARE_TABLE} <= tables
+    assert 'a365_session_cost_day' in names['A365Source'] and 'a365_session_cost_day' not in builder.a365_source()
+    date = next(t for t in model['tables'] if t['name'] == 'Date')
+    assert builder.text_of(date['partitions'][0]['source']['expression']).count(f"'{builder.SESSION_TABLE}'[MetricDate]") == 2
     with pytest.raises(ValueError):
         builder.build(rebuilt)
     assert builder.main(['--check']) == 0
@@ -305,6 +608,211 @@ def test_full_template_builder_routes_a365_tables_and_is_current():
     assert '_LatestFullSaturday' in measures['Complete Week (Audit)']
     assert '[Complete Week (Audit)] = 1' in measures['Activity per User per Week']
     assert 'Sun–Sat' in measures['Audit Data Through Note']
+    # Readiness counts per day and surface, never a user x day x surface table per group (memory limit).
+    surfaces = measures['Cowork Readiness: Surfaces Per Day']
+    assert 'SUMMARIZE' not in surfaces and surfaces.count('DISTINCTCOUNT') == 2
+    # GitHub and Copilot Studio tables read A365 through GetTable, in the columns their queries read.
+    assert 'LakehouseFirst' in names['GetTable'] and set(builder.LAKEHOUSE_FIRST) <= set(builder.CREDIT_ROUTES)
+    assert set(builder.CREDIT_ROUTES) <= set(builder.ROUTES)
+    for name, (_, sql) in builder.CREDIT_ROUTES.items():
+        query = next(text for text in partitions if f'GetTable("{name}")' in text)
+        outer = sql[:sql.index(' FROM ')]
+        assert all(f'"{column}"' in query for column in builder.re.findall(r'AS \[(\w+)\]', outer)), name
+    tier = next(c for t in model['tables'] if t['name'] == 'GitHub Usage' for c in t['columns'] if c['name'] == 'Model Tier')
+    assert 'm = "", "Not available",' in builder.text_of(tier['expression'])
+    github = next(t for t in model['tables'] if t['name'] == 'GitHub Usage')
+    phase = {c['name']: c for c in github['columns']}
+    assert phase['AI Adoption Phase']['sortByColumn'] == 'AI Adoption Phase Sort' and phase['AI Adoption Phase Sort']['isHidden']
+    query = builder.text_of(github['partitions'][0]['source']['expression'])
+    assert '"Not available"' in query and query.rstrip().endswith('in\n    Phased')
+    assert "'Phase ' + NULLIF(CAST([AI_adoption_phase]" in builder.CREDIT_ROUTES['github_ai_usage'][1]
+    assert 'IF( Split, "pay-as-you-go credits ", "AI credits " )' in measures['GHCP Cost Headline']
+    assert '"Light (low cost)"' in measures['Model: Judged Sessions']
+    assert '= "Light (low cost)"' in measures['Model: Under-specified Sessions']
+    assert 'IN {"Fair fit", "Worth a look"}' in measures['Model: Over-specified Sessions']
+    assert 'export window' in measures['License Evidence Notice'] and 'audit' not in measures['License Evidence Notice']
+
+
+def test_base_readiness_counts_per_day_and_the_full_template_inherits_it(full_template):
+    import importlib.util
+    from pathlib import Path
+    builder, base, rebuilt = full_template
+    spec = importlib.util.spec_from_file_location(
+        'readiness', Path(__file__).resolve().parents[1] / 'scripts' / 'Update-DataHub-Readiness.py')
+    readiness = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(readiness)
+    assert readiness.main(['--check']) == 0
+    name = readiness.MEASURE
+
+    def expression(data):
+        return next(builder.text_of(m['expression']) for t in builder.model_of(data)['tables']
+                    for m in t.get('measures', []) if m['name'] == name)
+
+    assert expression(base) == expression(rebuilt) == '\n'.join(readiness.EXPRESSION)
+    assert 'SUMMARIZE' not in expression(base)
+
+
+def test_full_report_keeps_the_base_design_and_lays_out_the_a365_pages(full_template):
+    from itertools import combinations
+    builder, base, rebuilt = full_template
+    report, original = builder.report_of(rebuilt), builder.report_of(base)
+    order = json.loads(report[builder.PAGES + 'pages.json'])
+    pages = {p['name']: p for path, data in report.items() if path.endswith('/page.json') for p in [json.loads(data)]}
+    assert order['activePageName'] == order['pageOrder'][0] == 'overview'
+    for key, page in pages.items():
+        path = f'{builder.PAGES}{key}/page.json'
+        if path in original:
+            assert page['displayName'] == json.loads(original[path])['displayName']
+    assert pages[builder.FEEDBACK]['visibility'] == 'HiddenInViewMode'
+    assert [pages[k]['displayName'] for k in (builder.PAGE, builder.COVERAGE)] == ['Credit scenarios', 'Data coverage']
+    assert len(order['pageOrder']) == len(pages) == len({p['displayName'] for p in pages.values()})
+    for key in (builder.PAGE, builder.COVERAGE):
+        visuals = [json.loads(data) for path, data in report.items()
+                   if path.startswith(f'{builder.PAGES}{key}/visuals/') and path.endswith('/visual.json')]
+        assert len({v['name'] for v in visuals}) == len({v['position']['tabOrder'] for v in visuals}) == len(visuals)
+        for v in visuals:
+            p = v['position']
+            assert p['x'] >= 0 and p['y'] >= 0 and p['x'] + p['width'] <= 1280 and p['y'] + p['height'] <= 720, (key, v['name'])
+            # Titled visuals set their own subtitle and alt text rather than the theme's or the prototype's.
+            box = v['visual'].get('visualContainerObjects', {})
+            title = box.get('title', [{}])[0].get('properties', {})
+            if title.get('show') == builder.literal_bool(True) and 'text' in title:
+                text = title['text']['expr']['Literal']['Value'].strip("'")
+                assert 'subTitle' in box, (key, text)
+                assert box['general'][0]['properties']['altText']['expr']['Literal']['Value'].strip("'").startswith(
+                    text.capitalize()), (key, text)
+            # Tables size every column to fit inside the card, so nothing scrolls sideways.
+            if v['visual']['visualType'] == 'pivotTable':
+                refs = [q['queryRef'] for r in v['visual']['query']['queryState'].values() for q in r['projections']]
+                widths = {w['selector']['metadata']: float(w['properties']['value']['expr']['Literal']['Value'][:-1])
+                          for w in v['visual']['objects']['columnWidth']}
+                assert set(widths) == set(refs) and sum(widths.values()) <= p['width'] - 40, (key, v['name'])
+        # The filter panel is a backdrop; everything else sits apart.
+        boxes = [v['position'] for v in visuals if v['visual']['visualType'] != 'shape']
+        for a, b in combinations(boxes, 2):
+            assert any(a[e] + a[s] <= b[e] + 0.001 or b[e] + b[s] <= a[e] + 0.001
+                       for e, s in [('x', 'width'), ('y', 'height')]), (key, a, b)
+
+
+def test_full_report_groups_every_page_by_one_synced_list_and_filters_on_click(full_template):
+    builder, _, rebuilt = full_template
+    model, report = builder.model_of(rebuilt), builder.report_of(rebuilt)
+    tables = {t['name']: t for t in model['tables']}
+    # Installed models load Org Attribute Source with Power Query, and a partition can't change type in place.
+    (partition,) = tables[builder.ORG_SOURCE]['partitions']
+    assert partition['source']['type'] == 'm' and partition['name'] == builder.ORG_SOURCE
+    query = builder.text_of(partition['source']['expression'])
+    assert all(f'"{c}"' in query for c in builder.COHORTS)
+    assert 'Table.Combine({Rows, UsageCohorts})' in query
+    group = builder.text_of(tables[builder.GROUP_TABLE]['partitions'][0]['source']['expression'])
+    assert "FILTER(\n            'Org Attribute Source'," in group
+    assert 'UNION( BaseOrgRows, FILTER( ConsumptionOrgRows, UseConsumptionOrg ) )' in group
+    assert not builder.GROUP_ORG_RETURN.search(group)
+    settings = json.loads(report['Report/definition/report.json'].decode('utf-8-sig'))['settings']
+    assert settings['defaultFilterActionIsDataFilter'] is True
+    slicers = [v for path, data in report.items() if path.endswith('/visual.json')
+               for v in [json.loads(data.decode('utf-8-sig'))] if builder.group_slicer(json.loads(json.dumps(v)))]
+    assert {p['queryRef'] for v in slicers for r in v['visual']['query']['queryState'].values()
+            for p in r['projections']} == {'Org Attribute Source.Attribute', 'Group By.Attribute'}
+    for v in slicers:
+        assert v['visual']['syncGroup'] == {'groupName': 'DataHub group by', 'fieldChanges': False, 'filterChanges': True}
+        (saved,) = [g['properties']['filter']['filter'] for g in v['visual']['objects']['general']
+                    if 'filter' in g['properties']]
+        assert saved['Where'][0]['Condition']['In']['Values'] == [[{'Literal': {'Value': "'Organization'"}}]]
+
+
+def test_full_report_filters_every_page_by_the_apps_five_experiences(full_template):
+    import re
+    from pathlib import Path
+    builder, _, rebuilt = full_template
+    model, report = builder.model_of(rebuilt), builder.report_of(rebuilt)
+    app = Path(__file__).resolve().parents[1] / 'app' / 'src' / 'screens' / 'a365'
+    css = {}
+    for name, colour in re.findall(r'--exp-(\w+): (#[0-9a-f]{6});', (app / 'dashboard.css').read_text()):
+        css.setdefault(name, colour)  # Light theme first; dark mode overrides later.
+    labels = re.findall(r'^\s+\w+: \{ label: "([^"]+)"', (app / 'dashboard-experience.ts').read_text(), re.M)
+    assert [label for _, label, _ in builder.EXPERIENCES] == labels
+    assert [c.lower() for _, _, c in builder.EXPERIENCES] == list(css.values())
+    # A slicer on Experience lists all five, in the app's order, even before an export has data.
+    table = next(t for t in model['tables'] if t['name'] == builder.EXPERIENCE_TABLE)
+    columns = {c['name']: c for c in table['columns']}
+    assert columns['Experience']['sortByColumn'] == 'Sort' and columns['Key']['isHidden'] and columns['Sort']['isHidden']
+    rows = re.findall(r'\{ "(\w+)", "([^"]+)", (\d) \}', table['partitions'][0]['source']['expression'])
+    assert rows == [(k, label, str(i)) for i, (k, label, _) in enumerate(builder.EXPERIENCES, 1)]
+    (link,) = [r for r in model['relationships'] if builder.EXPERIENCE_TABLE in (r['fromTable'], r['toTable'])]
+    assert (link['fromTable'], link['fromColumn'], link['toTable'], link['toColumn']) == (
+        builder.AUDIT_TABLE, builder.PRODUCT_COLUMN, builder.EXPERIENCE_TABLE, 'Key')
+    assert link.get('crossFilteringBehavior', 'oneDirection') == 'oneDirection'
+    # Measures that read the selection itself see the Experience slicer too.
+    measures = {m['name']: builder.text_of(m['expression']) for t in model['tables'] for m in t.get('measures', [])}
+    assert {n for n, text in measures.items() if builder.EXPERIENCE_READS.search(text)} == set(builder.EXPERIENCE_MEASURES)
+    for name in builder.EXPERIENCE_MEASURES:
+        assert "ISFILTERED( 'Experience' ) ||" in measures[name] and "VALUES( 'Experience'[Key] )" in measures[name]
+    assert 'VAR Measured = Activity IN {"", "Copilot"}' in measures['Inactive Users, Last Month']
+    # Every page reads one synced Experience list; series keep the app's colours.
+    visuals = [json.loads(data.decode('utf-8-sig')) for path, data in report.items() if path.endswith('/visual.json')]
+    assert not any(builder.PRODUCT_COLUMN in json.dumps(v) for v in visuals)
+    ref = f'{builder.EXPERIENCE_TABLE}.Experience'
+    on = [v for v in visuals if any(p['queryRef'] == ref for r in v['visual'].get('query', {}).get('queryState', {}).values()
+                                    for p in r['projections'])]
+    slicers = [v for v in on if v['visual']['visualType'] == 'slicer']
+    assert len(slicers) == 7 and all(v['visual']['syncGroup'] == builder.EXPERIENCE_SYNC for v in slicers)
+    for v in slicers:
+        assert v['visual']['objects']['selection'][0]['properties']['singleSelect'] == builder.literal_bool(True)
+    charts = [v for v in on if v['visual']['visualType'] != 'slicer']
+    assert len(charts) == 3
+    for v in charts:
+        points = [p for p in v['visual']['objects']['dataPoint'] if 'selector' in p]
+        assert [(p['selector']['data'][0]['scopeId']['Comparison']['Right']['Literal']['Value'],
+                 p['properties']['fill']['solid']['color']['expr']['Literal']['Value']) for p in points] == [
+            (f"'{label}'", f"'{colour}'") for _, label, colour in builder.EXPERIENCES]
+
+
+def test_full_dashboard_only_binds_protected_aggregates_and_compatible_fields(full_template):
+    import re
+    builder, _, rebuilt = full_template
+    model = builder.model_of(rebuilt)
+    columns = {(t['name'], c['name']) for t in model['tables'] for c in t['columns']}
+    measures = {(t['name'], m['name']): m for t in model['tables'] for m in t.get('measures', [])}
+    allowed = {'Date', 'Organization', 'WeekStart', 'Experience', 'Behavior_Enriched_Full',
+               'Service', 'Agent Type Label', 'Publisher', 'Created in'}
+    bound = set()
+    for path, data in builder.report_of(rebuilt).items():
+        if not path.startswith(f'{builder.PAGES}{builder.COVERAGE}/') or not path.endswith('/visual.json'):
+            continue
+        query = json.loads(data)['visual'].get('query', {})
+        refs = [p for r in query.get('queryState', {}).values() for p in r['projections']]
+        for sort in query.get('sortDefinition', {}).get('sort', []):
+            assert sort['field'] in [p['field'] for p in refs]
+        for p in refs:
+            ((kind, ref),) = p['field'].items()
+            table, name = ref['Expression']['SourceRef']['Entity'], ref['Property']
+            assert p['queryRef'] == f'{table}.{name}' and p['nativeQueryRef'] == name
+            assert 'A365' not in p['displayName']
+            if kind == 'Column':
+                assert (table, name) in columns and name in allowed
+                continue
+            assert kind == 'Measure'
+            bound.add((table, name))
+    dashboard = {key for key, m in measures.items() if m.get('displayFolder') == builder.DASHBOARD_FOLDER}
+    # The rest stay for the Overview report on the export dashboard model.
+    assert {name for _, name in dashboard - bound} == {
+        'Dashboard Copilot People', 'Dashboard Cowork People', 'Dashboard Agent People', 'Dashboard Agents',
+        'Dashboard Counted Actions', 'Dashboard Recapped Hours', 'Dashboard Session Credits', 'Dashboard Session Cost'}
+    assert bound <= dashboard
+    for table, name in dashboard:
+        text = builder.text_of(measures[table, name]['expression'])
+        for entity, prop in re.findall(r"(?:'([^']+)')?\[([^\]]+)\]", text):
+            assert (entity, prop) in columns if entity else any(k[1] == prop for k in measures)
+        if table == 'Reporting Date':
+            continue
+        assert '[Minimum Group Size]' in text and '[Disclosure Group Visible - All]' in text
+        if table == builder.AUDIT_TABLE:
+            assert 'KEEPFILTERS(_weeks)' in text and "'Reporting Date'[Date]" in text
+            assert not re.search(r'Observed Sessions|License Status|ThreadId|AI_Model|Expert Equivalent', text)
+        else:
+            assert 'KEEPFILTERS(_visible)' in text
+            assert '[Session Cost (USD)]' not in text if table == builder.DAILY_TABLE else '[Credit Cost (USD)]' not in text
 
 
 def test_a365_weeks_start_on_sunday_and_m365_days_fill_weekdays_first():
@@ -319,88 +827,15 @@ def test_a365_weeks_start_on_sunday_and_m365_days_fill_weekdays_first():
     assert {r['WeekStart'] for r in rows} == {date(2026, 11, 1)}
 
 
-def test_usecase_csv_files_pick_row_level_files_only():
-    from valuelens_core.a365 import usecase_csv_files
-    names = ['A365TaskCategoryMetadata.csv', 'A365CategoryImpact_sessions_2026-10-13_2026-12-10.csv',
-             'A365CategoryImpact_daily_totals_2026-10-13.csv', 'CoworkUseCaseActivityView_2026-10-23_2026-12-08.csv',
-             'CoworkUseCaseActivityView_assisted_by_usecase_day_2026-10-23.csv', 'README.md',
-             'CoworkAndAgentUseCaseActivityView_2026-10-13_2026-12-10.csv']
-    assert usecase_csv_files(names) == {
-        'a365_raw_usecase_activity': ['CoworkAndAgentUseCaseActivityView_2026-10-13_2026-12-10.csv'],
-        'a365_raw_agent_impact': ['A365CategoryImpact_sessions_2026-10-13_2026-12-10.csv'],
-        'a365_raw_cowork_usecase': ['CoworkUseCaseActivityView_2026-10-23_2026-12-08.csv'],
-        'a365_raw_task_taxonomy': ['A365TaskCategoryMetadata.csv']}
-
-
-def test_usecase_rows_without_person_survive_and_taxonomy_ids_stay_text():
-    plan = column_plan('a365_agent_impact_session', ['AgentId', 'StartTime', 'SessionId', 'SubSubCategoryID'])
-    _, rows = apply_plan('a365_agent_impact_session', plan, [
-        {'AgentId': 'a1', 'StartTime': '2026-10-13T11:45:07', 'SessionId': 's1', 'SubSubCategoryID': '25.06.01.06'},
-        {'AgentId': 'a1', 'StartTime': '2026-10-13T11:45:07', 'SessionId': 's1', 'SubSubCategoryID': '25.06.01.06'},
-        {'AgentId': 'a1', 'StartTime': '2026-10-13T12:00:00', 'SessionId': 's1', 'SubSubCategoryID': '25.06.01.06'}])
-    assert len(rows) == 2 and rows[0]['PersonId'] is None and rows[0]['MetricDate'] == date(2026, 10, 13)
-    tax = {c['name']: c['kind'] for c in OUTPUTS['a365_task_taxonomy_dim']['columns']}
-    assert all(tax[c] == 'text' for c in ('SubSubCategoryID', 'DomainID', 'CategoryID', 'SubcategoryID'))
-
-
-def test_split_counts_and_taxonomy_behaviour():
-    from valuelens_core.a365 import is_classified, split_counts, taxonomy_behaviour
+def test_split_counts_and_unclassified_use_cases():
+    from valuelens_core.a365 import is_classified, split_counts
     assert split_counts(7, [('a', 3), ('b', 1), ('c', 0)]) == [('a', 5), ('b', 2)]
     assert split_counts(0, [('a', 1)]) == [] and split_counts(3, []) == []
-    other = {'SubSubCategoryID': '00.00.00.00', 'Domain': 'Other', 'Category': 'Other', 'UseCaseName': 'Other'}
-    assert not is_classified(other) and taxonomy_behaviour(other) == 'General Assistance'
-    assert taxonomy_behaviour({'UseCaseName': 'Prepare meeting agenda', 'Domain': 'Productivity'}) == 'Meeting Prep'
+    assert not is_classified({'UseCaseId': 'u0', 'Domain': 'Other', 'Category': 'Other', 'UseCaseName': 'Other'})
+    assert is_classified({'UseCaseId': 'u9', 'Domain': 'IT', 'UseCaseName': 'Triage tickets'})
 
 
-def test_cowork_interactions_follow_use_case_mix():
-    from valuelens_core.a365 import build_interactions
-    taxonomy = [{'SubSubCategoryID': '01.01.01.01', 'Domain': 'Sales', 'Category': 'Pipeline reporting',
-                 'UseCaseName': 'Build a sales dashboard'},
-                {'SubSubCategoryID': '00.00.00.00', 'Domain': 'Other', 'Category': 'Other', 'UseCaseName': 'Other'}]
-    cowork = [{'PersonId': 'p1', 'MetricDate': date(2026, 10, 23), 'Cowork_tasks_completed': 4}]
-    usecases = [{'PersonId': 'p1', 'MetricDate': date(2026, 10, 23), 'SubSubCategoryID': '01.01.01.01', 'UseCaseSessions': 3},
-                {'PersonId': 'p1', 'MetricDate': date(2026, 10, 23), 'SubSubCategoryID': '00.00.00.00', 'UseCaseSessions': 1}]
-    rows = list(build_interactions([], [], [], cowork, [], [], taxonomy_rows=taxonomy, cowork_usecase_rows=usecases))
-    cats = sorted((r['Cowork_Task_Category'], r['Work_Weight_Grade']) for r in rows)
-    assert len(rows) == 4
-    assert cats.count(('Pipeline reporting', 'Strong fit')) == 3
-    assert sum(1 for c in cats if c[1] == 'Worth a look') == 1
-    # Without the use-case export, Cowork tasks are still modelled.
-    assert len(list(build_interactions([], [], [], cowork, [], []))) == 4
-
-def test_use_case_hours_follow_taxonomy_and_completion():
-    from valuelens_core.a365 import build_interactions
-    day = date(2026, 10, 23)
-    taxonomy = [{'SubSubCategoryID': '01.01.01.01', 'Domain': 'Sales', 'Category': 'Pipeline reporting',
-                 'UseCaseName': 'Build a sales dashboard', 'HumanMinutesPerUseCase': 120,
-                 'AIMaxPerUseCase_AllAgents': 0.5, 'AIMaxPerUseCase_Cowork': 0.25},
-                {'SubSubCategoryID': '00.00.00.00', 'Domain': 'Other', 'Category': 'Other', 'UseCaseName': 'Other',
-                 'HumanMinutesPerUseCase': 60}]
-    # Cowork: 120 min x 0.25 Cowork share x 0.8 mean success rate = 0.4 h; Other is never valued.
-    cowork = [{'PersonId': 'p1', 'MetricDate': day, 'Cowork_tasks_completed': 2}]
-    cowork_uc = [{'PersonId': 'p1', 'MetricDate': day, 'SubSubCategoryID': '01.01.01.01', 'SuccessRate': 0.8},
-                 {'PersonId': 'p1', 'MetricDate': day, 'SubSubCategoryID': '00.00.00.00', 'SuccessRate': 1}]
-    rows = list(build_interactions([], [], [], cowork, [], [], taxonomy_rows=taxonomy, cowork_usecase_rows=cowork_uc))
-    assert sorted(r['UseCase_Hours'] for r in rows) == [0.0, pytest.approx(0.4)]
-    assert {r['UseCase_Name'] for r in rows} == {'Build a sales dashboard', 'Other'}
-    # Agents: 120 min x 0.5 all-agents share x 1 of 2 sessions completed = 0.5 h.
-    agent = [{'PersonId': 'p1', 'AgentId': 'a1', 'MetricDate': day, 'Conversational_agent_sessions': 2}]
-    impact = [{'PersonId': 'p1', 'AgentId': 'a1', 'MetricDate': day, 'SubSubCategoryID': '01.01.01.01',
-               'AgentSessions': 1, 'AgentTaskCompletions': c, 'AgentTaskEvaluations': 1} for c in (1, 0)]
-    rows = list(build_interactions([], agent, [], [], [], [], taxonomy_rows=taxonomy, agent_impact_rows=impact))
-    assert [r['UseCase_Hours'] for r in rows] == [pytest.approx(0.5)] * 2
-    # The Agent 365 export's use cases, valued from its own use-case dimension: no rate, so all completed.
-    export = [{'PersonId': 'p1', 'AgentId': 'a1', 'MetricDate': day, 'UseCaseId': 'u9', 'UseCaseAttributedSessions': 2}]
-    dim = [{'UseCaseId': 'u9', 'UseCaseName': 'Triage tickets', 'Category': 'Service desk', 'HumanMinutesPerUseCase': 30}]
-    rows = list(build_interactions([], agent, [], [], [], [], agent_usecase_rows=export, usecase_dim_rows=dim))
-    assert [(r['Task_Breakdown_Category'], r['UseCase_Hours']) for r in rows] == [('Service desk', 0.5)] * 2
-    # No minutes for the use case, or no use-case data: hours stay blank, so the behaviour basis applies.
-    rows = list(build_interactions([], agent, [], [], [], [], agent_usecase_rows=export))
-    assert [r['UseCase_Hours'] for r in rows] == [None, None]
-    assert {r['UseCase_Hours'] for r in build_interactions([], agent, [], cowork, [], [])} == {None}
-
-
-def test_app_model_values_use_cases_and_the_app_mirrors_it():
+def test_app_model_values_the_a365_method_and_the_app_mirrors_it():
     import importlib.util
     import json
     import zipfile
@@ -409,13 +844,41 @@ def test_app_model_values_use_cases_and_the_app_mirrors_it():
     spec = importlib.util.spec_from_file_location('app_model', root / 'scripts' / 'Build-A365-App-Model.py')
     builder = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(builder)
+    assert not set(builder.ROUTES) & set(builder.full.CREDIT_ROUTES)
     with zipfile.ZipFile(builder.OUT) as z:
         model = json.loads(z.read('DataModelSchema').decode('utf-16-le').lstrip('\ufeff'))['model']
     table = next(t for t in model['tables'] if t['name'] == builder.AUDIT_TABLE)
     measures = {m['name']: builder.full.text_of(m['expression']) for m in table['measures']}
     assert measures['Expert Equivalent Hours'] == builder.EXPERT_HOURS
-    assert measures[builder.USECASE_HOURS].endswith('[Use Case Hours])')
-    assert {'Use Case Id', 'Use Case Name', 'Use Case Hours'} <= {c['name'] for c in table['columns']}
-    assert '{"Use Case Hours", type number}' in builder.full.text_of(table['partitions'][0]['source']['expression'])
+    assert '[AI Contribution]' not in measures[builder.ROOT_MEASURE]
+    assert measures[builder.RECAP_HOURS].endswith('[Meeting Hours Recapped])')
+    assert measures[builder.A365_MEASURE] == builder.A365_HOURS_DAX
+    assert {'Use Case Domain', 'Use Case Category', 'Meeting Hours Recapped', 'A365 Assisted Hours'} <= {
+        c['name'] for c in table['columns']}
+    assert 'Use Case Hours' not in {c['name'] for c in table['columns']}
+    assert '{"Meeting Hours Recapped", type number}' in builder.full.text_of(table['partitions'][0]['source']['expression'])
+    tables = {t['name']: t for t in model['tables']}
+    assert not {'AI Contribution', 'Agent Completion Rate'} & {m['name'] for m in tables['Assumptions']['measures']}
+    times = builder.full.text_of(tables['Human Time Estimates']['partitions'][0]['source']['expression'])
+    assert '{"Agent use case", 0, "High", ' in times and times.count('{"Code Writing",') == 1
+    behaviours = builder.full.text_of(tables['Behavior Value Map']['partitions'][0]['source']['expression'])
+    assert '"Teams: Meeting recap"' in behaviours
     ts = (root / 'app' / 'src' / 'queries' / 'assumptions' / 'hours-measures.ts').read_text(encoding='utf-8')
-    assert 'A365_EXPERT_EQUIVALENT_HOURS = String.raw`\n' + builder.EXPERT_HOURS + '\n`' in ts.replace('\r\n', '\n')
+    ts = ts.replace('\r\n', '\n')
+    assert 'A365_EXPERT_EQUIVALENT_HOURS = String.raw`\n' + builder.EXPERT_HOURS + '\n`' in ts
+    assert f'A365_ASSISTED_HOURS = String.raw`{builder.A365_HOURS_DAX}`' in ts
+    assert f'A365_COWORK_TASK = "{builder.COWORK_TASK}"' in ts
+    # The app's Signal -> Impact appendix describes each A365 behaviour as the Behavior Value Map does.
+    described = json.loads((root / 'app' / 'src' / 'queries' / 'appendix' / 'a365-task-descriptions.json')
+                           .read_text(encoding='utf-8'))
+    assert described == {b: spec[4] for b, spec in BEHAVIOURS.items() if b != 'Code Writing'}
+    # The full template values A365 activity the same way, and reads the meeting hours.
+    full_model = builder.full.model_of(builder.full.OUT.read_bytes())
+    full_table = next(t for t in full_model['tables'] if t['name'] == builder.AUDIT_TABLE)
+    full_measures = {m['name']: builder.full.text_of(m['expression']) for m in full_table['measures']}
+    assert full_measures['Expert Equivalent Hours'] == builder.EXPERT_HOURS
+    assert full_measures[builder.A365_MEASURE] == builder.A365_HOURS_DAX
+    assert '[Meeting_Hours] AS [Meeting Hours Recapped]' in builder.full.a365_source()
+    assert '[A365_Assisted_Hours] AS [A365 Assisted Hours]' in builder.full.a365_source()
+    full_times = next(t for t in full_model['tables'] if t['name'] == 'Human Time Estimates')
+    assert '{"Chat: Ask and find", 18, "Medium", ' in builder.full.text_of(full_times['partitions'][0]['source']['expression'])

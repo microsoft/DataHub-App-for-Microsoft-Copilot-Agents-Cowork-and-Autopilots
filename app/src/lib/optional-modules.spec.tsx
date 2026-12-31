@@ -2,12 +2,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook } from "@testing-library/react";
 import type { RuntimeModules } from "@/lib/runtime-config";
 
-const runtime = vi.hoisted(() => ({ modules: undefined as Partial<RuntimeModules> | undefined, demo: false }));
+const runtime = vi.hoisted(() => ({
+    modules: undefined as Partial<RuntimeModules> | undefined, demo: false,
+    semanticModels: {}, access: {} as { rlsOrgAttribute?: string },
+}));
 const fabric = vi.hoisted(() => ({ semanticModel: vi.fn() }));
 
 vi.mock("@/lib/runtime-config", async (original) => ({
     ...(await original<typeof import("@/lib/runtime-config")>()),
-    runtimeConfig: () => ({ host: "fabric", rayfin: {}, semanticModels: {}, modules: runtime.modules, demo: runtime.demo }),
+    runtimeConfig: () => ({ host: "fabric", rayfin: {}, ...runtime }),
 }));
 
 vi.mock("@/lib/fabric-client", () => ({
@@ -17,7 +20,7 @@ vi.mock("@/lib/fabric-client", () => ({
 
 import { availableDestinations, hiddenPages, readsValueLens } from "@/components/destinations";
 import { useSemanticModelQuery } from "@/hooks/use-semantic-model-query";
-import { businessImpactLive } from "./optional-modules";
+import { businessImpactLive, exportDashboardOn } from "./optional-modules";
 
 const GUID = "00000000-0000-0000-0000-000000000001";
 const models = { vl: { workspaceId: GUID, itemId: GUID }, cc: { workspaceId: GUID, itemId: GUID }, ae: { workspaceId: GUID, itemId: GUID } };
@@ -26,6 +29,8 @@ const ids = () => availableDestinations(models).map((destination) => destination
 beforeEach(() => {
     runtime.modules = undefined;
     runtime.demo = false;
+    runtime.semanticModels = {};
+    runtime.access = {};
     fabric.semanticModel.mockReset();
     fabric.semanticModel.mockReturnValue({ query: () => new Promise(() => {}) });
 });
@@ -33,6 +38,21 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("optional ValueLens and cross-vendor modules", () => {
+    it("keeps the existing home for API installs, unbound exports, scoped access and demos", () => {
+        runtime.semanticModels = { dh: models.vl };
+        expect(exportDashboardOn()).toBe(false);
+        runtime.modules = { vivaUsage: true };
+        expect(exportDashboardOn()).toBe(true);
+        runtime.access = { rlsOrgAttribute: "Organization" };
+        expect(exportDashboardOn()).toBe(false);
+        runtime.access = {};
+        runtime.demo = true;
+        expect(exportDashboardOn()).toBe(false);
+        runtime.demo = false;
+        runtime.semanticModels = {};
+        expect(exportDashboardOn()).toBe(false);
+    });
+
     it("keeps every ValueLens page on installs that don't say", () => {
         expect(ids()).toEqual(expect.arrayContaining(["executive", "adoption", "ask", "appendix", "consumption", "agent-evaluation"]));
         expect(ids()).not.toContain("cross-vendor");

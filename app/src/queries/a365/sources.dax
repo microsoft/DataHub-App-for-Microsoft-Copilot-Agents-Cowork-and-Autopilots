@@ -1,5 +1,6 @@
 // The latest load of each A365 Core table: where it came from, how many rows
-// and which dates it covers.
+// and which dates it covers. A table missing from a refresh keeps its previous
+// data, so its row count is blank rather than 0 and the note says why.
 EVALUATE
 VAR latest =
     ADDCOLUMNS (
@@ -15,10 +16,11 @@ RETURN
         ),
         "Table", 'a365_load_status'[TableName],
         "Source", 'a365_load_status'[Source],
-        "Status", 'a365_load_status'[Status],
-        "Rows", 'a365_load_status'[RowCount],
+        "Status", SWITCH ( 'a365_load_status'[Status], "loaded", "Loaded", "missing", "Not in this refresh", 'a365_load_status'[Status] ),
+        "Rows", IF ( 'a365_load_status'[Status] = "missing", BLANK (), 'a365_load_status'[RowCount] ),
         "Data From", 'a365_load_status'[MinDate],
         "Data To", 'a365_load_status'[MaxDate],
-        "Loaded", 'a365_load_status'[LoadedAt]
+        "Loaded", 'a365_load_status'[LoadedAt],
+        "Note", 'a365_load_status'[Detail]
     )
 ORDER BY [Table]

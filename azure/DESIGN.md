@@ -242,7 +242,7 @@ Variants: App Service B1 Linux for the web app (+$13), or B1 Windows as in PnP (
 | `Copilot_Audit_Log_Direct_Ingester` | Runs Graph audit log queries (create, poll, page) with retries and a backfill or incremental mode | Pure Python plus Spark writes. Easy to port |
 | `Copilot_Audit_Log_Processor` | **The core**: about 300 `F.` calls, windows and Delta `MERGE` into `copilot_interactions_curated` | The hard part |
 | `Licensed_Users`, `Org_Data`, `M365_Activity`, `Agent365_Registry/Lander`, `ProductFeedback` | API pulls or CSV landings into snapshot tables | Easy |
-| `credit-consumption/*` | Cost Management, Studio CSVs, Viva, GitHub, commercial terms | The Viva input uses a **Dataflow Gen2**, which doesn't exist outside Fabric. Replace it with a CSV upload to `landing/viva` (already supported) |
+| `credit-consumption/*` | Cost Management, Studio CSVs, Viva, commercial terms. The legacy GitHub ingest is separate (`fabric/Legacy GitHub Ingest/`) | The Viva input uses a **Dataflow Gen2**, which doesn't exist outside Fabric. Replace it with a CSV upload to `landing/viva` (already supported) |
 | `agent-evaluator/Copilot_Agent_Transcript_Parser` | Dataverse transcripts, about 96 KB of parsing logic | Medium |
 | `ValueLens_Refresh_Model`, `ValueLens_Data_Check` | Refresh and checks | Becomes the `refresh` and `check` steps |
 | `flows/Copilot_ProductFeedback_Email_to_OneLake` | A Power Automate flow that writes to OneLake | A variant that writes to the **Blob** connector instead |

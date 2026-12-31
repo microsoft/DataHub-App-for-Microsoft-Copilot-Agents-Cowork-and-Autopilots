@@ -5,6 +5,7 @@ overwriteSchema. Skips unless pyspark and Java are available.
 """
 import json
 import os
+import re
 import shutil
 import types
 from pathlib import Path
@@ -41,6 +42,8 @@ class Lake:
         if isinstance(schema, str):
             from pyspark.sql.types import _parse_datatype_string
             schema = _parse_datatype_string(schema)
+        if hasattr(data, 'collect'):
+            data = data.collect()
         rows = [r.asDict() if hasattr(r, 'asDict') else (r if isinstance(r, dict) else dict(zip(schema.names, r)))
                 for r in data]
         if not rows:
@@ -51,6 +54,15 @@ class Lake:
 
     def put(self, name, df):
         self.tables[name] = self.createDataFrame(df.collect(), df.schema)
+
+    def sql(self, statement):
+        # Only the schema upgrade the notebook runs: ALTER TABLE t ADD COLUMNS (`c` type, ...).
+        from pyspark.sql import functions as F
+        match = re.fullmatch(r'ALTER TABLE (\w+) ADD COLUMNS \((.+)\)', statement)
+        assert match, statement
+        added = [c.strip().split(' ') for c in match.group(2).split(',')]
+        old = self.tables[match.group(1)]
+        self.put(match.group(1), old.select('*', *[F.lit(None).cast(t).alias(n.strip('`')) for n, t in added]))
 
     def save(self, name, df, mode, options):
         assert mode == 'overwrite'
@@ -89,6 +101,22 @@ class Writer:
         self.lake.save(name, self.df, self.m, self.options)
 
 
+class LocalRDD:
+    """df.rdd on the driver, so no Python worker is needed."""
+
+    def __init__(self, items):
+        self.items = list(items)
+
+    def map(self, f):
+        return LocalRDD(map(f, self.items))
+
+    def flatMap(self, f):
+        return LocalRDD(x for item in self.items for x in f(item))
+
+    def collect(self):
+        return self.items
+
+
 @pytest.fixture(scope='module')
 def lake():
     from pyspark.sql import DataFrame, SparkSession
@@ -97,16 +125,18 @@ def lake():
              .config('spark.sql.execution.arrow.pyspark.enabled', 'true')
              .config('spark.sql.execution.arrow.pyspark.fallback.enabled', 'false').getOrCreate())
     lake = Lake(spark)
-    original = DataFrame.write
+    original, original_rdd = DataFrame.write, DataFrame.rdd
     DataFrame.write = property(lambda df: Writer(lake, df))
+    DataFrame.rdd = property(lambda df: LocalRDD(df.collect()))
     yield lake
-    DataFrame.write = original
+    DataFrame.write, DataFrame.rdd = original, original_rdd
 
 
 def run(lake, identified):
     cells = [''.join(c['source']) for c in json.loads(NOTEBOOK.read_text('utf-8'))['cells'] if c['cell_type'] == 'code']
     ns = {'spark': lake, 'notebookutils': types.SimpleNamespace(
-        runtime=types.SimpleNamespace(context={'defaultLakehouseId': 'lakehouse'}))}
+        runtime=types.SimpleNamespace(context={'defaultLakehouseId': 'lakehouse'}),
+        fs=types.SimpleNamespace(exists=lambda path: False))}
     exec(cells[0], ns)
     ns['IDENTIFIED_EXPORT'] = identified
     exec(cells[1], ns)
@@ -177,6 +207,21 @@ def test_notebook_builds_keeps_history_and_maps_people(lake):
     people = {p['PersonId']: p for p in rows(lake, 'a365_person_map', 'PersonId')}
     assert people['p1']['UPN_Normalized'] == 'alice@example.com' and people['p1']['MatchMethod'] == 'identified'
     assert people['p3']['UPN_Normalized'] == 'bob@example.com'
+
+
+def test_notebook_adds_columns_an_earlier_build_left_out(lake):
+    lake.tables.clear()
+    raw(lake, 'a365_raw_m365_person', ['PersonId', 'MetricDate', 'PeopleHistoricalId'], [('p1', '2026-01-05', 'h1')])
+    # Written by an earlier build without IncludedServices; no spending-policy export this run.
+    lake.put('a365_spending_policy_dim', lake.createDataFrame(
+        [('s1', 'Default', None, 1.0, 2.0)],
+        'SpendingPolicyId string, SpendingPolicyName string, Status string, PlanLimit double, UserLimit double'))
+
+    run(lake, False)
+
+    policy = lake.table('a365_spending_policy_dim')
+    assert dict(policy.dtypes)['IncludedServices'] == 'string'
+    assert [(r['SpendingPolicyId'], r['PlanLimit'], r['IncludedServices']) for r in policy.collect()] == [('s1', 1.0, None)]
 
 
 def test_notebook_fails_clearly_without_exports(lake):

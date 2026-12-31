@@ -5,7 +5,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { GRAPH_APP_ID, MANAGEMENT_API_APP_ID, MANAGEMENT_API_ROLE, auditSource, permissionsFor, readsFeed, needsManagementFeed } from '../catalog.js';
+import { GRAPH_APP_ID, MANAGEMENT_API_APP_ID, MANAGEMENT_API_ROLE, a365UsageOn, auditSource, permissionsFor, readsFeed, needsManagementFeed } from '../catalog.js';
 import { allowsAction, isPrivateVault, networkBlocked, ROLES } from '../clients/azure.js';
 import { adminConsentUrl, apiPermissionsUrl, resolveAppRoles } from '../clients/graph.js';
 import { secretMode } from '../config.js';
@@ -89,7 +89,7 @@ export function addDays(from, days) {
 export async function graphRoles(ctx) {
   if (!ctx.graphRoles) {
     const sp = await ctx.api.graph.graphServicePrincipal();
-    const { roles, missing } = resolveAppRoles(sp, permissionsFor(ctx.config.modules, ctx.config.dataSources, auditSource(ctx.config)), OPTIONAL_PERMISSIONS);
+    const { roles, missing } = resolveAppRoles(sp, permissionsFor(ctx.config.modules, ctx.config.dataSources, auditSource(ctx.config), a365UsageOn(ctx.config)), OPTIONAL_PERMISSIONS);
     for (const m of missing) {
       ctx.ui.warn(`Microsoft Graph in this tenant has no ${m} permission yet. ${OPTIONAL_PERMISSION_EFFECTS[/** @type {keyof typeof OPTIONAL_PERMISSION_EFFECTS} */ (m)] ?? ''}`.trim());
     }
@@ -981,7 +981,7 @@ export function adminPack(ctx) {
   const { config } = ctx;
   const kv = config.keyVault;
   const source = auditSource(config);
-  const perms = permissionsFor(config.modules, config.dataSources, source);
+  const perms = permissionsFor(config.modules, config.dataSources, source, a365UsageOn(config));
   const mode = secretMode(config);
   const script = [
     '# Run in Azure Cloud Shell (Bash) as someone who can register apps and grant admin consent,',

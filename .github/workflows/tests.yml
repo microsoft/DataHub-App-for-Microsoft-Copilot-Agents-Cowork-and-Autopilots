@@ -20,6 +20,9 @@ jobs:
           python-version: '3.12'
       - name: Install test runner
         run: python -m pip install pytest==9.1.1 duckdb==1.5.5 pandas==3.0.5 urllib3==2.7.0 requests==2.32.5
+      - name: Install Bicep
+        # Pinned for test_bicep_builds; see arm-drift below for why. Change both together.
+        run: az bicep install --version v0.49.2
       - name: Run offline regression tests
         # PySpark/Java are optional: the existing local-Spark check skips without them.
         run: python -B -m pytest tests -q -ra
@@ -106,8 +109,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build the Bicep template
+        # Pinned because v0.50.24 crashes on this template (Azure/bicep#20722). Unpin once a later release is out.
         run: |
-          az bicep install
+          az bicep install --version v0.49.2
           az bicep build --file "azure/infra/main.bicep" --outfile "${{ runner.temp }}/main.arm.json"
           az bicep build-params --file "azure/infra/main.bicepparam" --outfile "${{ runner.temp }}/main.parameters.json"
       - name: Compare with the installer's copy

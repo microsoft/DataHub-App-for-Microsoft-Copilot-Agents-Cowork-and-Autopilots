@@ -1,0 +1,53 @@
+// The fifteen agents with the most session-level cost, by name: per-person
+// instances of one agent count once. Agents missing from the Agent 365
+// registry are grouped by the service they ran in.
+EVALUATE
+VAR Registered =
+    SELECTCOLUMNS (
+        FILTER (
+            SUMMARIZECOLUMNS (
+                'a365_agent_dim'[AgentName],
+                "@Cost", [Session Cost (USD)],
+                "@Credits", [Session Credits],
+                "@Sessions", [Costed Sessions],
+                "@Users", [Costed Session Users],
+                "@Instances", [Costed Agents],
+                "@Included", [Included Credit Share]
+            ),
+            NOT ISBLANK ( 'a365_agent_dim'[AgentName] ) && [@Credits] > 0
+        ),
+        "Agent", 'a365_agent_dim'[AgentName],
+        "Instances", [@Instances],
+        "Sessions", [@Sessions],
+        "Users", [@Users],
+        "Credits", [@Credits],
+        "Cost", [@Cost],
+        "Included Share", [@Included]
+    )
+VAR Unregistered =
+    SELECTCOLUMNS (
+        FILTER (
+            SUMMARIZECOLUMNS (
+                'a365_session_cost_day'[ServiceName],
+                FILTER ( VALUES ( 'a365_agent_dim'[AgentName] ), ISBLANK ( 'a365_agent_dim'[AgentName] ) ),
+                FILTER ( VALUES ( 'a365_session_cost_day'[AgentId] ), NOT ISBLANK ( 'a365_session_cost_day'[AgentId] ) ),
+                "@Cost", [Session Cost (USD)],
+                "@Credits", [Session Credits],
+                "@Sessions", [Costed Sessions],
+                "@Users", [Costed Session Users],
+                "@Instances", [Costed Agents],
+                "@Included", [Included Credit Share]
+            ),
+            [@Credits] > 0
+        ),
+        "Agent", COALESCE ( 'a365_session_cost_day'[ServiceName], "Other" ) & " (not in registry)",
+        "Instances", [@Instances],
+        "Sessions", [@Sessions],
+        "Users", [@Users],
+        "Credits", [@Credits],
+        "Cost", [@Cost],
+        "Included Share", [@Included]
+    )
+RETURN
+    TOPN ( 15, UNION ( Registered, Unregistered ), [Cost], DESC, [Credits], DESC )
+ORDER BY [Cost] DESC, [Credits] DESC

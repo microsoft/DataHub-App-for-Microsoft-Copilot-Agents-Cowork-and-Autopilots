@@ -1,0 +1,18 @@
+EVALUATE
+FILTER (
+    SELECTCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_person_map'[Organization],
+            "@users", [Copilot Active Users],
+            "@actions", [Copilot Actions],
+            "@prompts", [Copilot Chat Prompts],
+            "@hours", [Copilot Assisted Hours]
+        ),
+        "Group", 'a365_person_map'[Organization],
+        "Active people", [@users],
+        "Actions", [@actions],
+        "Chat prompts", [@prompts],
+        "Assisted hours", [@hours]
+    ),
+    [Active people] >= MAX ( 5, [Min Group Size Value] )
+)

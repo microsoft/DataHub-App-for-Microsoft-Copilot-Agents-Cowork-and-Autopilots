@@ -1,0 +1,20 @@
+EVALUATE
+FILTER (
+    SELECTCOLUMNS (
+        SUMMARIZECOLUMNS (
+            'a365_person_map'[Organization],
+            "@people", [GitHub Copilot Users],
+            "@chat", [GitHub Chat Requests],
+            "@accepted", [Code Completions Accepted],
+            "@rate", [Code Acceptance Rate],
+            "@credits", [GitHub AI Credits Used]
+        ),
+        "Group", 'a365_person_map'[Organization],
+        "People", [@people],
+        "Chat requests", [@chat],
+        "Accepted", [@accepted],
+        "Acceptance", [@rate],
+        "AI credits", [@credits]
+    ),
+    [People] >= MAX ( 5, [Min Group Size Value] )
+)

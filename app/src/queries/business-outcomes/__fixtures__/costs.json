@@ -1,0 +1,18 @@
+{
+  "columns": [
+    {
+      "name": "[Kind]",
+      "dataType": "unknown"
+    },
+    {
+      "name": "[Cost]",
+      "dataType": "unknown"
+    }
+  ],
+  "rows": [
+    [
+      "Assumed",
+      29000
+    ]
+  ]
+}

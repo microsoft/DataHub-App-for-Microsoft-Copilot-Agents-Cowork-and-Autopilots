@@ -1,0 +1,9 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'Chat + Agent Interactions (Audit Logs)'[WeekStart],
+    "Used Cowork", [Cowork Users],
+    "Cowork", [Observed Cowork Sessions per User],
+    "All Sessions", [Observed Cowork Sessions],
+    "Tasks", [Cowork AI Tasks]
+)
+ORDER BY 'Chat + Agent Interactions (Audit Logs)'[WeekStart]

@@ -1,0 +1,19 @@
+// What a monthly per-person cap on Consumption Insights cost would have saved,
+// at each cap in the model's Spend Cap table.
+EVALUATE
+SELECTCOLUMNS (
+    FILTER (
+        SUMMARIZECOLUMNS (
+            'Spend Cap'[Monthly Cap (USD)],
+            "@Saved", [Cost Above Cap],
+            "@People", [People Above Cap],
+            "@Share", [Cost Above Cap Share]
+        ),
+        NOT ISBLANK ( [@Saved] )
+    ),
+    "Cap", 'Spend Cap'[Monthly Cap (USD)],
+    "Saved", [@Saved],
+    "People", [@People],
+    "Share", [@Share]
+)
+ORDER BY [Cap] ASC

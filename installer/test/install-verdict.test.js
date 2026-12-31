@@ -447,7 +447,7 @@ test('Repair or change: an app an earlier installer deployed is redeployed by de
   assert.equal(loadConfig(run.ctx.file).config.fabricApp.installerVersion, installerVersion());
 
   assert.equal(await install(run.ctx, { wait: true }), true);
-  assert.equal(run.fabric.items.find((i) => i.type === 'AppBackend')?.displayName, 'DataHub App', 'the redeploy renamed it');
-  assert.equal(run.ui.asked.filter((q) => q.startsWith('The app ')).at(-1), 'The app "DataHub App" is deployed. Deploy it again?');
+  assert.equal(run.fabric.items.find((i) => i.type === 'AppBackend')?.displayName, 'DataHub - API version', 'the redeploy gives it the edition name');
+  assert.equal(run.ui.asked.filter((q) => q.startsWith('The app ')).at(-1), 'The app "DataHub - API version" is deployed. Deploy it again?');
   assert.deepEqual(runs, ['up'], 'this version deployed it: left alone by default');
 });

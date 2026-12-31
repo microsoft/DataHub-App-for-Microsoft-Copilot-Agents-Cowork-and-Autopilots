@@ -7,6 +7,12 @@
 
 import type { DestinationId, StageId } from "@/components/destinations";
 import { vivaUsageOn } from "@/lib/optional-modules";
+import { isConnectionConfigured } from "@/lib/connections";
+import { runtimeConfig } from "@/lib/runtime-config";
+
+// A365 credits lead Consumption on the A365 exports version, or on the audit log version without Consumption Central.
+const a365Credits = () => vivaUsageOn() ||
+    (isConnectionConfigured(runtimeConfig().semanticModels, "dh") && !isConnectionConfigured(runtimeConfig().semanticModels, "cc"));
 
 /** A source whose last loaded date a page can report. */
 export type FreshnessSource =
@@ -101,7 +107,7 @@ export const PAGE_SOURCES: Readonly<Record<DestinationId, readonly FreshnessSour
     a365: [],
     governance: ["agentRegistry"],
     readiness: ["auditLog"],
-    consumption: ["cowork", "copilotStudio", "azure"],
+    get consumption(): readonly FreshnessSource[] { return a365Credits() ? [] : ["cowork", "copilotStudio", "azure"]; },
     value: ["auditLog"],
     efficiency: ["auditLog"],
     optimization: ["cowork"],
@@ -113,6 +119,8 @@ export const PAGE_SOURCES: Readonly<Record<DestinationId, readonly FreshnessSour
 
 export function sourcesForStage(destination: DestinationId, stage?: StageId): readonly FreshnessSource[] {
     if (destination === "consumption") {
+        if (stage === "a365-credits") return [];
+        if (a365Credits() && (!stage || stage === "consumption-overview" || stage === "cowork-credits")) return [];
         if (stage === "cowork-credits" || stage === "chargeback" || stage === "forecast") return ["cowork"];
         if (stage === "studio-credits") return ["copilotStudio"];
         if (stage === "azure-spend") return ["azure"];

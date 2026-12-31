@@ -5,13 +5,22 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { tenantDefaultFilters, type FilterState } from "./filters";
+import * as modules from "./optional-modules";
 import { isPlainClick, parseHash, routeHash, sameRoute } from "./route";
 
 const click = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, defaultPrevented: false };
 
 describe("parseHash", () => {
+    afterEach(() => vi.restoreAllMocks());
+    it("keeps old A365 credit links on the single consumption view", () => {
+        vi.spyOn(modules, "vivaUsageOn").mockReturnValue(true);
+        expect(parseHash("#/a365/a365-credits").route).toEqual({ kind: "destination", id: "consumption", stage: "consumption-overview" });
+    });
+    it("leaves A365 links alone in the audit log version", () => {
+        expect(parseHash("#/a365/a365-credits").route).toEqual({ kind: "destination", id: "a365", stage: undefined });
+    });
     it("reads a destination and stage", () => {
         expect(parseHash("#/adoption/activation").route).toEqual({ kind: "destination", id: "adoption", stage: "activation" });
     });

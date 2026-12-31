@@ -1,0 +1,12 @@
+EVALUATE
+VAR Minimum = /*MINIMUM*/5
+VAR Population = CALCULATE(COUNTROWS('dim_unit'), 'dim_unit'[test_group] = "agent")
+RETURN
+SELECTCOLUMNS(
+    SUMMARIZECOLUMNS(
+        'fact_cost'[cost_kind],
+        "@Cost", IF(Population >= Minimum, SUM('fact_cost'[amount_usd]))
+    ),
+    "Kind", 'fact_cost'[cost_kind],
+    "Cost", [@Cost]
+)

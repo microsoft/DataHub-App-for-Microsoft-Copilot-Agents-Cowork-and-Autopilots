@@ -1,0 +1,30 @@
+// The period the asset trend splits in two, and the agent activity the agent list can't name:
+// agent IDs missing from the export's agent metadata, or listed without a name.
+EVALUATE
+VAR __Threshold = MAX(5, [Min Group Size Value])
+VAR __First = MIN('a365_agent_person_day'[MetricDate])
+VAR __Last = MAX('a365_agent_person_day'[MetricDate])
+VAR __Mid = __First + INT((__Last - __First + 1) / 2)
+VAR __People = [Agent Users]
+VAR __Sessions = [Agent Sessions]
+VAR __UnlistedPeople = CALCULATE([Agent Users], KEEPFILTERS(ISBLANK('a365_agent_dim'[AgentName])))
+VAR __UnlistedSessions = CALCULATE([Agent Sessions], KEEPFILTERS(ISBLANK('a365_agent_dim'[AgentName])))
+VAR __Shown = __UnlistedPeople >= __Threshold
+// Autopilots: Microsoft-built agents named Autopilot, as the asset inventory types them.
+VAR __Autopilots =
+    FILTER(
+        ALL('a365_agent_dim'[AgentName], 'a365_agent_dim'[CreatorType]),
+        SEARCH("Autopilot", 'a365_agent_dim'[AgentName], 1, 0) > 0 && 'a365_agent_dim'[CreatorType] = "Microsoft"
+    )
+VAR __AutopilotPeople = CALCULATE([Agent Users], KEEPFILTERS(__Autopilots))
+RETURN
+ROW(
+    "First", __First,
+    "Earlier To", IF(__Last > __First, __Mid - 1),
+    "Later From", IF(__Last > __First, __Mid),
+    "Last", __Last,
+    "People", __People,
+    "Autopilot People", IF(__AutopilotPeople >= __Threshold, __AutopilotPeople),
+    "Unlisted People", IF(__Shown, __UnlistedPeople),
+    "Unlisted Share", IF(__Shown, DIVIDE(__UnlistedSessions, __Sessions))
+)

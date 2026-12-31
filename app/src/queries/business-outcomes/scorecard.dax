@@ -1,0 +1,25 @@
+EVALUATE
+VAR Minimum = /*MINIMUM*/5
+VAR Compare = /*COMPARE*/FALSE()
+RETURN
+SELECTCOLUMNS(
+    ADDCOLUMNS(
+        'dim_kpi',
+        "@AgentN", CALCULATE(COUNTROWS(FILTER('kpi_unit', NOT ISBLANK('kpi_unit'[rate_after]))), 'dim_unit'[test_group] = "agent"),
+        "@PeerN", CALCULATE(COUNTROWS(FILTER('kpi_unit', NOT ISBLANK('kpi_unit'[rate_after]))), 'dim_unit'[test_group] = "peer"),
+        "@PairedAgentN", CALCULATE(COUNTROWS(FILTER('kpi_unit', NOT ISBLANK('kpi_unit'[rate_before]) && NOT ISBLANK('kpi_unit'[rate_after]))), 'dim_unit'[test_group] = "agent"),
+        "@PairedPeerN", CALCULATE(COUNTROWS(FILTER('kpi_unit', NOT ISBLANK('kpi_unit'[rate_before]) && NOT ISBLANK('kpi_unit'[rate_after]))), 'dim_unit'[test_group] = "peer")
+    ),
+    "KPI Id", 'dim_kpi'[kpi_id],
+    "KPI", 'dim_kpi'[kpi_name],
+    "Unit", 'dim_kpi'[kpi_unit],
+    "Direction", 'dim_kpi'[direction],
+    "Scope", 'dim_kpi'[scope],
+    "Value Basis", 'dim_kpi'[value_basis],
+    "Agent Rate", IF([@AgentN] >= Minimum, CALCULATE(AVERAGE('kpi_unit'[rate_after]), 'dim_unit'[test_group] = "agent")),
+    "Peer Rate", IF([@PeerN] >= Minimum, CALCULATE(AVERAGE('kpi_unit'[rate_after]), 'dim_unit'[test_group] = "peer")),
+    "Uplift", IF(Compare && [@PairedAgentN] >= Minimum && [@PairedPeerN] >= Minimum, [Uplift]),
+    "Estimated Value", IF(Compare && [@PairedAgentN] >= Minimum && [@PairedPeerN] >= Minimum, [Outcome Value]),
+    "Protected", [@AgentN] < Minimum || [@PeerN] < Minimum
+)
+ORDER BY [KPI]

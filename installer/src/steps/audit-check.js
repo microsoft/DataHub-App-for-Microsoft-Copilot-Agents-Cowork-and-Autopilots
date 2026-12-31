@@ -7,7 +7,7 @@
  * as one with no Copilot use.
  */
 import { decodeJwt } from '../auth.js';
-import { auditSource, readsFeed } from '../catalog.js';
+import { auditSource, a365UsageOn, readsFeed } from '../catalog.js';
 import { adminConsentUrl, apiPermissionsUrl } from '../clients/graph.js';
 import { secretMode } from '../config.js';
 import { HttpError } from '../http.js';
@@ -144,7 +144,7 @@ export async function checkAppToken(ctx, appId, secret, o = {}) {
 export async function checkAuditAccess(ctx, o = {}) {
   const { config, ui } = ctx;
   const direct = readsFeed(auditSource(config));
-  if (ctx.auditChecked || config.target === 'azure' || !(direct ? ctx.api.appAuditSources : ctx.api.appGraph)) return undefined;
+  if (ctx.auditChecked || config.target === 'azure' || a365UsageOn(config) || !(direct ? ctx.api.appAuditSources : ctx.api.appGraph)) return undefined;
   const appId = config.app.appId;
   if (!appId) return undefined;
   const secret = await appSecretFor(ctx);

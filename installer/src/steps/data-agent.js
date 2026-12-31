@@ -3,7 +3,9 @@
  * The Fabric data agent behind the app's Ask page: business questions answered in plain
  * language from the installer's semantic models, with the same measures the pages use.
  */
+import { a365UsageOn } from '../catalog.js';
 import { commandLine } from '../launch.js';
+import { mainModelFile } from '../sources.js';
 import { dataAgentDefinition, dataAgentSignature } from '../transform/data-agent.js';
 import { buildAgentEvaluatorModel, buildConsumptionModel, buildModel, loadTemplateModel } from '../transform/model.js';
 import { c } from '../ui.js';
@@ -97,12 +99,16 @@ export function agentSources(ctx) {
   const resourceGraph = config.dataSources?.resourceGraph === 'api';
   /** @type {AgentSource[]} */
   const list = [];
-  if (sm.id && sources.modelFile) {
+  const mainFile = mainModelFile(config, sources);
+  if (sm.id && mainFile) {
     list.push({
       alias: 'vl',
       id: sm.id,
       name: sm.name,
-      bim: buildModel(loadTemplateModel(sources.modelFile), { server, database, modules: config.modules, resourceGraph, currency: config.reporting?.currency }),
+      bim: buildModel(loadTemplateModel(mainFile), {
+        server, database, modules: config.modules, resourceGraph, currency: config.reporting?.currency,
+        ...(a365UsageOn(config) ? { a365Lakehouse: database } : {}),
+      }),
     });
   }
   const cm = config.consumption.model;

@@ -1,0 +1,21 @@
+// The headline cards of the Copilot credits stage, from the Consumption Insights export only.
+// Enforce at least five consuming people even when the source's optional threshold is disabled.
+EVALUATE
+CALCULATETABLE (
+    VAR canReport = [Credit Users] >= MAX ( 5, [Min Group Size Value] )
+    RETURN
+    ROW (
+        "Credits Used", IF ( canReport, [Credits Used] ),
+        "Total Cost", IF ( canReport, [Credits Cost (USD)] ),
+        "Consuming Users", IF ( canReport, [Credit Users] ),
+        "Sessions", IF ( canReport, [Credit Sessions] ),
+        "Credits Per User", IF ( canReport, [Credits per User] ),
+        "Cost Per User", IF ( canReport, [Cost per Credit User] ),
+        "Blended Rate", IF ( canReport, [Blended Credit Rate] ),
+        "Limited Users", IF ( canReport, [Credit Users With a Limit] ),
+        "Observed Exceedance Users", IF ( canReport, [Credit Users With Observed Exceedance] ),
+        "Policies", IF ( canReport, [Credit Policies] ),
+        "First Day", MIN ( 'a365_consumption_person_day'[MetricDate] ),
+        "Last Day", MAX ( 'a365_consumption_person_day'[MetricDate] )
+    )/*SERVICES*/
+)

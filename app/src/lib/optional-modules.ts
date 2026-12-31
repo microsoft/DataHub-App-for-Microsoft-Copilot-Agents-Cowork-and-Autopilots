@@ -41,6 +41,20 @@ export function vivaUsageOn(): boolean {
     return runtimeConfig().modules?.vivaUsage === true;
 }
 
+/**
+ * Whether export breakdowns may list individual people. Recorded as
+ * `modules.personDetail` only when the installer was told to allow it.
+ * It only gates the app: anyone who can query the model can read PersonId.
+ */
+export function personDetailOn(): boolean {
+    return runtimeConfig().modules?.personDetail === true;
+}
+
+export function exportDashboardOn(): boolean {
+    const config = runtimeConfig();
+    return vivaUsageOn() && !config.demo && !config.access?.rlsOrgAttribute && isConnectionConfigured(config.semanticModels, "dh");
+}
+
 /** "the audit log", or "the Viva Insights data" when ValueLens reads those instead. */
 export function usageSource(): string {
     return vivaUsageOn() ? "the Viva Insights data" : "the audit log";

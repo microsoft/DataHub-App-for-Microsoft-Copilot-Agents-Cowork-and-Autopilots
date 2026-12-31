@@ -15,7 +15,7 @@ import { rlsSettings } from '../transform/access.js';
 import { buildConsumptionModel, loadTemplateModel, PBISM } from '../transform/model.js';
 import { c } from '../ui.js';
 import { UPLOAD_DIR, modeLabel } from '../uploads.js';
-import { azureAiOn, coworkDataflowOn, createItem } from './fabric.js';
+import { a365OwnsCredits, azureAiOn, coworkDataflowOn, createItem } from './fabric.js';
 import { bindModel, deployModel, modelUrl, waitForSqlEndpoint } from './model.js';
 
 /** @typedef {import('../install.js').Ctx} Ctx */
@@ -137,7 +137,7 @@ export function coworkNextStep(config, loadResult) {
 export async function planCowork(ctx) {
   const { ui, config } = ctx;
   const cc = config.consumption;
-  if (config.dataSources.coworkCredits !== 'api') return;
+  if (config.dataSources.coworkCredits !== 'api' || a365OwnsCredits(config)) return;
   ui.note('A Dataflow reads Cowork credits from a Viva Insights query. A Viva Insights analyst (someone with the Insights Analyst role) builds it in Viva Insights > Create analysis > Create custom query > Consumption query, with Auto-refresh on; then, in Analysis results, the link icon copies its partition and query IDs.');
   ui.note(`Guide: ${DATAFLOW_GUIDE}`);
   ui.note('Once the Lakehouse exists, early in the install, the installer makes the Dataflow and asks you to sign it in to Viva Insights in the browser, so the first load includes Cowork credits.');
@@ -213,7 +213,7 @@ export async function planCoworkGroups(ctx) {
 export async function ensureCoworkDataflow(ctx) {
   const { ui, config, api } = ctx;
   const cc = config.consumption;
-  if (config.dataSources.coworkCredits !== 'api') return;
+  if (config.dataSources.coworkCredits !== 'api' || a365OwnsCredits(config)) return;
   const ws = /** @type {string} */ (config.fabric.workspaceId);
   const lh = /** @type {string} */ (config.fabric.lakehouseId);
   const toCsv = (/** @type {string} */ why) => {

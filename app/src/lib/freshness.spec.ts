@@ -74,6 +74,13 @@ describe("describeFreshness", () => {
 });
 
 describe("PAGE_SOURCES", () => {
+    afterEach(() => vi.restoreAllMocks());
+    it("does not label A365 credits with Consumption Central dates", () => {
+        vi.spyOn(modules, "vivaUsageOn").mockReturnValue(true);
+        expect(sourcesForStage("consumption", "consumption-overview")).toEqual([]);
+        expect(sourcesForStage("consumption", "cowork-credits")).toEqual([]);
+        expect(sourcesForStage("consumption", "studio-credits")).toEqual(["copilotStudio"]);
+    });
     it("does not label the Cowork forecast or allocation with unrelated product freshness", () => {
         expect(sourcesForStage("consumption", "forecast")).toEqual(["cowork"]);
         expect(sourcesForStage("consumption", "chargeback")).toEqual(["cowork"]);

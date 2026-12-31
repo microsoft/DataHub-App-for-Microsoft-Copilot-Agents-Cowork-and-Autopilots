@@ -42,6 +42,8 @@ TEMPLATES = (
     Path("in-progress") / "a365-core" / "DataHub A365 Full Template.pbit",
 )
 LICENSED = "Copilot Licensed"
+# Build-A365-Full-Template.py rewrites the updated notice for the exports; its --check owns that text.
+A365_NOTICE_MARK = "Dormancy is measured against the export window"
 ORG = "Chat + Agent Org Data"
 HISTORY = "User License History"
 
@@ -168,7 +170,8 @@ def edit_model(document):
         changed.append("License Inventory Usable description")
 
     notice = measure(model, LICENSED, "License Evidence Notice")
-    changed += set_expression(notice, "expression", "License Evidence Notice", ((NOTICE_OLD, NOTICE_NEW),))
+    if A365_NOTICE_MARK not in FIXES.joined(notice["expression"]):
+        changed += set_expression(notice, "expression", "License Evidence Notice", ((NOTICE_OLD, NOTICE_NEW),))
     description = notice.get("description")
     if isinstance(description, list) and NOTICE_DESCRIPTION_LINE not in description:
         notice["description"] = description + [NOTICE_DESCRIPTION_LINE]

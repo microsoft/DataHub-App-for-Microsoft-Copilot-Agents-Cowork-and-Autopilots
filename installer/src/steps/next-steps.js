@@ -15,6 +15,7 @@ import { connectionSteps, FLOW_NAMES, flowsWanted } from './flows.js';
 import { historyStep } from './history-progress.js';
 import { APP_NAME } from './plan.js';
 import { AGENT_DIRECTORY_ROLES, resourceGraphOn } from './resource-graph.js';
+import { businessOutcomesPending } from '../business-outcomes.js';
 
 /**
  * @typedef {object} NextStep
@@ -65,6 +66,7 @@ export function nextSteps(config, user = {}, opts = {}) {
     vivaQueryStep(config, user),
     entraRoleStep(config, user),
     m365ExportStep(config, user),
+    businessOutcomesStep(config),
     ...(config.target !== 'azure' && config.modules.m365Usage ? [{
       id: 'm365-usage-coverage',
       title: 'Verify M365 Usage Analytics coverage',
@@ -78,6 +80,28 @@ export function nextSteps(config, user = {}, opts = {}) {
       optional: true,
     }] : []),
   ].filter(/** @returns {s is NextStep} */ (s) => !!s);
+}
+
+/** @param {import('../config.js').InstallConfig} config @returns {NextStep | null} */
+function businessOutcomesStep(config) {
+  const plan = config.businessOutcomes;
+  if (config.target === 'azure' || !plan?.enabled) return null;
+  const pending = businessOutcomesPending(plan);
+  return {
+    id: 'business-outcomes',
+    title: 'Prepare and approve the business measurement source',
+    why: pending.length ? `Measurement plan saved; pending: ${pending.join(', ')}.` : 'A saved plan or successful installer read check does not establish source readiness, causal impact or viewer access.',
+    who: plan.ownerRole,
+    steps: [
+      `Agree the ${plan.processName} KPI definition with the ${plan.sourceSystem} owner; use its dim_kpi ID, not a formula. Keep observed, modeled and comparison-adjusted value separate.`,
+      'Prepare the Agent ROI Toolkit shared schema from an approved source. CSV contracts are a valid initial route; there is no turnkey SaaS connector in this setup.',
+      'Use approved aggregate or person-level bridges only. Never infer pseudonymous A365 people mappings. Contextual agent IDs do not filter outcome facts.',
+      `Review the planned window (${plan.baselineMonths} baseline months, ${plan.followupMonths} follow-up months, rollout ${plan.rolloutDate ?? 'pending'}) and enforce a minimum group size of ${plan.minGroupSize} in the source. The model’s saved window and cohorts remain authoritative.`,
+      'Have the source owner approve viewer query access and privacy controls separately; the installer does not grant permissions or rewrite this model.',
+      'Return to Business outcomes in setup to connect the prepared same-tenant model, then approve and redeploy the app. A365 continues to own usage, modeled use-case value and overlapping costs.',
+    ],
+    optional: true,
+  };
 }
 
 /**

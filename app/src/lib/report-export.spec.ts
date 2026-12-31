@@ -63,10 +63,10 @@ afterEach(() => {
 
 describe("report branding", () => {
     it.each([
-        ["", "DataHub App"],
-        ["true", "DataHub App"],
-    ])("uses the selected brand in pack exports with preview flag %s", (flag, brand) => {
-        vi.stubEnv("VITE_DATAHUB_PREVIEW", flag);
+        ["", "DataHub (API version)"],
+        ["DataHub - Demo", "DataHub - Demo"],
+    ])("uses the edition title or deployment name %j in pack exports", (name, brand) => {
+        vi.stubEnv("VITE_APP_NAME", name);
         const doc = document_();
         expect(reportMarkup(doc)).toContain(`from ${brand}`);
         expect(JSON.stringify(deckSlides(doc))).toContain(`from ${brand}`);

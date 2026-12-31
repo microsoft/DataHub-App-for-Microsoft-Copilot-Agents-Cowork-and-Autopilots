@@ -34,6 +34,7 @@ export function SegmentedControl<T extends string>({
                 <button
                     key={option.id}
                     type="button"
+                    data-option={option.id}
                     onClick={() => onChange(option.id)}
                     aria-pressed={option.id === value}
                     disabled={option.disabled}

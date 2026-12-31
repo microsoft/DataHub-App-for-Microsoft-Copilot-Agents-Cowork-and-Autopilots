@@ -1,0 +1,21 @@
+EVALUATE
+// The kinds of work with the most AI tasks. General chat, general assistance
+// and agent sessions with no use case are left out, as they are from unique skills.
+VAR _kinds =
+    FILTER(
+        SUMMARIZECOLUMNS(
+            'Chat + Agent Interactions (Audit Logs)'[Task Breakdown Category],
+            "Tasks", [AI Tasks],
+            "People", [All Active Users]
+        ),
+        LEN(TRIM('Chat + Agent Interactions (Audit Logs)'[Task Breakdown Category])) > 0
+            && NOT 'Chat + Agent Interactions (Audit Logs)'[Task Breakdown Category]
+                IN {
+                    "General Chat", "General Assistance", "General assistance / Other",
+                    "Chat: Other prompts", "Other Copilot actions", "Agent session (no use case)", "No use case attributed"
+                }
+            && [Tasks] > 0
+    )
+RETURN
+    TOPN(6, _kinds, [Tasks], DESC, 'Chat + Agent Interactions (Audit Logs)'[Task Breakdown Category], ASC)
+ORDER BY [Tasks] DESC, 'Chat + Agent Interactions (Audit Logs)'[Task Breakdown Category] ASC

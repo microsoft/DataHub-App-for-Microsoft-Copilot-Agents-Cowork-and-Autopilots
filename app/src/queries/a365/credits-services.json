@@ -1,0 +1,19 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "width": "container",
+  "height": "container",
+  "transform": [
+    { "calculate": "datum.Service == null || datum.Service === '' ? '(Unspecified service)' : datum.Service", "as": "ServiceLabel" }
+  ],
+  "mark": { "type": "bar", "tooltip": true },
+  "encoding": {
+    "y": { "field": "ServiceLabel", "type": "nominal", "title": null, "sort": "-x", "axis": { "labelLimit": 180 } },
+    "x": { "field": "Credits", "type": "quantitative", "title": "Copilot credits", "scale": { "zero": true } },
+    "tooltip": [
+      { "field": "ServiceLabel", "type": "nominal", "title": "Service" },
+      { "field": "Credits", "type": "quantitative", "title": "Copilot credits", "format": ",.0f" },
+      { "field": "Cost", "type": "quantitative", "title": "Export cost (USD)", "format": ",.2f" },
+      { "field": "Users", "type": "quantitative", "title": "Consuming people", "format": ",.0f" }
+    ]
+  }
+}

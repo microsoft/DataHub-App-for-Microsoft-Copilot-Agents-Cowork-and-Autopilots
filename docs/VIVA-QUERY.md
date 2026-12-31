@@ -44,8 +44,9 @@ The consumption query adds four metrics for you. Keep all four: **Total Copilot 
 **Session count**, **User limit** and **Spending policy limit**.
 
 Don't add a GitHub Copilot credit metric if your tenant offers one. It makes the query fail in
-Viva Insights. GitHub Copilot credits come from GitHub instead: see
-[Add Credit Consumption](../fabric/Add%20Credit%20Consumption/README.md).
+Viva Insights. GitHub Copilot comes from its own export in
+[A365 Core](../in-progress/a365-core/README.md), or from the separate
+[legacy GitHub ingest](../fabric/Legacy%20GitHub%20Ingest/README.md).
 
 ## 3. Leave the population unfiltered
 

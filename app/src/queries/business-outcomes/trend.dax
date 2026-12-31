@@ -1,0 +1,17 @@
+EVALUATE
+VAR Minimum = /*MINIMUM*/5
+RETURN
+SELECTCOLUMNS(
+    SUMMARIZECOLUMNS(
+        'dim_month'[month_start], 'dim_month'[period], 'dim_unit'[test_group],
+        TREATAS({/*KPI*/""}, 'dim_kpi'[kpi_id]),
+        TREATAS({"agent", "peer"}, 'dim_unit'[test_group]),
+        TREATAS({"Before", "After"}, 'dim_month'[period]),
+        "@Rate", IF(DISTINCTCOUNT('fact_kpi'[unit_id]) >= Minimum, [Monthly Rate])
+    ),
+    "Month", 'dim_month'[month_start],
+    "Period", 'dim_month'[period],
+    "Cohort", IF('dim_unit'[test_group] = "agent", "Agent group", "Comparison group"),
+    "Rate", [@Rate]
+)
+ORDER BY [Month], [Cohort]

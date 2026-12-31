@@ -133,6 +133,8 @@ export const scaleProfile = (scale) => (scale === 'large' || scale === 'standard
  * @property {string} [a365CoreDataflowId]  A365 Core: refreshes this Viva Insights exports Dataflow before its processor.
  * @property {string} [a365CoreModelId]  A365 Core: refreshes this model after its processor.
  * @property {string} [a365FullModelId]  A365 Core: refreshes the main DataHub App dashboard's model on the A365 tables, after the Core model.
+ * @property {boolean} [a365Usage]  A365 is the usage source: the audit loads are left out, and the main model refreshes in the
+ *   A365 lane after its processor. The lane runs last, so the other loads land first.
  * @property {string} [dataHubModelId]  Refreshes the DataHub PowerBI report's model once both lanes have finished.
  * @property {string} [agentMonitorModelId]  Agent Monitor: refreshes its model last, after the DataHub PowerBI model.
  */
@@ -210,6 +212,8 @@ export const A365_FULL_REFRESH_ACTIVITY = 'Refresh_A365_Full_Model';
 export const A365_WRAPPER_ACTIVITY = 'Conditionally_Run_A365_Core';
 /** Leaves A365 Core out of one run: only the installer's first load sets it, while the Dataflow isn't signed in. */
 export const SKIP_A365_PARAMETER = 'SkipA365';
+/** The audit loads. They're left out when A365 is the usage source. */
+export const AUDIT_ACTIVITIES = ['Run_Audit_Log_Ingester', 'Run_Licensed_Users_Ingester', 'Run_Audit_Log_Processor'];
 
 /** Bump when the pipeline's layout changes, so re-running the installer updates a pipeline an older version built. */
 export const PIPELINE_VERSION = 11;
@@ -260,11 +264,12 @@ const OWN_CONDITIONS = new Set([AGENT365_FALLBACK, CONSUMPTION_REFRESH_ACTIVITY,
  * succeeded or failed. The fallback and the two model refreshes keep their own conditions, and the
  * next step also runs when one of them is skipped.
  * @param {any[]} activities  Top-level activities.
+ * @param {string[]} [order]  Lane 2's order; LANE_ORDER unless A365 is the usage source.
  */
-export function chainLanes(activities) {
+export function chainLanes(activities, order = LANE_ORDER) {
   /** @type {{ activity: string, dependencyConditions: string[] } | undefined} */
   let after;
-  for (const name of LANE_ORDER) {
+  for (const name of order) {
     const activity = activities.find((a) => a.name === name);
     if (!activity) continue;
     const own = OWN_CONDITIONS.has(name);
@@ -347,9 +352,10 @@ function* notebookActivities(activities) {
 }
 
 /**
- * A step that runs the Refresh Model notebook against one model.
+ * A step that runs the Refresh Model notebook against one model. The audit state is checked for the
+ * main model on the audit log only.
  * @param {PipelineSettings} settings
- * @param {{ name: string, description: string, modelId: string, dependsOn: any[], writeMode: any }} o
+ * @param {{ name: string, description: string, modelId: string, dependsOn: any[], writeMode: any, checkAuditState?: boolean }} o
  */
 function refreshStep(settings, o) {
   const notebookId = settings.notebookIds.refreshModel;
@@ -368,7 +374,7 @@ function refreshStep(settings, o) {
         WORKSPACE_ID: { value: settings.workspaceId, type: 'string' },
         SEMANTIC_MODEL_ID: { value: o.modelId, type: 'string' },
         WRITE_MODE: { value: o.writeMode, type: 'string' },
-        CHECK_AUDIT_STATE: { value: o.name === REFRESH_ACTIVITY, type: 'bool' },
+        CHECK_AUDIT_STATE: { value: o.checkAuditState ?? o.name === REFRESH_ACTIVITY, type: 'bool' },
         TIMEOUT_MINUTES: { value: refresh.minutes, type: 'int' },
       },
     },
@@ -662,24 +668,37 @@ function a365Activities(settings) {
   });
   if (inner.length) load.dependsOn = [{ activity: A365_DATAFLOW_ACTIVITY, dependencyConditions: ['Completed'] }];
   inner.push(load);
+  // With A365 as the usage source the main model reads these tables, so it refreshes here, first.
+  const main = !!(settings.a365Usage && settings.semanticModelId);
+  if (main) {
+    inner.push(refreshStep(settings, {
+      name: REFRESH_ACTIVITY,
+      description: 'Refreshes the main DataHub App model, which reads the A365 tables, once the processor has succeeded.',
+      modelId: /** @type {string} */ (settings.semanticModelId),
+      dependsOn: [{ activity: A365_ACTIVITY, dependencyConditions: ['Succeeded'] }],
+      writeMode: 'merge',
+      checkAuditState: false,
+    }));
+  }
+  /** One model at a time: they read the same SQL endpoint, whose connection pool is small. @param {string} [previous] */
+  const after = (previous) => (previous
+    ? [{ activity: previous, dependencyConditions: ['Completed'] }]
+    : [{ activity: A365_ACTIVITY, dependencyConditions: ['Succeeded'] }]);
   if (settings.a365CoreModelId) {
     inner.push(refreshStep(settings, {
       name: A365_REFRESH_ACTIVITY,
       description: 'Refreshes the A365 Core model once the processor has succeeded.',
       modelId: settings.a365CoreModelId,
-      dependsOn: [{ activity: A365_ACTIVITY, dependencyConditions: ['Succeeded'] }],
+      dependsOn: after(main ? REFRESH_ACTIVITY : undefined),
       writeMode: 'merge',
     }));
   }
   if (settings.a365FullModelId) {
-    // One model at a time: both read the same SQL endpoint, whose connection pool is small.
     inner.push(refreshStep(settings, {
       name: A365_FULL_REFRESH_ACTIVITY,
       description: 'Refreshes the DataHub App A365 dashboard model once the processor has succeeded and the Core model has finished.',
       modelId: settings.a365FullModelId,
-      dependsOn: settings.a365CoreModelId
-        ? [{ activity: A365_REFRESH_ACTIVITY, dependencyConditions: ['Completed'] }]
-        : [{ activity: A365_ACTIVITY, dependencyConditions: ['Succeeded'] }],
+      dependsOn: after(settings.a365CoreModelId ? A365_REFRESH_ACTIVITY : main ? REFRESH_ACTIVITY : undefined),
       writeMode: 'merge',
     }));
   }
@@ -747,11 +766,15 @@ function agent365FromCsv(activities) {
 export function buildPipeline(template, settings) {
   if (settings.modules.m365Usage && !settings.modules.orgData) throw new Error('M365 Usage Analytics requires org data.');
   if (settings.modules.a365Core && !settings.modules.orgData) throw new Error('A365 Core requires org data.');
+  const a365Usage = !!settings.a365Usage;
+  if (a365Usage && !settings.modules.a365Core) throw new Error('A365 as the usage source requires A365 Core.');
+  if (a365Usage && settings.modules.m365Usage) throw new Error('M365 Usage Analytics reads the audit log, so it can\'t run with A365 as the usage source.');
   const doc = structuredClone(template);
   const props = doc.properties;
   if (!props || !Array.isArray(props.activities)) throw new Error('Pipeline template has no activities.');
 
   const drop = new Set(ARCHIVED_ACTIVITIES);
+  if (a365Usage) AUDIT_ACTIVITIES.forEach((a) => drop.add(a));
   const dropParams = new Set(ARCHIVED_PARAMETERS);
   for (const [module, branch] of Object.entries(MODULE_BRANCHES)) {
     const on = settings.modules[/** @type {keyof typeof MODULE_BRANCHES} */ (module)];
@@ -766,8 +789,9 @@ export function buildPipeline(template, settings) {
   if (agent365Csv) drop.add(AGENT365_FALLBACK);
   // The installer builds the manual add-on branch afresh with its actual model and inputs.
   drop.add(M365_USAGE_WRAPPER);
-  // Left out until its notebook is deployed; nothing else depends on it.
-  if (!settings.notebookIds.agentOutput) {
+  // Left out until its notebook is deployed; nothing else depends on it. With A365 as the usage source there's
+  // no audit processor to wait for, and the A365 Core processor writes the agent job tables itself.
+  if (!settings.notebookIds.agentOutput || a365Usage) {
     drop.add(AGENT_OUTPUT_WRAPPER);
     dropParams.add('EnableAgentOutput');
   } else if (props.parameters?.EnableAgentOutput) {
@@ -787,6 +811,7 @@ export function buildPipeline(template, settings) {
   if (settings.backfillDays) props.parameters.BackfillDays.defaultValue = settings.backfillDays;
 
   for (const [activityName, params] of Object.entries(BINDINGS)) {
+    if (drop.has(activityName)) continue;
     const activity = findActivity(props.activities, activityName);
     if (!activity) throw new Error(`Pipeline template is missing ${activityName}.`);
     activity.typeProperties.parameters = activity.typeProperties.parameters ?? {};
@@ -852,7 +877,7 @@ export function buildPipeline(template, settings) {
       }),
     );
   }
-  if (settings.semanticModelId) filled.properties.activities.push(refreshActivity(filled.properties.activities, settings));
+  if (settings.semanticModelId && !a365Usage) filled.properties.activities.push(refreshActivity(filled.properties.activities, settings));
   if (settings.modules.consumption) {
     filled.properties.activities.push(...consumptionActivities(settings));
     if (settings.coworkDataflowId) {
@@ -875,12 +900,13 @@ export function buildPipeline(template, settings) {
   } else {
     for (const name of ['M365UsageMode', 'M365UsageBackfillDays', 'M365UsageGraphHistory']) delete filled.properties.parameters[name];
   }
-  const a365 = !!(settings.modules.a365Core && settings.notebookIds.a365Core);
+  const a365 = !!(settings.modules.a365Core && (settings.notebookIds.a365Core || a365Usage));
   if (a365) {
     filled.properties.activities.push(a365Activities(settings));
     filled.properties.parameters[SKIP_A365_PARAMETER] = { type: 'Boolean', defaultValue: false };
   }
-  chainLanes(filled.properties.activities);
+  // With A365 as the usage source, its lane refreshes the main model, so it runs after every other load.
+  chainLanes(filled.properties.activities, a365Usage ? [...LANE_ORDER.filter((n) => n !== A365_WRAPPER_ACTIVITY), A365_WRAPPER_ACTIVITY] : LANE_ORDER);
   agentOutputAfterLanes(filled.properties.activities);
   if (settings.dataHubModelId) filled.properties.activities.push(dataHubRefreshActivity(filled.properties.activities, settings));
   if (settings.agentMonitorModelId) filled.properties.activities.push(agentMonitorRefreshActivity(filled.properties.activities, settings));
@@ -888,7 +914,7 @@ export function buildPipeline(template, settings) {
   if (status) filled.properties.activities.push(statusActivity(filled.properties.activities, settings));
   applySessionTag(filled.properties.activities);
 
-  filled.properties.description =
+  filled.properties.description = a365Usage ? a365UsageDescription(settings, { transcripts, status }) :
     'Created by the Analytics Hub installer. The loads run in two lanes rather than all at once, so a trial or small capacity isn\'t overloaded. ' +
     'Every notebook shares one Spark session (high concurrency for pipelines must be on in the workspace\'s Spark settings). ' +
     `Lane 1 loads the audit log, then runs the Audit Log Processor${settings.semanticModelId ? ', then refreshes the semantic model' : ''}. ` +
@@ -912,6 +938,27 @@ export function buildPipeline(template, settings) {
 }
 
 /**
+ * The pipeline's description when A365 is the usage source: no audit load, one lane.
+ * @param {PipelineSettings} settings
+ * @param {{ transcripts: boolean, status: boolean }} o
+ */
+function a365UsageDescription(settings, o) {
+  return 'Created by the DataHub App installer. A365 is the usage source, so there is no audit log load. ' +
+    'The loads run one after another, so a trial or small capacity isn\'t overloaded; a load that fails doesn\'t stop the next. ' +
+    'Every notebook shares one Spark session (high concurrency for pipelines must be on in the workspace\'s Spark settings). ' +
+    `${settings.uploadRouter ? 'It starts by routing any CSV exports dropped in Files/analytics_hub_uploads to the loads that read them. ' : ''}` +
+    `${settings.modules.consumption ? `The credit consumption loads run${settings.consumptionModelId ? ' and refresh the consumption model when they all succeed' : ''}. ` : ''}` +
+    `${o.transcripts ? `The Agent Evaluator reads Copilot Studio transcripts${settings.agentEvaluatorModelId ? ', then refreshes its model' : ''}. ` : ''}` +
+    `A365 Core runs last: ${settings.a365CoreDataflowId ? 'it refreshes the Viva Insights exports Dataflow, ' : ''}builds the A365 tables` +
+    `${settings.semanticModelId ? ', then refreshes the main DataHub App model' : ''}${settings.a365CoreModelId ? ', the A365 Core model' : ''}${settings.a365FullModelId ? ' and the A365 dashboard model' : ''}, one at a time. ` +
+    `The installer's first load sets ${SKIP_A365_PARAMETER}=true only when the Dataflow isn't signed in yet. ` +
+    `${o.status ? `${STATUS_ACTIVITY} runs last: it writes each load's outcome to dbo.load_log and fails the run if any load failed. ` : ''}` +
+    `Each load retries up to 3 times, ${RETRY_INTERVAL_SECONDS / 60} minutes apart. ` +
+    `${settings.modules.consumption && settings.coworkDataflowId ? `The installer's first load sets ${SKIP_COWORK_PARAMETER}=true only when the Cowork Dataflow isn't signed in yet; scheduled runs keep it false and refresh the Dataflow. ` : ''}` +
+    'Re-run the installer with "update" to pick up new notebook and pipeline versions.';
+}
+
+/**
  * Fixes the audit load's window size and budget, lengthens the timeouts the profile names, and sets the
  * Agent 365 registry load's budget and retries. Runs before `applyRetries`, which reads the timeouts
  * and leaves the registry load's retries alone.
@@ -920,7 +967,7 @@ export function buildPipeline(template, settings) {
  */
 function applyScale(activities, profile) {
   const audit = findActivity(activities, 'Run_Audit_Log_Ingester');
-  for (const [name, value] of Object.entries(profile.audit)) audit.typeProperties.parameters[name] = { value, type: 'int' };
+  if (audit) for (const [name, value] of Object.entries(profile.audit)) audit.typeProperties.parameters[name] = { value, type: 'int' };
   for (const [name, timeout] of Object.entries(profile.timeouts)) {
     const activity = findActivity(activities, name);
     if (activity) activity.policy = { ...activity.policy, timeout };

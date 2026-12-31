@@ -3,13 +3,13 @@
  * Runs the pipeline and the data check, and reports on them. The data check isn't in the pipeline:
  * it runs after the first load, after `run`, and on `check`.
  */
-import { auditSource, graphHistoryOn, readsFeed } from '../catalog.js';
+import { a365UsageOn, auditSource, graphHistoryOn, readsFeed } from '../catalog.js';
 import { isTransientNetworkError } from '../auth.js';
 import { firstLoadEstimate } from '../estimate.js';
 import { commandLine } from '../launch.js';
 import { failedCards, fillRerun, loadCards, VIVA_ACTIVITY } from '../loads.js';
 import { DATA_CHECK_FILE } from '../transform/notebook.js';
-import { A365_WRAPPER_ACTIVITY, AGENT_EVALUATOR_ACTIVITY, COWORK_DATAFLOW_ACTIVITY, COWORK_WRAPPER_ACTIVITY, firstRunParameters, REFRESH_ACTIVITY, SKIP_A365_PARAMETER, SKIP_COWORK_PARAMETER } from '../transform/pipeline.js';
+import { A365_ACTIVITY, A365_WRAPPER_ACTIVITY, AGENT_EVALUATOR_ACTIVITY, COWORK_DATAFLOW_ACTIVITY, COWORK_WRAPPER_ACTIVITY, firstRunParameters, REFRESH_ACTIVITY, SKIP_A365_PARAMETER, SKIP_COWORK_PARAMETER } from '../transform/pipeline.js';
 import { c, formatDuration } from '../ui.js';
 import { a365Connections } from './a365-core.js';
 import { emptyAuditHelp } from './audit-check.js';
@@ -217,11 +217,13 @@ export async function runPipeline(ctx, opts) {
     ctx.save();
   }
   if (days) clearPendingHistory(ctx, { days, first: !!opts.first });
+  const a365Usage = a365UsageOn(config);
   if (!days) ui.ok('Started the pipeline');
+  else if (a365Usage) ui.ok(opts.first ? 'Started the first load' : 'Started the pipeline');
   else if (opts.first) ui.ok(`Started the first load: ${days} days of audit history`);
   else ui.ok(`Started the pipeline with ${days} days of audit history`);
-  if (graphHistory) ui.note('Days older than the audit source holds are read from the Microsoft Graph audit search on this run.');
-  const estimate = days ? firstLoadEstimate(days, config.scale, 'fabric', { reload: !opts.first, source: auditSource(config), graphHistory }) : '';
+  if (graphHistory && !a365Usage) ui.note('Days older than the audit source holds are read from the Microsoft Graph audit search on this run.');
+  const estimate = days && !a365Usage ? firstLoadEstimate(days, config.scale, 'fabric', { reload: !opts.first, source: auditSource(config), graphHistory }) : '';
   if (!opts.wait) {
     ui.note(`${estimate}It runs in Fabric. Check on it with "${commandLine('status')}".`);
     return { jobId, status: 'NotStarted', started: true };
@@ -346,7 +348,9 @@ export async function a365SkipForFirstLoad(ctx) {
   const activities = await pipelineActivities(ctx);
   if (!activities?.some((a) => a.name === A365_WRAPPER_ACTIVITY)) return false;
   if ((await a365Connections(ctx)) !== 'unbound') return false;
-  ctx.ui.warn('A365 Core is left out of this first load: its Dataflow isn\'t signed in yet. Sign it in, then run the pipeline again.');
+  ctx.ui.warn(a365UsageOn(ctx.config)
+    ? 'A365 Core is left out of this first load: its Dataflow isn\'t signed in yet. The DataHub App and its models fill in once you sign it in and run the pipeline again.'
+    : 'A365 Core is left out of this first load: its Dataflow isn\'t signed in yet. Sign it in, then run the pipeline again.');
   return true;
 }
 
@@ -382,12 +386,13 @@ export async function activityRuns(ctx, jobId, job) {
 
 /**
  * Whether a run loaded the history: the audit log and its processor succeeded, and so did the model
- * refresh and the transcripts when they are installed.
+ * refresh and the transcripts when they are installed. With A365 as the usage source, the A365
+ * processor stands in for the audit loads.
  * @param {import('../config.js').InstallConfig} config
  * @param {Map<string, any>} runs
  */
 export function loadedBy(config, runs) {
-  const needed = ['Run_Audit_Log_Ingester', 'Run_Audit_Log_Processor'];
+  const needed = a365UsageOn(config) ? [A365_ACTIVITY] : ['Run_Audit_Log_Ingester', 'Run_Audit_Log_Processor'];
   if (modelDeployed(config)) needed.push(REFRESH_ACTIVITY);
   if (agentEvaluatorOn(config)) needed.push(AGENT_EVALUATOR_ACTIVITY);
   if (config.modules.m365Usage) needed.push(M365_USAGE_ACTIVITY);
@@ -455,6 +460,8 @@ const dataCheckName = (config) => config.fabric.notebookNames?.dataCheck ?? 'the
 export async function runDataCheck(ctx) {
   const { ui, config, api } = ctx;
   const f = config.fabric;
+  // The data check reads the audit tables, which aren't loaded with A365 as the usage source.
+  if (a365UsageOn(config)) return null;
   const notebookId = f.notebooks.dataCheck;
   if (!f.workspaceId || !f.lakehouseId || !notebookId) {
     ui.warn('The data check notebook isn\'t deployed.');
@@ -491,6 +498,7 @@ export async function runDataCheck(ctx) {
  */
 export async function checkData(ctx) {
   const f = ctx.config.fabric;
+  if (a365UsageOn(ctx.config)) throw new Error('The data check reads the audit tables, which the A365 exports version doesn\'t load. See a365_load_status in the Lakehouse for the A365 load.');
   if (!f.workspaceId || !f.lakehouseId || !f.notebooks.dataCheck) throw new Error('There is no data check notebook yet. Run the installer first.');
   ctx.ui.note('It reads each table in the Lakehouse and usually takes a few minutes.');
   return runDataCheck(ctx);
