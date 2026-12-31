@@ -16,7 +16,7 @@
       "sort": { "field": "Day Order", "op": "min", "order": "ascending" },
       "axis": { "labelAngle": 0, "labelOverlap": "greedy" }
     },
-    "y": { "field": "Cost", "type": "quantitative", "title": "Cost (USD)" },
+    "y": { "field": "Cost", "type": "quantitative", "title": "Cost (USD)", "axis": { "labelExpr": "'$' + (abs(datum.value) >= 1000 ? replace(replace(format(datum.value, '~s'), 'k', 'K'), 'G', 'B') : format(datum.value, '~g'))" } },
     "tooltip": [
       { "field": "Day Date", "type": "temporal", "title": "Day", "format": "%d %b %Y" },
       { "field": "Cost", "type": "quantitative", "title": "Cost (USD)", "format": "$,.0f" },

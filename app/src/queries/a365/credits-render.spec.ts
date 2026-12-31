@@ -34,6 +34,24 @@ function marks(view: View, kind: "rect" | "symbol" | "area" | "line") {
     return result;
 }
 
+/** The text drawn on each labelled axis: across, then up. */
+function axisLabels(view: View) {
+    const result: string[][] = [];
+    const walk = (node: Scene | SceneItem) => {
+        const scene = node as Scene;
+        if (scene.role === "axis-label") result.push((scene.items as unknown as { text: string }[]).map(item => item.text));
+        for (const child of (scene.items ?? []) as (Scene | SceneItem)[]) walk(child);
+    };
+    walk((view.scenegraph() as unknown as { root: Scene }).root);
+    return result;
+}
+
+async function drawScatter(chart: ReturnType<typeof dashboardScatter>, width: number, height: number) {
+    const values = chart.data.rows.map(row => Object.fromEntries(chart.data.columns.map((col, i) => [col.name, row[i]])));
+    const view = new View(parse(compile({ ...chart.spec, width, height, data: { values } } as TopLevelSpec).spec), { renderer: "none" });
+    return view.runAsync();
+}
+
 async function renderBars(spec: unknown, rows: Row[], columns: ColumnMetadataMap) {
     const values = rows.map((row) => Object.fromEntries(
         Object.entries(row).map(([name, value]) => [columns[name]?.name ?? name, value]),
@@ -151,11 +169,11 @@ describe("A365 credit geometry from captured results", () => {
         view.finalize();
         const layers = (chart.spec as unknown as { layer: { encoding: { x: { field?: string; axis: object }; y: { axis: object } } }[] }).layer;
         const { x, y } = layers.find(layer => layer.encoding.x?.field === "Horizontal")!.encoding;
-        expect(x.axis).toMatchObject({ values: [10, 100, 1000], labelExpr: "format(datum.value, '~s')" });
-        expect(y.axis).toMatchObject({ values: [10, 100, 1000, 10000, 100000], labelExpr: "format(datum.value, '~s')" });
+        expect(x.axis).toMatchObject({ values: [10, 100, 1000] });
+        expect(y.axis).toMatchObject({ values: [10, 100, 1000, 10000, 100000] });
     });
 
-    it("leaves leftover groups out of the quarters and labels money on a log axis", () => {
+    it("leaves leftover groups out of the quarters and labels money on a log axis", async () => {
         const table = {
             columns: [{ name: "Agent" }, { name: "People" }, { name: "Cost USD" }],
             rows: [["A", 6, 9], ["B", 40, 120], ["C", 90, 150], ["D", 120, 200], ["Other", 9000, 90000], [null, 8000, 70000]],
@@ -165,10 +183,38 @@ describe("A365 credit geometry from captured results", () => {
         const label = chart.data.columns.findIndex(col => col.name === "Label");
         expect(chart.data.rows.map(row => row[label])).toEqual(["A", "B", "C", "D"]);
         expect(chart.omitted).toEqual(["Other", "Not mapped"]);
-        const layers = (chart.spec as unknown as { layer: { encoding: { x: { field?: string; axis: object }; y: { axis: object } } }[] }).layer;
-        const { x, y } = layers.find(layer => layer.encoding.x?.field === "Horizontal")!.encoding;
-        expect(x.axis).toMatchObject({ labelExpr: "format(datum.value, '~s')" });
-        expect(y.axis).toMatchObject({ labelExpr: "'$' + format(datum.value, '~s')" });
+        const view = await drawScatter(chart, 560, 300);
+        expect(axisLabels(view)).toEqual([["5", "10", "20", "50", "100"], ["$10", "$20", "$50", "$100", "$200"]]);
+        view.finalize();
+    });
+
+    it("spreads dots over a log axis when some of them cost nothing", async () => {
+        const table = {
+            columns: [{ name: "Service" }, { name: "Sessions" }, { name: "Cost USD" }],
+            rows: [["A", 400, 0], ["B", 5000, 60000], ["C", 900, 12], ["D", 1200, 90], ["E", 300, 3], ["F", 2500, 700]],
+        };
+        const corners = ["Scale it", "Deepen use", "Promote", "Experiments"] as const;
+        const height = 300;
+        const chart = dashboardScatter(table, 1, 2, false,
+            { corners, colors: ["#7f215d", "#09b39d", "#f1963a", "#8793a3"], size: 1, plot: { width: 560, height } });
+        const view = await drawScatter(chart, 560, height);
+        const centres = Object.fromEntries(marks(view, "symbol").map(({ bounds, datum }) => [(datum as Row).Label, (bounds.y1 + bounds.y2) / 2]));
+        for (const [upper, lower] of [["B", "F"], ["F", "D"], ["D", "C"], ["C", "E"], ["E", "A"]])
+            expect(centres[lower] - centres[upper]).toBeGreaterThan(10);
+        expect(axisLabels(view)[1]).toEqual(["$0", "$10", "$100", "$1K", "$10K", "$100K"]);
+        view.finalize();
+    });
+
+    it("labels thousands and money the same way on an even axis", async () => {
+        const table = {
+            columns: [{ name: "Agent" }, { name: "People" }, { name: "Cost USD" }],
+            rows: [["A", 400, 9000], ["B", 900, 12000], ["C", 1200, 15000]],
+        };
+        const view = await drawScatter(dashboardScatter(table, 1, 2, false), 400, 160);
+        const [across, up] = axisLabels(view);
+        expect(across).toEqual(expect.arrayContaining(["0", "200", "1K"]));
+        expect(up).toEqual(expect.arrayContaining(["$0", "$5K", "$10K"]));
+        view.finalize();
     });
 
     it("keeps a single date and a flat run visible without drawing blank readings", async () => {

@@ -25,29 +25,58 @@ export function tonedSpec(spec: VisualizationSpec, tone: ChartTone, dark: boolea
     return { ...spec, encoding: { ...encoding, color } } as VisualizationSpec;
 }
 
-/** Log scale only when every value is positive and they span at least 20×. */
-function spread(values: number[]) {
-    const low = Math.min(...values), high = Math.max(...values);
-    return values.length > 2 && low > 0 && high / low >= 20 ? { type: "log" } : { zero: true };
+interface Scale {
+    type?: "log" | "symlog";
+    constant?: number;
+    zero?: boolean;
 }
 
 /**
- * Vega crowds a log axis with unlabelled ticks, so label powers of ten, adding 2s and 5s over a short span.
- * A label expression, because the visual host replaces a plain axis format with the column's own.
+ * Log scale when positive values span at least 20×. Zeros can't sit on one, so when a few large values would
+ * press the rest against the axis, use a scale that is linear up to the smallest value and logarithmic above it.
  */
-function logAxis(low: number, high: number, { percent, money }: { percent: boolean; money: boolean }) {
+function spread(values: number[]): Scale {
+    const low = Math.min(...values), high = Math.max(...values);
+    if (values.length > 2 && low > 0 && high / low >= 20) return { type: "log" };
+    if (values.length > 2 && low === 0 && high > 0 && middle(values) < high / 20)
+        return { type: "symlog", constant: Math.max(Math.min(...values.filter(value => value > 0)), high / 1e5) };
+    return { zero: true };
+}
+
+/** To and from the space where the scale draws evenly. */
+function projection({ type, constant = 1 }: Scale) {
+    if (type === "log") return { to: Math.log, from: Math.exp };
+    if (type === "symlog") return {
+        to: (value: number) => Math.sign(value) * Math.log1p(Math.abs(value) / constant),
+        from: (value: number) => Math.sign(value) * Math.expm1(Math.abs(value)) * constant,
+    };
+    return { to: (value: number) => value, from: (value: number) => value };
+}
+
+/** 1500 as 1.5K and 0.25 as 0.25. */
+const SHORT = "(abs(datum.value) >= 1000 ? replace(replace(format(datum.value, '~s'), 'k', 'K'), 'G', 'B') : format(datum.value, '~g'))";
+
+/**
+ * Label expressions, because the visual host replaces a plain axis format with the column's own. Vega also crowds
+ * a log axis with unlabelled ticks, so label powers of ten, adding 2s and 5s over a short span.
+ */
+function valueAxis(scale: Scale, [low, high]: readonly [number, number], { percent, money }: { percent: boolean; money: boolean }) {
+    const label = { labelExpr: percent ? "format(datum.value, '~%')" : `${money ? "'$' + " : ""}${SHORT}` };
+    if (!scale.type) return percent ? {} : label;
+    const from = scale.constant ?? low;
     const ticks = (steps: number[]) => {
-        const values: number[] = [];
-        for (let power = Math.floor(Math.log10(low)); power <= Math.ceil(Math.log10(high)); power++)
+        const values = scale.type === "symlog" ? [0] : [];
+        for (let power = Math.floor(Math.log10(from)); power <= Math.ceil(Math.log10(high)); power++)
             for (const step of steps) {
                 const value = Number(`${step}e${power}`);
-                if (value >= low && value <= high) values.push(value);
+                if (value >= from && value <= high) values.push(value);
             }
         return values;
     };
     const tens = ticks([1]);
-    const format = percent ? "~%" : low < 1 ? "~g" : "~s";
-    return { values: tens.length > 2 ? tens : ticks([1, 2, 5]), labelExpr: `${money ? "'$' + " : ""}format(datum.value, '${format}')` };
+    const values = tens.length > 2 ? tens : ticks([1, 2, 5]);
+    // Vega drops every other value once there are more than the axis's tick count.
+    return { ...label, values, tickCount: values.length };
 }
 
 export interface Observation {
@@ -159,13 +188,13 @@ export function dashboardScatter(table: DataTable, x: number, y: number, dark: b
     const kept = options && named.length >= QUADRANT_MIN ? named : all;
     const values = (i: number) => kept.map(row => row[i] as number);
     const xScale = spread(values(x)), yScale = spread(values(y));
-    const axisTitle = (column: typeof horizontal, scale: { type?: string }) =>
+    const axisTitle = (column: typeof horizontal, scale: Scale) =>
         `${column.displayName ?? column.name}${scale.type ? " (log scale)" : ""}`;
-    const log = (scale: { type?: string }) => scale.type === "log";
-    const axis = (base: object, column: typeof horizontal, scale: { type?: string }, [low, high]: readonly [number, number]) =>
-        log(scale) ? { ...base, ...logAxis(low, high, {
+    const axis = (base: object, column: typeof horizontal, scale: Scale, range: readonly [number, number]) => ({
+        ...base, ...valueAxis(scale, range, {
             percent: column.format === FORMAT_PERCENT, money: column.format === FORMAT_MONEY || column.name.includes("USD"),
-        }) } : base;
+        }),
+    });
     const tooltipTitles = [table.columns[0], horizontal, vertical].map(column => column.displayName);
     if (!options || kept !== named) {
         const range = (i: number) => [Math.min(...values(i)), Math.max(...values(i))] as const;
@@ -194,19 +223,17 @@ export function dashboardScatter(table: DataTable, x: number, y: number, dark: b
     const sizeMax = Math.max(0, ...kept.map(sizeOf));
     const xMid = middle(values(x)), yMid = middle(values(y));
     /** Pad each end by a share of the data's span, so dots clear the edges and the quarter names. */
-    const domain = (list: number[], scale: { type?: string }, below: number, above: number): [number, number] => {
-        const low = Math.min(...list), high = Math.max(...list);
-        if (log(scale)) {
-            const span = high / low;
-            return [low / Math.max(1.4, span ** below), high * Math.max(1.4, span ** above)];
-        }
-        const base = Math.min(0, low), span = Math.max(high, 0) - base || 1;
-        return [base - span * below, base + span * (1 + above)];
+    const domain = (list: number[], scale: Scale, below: number, above: number): [number, number] => {
+        const { to, from } = projection(scale);
+        const ends = scale.type ? list : [0, ...list], least = scale.type ? Math.log(1.4) : 0;
+        const low = to(Math.min(...ends)), high = to(Math.max(...ends)), span = high - low || 1;
+        return [from(low - Math.max(least, span * below)), from(low + span + Math.max(least, span * above))];
     };
     const xDomain = domain(values(x), xScale, 0.04, 0.08), yDomain = domain(values(y), yScale, 0.15, 0.17);
-    const share = (value: number, [low, high]: [number, number], scale: { type?: string }) => log(scale)
-        ? (Math.log(value) - Math.log(low)) / (Math.log(high) - Math.log(low))
-        : high > low ? (value - low) / (high - low) : 0.5;
+    const share = (value: number, [low, high]: [number, number], scale: Scale) => {
+        const { to } = projection(scale);
+        return high > low ? (to(value) - to(low)) / (to(high) - to(low)) : 0.5;
+    };
     const name = (corner: Corner) => corners[CORNERS.indexOf(corner)];
     const plot = options.plot ?? { width: 560, height: 300 };
     // Keep names off the quarter names in each corner.
